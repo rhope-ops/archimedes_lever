@@ -1,6 +1,6 @@
 # Fulcrum Workspace Shell Hybrid
 
-Approved by the Administrator, 2026-11-28 (for Kanon, Ion App, and future multi-view operational apps).
+Approved 2026-11-28 (for Kanon, Ion App, and future multi-view operational apps).
 
 ## When to use which shell
 
