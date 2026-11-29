@@ -401,7 +401,14 @@ def repo_root():
 
 
 def ag_ci_covers_denylist(top):
-    """True in an Antigravity VM when check.yml runs check_content.py and origin is a confirmed public GitHub repo."""
+    """True in an Antigravity VM when check.yml runs check_content.py and origin is a confirmed public GitHub repo.
+
+    Args:
+        top: the repo root folder path.
+
+    Returns:
+        True when Antigravity VM public-repo CI covers denylist checks, else False.
+    """
     marker = os.environ.get("AG_VM_MARKER", "/opt/antigravity")
     wf = os.path.join(top, ".github", "workflows", "check.yml")
     if not (os.path.isdir(marker) and os.path.isfile(wf)):

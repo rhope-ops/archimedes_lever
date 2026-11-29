@@ -188,6 +188,42 @@ def hook_cases(d, expect):
     expect("hook run with 3 MB of input: ends, exit 0", run_hook(b"x" * 3_000_000).returncode, 0)
 
 
+def ag_cases(d, expect):
+    """Check Antigravity VM denylist messages across missing check.yml, private repo, and public repo states.
+
+    Args:
+        d: a temporary git repo path.
+        expect: checks one case (label, got, want).
+    """
+    def kinds():
+        """Return the message kinds for d."""
+        return [m.split(":")[0] for m in messages(d)]
+
+    ag_dir, ag_bin = pathlib.Path(d, "mock-ag"), pathlib.Path(d, "mock-bin")
+    ag_dir.mkdir()
+    ag_bin.mkdir()
+    mock_gh = ag_bin / "gh"
+    mock_gh.write_text("#!/bin/sh\nprintf '%s\\n' \"${MOCK_GH_PRIV:-true}\"\n")
+    mock_gh.chmod(0o755)
+    old_path = os.environ.get("PATH", "")
+    os.environ["PATH"] = f"{ag_bin}:{old_path}"
+    os.environ["AG_VM_MARKER"] = str(ag_dir)
+    os.environ["MOCK_GH_PRIV"] = "false"
+    expect("AG VM without check.yml still prints DENYLIST", kinds(), ["DENYLIST"])
+    wf = pathlib.Path(d, ".github", "workflows")
+    wf.mkdir(parents=True)
+    (wf / "check.yml").write_text("run: python3 scripts/check_content.py --require-denylist\n")
+    os.environ["MOCK_GH_PRIV"] = "true"
+    expect("AG VM on private repo keeps AG DENYLIST notice", kinds(), ["DENYLIST"])
+    good = any("non-public repo" in m and "environment menu" not in m for m in messages(d))
+    print(("ok   " if good else "FAIL ") + "AG VM private repo: DENYLIST gives AG-accurate guidance")
+    os.environ["MOCK_GH_PRIV"] = "false"
+    expect("AG VM on public repo with check.yml suppresses DENYLIST nag", kinds(), [])
+    os.environ["PATH"] = old_path
+    os.environ.pop("MOCK_GH_PRIV", None)
+    os.environ["AG_VM_MARKER"] = os.devnull + ".no-ag"
+
+
 def project_cases(d, expect):
     """Check the messages on a temporary repo through project setup and guard states.
 
@@ -227,30 +263,7 @@ def project_cases(d, expect):
     pathlib.Path(d, ".check").write_text("denylist: warn\n")
     good = any("pushes only warn" in m for m in messages(d))
     print(("ok   " if good else "FAIL ") + "starter warn mode: DENYLIST says pushes only warn")
-    ag_dir = pathlib.Path(d, "mock-ag")
-    ag_bin = pathlib.Path(d, "mock-bin")
-    ag_dir.mkdir()
-    ag_bin.mkdir()
-    mock_gh = ag_bin / "gh"
-    mock_gh.write_text("#!/bin/sh\nprintf '%s\\n' \"${MOCK_GH_PRIV:-true}\"\n")
-    mock_gh.chmod(0o755)
-    old_path = os.environ.get("PATH", "")
-    os.environ["PATH"] = f"{ag_bin}:{old_path}"
-    os.environ["AG_VM_MARKER"] = str(ag_dir)
-    os.environ["MOCK_GH_PRIV"] = "false"
-    expect("AG VM without check.yml still prints DENYLIST", kinds(), ["DENYLIST"])
-    wf = pathlib.Path(d, ".github", "workflows")
-    wf.mkdir(parents=True)
-    (wf / "check.yml").write_text("run: python3 scripts/check_content.py --require-denylist\n")
-    os.environ["MOCK_GH_PRIV"] = "true"
-    expect("AG VM on private repo keeps AG DENYLIST notice", kinds(), ["DENYLIST"])
-    good = any("non-public repo" in m and "environment menu" not in m for m in messages(d))
-    print(("ok   " if good else "FAIL ") + "AG VM private repo: DENYLIST gives AG-accurate guidance")
-    os.environ["MOCK_GH_PRIV"] = "false"
-    expect("AG VM on public repo with check.yml suppresses DENYLIST nag", kinds(), [])
-    os.environ["PATH"] = old_path
-    os.environ.pop("MOCK_GH_PRIV", None)
-    os.environ["AG_VM_MARKER"] = os.devnull + ".no-ag"
+    ag_cases(d, expect)
     pathlib.Path(d, ".check").unlink()
     expect("set-up project, guard off", kinds(), [])
     hook_cases(d, expect)
