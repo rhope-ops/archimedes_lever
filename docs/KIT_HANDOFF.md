@@ -6,7 +6,7 @@ Updated: 2026-11-29 10:10: kit 16.0.5 (`FLEET-MASTER-PLAN-v5.md`). Older items: 
 
 ## State
 
-- Kit 16.0.5: `nipr_guard.py:12` `milhost` hotfix for `profile: dod` repos, `check_instructions.py` developer-jargon lint + self-tests, and [2026-11-29 fleet audit](reviews/2026-11-29-fleet-audit.md) with refreshed timing baselines (`16.0.4`: AG private-repo `denylist: warn`).
+- Kit 16.0.5: `nipr_guard.py:12` `milhost` hotfix for `profile: dod` repos, `check_instructions.py` developer-jargon lint + self-tests, and [2026-11-29 fleet audit](reviews/2026-11-29-fleet-audit.md) (`16.0.4`: AG private-repo `denylist: warn`).
 - Fleet syncs (`FLEET-MASTER-PLAN-v5.md`): `rade`, `kanon`, `ion`, `schima`, `SPAR`, `36-3003.Z`, `65-601.Z`, `sofos-source`, `SEC` sync to `16.0.5`.
 
 ## Open

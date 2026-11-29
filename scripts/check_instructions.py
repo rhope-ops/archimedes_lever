@@ -450,7 +450,7 @@ def load_rules(local):
         local: the project's module, or None.
 
     Returns:
-        A dict: verbs, vague, pointers, step_words, sentence_words, steps (a function or None), extra (a function or None).
+        A dict: verbs, vague, pointers, jargon, step_words, sentence_words, steps (a function or None), extra (a function or None).
     """
     limits = dict(getattr(local, "LIMITS", {}) or {})
     unknown = set(limits) - {"step_words", "sentence_words"}

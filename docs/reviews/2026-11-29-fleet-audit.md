@@ -11,13 +11,13 @@ Machine: 2-core Antigravity cloud VM (`nproc = 2`, shared host during Wave 1/Wav
 |---|---|---|---|
 | Start read (~tokens) | ~5,181 (20,724 bytes) | ~5,162 (20,648 bytes) | cap 5,500 (warn 5,000) |
 | Rule bullets: AGENTS.md / Project rules | 30 / 1 (75 lines) | 30 / 1 (75 lines) | 200 lines (guide 28 / 15) |
-| Check lanes: full (s), slowest step | recorded below (`check.sh --record`) | recorded in `.check.state.json` | warn only (+25% & >0.5 s) |
+| Check lanes: full (s), slowest step | `4.2` s (`check_content self-test` `4.1` s) | retained unchanged in `.check.state.json` (quiet-machine baseline kept under shared multi-agent VM load per `.claude/skills/audit/SKILL.md`) | warn only (+25% & >0.5 s) |
 | Duplicate lines (80+ chars, 2+ files) | 51 | 51 | 20 (warn only) |
 | Tracked files / size | 188 files / 2,341,286 bytes | 189 files / ~2.35 MB | no hard cap |
 | Big files (over 500 KB) | 0 | 0 | 0 |
 | Script lines (`scripts/*.py`, `scripts/*.sh`) | 21,183 | ~21,250 | cap 30,000 (`cap: true`) |
 | Rule lint (`bloat_check.py --lint`) | 0 flags in 31 rule lines | 0 flags in 31 rule lines | 0 |
-| Timing: each named operation (s) | `bloat-brief` 0.1, `check` 4.2, `checkin` 0.6, `push-guard` 0.2 | updated via `check.sh --record` | warn only |
+| Timing: each named operation (s) | `bloat-brief` 0.1, `check` 4.2, `checkin` 0.6, `push-guard` 0.2 | retained unchanged (`bloat-brief` 0.1, `check` 4.2, `checkin` 0.6, `push-guard` 0.2; not re-recorded under shared multi-agent VM load per `.claude/skills/audit/SKILL.md`, "Record only on a quiet machine") | warn only |
 | Removals proposed / approved / made | 0 / 0 / 0 | 0 / 0 / 0 | Administrator approval required |
 | Rules removed or merged | 0 | 0 | no rule-text change in PATCH |
 | Key assumptions: high / medium / low / untraced | 4 / 2 / 0 / 0 | 4 / 2 / 0 / 0 | 0 untraced |
@@ -73,7 +73,7 @@ Summary: **0** remote branches confirmed merged (`is-ancestor`); **0** deleted; 
 | A3 | Kit `AGENTS.md` session load stays under 5,500 cap (and < 5,200 target) without editing rule text in a PATCH release. | `AGENTS.md`, `docs/KIT_HANDOFF.md` | Measured `bloat_check.py --brief` (~5,162 tokens) | High |
 | A4 | T2 script-line ceiling of 30,000 (`"cap": true`) covers current kit scripts with >8,700 lines headroom. | `.check.state.json`, `docs/DECISIONS.md` (2026-11-25) | Administrator decision 2026-11-25; measured ~21,250 lines | High |
 | A5 | Remote `claude/tr-*` branches were squash-merged or superseded and await Administrator branch cleanup approval if deletion is desired. | `git branch -r` | `docs/reviews/2026-11-25-closeout-and-trim-proposals.md` (T12) | Medium |
-| A6 | Full-lane timing baselines recorded on a 2-core Antigravity cloud VM reflect shared-CPU variance; slow-run alerts remain warn-only. | `.check.state.json`, `.claude/skills/audit/SKILL.md` | Administrator decision 2026-11-16 ("warn only") | Medium |
+| A6 | Existing quiet-machine timing baselines in `.check.state.json` were retained unchanged while running under shared multi-agent VM load; slow-run alerts remain warn-only. | `.check.state.json`, `.claude/skills/audit/SKILL.md` | Administrator decision 2026-11-16 ("warn only"); `.claude/skills/audit/SKILL.md` | Medium |
 
 ## Tech-Debt Register
 
