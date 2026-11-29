@@ -23,7 +23,7 @@ It reports:
                     continues the approved plan, without a new plan review (the Administrator, 2026-11-18).
 The kit repo itself keeps its placeholders on purpose: it gets the KIT line, never FIRST USE.
 Exit 0 always: a session-start hook informs, it never blocks. Standard library only.
-Network: none (it runs local git read commands).
+Network: none outside `/opt/antigravity`; in `/opt/antigravity`, checks `gh repo view <slug> --json isPrivate` (5 s timeout, fail closed).
 Writes: none (the self-test: a temporary repo).
 Credentials: none; it reads whether a name denylist exists (an environment variable or a file), never its words.
 """
@@ -52,6 +52,13 @@ def has_denylist():
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     import check_content
     return check_content.denylist_source()[1] is not None
+
+
+def ag_public_ci(root):
+    """Delegate to check_content.ag_ci_covers_denylist (single home; matches pre-push is_ag_public_ci)."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import check_content
+    return check_content.ag_ci_covers_denylist(str(root))
 
 
 def messages(root):
@@ -87,23 +94,30 @@ def messages(root):
                    "follow docs/FIRST_USE.md: ask the Administrator its questions (in Claude Code, with the clickable "
                    "question dialog), then run scripts/bootstrap.sh with the answers.")
     try:
-        guard_without_list = ((root / ".check").is_file() or (root / ".pii-guard").is_file()) and not has_denylist()
+        guard_on = (root / ".check").is_file() or (root / ".pii-guard").is_file()
+        guard_without_list = guard_on and not has_denylist() and not ag_public_ci(root)
     except Exception as e:
         guard_without_list = False
         out.append(f"first_use_check: denylist check skipped ({e})")
     if guard_without_list:
+        in_ag = os.path.isdir(os.environ.get("AG_VM_MARKER", "/opt/antigravity"))
         try:
             sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
             import check_content
             warn = check_content.warn_mode(root)
         except Exception:
             warn = False
-        effect = ("names are not checked (starter tier: pushes only warn)" if warn else "pushes will be blocked")
-        out.append("DENYLIST: this repo has the personal-data guard on, but this session has no name denylist, so "
-                   + effect + ". Ask the Administrator to add the environment variable PII_GUARD_DENYLIST to this "
-                   "cloud environment (environment menu in the session title bar > Edit > Environment variables; "
-                   "names comma separated; a new session picks it up), or, on their own computer, the file "
-                   "~/.config/pii-guard/denylist.txt. Never ask for the names in chat. Details: docs/FIRST_USE.md.")
+        if in_ag:
+            out.append("DENYLIST: this non-public repo has the personal-data guard on and this Antigravity VM has no "
+                       "local name denylist, so local pre-push will block; keep commits on a local branch and report "
+                       "the block (never ask for names in chat).")
+        else:
+            effect = ("names are not checked (starter tier: pushes only warn)" if warn else "pushes will be blocked")
+            out.append("DENYLIST: this repo has the personal-data guard on, but this session has no name denylist, so "
+                       + effect + ". Ask the Administrator to add the environment variable PII_GUARD_DENYLIST to this "
+                       "cloud environment (environment menu in the session title bar > Edit > Environment variables; "
+                       "names comma separated; a new session picks it up), or, on their own computer, the file "
+                       "~/.config/pii-guard/denylist.txt. Never ask for the names in chat. Details: docs/FIRST_USE.md.")
     return out
 
 
@@ -174,6 +188,42 @@ def hook_cases(d, expect):
     expect("hook run with 3 MB of input: ends, exit 0", run_hook(b"x" * 3_000_000).returncode, 0)
 
 
+def ag_cases(d, expect):
+    """Check Antigravity VM denylist messages across missing check.yml, private repo, and public repo states.
+
+    Args:
+        d: a temporary git repo path.
+        expect: checks one case (label, got, want).
+    """
+    def kinds():
+        """Return the message kinds for d."""
+        return [m.split(":")[0] for m in messages(d)]
+
+    ag_dir, ag_bin = pathlib.Path(d, "mock-ag"), pathlib.Path(d, "mock-bin")
+    ag_dir.mkdir()
+    ag_bin.mkdir()
+    mock_gh = ag_bin / "gh"
+    mock_gh.write_text("#!/bin/sh\nprintf '%s\\n' \"${MOCK_GH_PRIV:-true}\"\n")
+    mock_gh.chmod(0o755)
+    old_path = os.environ.get("PATH", "")
+    os.environ["PATH"] = f"{ag_bin}:{old_path}"
+    os.environ["AG_VM_MARKER"] = str(ag_dir)
+    os.environ["MOCK_GH_PRIV"] = "false"
+    expect("AG VM without check.yml still prints DENYLIST", kinds(), ["DENYLIST"])
+    wf = pathlib.Path(d, ".github", "workflows")
+    wf.mkdir(parents=True)
+    (wf / "check.yml").write_text("run: python3 scripts/check_content.py --require-denylist\n")
+    os.environ["MOCK_GH_PRIV"] = "true"
+    expect("AG VM on private repo keeps AG DENYLIST notice", kinds(), ["DENYLIST"])
+    good = any("non-public repo" in m and "environment menu" not in m for m in messages(d))
+    print(("ok   " if good else "FAIL ") + "AG VM private repo: DENYLIST gives AG-accurate guidance")
+    os.environ["MOCK_GH_PRIV"] = "false"
+    expect("AG VM on public repo with check.yml suppresses DENYLIST nag", kinds(), [])
+    os.environ["PATH"] = old_path
+    os.environ.pop("MOCK_GH_PRIV", None)
+    os.environ["AG_VM_MARKER"] = os.devnull + ".no-ag"
+
+
 def project_cases(d, expect):
     """Check the messages on a temporary repo through project setup and guard states.
 
@@ -213,6 +263,7 @@ def project_cases(d, expect):
     pathlib.Path(d, ".check").write_text("denylist: warn\n")
     good = any("pushes only warn" in m for m in messages(d))
     print(("ok   " if good else "FAIL ") + "starter warn mode: DENYLIST says pushes only warn")
+    ag_cases(d, expect)
     pathlib.Path(d, ".check").unlink()
     expect("set-up project, guard off", kinds(), [])
     hook_cases(d, expect)
@@ -233,8 +284,11 @@ def self_test():
         print(("ok   " if good else "FAIL ") + f"{name}: {got}")
         ok = ok and good
 
-    saved = {k: os.environ.pop(k, None) for k in ("PII_GUARD_DENYLIST", "PII_GUARD_DENYLIST_FILE")}
+    saved = {k: os.environ.pop(k, None) for k in ("PII_GUARD_DENYLIST", "PII_GUARD_DENYLIST_FILE", "AG_VM_MARKER", "PATH")}
+    if saved["PATH"] is not None:
+        os.environ["PATH"] = saved["PATH"]
     os.environ["PII_GUARD_DENYLIST_FILE"] = os.devnull + ".missing"
+    os.environ["AG_VM_MARKER"] = os.devnull + ".no-ag"
     try:
         with tempfile.TemporaryDirectory() as d:
             project_cases(d, expect)

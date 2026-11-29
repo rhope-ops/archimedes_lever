@@ -75,7 +75,7 @@ a hook runs; a file that ends the process itself while it loads (os._exit) ends 
 The code is split into three modules next to this file: check_content.py (CLI and --hook), check_content_scan.py
 (patterns, finders, settings, word lists and scans), and check_content_test.py (--test).
 Prevents: a secret or personal datum (email, phone, ID number, key, listed name or term) reaches a commit, a push or an outgoing tool call
-Network: none (it runs local git read commands).
+Network: none in scans/hooks; in Antigravity VMs `/opt/antigravity`, `--status` checks `gh repo view <slug> --json isPrivate` (5 s timeout, fail closed).
 Writes: none (findings go to stdout or stderr; the self-test uses temporary folders).
 Credentials: none; it reads the name denylist and the terms list (environment variable or file) and never prints an entry.
 """
@@ -400,18 +400,61 @@ def repo_root():
         return "."
 
 
+def ag_ci_covers_denylist(top):
+    """True in an Antigravity VM when check.yml runs check_content.py and origin is a confirmed public GitHub repo.
+
+    Args:
+        top: the repo root folder path.
+
+    Returns:
+        True when Antigravity VM public-repo CI covers denylist checks, else False.
+    """
+    marker = os.environ.get("AG_VM_MARKER", "/opt/antigravity")
+    wf = os.path.join(top, ".github", "workflows", "check.yml")
+    if not (os.path.isdir(marker) and os.path.isfile(wf)):
+        return False
+    with open(wf, encoding="utf-8", errors="replace") as f:
+        if "check_content.py" not in f.read():
+            return False
+    try:
+        url = git("remote", "get-url", "origin", root=top).strip().rstrip("/")
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return False
+    gh_at = "git@" + "github.com"
+    for pfx in ("https://github.com/", gh_at + ":", "ssh://" + gh_at + "/"):
+        if url.startswith(pfx):
+            slug = re.sub(r"\.git$", "", url[len(pfx):])
+            break
+    else:
+        return False
+    if slug.count("/") != 1:
+        return False
+    try:
+        r = subprocess.run(["gh", "repo", "view", slug, "--json", "isPrivate", "--jq", ".isPrivate"],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0 and r.stdout.strip() == "false"
+
+
 def show_status():
     """--status: print the denylist source, entry count and fingerprint (never the names), and the tier.
 
     Returns:
-        The exit code: 0 when a denylist exists and the tier line is valid, else 1.
+        The exit code: 0 when a denylist (or AG VM CI coverage) exists and the tier line is valid, else 1.
     """
     _, src = denylist_source()
     deny = load_denylist()
     n = len(deny)
     top = repo_root()
-    print(f"denylist: {n} entries from {src}; fingerprint {fingerprint(deny)}" if src and n
-          else "denylist: none (" + MISSING_HELP + ")")
+    ag_ci = not (src and n) and ag_ci_covers_denylist(top)
+    if src and n:
+        print(f"denylist: {n} entries from {src}; fingerprint {fingerprint(deny)}")
+    elif ag_ci:
+        print("denylist: none locally (Antigravity VM: public-repo pushes check names in GitHub Actions check.yml; "
+              "do not ask for PII_GUARD_DENYLIST)")
+    else:
+        print("denylist: none (" + MISSING_HELP + ")")
     terms, tsrc = load_terms(), terms_source()[1]
     if terms:
         print(f"terms: {len(terms)} entries from {tsrc}; fingerprint {fingerprint(terms)}")
@@ -419,7 +462,7 @@ def show_status():
     print("profile: " + (prof if prof != "unknown" else "UNKNOWN (" + UNKNOWN_PROFILE + ")"))
     if scan.LOCAL or scan.LOCAL_ERROR:
         print("finders: " + (scan.LOCAL or "FAIL (" + scan.LOCAL_ERROR + ")"))
-    return 0 if n and prof != "unknown" and not scan.LOCAL_ERROR else 1
+    return 0 if (n or ag_ci) and prof != "unknown" and not scan.LOCAL_ERROR else 1
 
 
 def scan_targets(a, root, deny, allow, dod, revsets, terms=()):

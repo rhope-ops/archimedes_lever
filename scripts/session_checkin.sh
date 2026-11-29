@@ -92,6 +92,31 @@ token_log_line() {
   return 0
 }
 
+# ag_vm_wait: in an Antigravity VM (/opt/antigravity), wait up to 90 s for startup env-setup.sh to write env-setup.exit
+# before starting the checkin timer, without launching a second concurrent env-setup.sh.
+ag_vm_wait() {
+  [ -d "${AG_VM_MARKER:-/opt/antigravity}" ] || return 0
+  local i=0
+  if [ -f "$HOME/env-setup.sh" ] && [ ! -f "$HOME/env-setup.exit" ]; then
+    while [ ! -f "$HOME/env-setup.exit" ] && [ "$i" -lt 90 ]; do sleep 1; i=$((i + 1)); done
+  fi
+}
+
+# ag_vm_line: in an Antigravity VM (/opt/antigravity), check each preinstalled check tool truthfully and print status.
+ag_vm_line() {
+  [ -d "${AG_VM_MARKER:-/opt/antigravity}" ] || return 0
+  local check_path="$HOME/go/bin:$HOME/.local/bin:$PATH" missing=() tool pv
+  for tool in pwsh ruff pylint shellcheck bandit gitleaks; do
+    PATH="$check_path" command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+  done
+  if [ "${#missing[@]}" -eq 0 ]; then
+    pv=$(PATH="$check_path" pwsh -v 2>/dev/null || echo "pwsh")
+    echo "ag-tools:    $pv, PSScriptAnalyzer, ruff, pylint, shellcheck, bandit, gitleaks ready (do not ask to install check tools)"
+  else
+    echo "ag-tools:    missing: ${missing[*]} (run bash ~/env-setup.sh; do not ask the Administrator to install check tools)"
+  fi
+}
+
 if [ "${1:-}" = "--test" ]; then
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1  # the host's git config must not change the cases
   unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
@@ -152,10 +177,15 @@ if [ "${1:-}" = "--test" ]; then
   echo "x remote: ALARM attach evil/repo" > "$t/h/push.log"
   eq "TOKEN LOG: a push error that names ALARM: no line" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h")" ""
   eq "TOKEN LOG: no hook installed: no line" "$(token_log_line "$t/none")" ""
+  mkdir -p "$t/ag" "$t/empty-bin"
+  eq "AG VM: absent marker prints nothing" "$(AG_VM_MARKER="$t/no-ag" ag_vm_line)" ""
+  eq "AG VM: missing tools reported truthfully" "$(HOME="$t/ag" PATH="/bin:/usr/bin" AG_VM_MARKER="$t/ag" ag_vm_line | grep -c 'missing:')" "1"
   [ "$fails" = 0 ] && echo "CHECKIN TEST PASS" || { echo "CHECKIN TEST FAIL"; exit 1; }
   exit 0
 fi
 
+ag_vm_wait
+t0=$(date +%s%N 2>/dev/null)  # reset after cold-boot wait so VM setup time does not inflate checkin baseline
 top=$(git rev-parse --show-toplevel) && cd "$top" || exit 1  # paths below are repo-relative; a run from a subfolder must still find them
 
 git fetch --quiet origin main 2>/dev/null || echo "warning: fetch of origin/main failed"
@@ -187,6 +217,7 @@ echo "uncommitted: $uncommitted"
 [ -f AGENTS.md ] && title_lines AGENTS.md
 
 kit_line
+ag_vm_line
 token_log_line "$HOME/.claude/hooks"
 [ -f scripts/bloat_check.py ] && python3 scripts/bloat_check.py --brief
 # The last check run in this clone: lane, wall time and the 3 slowest checks (scripts/check.sh writes it).
