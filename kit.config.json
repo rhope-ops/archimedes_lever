@@ -4,7 +4,7 @@
  "token_log_repo": "https://github.com/rhope-ops/token-logs",
  "fleet_page": "docs/fleet.md",
  "fleet": {
-  "last_audit": "2026-11-24"
+  "last_audit": "2026-11-29"
  },
  "token_log_sources": [
   "https://github.com/rhope-ops/90-161.Z",

@@ -9,7 +9,7 @@ shell scripts, workflows, and generated paste bundles:
      csc.exe, CodeDomProvider).
   3. Zero .ps1 script execution or staging under %TEMP% (GetTempPath / $env:TEMP).
   4. Zero hardcoded tenant/OneDrive paths ('OneDrive - United States Air Force',
-     or non-placeholder https://usaf.dps.mil/sites/<name> in code).
+     or non-placeholder https://<tenant>.example/sites/<name> in code).
   5. Zero Invoke-Expression (iex), [ScriptBlock]::Create, or TLS downgrade
      (-bor 3072, Ssl3, Tls11).
   6. Mandatory security-reviewer comment block directly above any

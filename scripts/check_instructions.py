@@ -14,10 +14,11 @@ Findings (FILE:LINE: message; each one fails the check):
     vague      a vague word ("appropriate", "as needed", "should", "some", ...)
     wait       the step names a wait but not the state to wait for ("Wait until <what the person sees>")
     filler     a filler cue: a clause that is only "Go on." or "Continue." (not in a sentence that starts with a condition)
+    jargon     a raw developer/protocol token in a numbered human step (skipped in explicit developer reference docs)
 Text in `code`, **bold** or "quotes" (the exact thing on the screen, or the exact text to type) counts as one word
-and is not read for verbs, vague words or pointers.
+and is not read for verbs, vague words or pointers (jargon checks raw step text).
 A project's own module (optional; a module that cannot be loaded fails the check) can define:
-    ACTION_VERBS, VAGUE, POINTERS   more verbs, and more regular expressions (lower-case text) for the two lists
+    ACTION_VERBS, VAGUE, POINTERS, JARGON  more verbs, and more regular expressions for the pattern lists
     LIMITS                          {"step_words": n, "sentence_words": n}: only lower than the kit's values
     steps(path, text)               the steps of a file type the kit does not read: [(line, text, kind)], kind is
                                     "step", "lead" or "action"; None = the kit's parser
@@ -82,6 +83,18 @@ WAIT_WORDS = re.compile(r"\b(?:wait|waiting|loading|takes|for (?:about )?(?:\d+|
                         r"syncing|in progress|spinner|progress bar)\b")
 WAIT_STATE = re.compile(r"\bwait until\b|\bwait for\b[^.]*\b(?:to|until)\b|\bdo not [^.]*\buntil\b|\buntil you see\b")
 FILLER = re.compile(r"(?:then |now |and )?(?:go on|continue)")  # a clause that is only "Go on." or "Continue." (fullmatch)
+JARGON = [
+    r"\bExpected ETag\b", r"\bETag conflict\b", r"\b0x100\b", r"@\{triggerOutputs", r"@triggerBody\(\)",
+    r"\bDisconnect-PnPOnline\b", r"\bReadSecurity\b", r"\bWriteSecurity\b", r"\bClientFormCustomFormatter\b",
+]
+DEV_DOC_PATH = re.compile(
+    r"(?i)(?:^|/)(?:docs/)?(?:dev(?:eloper)?|api|reference|architecture)/"
+    r"|(?:^|/)(?:developer|dev|api|technical)[_-]?(?:reference|guide|doc|spec)s?\.[^/]+$"
+)
+DEV_DOC_MARKER = re.compile(
+    r"(?im)(?:<!--\s*(?:developer[- ]reference|audience:\s*developer)\s*-->"
+    r"|^#\s+.*\b(?:developer|api|technical)\s+(?:reference|guide)\b)"
+)
 COND = {"if", "when", "after", "before", "once", "while", "unless", "otherwise"}  # a sentence that starts so is a branch
 ITEM = re.compile(r"^(\s*)(\d+)[.)]\s+(.*)$")
 FENCE = re.compile(r"^\s*(?:```|~~~)")
@@ -297,13 +310,47 @@ def _has_filler(own):
     return False
 
 
-def step_findings(raw, kind, rules):
+def is_dev_reference(path, text):
+    """True when `path` or `text` explicitly identifies a developer/API/technical reference document.
+
+    Args:
+        path: repo-relative path string.
+        text: full document text.
+
+    Returns:
+        True if developer-jargon findings should be skipped for this file.
+    """
+    norm = str(path).replace("\\", "/")
+    return bool(DEV_DOC_PATH.search(norm) or DEV_DOC_MARKER.search(text))
+
+
+def _jargon_findings(own_raw, rules, dev_doc):
+    """Return jargon findings for raw step text unless the file is an explicit developer reference doc.
+
+    Args:
+        own_raw: raw step text (markup preserved).
+        rules: the lists and limits in force (load_rules).
+        dev_doc: True when the file is an explicit developer reference doc.
+
+    Returns:
+        A list of 0 or 1 jargon finding messages.
+    """
+    if dev_doc:
+        return []
+    hits = sorted({m.group(0) for p in rules["jargon"] for m in re.finditer(p, own_raw, re.IGNORECASE)})
+    if not hits:
+        return []
+    return [f"jargon: {', '.join(hits)}: replace developer/protocol token with plain-English UI text"]
+
+
+def step_findings(raw, kind, rules, dev_doc=False):
     """The findings of one step.
 
     Args:
         raw: the step text as written (markup kept).
         kind: "step", "lead" or "action" (procedure_steps).
         rules: the lists and limits in force (load_rules).
+        dev_doc: True when the file is an explicit developer reference doc.
 
     Returns:
         A list of messages.
@@ -333,6 +380,7 @@ def step_findings(raw, kind, rules):
         out.append("filler: \"Go on.\" tells the reader nothing: delete it (the next step is the cue)")
     if kind != "action" and WAIT_WORDS.search(SEEN.sub(" ", text)) and not WAIT_STATE.search(text):
         out.append("wait: the step names a wait but not the state to wait for: write \"Wait until <what the person sees>.\"")
+    out.extend(_jargon_findings(own_raw, rules, dev_doc))
     return out
 
 
@@ -410,6 +458,7 @@ def load_rules(local):
         raise ValueError(f"{LOCAL}: LIMITS has unknown keys: {', '.join(sorted(unknown))}")
     return {"verbs": ACTION_VERBS | set(getattr(local, "ACTION_VERBS", ())),
             "vague": VAGUE + list(getattr(local, "VAGUE", ())), "pointers": POINTERS + list(getattr(local, "POINTERS", ())),
+            "jargon": JARGON + list(getattr(local, "JARGON", ())),
             "step_words": min(STEP_WORDS, int(limits.get("step_words", STEP_WORDS))),
             "sentence_words": min(SENTENCE_WORDS, int(limits.get("sentence_words", SENTENCE_WORDS))),
             "steps": getattr(local, "steps", None), "extra": getattr(local, "extra_checks", None)}
@@ -430,9 +479,10 @@ def check_file(path, text, rules):
     if steps is None:
         items = html_items(text) if path.lower().endswith(SUFFIXES_HTML) else markdown_items(text)
         steps = procedure_steps(items, rules["verbs"])
+    dev_doc = is_dev_reference(path, text)
     out = []
     for line, raw, kind in steps:
-        found = step_findings(raw, kind, rules) + (list(rules["extra"](path, line, raw)) if rules["extra"] else [])
+        found = step_findings(raw, kind, rules, dev_doc=dev_doc) + (list(rules["extra"](path, line, raw)) if rules["extra"] else [])
         out += [f"{path}:{line}: {msg}" for msg in found]
     return out
 
