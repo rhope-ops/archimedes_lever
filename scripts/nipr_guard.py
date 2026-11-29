@@ -351,9 +351,19 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     zone_bad = "Remove-Item -Path ($scriptPath + ':Zone." + "Identifier') -Force"
     zone_read_ok = "Get-Item -Path $scriptPath -Stream 'Zone." + "Identifier' -ErrorAction SilentlyContinue"
 
-    add_type_dpi_ok = "Add-Type -Namespace Rade -Name Dpi -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'"
-    add_type_aumid_ok = "Add-Type -Namespace Rade -Name Aumid -MemberDefinition '[DllImport(\"shell32.dll\")] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);'"
-    add_type_sneaky = "Add-Type -Namespace Rade -Name Dpi -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern IntPtr GetCurrentProcess();'"
+    add_type_dpi_ok = (
+        "Add-Type -Namespace Rade -Name Dpi -MemberDefinition "
+        "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'"
+    )
+    add_type_aumid_ok = (
+        "Add-Type -Namespace Rade -Name Aumid -MemberDefinition "
+        "'[DllImport(\"shell32.dll\")] public static extern int "
+        "SetCurrentProcessExplicitAppUserModelID(string id);'"
+    )
+    add_type_sneaky = (
+        "Add-Type -Namespace Rade -Name Dpi -MemberDefinition "
+        "'[DllImport(\"kernel32.dll\")] public static extern IntPtr GetCurrentProcess();'"
+    )
 
     return [
         ("NIPR-1 catches Bypass in workflow", ".github/workflows/ci.yml", ep_bad, "NIPR-1"),
