@@ -59,11 +59,45 @@ RE_UNBLOCK = re.compile(
     r"|Zone\.Identifier\b[^\r\n]*(?:Remove-Item|Clear-Content)\b)"
 )
 
-# Invariant 2: Inline C# compilation (Add-Type -AssemblyName is allowed)
+# Invariant 2: Inline C# compilation (Add-Type -AssemblyName is allowed; narrow DPI/AUMID P/Invoke is allowed)
 RE_INLINE_CS = re.compile(
     r"(?i)(?:Add-Type\s+[^\r\n]*-(?:MemberDefinition|TypeDefinition|CodeDomProvider)\b"
     r"|\bcsc\.exe\b)"
 )
+RE_ALLOWED_UI_PINVOKE_HEAD = re.compile(
+    r"(?i)^\s*(?:try\s*\{\s*)?Add-Type\s+-Namespace\s+(?:Rade|Kanon|Ion|Schima)\s+-Name\s+(?:Dpi|Aumid)\s+-MemberDefinition\s+"
+)
+_ALLOWED_PINVOKE_APIS = {
+    "GetThreadDpiAwarenessContext",
+    "GetAwarenessFromDpiAwarenessContext",
+    "SetThreadDpiAwarenessContext",
+    "GetDpiForSystem",
+    "SetProcessDPIAware",
+    "SetCurrentProcessExplicitAppUserModelID",
+}
+
+
+def _is_allowed_ui_pinvoke(line: str) -> bool:
+    """Return True only for single-line DPI-awareness or AppUserModelID P/Invoke declarations.
+
+    Args:
+        line: single source line from a PowerShell file.
+
+    Returns:
+        True if the line only declares allowlisted user32.dll DPI or shell32.dll AUMID P/Invoke APIs.
+    """
+    if not RE_ALLOWED_UI_PINVOKE_HEAD.search(line):
+        return False
+    low = line.lower()
+    if "csc.exe" in low or "-typedefinition" in low or "-codedomprovider" in low:
+        return False
+    dlls = re.findall(r'(?i)DllImport\s*\(\s*"([^"]+)"', line)
+    if not dlls or not all(d.lower() in {"user32.dll", "shell32.dll"} for d in dlls):
+        return False
+    apis = re.findall(r'(?i)\bextern\s+(?:static\s+)?[A-Za-z0-9_]+\s+([A-Za-z0-9_]+)\s*\(', line)
+    if not apis or not all(a in _ALLOWED_PINVOKE_APIS for a in apis):
+        return False
+    return len(apis) == len(dlls)
 
 # Invariant 3: %TEMP% .ps1 execution/staging
 RE_TEMP_PS1 = re.compile(
@@ -163,7 +197,7 @@ def _check_ps_invariants(
     """
     findings: list[str] = []
     lineno = idx + 1
-    if RE_INLINE_CS.search(line):
+    if RE_INLINE_CS.search(line) and not _is_allowed_ui_pinvoke(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-2 inline C# compilation (Add-Type/csc.exe) forbidden")
     if RE_TEMP_PS1.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-3 .ps1 execution/staging in %TEMP% forbidden")
@@ -290,6 +324,32 @@ def scan_repo(root: pathlib.Path, paths: list[str] | None = None) -> list[str]:
     return findings
 
 
+def _pinvoke_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build NIPR-2 DPI/AUMID P/Invoke unit test cases.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    dpi_ok = (
+        "Add-Type -Namespace Rade -Name Dpi -MemberDefinition "
+        "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'"
+    )
+    aumid_ok = (
+        "Add-Type -Namespace Rade -Name Aumid -MemberDefinition "
+        "'[DllImport(\"shell32.dll\")] public static extern int "
+        "SetCurrentProcessExplicitAppUserModelID(string id);'"
+    )
+    sneaky = (
+        "Add-Type -Namespace Rade -Name Dpi -MemberDefinition "
+        "'[DllImport(\"kernel32.dll\")] public static extern IntPtr GetCurrentProcess();'"
+    )
+    return [
+        ("NIPR-2 allows DPI P/Invoke", "engine/ui.ps1", dpi_ok, ""),
+        ("NIPR-2 allows AUMID P/Invoke", "engine/ui.ps1", aumid_ok, ""),
+        ("NIPR-2 catches non-DPI DllImport in Rade.Dpi", "engine/ui.ps1", sneaky, "NIPR-2"),
+    ]
+
+
 def _test_cases() -> list[tuple[str, str, str, str]]:
     """Build unit test cases for all 7 DEC-NIPR invariants.
 
@@ -317,7 +377,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     zone_bad = "Remove-Item -Path ($scriptPath + ':Zone." + "Identifier') -Force"
     zone_read_ok = "Get-Item -Path $scriptPath -Stream 'Zone." + "Identifier' -ErrorAction SilentlyContinue"
 
-    return [
+    return _pinvoke_test_cases() + [
         ("NIPR-1 catches Bypass in workflow", ".github/workflows/ci.yml", ep_bad, "NIPR-1"),
         ("NIPR-1 allows defensive env clear", "engine/run.ps1", "Remove-Item Env:PSExecutionPolicyPreference", ""),
         ("NIPR-1 catches Unblock-File in ps1", "engine/run.ps1", unblock_bad, "NIPR-1"),
