@@ -324,6 +324,32 @@ def scan_repo(root: pathlib.Path, paths: list[str] | None = None) -> list[str]:
     return findings
 
 
+def _pinvoke_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build NIPR-2 DPI/AUMID P/Invoke unit test cases.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    dpi_ok = (
+        "Add-Type -Namespace Rade -Name Dpi -MemberDefinition "
+        "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'"
+    )
+    aumid_ok = (
+        "Add-Type -Namespace Rade -Name Aumid -MemberDefinition "
+        "'[DllImport(\"shell32.dll\")] public static extern int "
+        "SetCurrentProcessExplicitAppUserModelID(string id);'"
+    )
+    sneaky = (
+        "Add-Type -Namespace Rade -Name Dpi -MemberDefinition "
+        "'[DllImport(\"kernel32.dll\")] public static extern IntPtr GetCurrentProcess();'"
+    )
+    return [
+        ("NIPR-2 allows DPI P/Invoke", "engine/ui.ps1", dpi_ok, ""),
+        ("NIPR-2 allows AUMID P/Invoke", "engine/ui.ps1", aumid_ok, ""),
+        ("NIPR-2 catches non-DPI DllImport in Rade.Dpi", "engine/ui.ps1", sneaky, "NIPR-2"),
+    ]
+
+
 def _test_cases() -> list[tuple[str, str, str, str]]:
     """Build unit test cases for all 7 DEC-NIPR invariants.
 
@@ -351,21 +377,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     zone_bad = "Remove-Item -Path ($scriptPath + ':Zone." + "Identifier') -Force"
     zone_read_ok = "Get-Item -Path $scriptPath -Stream 'Zone." + "Identifier' -ErrorAction SilentlyContinue"
 
-    add_type_dpi_ok = (
-        "Add-Type -Namespace Rade -Name Dpi -MemberDefinition "
-        "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'"
-    )
-    add_type_aumid_ok = (
-        "Add-Type -Namespace Rade -Name Aumid -MemberDefinition "
-        "'[DllImport(\"shell32.dll\")] public static extern int "
-        "SetCurrentProcessExplicitAppUserModelID(string id);'"
-    )
-    add_type_sneaky = (
-        "Add-Type -Namespace Rade -Name Dpi -MemberDefinition "
-        "'[DllImport(\"kernel32.dll\")] public static extern IntPtr GetCurrentProcess();'"
-    )
-
-    return [
+    return _pinvoke_test_cases() + [
         ("NIPR-1 catches Bypass in workflow", ".github/workflows/ci.yml", ep_bad, "NIPR-1"),
         ("NIPR-1 allows defensive env clear", "engine/run.ps1", "Remove-Item Env:PSExecutionPolicyPreference", ""),
         ("NIPR-1 catches Unblock-File in ps1", "engine/run.ps1", unblock_bad, "NIPR-1"),
@@ -374,9 +386,6 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
         ("NIPR-1 skips Unblock-File in test file", "tests/Run-Tests.ps1", unblock_bad, ""),
         ("NIPR-2 catches Add-Type MemberDefinition", "engine/ui.ps1", add_type_bad, "NIPR-2"),
         ("NIPR-2 allows Add-Type AssemblyName", "engine/ui.ps1", add_type_ok, ""),
-        ("NIPR-2 allows DPI P/Invoke", "engine/ui.ps1", add_type_dpi_ok, ""),
-        ("NIPR-2 allows AUMID P/Invoke", "engine/ui.ps1", add_type_aumid_ok, ""),
-        ("NIPR-2 catches non-DPI DllImport in Rade.Dpi", "engine/ui.ps1", add_type_sneaky, "NIPR-2"),
         ("NIPR-3 catches TEMP .ps1 execution", "engine/run.ps1", temp_bad, "NIPR-3"),
         ("NIPR-4 catches hardcoded OneDrive", "engine/base.ps1", od_bad, "NIPR-4"),
         ("NIPR-4 catches hardcoded site URL", "engine/base.ps1", site_bad, "NIPR-4"),
