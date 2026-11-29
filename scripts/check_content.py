@@ -433,7 +433,10 @@ def ag_ci_covers_denylist(top):
     priv = r.stdout.strip() if r.returncode == 0 else ""
     if priv == "false":
         wf = os.path.join(top, ".github", "workflows", "check.yml")
-        return os.path.isfile(wf) and "check_content.py" in pathlib.Path(wf).read_text(encoding="utf-8", errors="replace")
+        if not os.path.isfile(wf):
+            return False
+        with open(wf, encoding="utf-8", errors="replace") as f:
+            return "check_content.py" in f.read()
     cfg = os.path.join(top, ".check")
     return priv == "true" and os.path.isfile(cfg) and WARN_OPTION in load_allow(top)
 

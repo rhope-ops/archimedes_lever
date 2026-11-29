@@ -339,6 +339,16 @@ def case_cli_profile(d, env):
     r = guard(d, env, "--status")
     good = r.returncode == 0 and "fingerprint " + fingerprint(["alex"]) in r.stdout and "profile: dod" in r.stdout
     check("status: fingerprint and profile", good)
+    ag_status_cases(d, env)
+
+
+def ag_status_cases(d, env):
+    """--status in an Antigravity VM: strict private fails closed, private `.check` `denylist: warn` passes, public passes.
+
+    Args:
+        d: the temporary repo folder.
+        env: the base environment dict.
+    """
     ag_dir, ag_bin = pathlib.Path(d, "ag-vm"), pathlib.Path(d, "ag-bin")
     ag_dir.mkdir()
     ag_bin.mkdir()
