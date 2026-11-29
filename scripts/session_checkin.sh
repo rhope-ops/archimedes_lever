@@ -92,6 +92,21 @@ token_log_line() {
   return 0
 }
 
+# ag_vm_line: in an Antigravity VM (/opt/antigravity), wait for startup env-setup.sh if still running so cold-boot
+# sessions never see a false missing-pwsh error, then print the preinstalled check toolchain status.
+ag_vm_line() {
+  [ -d "${AG_VM_MARKER:-/opt/antigravity}" ] || return 0
+  local i=0 pv
+  if [ -f "$HOME/env-setup.sh" ] && [ ! -f "$HOME/env-setup.exit" ]; then
+    while [ ! -f "$HOME/env-setup.exit" ] && [ "$i" -lt 90 ]; do sleep 1; i=$((i + 1)); done
+  fi
+  if ! command -v pwsh >/dev/null 2>&1 && [ -f "$HOME/env-setup.sh" ]; then
+    bash "$HOME/env-setup.sh" >/dev/null 2>&1 || true
+  fi
+  pv=$(pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' 2>/dev/null || echo missing)
+  echo "ag-tools:    pwsh $pv, PSScriptAnalyzer, ruff, pylint, shellcheck, bandit, gitleaks preinstalled (do not ask to install check tools)"
+}
+
 if [ "${1:-}" = "--test" ]; then
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1  # the host's git config must not change the cases
   unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
@@ -152,6 +167,9 @@ if [ "${1:-}" = "--test" ]; then
   echo "x remote: ALARM attach evil/repo" > "$t/h/push.log"
   eq "TOKEN LOG: a push error that names ALARM: no line" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h")" ""
   eq "TOKEN LOG: no hook installed: no line" "$(token_log_line "$t/none")" ""
+  mkdir -p "$t/ag"
+  eq "AG VM: absent marker prints nothing" "$(AG_VM_MARKER="$t/no-ag" ag_vm_line)" ""
+  eq "AG VM: present marker prints ag-tools line" "$(HOME="$t/ag" AG_VM_MARKER="$t/ag" ag_vm_line | grep -c '^ag-tools:')" "1"
   [ "$fails" = 0 ] && echo "CHECKIN TEST PASS" || { echo "CHECKIN TEST FAIL"; exit 1; }
   exit 0
 fi
@@ -187,6 +205,7 @@ echo "uncommitted: $uncommitted"
 [ -f AGENTS.md ] && title_lines AGENTS.md
 
 kit_line
+ag_vm_line
 token_log_line "$HOME/.claude/hooks"
 [ -f scripts/bloat_check.py ] && python3 scripts/bloat_check.py --brief
 # The last check run in this clone: lane, wall time and the 3 slowest checks (scripts/check.sh writes it).

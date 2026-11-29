@@ -54,6 +54,13 @@ def has_denylist():
     return check_content.denylist_source()[1] is not None
 
 
+def ag_ci_covers_denylist(root):
+    """True in an Antigravity VM when check.yml runs check_content.py (pre-push defers public-repo name checks to CI)."""
+    marker = os.environ.get("AG_VM_MARKER", "/opt/antigravity")
+    wf = pathlib.Path(root) / ".github" / "workflows" / "check.yml"
+    return os.path.isdir(marker) and wf.is_file() and "check_content.py" in wf.read_text(errors="replace")
+
+
 def messages(root):
     """The session-start lines this repo needs: KIT, FIRST USE and DENYLIST, plus a note for a check that failed.
 
@@ -87,7 +94,8 @@ def messages(root):
                    "follow docs/FIRST_USE.md: ask the Administrator its questions (in Claude Code, with the clickable "
                    "question dialog), then run scripts/bootstrap.sh with the answers.")
     try:
-        guard_without_list = ((root / ".check").is_file() or (root / ".pii-guard").is_file()) and not has_denylist()
+        guard_on = (root / ".check").is_file() or (root / ".pii-guard").is_file()
+        guard_without_list = guard_on and not has_denylist() and not ag_ci_covers_denylist(root)
     except Exception as e:
         guard_without_list = False
         out.append(f"first_use_check: denylist check skipped ({e})")
@@ -213,6 +221,15 @@ def project_cases(d, expect):
     pathlib.Path(d, ".check").write_text("denylist: warn\n")
     good = any("pushes only warn" in m for m in messages(d))
     print(("ok   " if good else "FAIL ") + "starter warn mode: DENYLIST says pushes only warn")
+    ag_dir = pathlib.Path(d, "mock-ag")
+    ag_dir.mkdir()
+    os.environ["AG_VM_MARKER"] = str(ag_dir)
+    expect("AG VM without check.yml still prints DENYLIST", kinds(), ["DENYLIST"])
+    wf = pathlib.Path(d, ".github", "workflows")
+    wf.mkdir(parents=True)
+    (wf / "check.yml").write_text("run: python3 scripts/check_content.py --require-denylist\n")
+    expect("AG VM with check.yml check_content.py suppresses DENYLIST nag", kinds(), [])
+    os.environ["AG_VM_MARKER"] = os.devnull + ".no-ag"
     pathlib.Path(d, ".check").unlink()
     expect("set-up project, guard off", kinds(), [])
     hook_cases(d, expect)
@@ -233,8 +250,9 @@ def self_test():
         print(("ok   " if good else "FAIL ") + f"{name}: {got}")
         ok = ok and good
 
-    saved = {k: os.environ.pop(k, None) for k in ("PII_GUARD_DENYLIST", "PII_GUARD_DENYLIST_FILE")}
+    saved = {k: os.environ.pop(k, None) for k in ("PII_GUARD_DENYLIST", "PII_GUARD_DENYLIST_FILE", "AG_VM_MARKER")}
     os.environ["PII_GUARD_DENYLIST_FILE"] = os.devnull + ".missing"
+    os.environ["AG_VM_MARKER"] = os.devnull + ".no-ag"
     try:
         with tempfile.TemporaryDirectory() as d:
             project_cases(d, expect)

@@ -400,18 +400,34 @@ def repo_root():
         return "."
 
 
+def ag_ci_covers_denylist(top):
+    """True in an Antigravity VM when check.yml runs check_content.py (pre-push defers public-repo name checks to CI)."""
+    marker = os.environ.get("AG_VM_MARKER", "/opt/antigravity")
+    wf = os.path.join(top, ".github", "workflows", "check.yml")
+    if not (os.path.isdir(marker) and os.path.isfile(wf)):
+        return False
+    with open(wf, encoding="utf-8", errors="replace") as f:
+        return "check_content.py" in f.read()
+
+
 def show_status():
     """--status: print the denylist source, entry count and fingerprint (never the names), and the tier.
 
     Returns:
-        The exit code: 0 when a denylist exists and the tier line is valid, else 1.
+        The exit code: 0 when a denylist (or AG VM CI coverage) exists and the tier line is valid, else 1.
     """
     _, src = denylist_source()
     deny = load_denylist()
     n = len(deny)
     top = repo_root()
-    print(f"denylist: {n} entries from {src}; fingerprint {fingerprint(deny)}" if src and n
-          else "denylist: none (" + MISSING_HELP + ")")
+    ag_ci = not (src and n) and ag_ci_covers_denylist(top)
+    if src and n:
+        print(f"denylist: {n} entries from {src}; fingerprint {fingerprint(deny)}")
+    elif ag_ci:
+        print("denylist: none locally (Antigravity VM: public-repo pushes check names in GitHub Actions check.yml; "
+              "do not ask for PII_GUARD_DENYLIST)")
+    else:
+        print("denylist: none (" + MISSING_HELP + ")")
     terms, tsrc = load_terms(), terms_source()[1]
     if terms:
         print(f"terms: {len(terms)} entries from {tsrc}; fingerprint {fingerprint(terms)}")
@@ -419,7 +435,7 @@ def show_status():
     print("profile: " + (prof if prof != "unknown" else "UNKNOWN (" + UNKNOWN_PROFILE + ")"))
     if scan.LOCAL or scan.LOCAL_ERROR:
         print("finders: " + (scan.LOCAL or "FAIL (" + scan.LOCAL_ERROR + ")"))
-    return 0 if n and prof != "unknown" and not scan.LOCAL_ERROR else 1
+    return 0 if (n or ag_ci) and prof != "unknown" and not scan.LOCAL_ERROR else 1
 
 
 def scan_targets(a, root, deny, allow, dod, revsets, terms=()):

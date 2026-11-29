@@ -69,9 +69,9 @@ if [ "$BS_OWNER" != "the Administrator" ]; then
   # "the Administrator" is an option, a role or a literal the script needs.
   # The list comes from the sync itself (COPY_FILES without NO_OWNER_RENAME), so it cannot fall behind it.
   mapfile -t kit_owner_files < <(python3 -c 'import os, sys; sys.path.insert(0, "scripts"); import sync_baseline as s; print("\n".join(f for f in s.COPY_FILES if f not in s.NO_OWNER_RENAME and os.path.isfile(f)))')
-  owner_files=("${files[@]}" "${kit_owner_files[@]}" .check docs/MAINTAINER_RUNBOOK.md docs/check-config-schema.md docs/fleet.md docs/github/README.md docs/account-skills/turn-summary/SKILL.md)  # kit-only text a project keeps
+  owner_files=("${files[@]}" "${kit_owner_files[@]}" .check GEMINI.md docs/MAINTAINER_RUNBOOK.md docs/check-config-schema.md docs/fleet.md docs/github/README.md docs/account-skills/turn-summary/SKILL.md)  # kit-only text a project keeps
   for f in "${owner_files[@]}"; do
-    perl -pi -e 'my $c = ucfirst $ENV{BS_OWNER}; s/\b([Tt])he Administrator\b/$1 eq "T" ? $c : $ENV{BS_OWNER}/ge' "$f"
+    [ -f "$f" ] && perl -pi -e 'my $c = ucfirst $ENV{BS_OWNER}; s/\b([Tt])he Administrator\b/$1 eq "T" ? $c : $ENV{BS_OWNER}/ge' "$f"
   done
 fi
 
@@ -101,12 +101,13 @@ fi
 
 # The Administrator's preferences template (PREFERENCES.md), the kit's file list (docs/FILES.md) and its tool list (docs/tools.md) live only in the template repo. The kit's license moves next to the docs: the copied scripts
 # stay under it, and the root LICENSE is the project's own choice (docs/FIRST_USE.md, question 6).
-rm -f -- PREFERENCES.md docs/FILES.md docs/tools.md
+rm -rf -- PREFERENCES.md docs/FILES.md docs/tools.md docs/fleet.md docs/account-skills docs/assets \
+  docs/brand/social-cards.json scripts/social_preview.py .github/workflows/release.yml
+# The kit's own review reports and archive describe the kit, not the project; docs/reviews/README.md stays.
+find docs/reviews -mindepth 1 ! -name 'README.md' -exec rm -rf -- {} + 2>/dev/null || true
 # The kit's state (.check.state.json: its last audit and time baselines) is the kit's own. The project starts with a
 # fresh file: the code standard adopted with no debt (the kit's code meets it), no audit yet and no time baselines.
 printf '%s\n' '{' ' "code_standard": {' '  "debt": {}' ' }' '}' > .check.state.json
-# The kit's own review reports describe the kit, not the project; docs/reviews/README.md stays.
-find docs/reviews -maxdepth 1 -name '20*.md' -delete 2>/dev/null || true
 # Projects do not stay in sync with the kit (the Administrator, 2026-11-13): the sync tools stay in the kit only.
 # The token log hook is installed from the kit by the cloud setup scripts (the Administrator, 2026-11-17).
 python3 scripts/sync_baseline.py --lock-here  # the kit lock (.check.lock) of the new project

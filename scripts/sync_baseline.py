@@ -117,7 +117,7 @@ COPY_FILES = ["scripts/session_checkin.sh", "scripts/stop_check.py", "scripts/ch
 # A file a project may tune: added when missing, replaced when the project's copy is an earlier kit version, else kept
 # (copy_state). (The kit's agent files are kit files since 2026-11-18: an old copy can restate a rule; a project adds
 # an agent of its own under its own name.)
-COPY_IF_MISSING = ["docs/FIRST_USE.md"]
+COPY_IF_MISSING = ["docs/FIRST_USE.md", "GEMINI.md"]
 # The DoD group (fleet v2 DEC 4): only when the project's .check has `dod-security: on`; added when missing, replaced when
 # the copy is an earlier kit version, else kept (never in the kit lock: a project tunes its own scan paths). ICF-Source has it off.
 DOD_FILES = ["SECURITY.md", ".github/dependabot.yml", ".github/workflows/security.yml"]
