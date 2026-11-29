@@ -339,6 +339,24 @@ def case_cli_profile(d, env):
     r = guard(d, env, "--status")
     good = r.returncode == 0 and "fingerprint " + fingerprint(["alex"]) in r.stdout and "profile: dod" in r.stdout
     check("status: fingerprint and profile", good)
+    ag_dir, ag_bin = pathlib.Path(d, "ag-vm"), pathlib.Path(d, "ag-bin")
+    ag_dir.mkdir()
+    ag_bin.mkdir()
+    gh_mock = ag_bin / "gh"
+    gh_mock.write_text("#!/bin/sh\nprintf '%s\\n' \"${MOCK_GH_PRIV:-true}\"\n")
+    gh_mock.chmod(0o755)
+    wf = pathlib.Path(d, ".github", "workflows")
+    wf.mkdir(parents=True)
+    (wf / "check.yml").write_text("run: python3 scripts/check_content.py --require-denylist\n")
+    subprocess.run(["git", "remote", "add", "origin", "https://github.com/example/pub.git"], cwd=d, check=True, capture_output=True)
+    ag_env = dict(env, AG_VM_MARKER=str(ag_dir), PATH=f"{ag_bin}:{env.get('PATH', '')}",
+                  PII_GUARD_DENYLIST="", PII_GUARD_DENYLIST_FILE=str(ag_dir / "missing"))
+    r_priv = guard(d, dict(ag_env, MOCK_GH_PRIV="true"), "--status")
+    r_pub = guard(d, dict(ag_env, MOCK_GH_PRIV="false"), "--status")
+    subprocess.run(["git", "remote", "remove", "origin"], cwd=d, check=True, capture_output=True)
+    shutil.rmtree(wf.parent)
+    check("status in AG VM: private repo fails closed (exit 1); public repo with check.yml passes (exit 0)",
+          r_priv.returncode == 1 and r_pub.returncode == 0 and "GitHub Actions check.yml" in r_pub.stdout)
 
 
 def case_cli_dod_files(d, env):

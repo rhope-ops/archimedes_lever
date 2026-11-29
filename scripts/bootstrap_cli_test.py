@@ -89,6 +89,7 @@ class BootstrapCli(unittest.TestCase):
         for gone in ("scripts/bootstrap.sh", "scripts/sync_baseline.py", "scripts/drift.py", "KIT_VERSION", "docs/FILES.md", "docs/tools.md",
                      "scripts/sync_test.py", "scripts/bootstrap_cli_test.py", "docs/threat-model.md",
                      "scripts/kit_package.py", "pyproject.toml", ".github/workflows/release.yml", "docs/reviews/archive-index.md",
+                     "docs/fleet.md", "docs/account-skills", "docs/assets",
                      "SECURITY.md", ".github/dependabot.yml", ".github/workflows/security.yml"):  # DoD group: key off
             self.assertFalse((self.path / gone).exists(), gone)
         self.assertTrue((self.path / "GEMINI.md").is_file(), "GEMINI.md")

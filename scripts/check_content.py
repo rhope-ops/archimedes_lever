@@ -75,7 +75,7 @@ a hook runs; a file that ends the process itself while it loads (os._exit) ends 
 The code is split into three modules next to this file: check_content.py (CLI and --hook), check_content_scan.py
 (patterns, finders, settings, word lists and scans), and check_content_test.py (--test).
 Prevents: a secret or personal datum (email, phone, ID number, key, listed name or term) reaches a commit, a push or an outgoing tool call
-Network: none (it runs local git read commands).
+Network: none in scans/hooks; in Antigravity VMs `/opt/antigravity`, `--status` checks `gh repo view <slug> --json isPrivate` (5 s timeout, fail closed).
 Writes: none (findings go to stdout or stderr; the self-test uses temporary folders).
 Credentials: none; it reads the name denylist and the terms list (environment variable or file) and never prints an entry.
 """
@@ -401,13 +401,33 @@ def repo_root():
 
 
 def ag_ci_covers_denylist(top):
-    """True in an Antigravity VM when check.yml runs check_content.py (pre-push defers public-repo name checks to CI)."""
+    """True in an Antigravity VM when check.yml runs check_content.py and origin is a confirmed public GitHub repo."""
     marker = os.environ.get("AG_VM_MARKER", "/opt/antigravity")
     wf = os.path.join(top, ".github", "workflows", "check.yml")
     if not (os.path.isdir(marker) and os.path.isfile(wf)):
         return False
     with open(wf, encoding="utf-8", errors="replace") as f:
-        return "check_content.py" in f.read()
+        if "check_content.py" not in f.read():
+            return False
+    try:
+        url = git("remote", "get-url", "origin", root=top).strip().rstrip("/")
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return False
+    gh_at = "git@" + "github.com"
+    for pfx in ("https://github.com/", gh_at + ":", "ssh://" + gh_at + "/"):
+        if url.startswith(pfx):
+            slug = re.sub(r"\.git$", "", url[len(pfx):])
+            break
+    else:
+        return False
+    if slug.count("/") != 1:
+        return False
+    try:
+        r = subprocess.run(["gh", "repo", "view", slug, "--json", "isPrivate", "--jq", ".isPrivate"],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0 and r.stdout.strip() == "false"
 
 
 def show_status():
