@@ -208,15 +208,18 @@ def ag_cases(d, expect):
     old_path = os.environ.get("PATH", "")
     os.environ["PATH"] = f"{ag_bin}:{old_path}"
     os.environ["AG_VM_MARKER"] = str(ag_dir)
+    os.environ["MOCK_GH_PRIV"] = "true"
+    expect("AG VM on private repo with .check denylist: warn suppresses DENYLIST nag", kinds(), [])
+    pathlib.Path(d, ".check").write_text("profile: dod\n")
     os.environ["MOCK_GH_PRIV"] = "false"
     expect("AG VM without check.yml still prints DENYLIST", kinds(), ["DENYLIST"])
     wf = pathlib.Path(d, ".github", "workflows")
     wf.mkdir(parents=True)
     (wf / "check.yml").write_text("run: python3 scripts/check_content.py --require-denylist\n")
     os.environ["MOCK_GH_PRIV"] = "true"
-    expect("AG VM on private repo keeps AG DENYLIST notice", kinds(), ["DENYLIST"])
-    good = any("non-public repo" in m and "environment menu" not in m for m in messages(d))
-    print(("ok   " if good else "FAIL ") + "AG VM private repo: DENYLIST gives AG-accurate guidance")
+    expect("AG VM on strict private repo keeps AG DENYLIST notice", kinds(), ["DENYLIST"])
+    expect("AG VM strict private repo gives AG-accurate guidance",
+           any("non-public repo" in m and "environment menu" not in m for m in messages(d)), True)
     os.environ["MOCK_GH_PRIV"] = "false"
     expect("AG VM on public repo with check.yml suppresses DENYLIST nag", kinds(), [])
     os.environ["PATH"] = old_path

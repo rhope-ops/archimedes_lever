@@ -401,21 +401,17 @@ def repo_root():
 
 
 def ag_ci_covers_denylist(top):
-    """True in an Antigravity VM when check.yml runs check_content.py and origin is a confirmed public GitHub repo.
+    """True in an Antigravity VM for public repos with check.yml CI or private repos with `.check` `denylist: warn`.
 
     Args:
         top: the repo root folder path.
 
     Returns:
-        True when Antigravity VM public-repo CI covers denylist checks, else False.
+        True when Antigravity VM denylist exemption applies (public CI or private `.check` `denylist: warn`), else False.
     """
     marker = os.environ.get("AG_VM_MARKER", "/opt/antigravity")
-    wf = os.path.join(top, ".github", "workflows", "check.yml")
-    if not (os.path.isdir(marker) and os.path.isfile(wf)):
+    if not os.path.isdir(marker):
         return False
-    with open(wf, encoding="utf-8", errors="replace") as f:
-        if "check_content.py" not in f.read():
-            return False
     try:
         url = git("remote", "get-url", "origin", root=top).strip().rstrip("/")
     except (subprocess.CalledProcessError, FileNotFoundError):
@@ -434,7 +430,12 @@ def ag_ci_covers_denylist(top):
                            capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return r.returncode == 0 and r.stdout.strip() == "false"
+    priv = r.stdout.strip() if r.returncode == 0 else ""
+    if priv == "false":
+        wf = os.path.join(top, ".github", "workflows", "check.yml")
+        return os.path.isfile(wf) and "check_content.py" in pathlib.Path(wf).read_text(encoding="utf-8", errors="replace")
+    cfg = os.path.join(top, ".check")
+    return priv == "true" and os.path.isfile(cfg) and WARN_OPTION in load_allow(top)
 
 
 def show_status():
@@ -451,8 +452,8 @@ def show_status():
     if src and n:
         print(f"denylist: {n} entries from {src}; fingerprint {fingerprint(deny)}")
     elif ag_ci:
-        print("denylist: none locally (Antigravity VM: public-repo pushes check names in GitHub Actions check.yml; "
-              "do not ask for PII_GUARD_DENYLIST)")
+        print("denylist: none locally (Antigravity VM: covered by public GitHub Actions check.yml or private .check "
+              "denylist: warn; do not ask for PII_GUARD_DENYLIST)")
     else:
         print("denylist: none (" + MISSING_HELP + ")")
     terms, tsrc = load_terms(), terms_source()[1]
