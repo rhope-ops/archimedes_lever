@@ -117,6 +117,32 @@ def case_steps():
     assert findings(tabbed) == [], findings(tabbed)
 
 
+def case_jargon():
+    """Developer-jargon lint: flags raw tokens in numbered human steps, skips non-steps and explicit dev reference docs."""
+    tokens = (
+        "Expected ETag", "ETag conflict", "0x100", "@{triggerOutputs()?['body/ID']}", "@triggerBody()",
+        "Disconnect-PnPOnline", "ReadSecurity", "WriteSecurity", "ClientFormCustomFormatter",
+    )
+    for tok in tokens:
+        assert kinds(step(f"Check `{tok}` in the box. You see the form.")) == ["jargon"], tok
+        assert kinds(step(f"Check {tok} in the box. You see the form.")) == ["jargon"], tok
+    prose = (
+        "# Setup\n\nNotes on `Expected ETag`, `ETag conflict`, `0x100`, `@{triggerOutputs`, `@triggerBody()`,\n"
+        "`Disconnect-PnPOnline`, `ReadSecurity`, `WriteSecurity`, and `ClientFormCustomFormatter`.\n\n"
+        "- Do not mention `ReadSecurity` in a bullet.\n\n"
+        "1. Open **Settings**. You see the settings page.\n"
+        "2. Click **Save**. You see **Saved**.\n"
+    )
+    assert findings(prose) == [], findings(prose)
+    facts_with_jargon = "The fields:\n\n1. `ReadSecurity` controls list reads.\n2. `WriteSecurity` controls list writes.\n"
+    assert findings(facts_with_jargon) == [], findings(facts_with_jargon)
+    dev_step = step("Run `Disconnect-PnPOnline` and check `Expected ETag`. You see the prompt.")
+    assert findings(dev_step, "docs/developer-reference.md") == [], "dev reference filename skips jargon"
+    assert findings(dev_step, "docs/reference/sharepoint-api.md") == [], "reference/ folder skips jargon"
+    assert findings("<!-- developer-reference -->\n\n" + dev_step, "docs/internals.md") == [], "marker skips jargon"
+    assert findings("# SharePoint API Reference\n\n" + dev_step, "docs/internals.md") == [], "dev H1 skips jargon"
+
+
 def case_html_and_globs():
     """The HTML parser (code and bold are one word, a local link is a pointer) and the glob form."""
     page = ("<ol><li>Click <b>Restore</b>. You see the card <code>Restore code</code>.</li>"
@@ -249,6 +275,7 @@ def run():
     """
     try:
         case_steps()
+        case_jargon()
         case_html_and_globs()
         repo_cases()
     except AssertionError as err:
@@ -274,6 +301,10 @@ class CheckInstructionsTest(unittest.TestCase):
     def test_steps(self):
         """The step reader and each finding on Markdown steps."""
         case_steps()
+
+    def test_jargon(self):
+        """Developer-jargon lint on human steps vs non-steps and dev reference docs."""
+        case_jargon()
 
     def test_html_and_globs(self):
         """HTML lists and the path globs."""
