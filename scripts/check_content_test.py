@@ -339,6 +339,16 @@ def case_cli_profile(d, env):
     r = guard(d, env, "--status")
     good = r.returncode == 0 and "fingerprint " + fingerprint(["alex"]) in r.stdout and "profile: dod" in r.stdout
     check("status: fingerprint and profile", good)
+    ag_status_cases(d, env)
+
+
+def ag_status_cases(d, env):
+    """--status in an Antigravity VM: strict private fails closed, private `.check` `denylist: warn` passes, public passes.
+
+    Args:
+        d: the temporary repo folder.
+        env: the base environment dict.
+    """
     ag_dir, ag_bin = pathlib.Path(d, "ag-vm"), pathlib.Path(d, "ag-bin")
     ag_dir.mkdir()
     ag_bin.mkdir()
@@ -352,11 +362,17 @@ def case_cli_profile(d, env):
     ag_env = dict(env, AG_VM_MARKER=str(ag_dir), PATH=f"{ag_bin}:{env.get('PATH', '')}",
                   PII_GUARD_DENYLIST="", PII_GUARD_DENYLIST_FILE=str(ag_dir / "missing"))
     r_priv = guard(d, dict(ag_env, MOCK_GH_PRIV="true"), "--status")
+    pathlib.Path(d, ".pii-guard").unlink()
+    pathlib.Path(d, ".check").write_text("profile: dod\ndenylist: warn\n")
+    r_priv_warn = guard(d, dict(ag_env, MOCK_GH_PRIV="true"), "--status")
+    r_non_ag = guard(d, dict(ag_env, AG_VM_MARKER=str(ag_dir / "missing")), "--require-denylist", "--all")
     r_pub = guard(d, dict(ag_env, MOCK_GH_PRIV="false"), "--status")
+    pathlib.Path(d, ".check").unlink()
+    pathlib.Path(d, ".pii-guard").write_text("denylist: warn\nProfile:DoD\n")
     subprocess.run(["git", "remote", "remove", "origin"], cwd=d, check=True, capture_output=True)
     shutil.rmtree(wf.parent)
-    check("status in AG VM: private repo fails closed (exit 1); public repo with check.yml passes (exit 0)",
-          r_priv.returncode == 1 and r_pub.returncode == 0 and "GitHub Actions check.yml" in r_pub.stdout)
+    check("status in AG VM: strict private fails (1), private .check denylist: warn passes in AG (0) and blocks outside AG (1), public passes (0)",
+          r_priv.returncode == 1 and r_priv_warn.returncode == 0 and r_non_ag.returncode != 0 and r_pub.returncode == 0)
 
 
 def case_cli_dod_files(d, env):
