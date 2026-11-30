@@ -329,7 +329,8 @@ def scan_write(name, tool_input, full, root, deny, allow, dod, terms):
             return [(path, 0, "blocked", BLOCKED)]
     # New text is scanned also under a `skip:` line: the line could be new in this working tree, and the push scan of
     # the pull request reads the skip lines of the base. A skipped reference file is changed by the Administrator's request.
-    return scan_text("\n".join(new), "new text", deny, allow, dod, terms)
+    # The file path, when there is one, so a kind with a test-file exemption (sitepath) sees it.
+    return scan_text("\n".join(new), rel or "new text", deny, allow, dod, terms)
 
 
 def verdict(found, tool):
