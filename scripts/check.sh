@@ -192,6 +192,7 @@ selftest check_content scripts/check_content.py scripts/check_content_scan.py sc
 # The IMMUTABLE NIPR guard (AGENTS.md "IMMUTABLE NIPR code safety"; DEC-NIPR): its self-test always; its scan where .check has
 # `nipr-safe: on` or `dod-security: on` (below).
 selftest nipr_guard scripts/nipr_guard.py -- python3 scripts/nipr_guard.py --test
+selftest review_record scripts/check_review_record.py -- python3 scripts/check_review_record.py --test
 # A project's own extension files (the kit has none): each proves itself when it has a self-test. The deps are the
 # file, its sibling files (for example its test cases: scripts/check_content_local_test.py) and the kit files it extends.
 # extension NAME FILE [KIT FILES IT EXTENDS...]: run "python3 FILE --test" when its code names "--test" (not only a comment); else a SKIP line

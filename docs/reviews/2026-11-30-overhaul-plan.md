@@ -8,9 +8,9 @@ Models and size: Opus lead and reviewers, Sonnet workers for the project syncs; 
 
 | # | Work | Lane | State |
 |---|---|---|---|
-| 0 | GEMINI.md points Antigravity at the pinned account preferences (kit #249, anax #235, ion #169, kanon #282, schima #20) | C | kit, ion, schima, kanon merged 2026-11-30; anax waits on CI after a base merge |
-| 1 | Cloud environment setup script: gitleaks, shellcheck-py, bandit, pylint (4 full-lane steps SKIP today in every repo) | environment approval | open |
-| 2 | Kit rule texts, exact text in the pull request: lane C split (below); branch clean-up rule (below); review-record check (CI fails a pull request with no `Review:` line); caps (below); a `branch-cleanup.yml` workflow that applies the branch rule on GitHub | C | open |
+| 0 | GEMINI.md points Antigravity at the pinned account preferences (kit #249, anax #235, ion #169, kanon #282, schima #20) | C | done 2026-11-30: all 5 merged (merge commits) and on origin/main |
+| 1 | Cloud environment setup script: gitleaks, shellcheck-py, bandit, pylint (4 full-lane steps SKIP today in every repo) | environment approval | done 2026-11-30: saved to the "Work" environment; kit lane 31 -> 35 passed here; unproven until a fresh session |
+| 2 | Kit rule texts, exact text in the pull request: lane C split (below); branch clean-up rule (below); review-record check (CI fails a pull request with no `Review:` line); caps (below); a `branch-cleanup.yml` workflow that applies the branch rule on GitHub | C | in progress: one pull request (this step) |
 | 3 | Name list from a private repo: `check_content.py` fetches names and terms when the environment variable is missing, keeps them out of the workspace, fails closed; remove the two Antigravity special cases (16.0.3, 16.0.4) | C | open |
 | 4 | Antigravity pack: `.agents/skills` link to `.claude/skills`; idempotent `scripts/ag_setup.sh` named in GEMINI.md; GEMINI.md kit-locked with a project part; a check that the pinned preference commit is the latest PREFERENCES.md change | C | open |
 | 5 | Sync to anax, ion, kanon, schima; replace the 10 leftover "Maintainer" lines (hard rule "Role titles") | C, then auto under step 2 | open |

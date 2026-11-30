@@ -107,12 +107,12 @@ COPY_FILES = ["scripts/session_checkin.sh", "scripts/stop_check.py", "scripts/ch
               "docs/code-standard.md", "scripts/git-hooks/pre-push",
               "scripts/fulcrum_palette.py", "docs/brand/fulcrum.json", "docs/brand/fulcrum.css", "scripts/build_site.py",
               ".claude/skills/delegate/SKILL.md", ".claude/skills/audit/SKILL.md", ".claude/skills/project-log/SKILL.md",
-              ".claude/rule-tests.md", ".github/workflows/check.yml",
+              ".claude/rule-tests.md", ".github/workflows/check.yml", ".github/workflows/branch-cleanup.yml",
               ".claude/skills/deliver/SKILL.md", ".claude/skills/personal-data/SKILL.md", ".claude/skills/rule-change/SKILL.md",
               ".claude/skills/data-change/SKILL.md", ".claude/skills/verify/SKILL.md", ".claude/skills/verify/measure.mjs",
               ".claude/skills/handoff/SKILL.md",
               ".claude/skills/kit-update/SKILL.md", ".claude/skills/instructions/SKILL.md",
-              "scripts/check_instructions.py", "scripts/check_instructions_test.py", "scripts/nipr_guard.py",
+              "scripts/check_instructions.py", "scripts/check_instructions_test.py", "scripts/nipr_guard.py", "scripts/check_review_record.py",
               ".claude/agents/worker.md", ".claude/agents/scout.md", ".claude/agents/reviewer.md"]
 # A file a project may tune: added when missing, replaced when the project's copy is an earlier kit version, else kept
 # (copy_state). (The kit's agent files are kit files since 2026-11-18: an old copy can restate a rule; a project adds

@@ -33,8 +33,8 @@ Usage:
 It measures:
     session load  bytes and ~tokens (bytes / 4) of what every session loads: AGENTS.md, CLAUDE.md,
                   docs/NEXT_PROMPT.md, the `audit-start-read:` files, and the skill and agent names and descriptions.
-                  Caps for every repo (KIT_CAPS; a project can lower one, never raise it): 5,500 tokens (warning at
-                  5,000) and 200 lines of AGENTS.md; over a cap fails --rules
+                  Caps for every repo (KIT_CAPS; a project can lower one, never raise it): 200 lines and 5,000 tokens
+                  of AGENTS.md and 50 rule bullets in it (warning 40) fail --rules; the session load warns at 5,000 and 5,500
     third-party   the names and descriptions of the skills and agents that `.check` names in `audit-third-party:`
                   lines: counted apart from the session load, against their own kit cap of 1,500 tokens (the Administrator,
                   2026-11-20); over it fails --rules
@@ -822,18 +822,26 @@ def _census_rules_report(root, cfg, gate=False):
     problems = []
     if n_lines > b["rules_file_lines"]:
         problems.append(f"{RULES_FILE} over the line cap ({n_lines} > {b['rules_file_lines']})")
+    n_tok, n_rules = len(text.encode("utf-8")) // 4, len(kit) + len(project)
+    if n_tok > b["rules_file_tokens"]:
+        problems.append(f"{RULES_FILE} over the token cap (~{n_tok:,} > {b['rules_file_tokens']:,})")
+    if n_rules > b["rules_total"]:
+        problems.append(f"{n_rules} rule bullets in {RULES_FILE} (cap {b['rules_total']})")
+    elif n_rules > b["rules_total_warn"]:
+        out.append(f"WARN  {n_rules} rule bullets in {RULES_FILE} (warning {b['rules_total_warn']}, cap {b['rules_total']})")
     if cfg.get("third_party"):
         third = listing_bytes(root, cfg["third_party"])[1] // 4
         out[0] += f" · third-party ~{third:,} tokens (cap {b['third_party_tokens']:,})"
         if third > b["third_party_tokens"]:
             problems.append(f"third-party skills and agents over their cap (~{third:,} > {b['third_party_tokens']:,} "
                             "tokens: the `audit-third-party` entries in .check)")
+    # The session load only warns (the Administrator, 2026-11-30): no source supports a per-repo token cap.
     if load > b["session_load_tokens"]:
-        problems.append(f"session load over the cap (~{load:,} > {b['session_load_tokens']:,} tokens: the start-read files "
-                        "plus the skill and agent descriptions)")
+        out.append(f"WARN  session load ~{load:,} tokens is over {b['session_load_tokens']:,}: trim when it is cheap "
+                   "(the start-read files plus the skill and agent descriptions)")
     elif load > b["session_load_warn_tokens"]:
         out.append(f"WARN  session load ~{load:,} tokens is over the warning ({b['session_load_warn_tokens']:,}); trim before the cap")
-    # The bullet counts only warn (the Administrator, 2026-11-18): the line and load caps are the limits.
+    # The section bullet counts only warn (the Administrator, 2026-11-18); the total is capped above (2026-11-30).
     if len(kit) > b["rules"]:
         out.append(f"WARN  {len(kit)} rule bullets (guide {b['rules']})")
     if len(project) > b["project_rules"]:

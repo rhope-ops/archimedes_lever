@@ -85,10 +85,13 @@ AUDIT_DEFAULTS = {"every_days": 14, "every_commits": 300, "start_read": [], "ign
                   "budgets": {"session_load_tokens": 5500, "session_load_warn_tokens": 5000, "rules_file_lines": 200,
                               "third_party_tokens": 1500,
                               "handoff_lines": 40, "file_kb": 500, "duplicate_lines": 20, "rules": 28,
-                              "project_rules": 15}}
+                              "project_rules": 15, "rules_file_tokens": 5000, "rules_total": 50,
+                              "rules_total_warn": 40}}
 # The Administrator's caps for every repo (2026-11-18; third_party_tokens 2026-11-20; session load 5,500, warning 5,000: 2026-11-21):
-# a project can lower one, never raise it.
-KIT_CAPS = ("session_load_tokens", "session_load_warn_tokens", "rules_file_lines", "third_party_tokens")
+# a project can lower one, never raise it. Research caps (the Administrator, 2026-11-30, docs/reviews/2026-11-30-overhaul-plan.md):
+# AGENTS.md 5,000 tokens, 50 rule bullets in all (warning 40); the session load only warns.
+KIT_CAPS = ("session_load_tokens", "session_load_warn_tokens", "rules_file_lines", "third_party_tokens",
+            "rules_file_tokens", "rules_total")
 CODE_LISTS = ("include", "exclude", "generated", "paste")
 AUDIT_LISTS = ("ignore", "start_read", "duplicate_ignore", "third_party", "instructions")
 FEATURE_KEYS = ("dod-security", "nipr-safe")

@@ -480,8 +480,14 @@ def caps_and_paths_cases(bloat, ro, caps):
     assert not problems and sum(r.startswith("WARN  ") and "rule bullets (guide" in r for r in rows) == 2, "the bullet counts only warn"
     tight = {"budgets": {**caps["budgets"], "rules_file_lines": 3, "session_load_tokens": 5}}
     rows, problems = bloat.rules_report(ro, tight)
-    assert len(problems) == 2 and "over the line cap (10 > 3)" in problems[0] and "session load over the cap" in problems[1], \
-        "the line cap and the load cap fail"
+    assert len(problems) == 1 and "over the line cap (10 > 3)" in problems[0], "the line cap fails"
+    assert any(r.startswith("WARN  session load") for r in rows), "the load cap only warns (2026-11-30)"
+    tight = {"budgets": {**caps["budgets"], "rules_file_tokens": 5, "rules_total": 4}}
+    problems = bloat.rules_report(ro, tight)[1]
+    assert any("over the token cap" in p for p in problems) and any("5 rule bullets" in p for p in problems), \
+        "the AGENTS.md token cap and the rule-bullet cap fail"
+    rows = bloat.rules_report(ro, {"budgets": {**caps["budgets"], "rules_total_warn": 4}})[0]
+    assert any("5 rule bullets in AGENTS.md (warning 4" in r for r in rows), "the rule-bullet warning warns"
     warned = {"budgets": {**caps["budgets"], "session_load_warn_tokens": 5}}
     assert any("over the warning" in r for r in bloat.rules_report(ro, warned)[0]) and not bloat.rules_report(ro, warned)[1], "the load warning only warns"
     settings(ro, "audit-budget-rules_file_lines: 50\naudit-ignore: ref/**\n")
