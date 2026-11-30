@@ -11,7 +11,7 @@ Inputs: docs/brand/marks/marks.json (one entry per mark: name, tile centre) and 
 the master drawn and reviewed on the Logo Studies canvas to the Rho family standard. Only the master is drawn by hand.
 Outputs, beside the master: <mark>-usaf.svg (colour swap), <mark>-black.svg and <mark>-white.svg (one colour; white has no
 phrase), <mark>-small-fulcrum.svg and <mark>-small-usaf.svg (disc, ring and symbol only, for displays under 64 px), and
-<mark>-app-blue.svg, <mark>-app-cream.svg, <mark>-app-ink.svg (letter tiles: blue default, cream light, ink dark).
+<mark>-app-blue.svg and <mark>-app-cream.svg (letter tiles: blue = default and dark mode, cream = light mode).
 PNG (--png): the full marks at 512 and 1024 px, the small marks at 16, 24, 32 and 48 px, the tiles at 16 to 512 px.
 Network: none. Writes: docs/brand/marks/ (--write) and DIR (--png) only. Credentials: none.
 """
@@ -27,8 +27,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MARKS = ROOT / "docs/brand/marks"
 DISC, RING, ACCENT, DOTS, GOLD = "#15171D", "#F3EEE4", "#E4572E", "#5A5E6A", "#D4AF37"
 USAF = {DISC: "#00308F", RING: "#FFFFFF", ACCENT: "#FFCD00", GOLD: "#FFCD00", DOTS: "#FFFFFF"}
-# Tile palettes (standard app_logo; the Administrator, 2026-11-30): (background, letter).
-TILES = {"blue": ("#00308F", "#FFFFFF"), "cream": (RING, DISC), "ink": (DISC, RING)}
+# Tile palettes (the Administrator, 2026-11-30): blue = default and dark mode, cream = light mode; (background, letter).
+# No ink tile: ink is almost invisible on the blue header bands most apps use.
+TILES = {"blue": ("#00308F", "#FFFFFF"), "cream": (RING, DISC)}
 TILE_SCALE = 1.92274  # one family scale, set by Core's capital omega: 0.96137 of the 256 px tile grid, here on 512
 TILE_CORNER = 96
 HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="%s">'
@@ -290,7 +291,7 @@ def self_test():
         'd="M3 3"' not in white and 'd="M4 4"' not in white and white.count("<g") == white.count("</g>") and 'fill="#FFFFFF" mask="url(#m-t-notext-white)"' in white,
         'd="M1 1"' not in small and 'r="3.0"' not in small and small.count('d="M2 2"') == 2,
         cream.count('d="M2 2"') == 1 and 'fill="%s"' % RING in cream and 'fill="%s" stroke="%s"' % (DISC, DISC) in cream,
-        len(files) == 8,
+        len(files) == 7,
     ]
     with tempfile.TemporaryDirectory() as tmp:
         d = pathlib.Path(tmp)
@@ -298,7 +299,7 @@ def self_test():
         (d / "t" / "t-fulcrum.svg").write_text(master, encoding="utf-8")
         (d / "marks.json").write_text(json.dumps({"marks": {"t": {"name": "T", "tile_centre": [256, 256]}}}),
                                       encoding="utf-8")
-        checks.append(len(check(d)) == 8)
+        checks.append(len(check(d)) == 7)
         write(d)
         checks.append(check(d) == [])
     print("MARKS TEST %s" % ("PASS" if all(checks) else "FAIL %s" % checks))
