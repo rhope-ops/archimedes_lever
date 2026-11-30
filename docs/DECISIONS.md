@@ -10,6 +10,7 @@ Newest first. "By" = the owner for a decision; "Agent" for a recommendation the 
 
 | Date | Decision | By | Replaces |
 |---|---|---|---|
+| 2026-11-30 | The kit content check allows the GenAI host the kit rule "Data boundary" names, in every DoD repo (kit 19.0.2); the projects' own `.check` lines for it become redundant and go in the next sync. Scope: the kit and every DoD project. | the Administrator | per-repo `.check` allow line for that host |
 | 2026-11-30 | AGENTS.md token cap 5,000 -> 5,500 (question dialog "Raise cap to 5,500"), because the Data boundary hard rule put anax (~5,106), kanon (~5,097) and ion (~5,024) over 5,000. Scope: every repo (KIT_CAPS). | the Administrator | AGENTS.md cap 5,000 (2026-11-30) |
 | 2026-11-30 | Data boundary changes during the run: GenAI.mil added; site paths `<site>` in text and `example` in code, other invented names in tests only; content-check kind `sitepath`; the e-mail exception adds "An agent that reads such an e-mail uses only its body and never repeats its sender or recipient lines." Scope: the kit and every DoD project. | the Administrator | — |
 | 2026-11-30 | One Data boundary hard rule in the kit for every repo with `dod-security: on` or `nipr-safe: on` (exact text in docs/reviews/2026-11-30-data-boundary-plan.md); the same e-mail exception everywhere (round intake, tooling, learning; masked values only; no end date); the projects drop their own copies. Scope: the kit and every DoD project. | the Administrator | ion, kanon and schima "Data boundary", anax "DoD365 boundary" |

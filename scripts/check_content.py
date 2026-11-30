@@ -54,6 +54,7 @@ Checks:
     blocked    a tracked, pushed or named file that a `block:` line names
 DoD checks (only with `profile: dod`):
     milhost    a host name in the US military top-level domain (also inside a URL), and the DoD cloud hosts in MILHOST
+               (not the hosts the kit rules name, KIT_ALLOWED_HOSTS: GenAI in the military domain)
     marking    controlled-information and classification banner marks (the list: MARKING; a phrase mark also over two lines)
     dodid      10 digits next to a DoD ID keyword (the list: DODID; the keyword and number also over two lines)
     sitepath   a SharePoint site path (host/sites/NAME or host/teams/NAME) whose NAME is not `<site>` or `example`;
