@@ -4,7 +4,7 @@ Approval: Administrator message, 2026-11-30, "yes to all your recommendations" (
 Scope: the kit brand files, the Logo Studies canvas, Google Drive › Logos, and the app tile files in the 6 app repos.
 
 Decisions in this plan:
-- Cream tile: ink letter #15171D on cream #F3EEE4. Manifest `logo` = cream tile, `logoDark` = ink tile; blue tile = taskbar, shortcut and favicon.
+- Cream tile: ink letter #15171D on cream #F3EEE4. Manifest `logo` = cream tile, `logoDark` = ink tile (Anax keeps 2 slots; the Administrator, 2026-11-30); blue = the default outside the apps (README, web, Drive, favicon).
 - Item 1 scope (drift noted to the Administrator): the script derives every version from each hand-drawn Fulcrum master; it does not redraw masters from geometry.
 
 | Step | Work | Lane | Proof |

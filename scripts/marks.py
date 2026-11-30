@@ -63,24 +63,32 @@ def text_group(inner):
     Returns:
         A tuple (inner without the phrase, the phrase).
     """
-    found = []
-
-    def cut(m):
-        # Keep the removed phrase element and drop it from the text.
-        found.append(m.group(0))
-        return ""
-    rest = re.sub(r'<g [^>]*fill="%s"[^>]*>.*?</g>|<path [^>]*fill="%s"[^>]*>(?:</path>)?' % (GOLD, GOLD), cut, inner,
-                  flags=re.S)
-    return rest, "".join(found)
+    found, rest = [], inner
+    m = re.search(r'<g [^>]*fill="%s"[^>]*>' % GOLD, rest)
+    if m:  # the phrase group: cut to its own </g>, counting nested groups
+        depth, pos = 0, m.start()
+        for t in re.finditer(r"<(/?)g\b[^>]*?(/?)>", rest[m.start():]):
+            depth += 0 if t.group(2) else (-1 if t.group(1) else 1)
+            if depth == 0:
+                pos = m.start() + t.end()
+                break
+        found.append(rest[m.start():pos])
+        rest = rest[:m.start()] + rest[pos:]
+    loose = r'<path [^>]*fill="%s"[^>]*?(?:/>|>(?:</path>)?)' % GOLD
+    found += re.findall(loose, rest)
+    return re.sub(loose, "", rest), "".join(found)
 
 
 def symbol_pair(inner):
-    """Return the symbol's clear-space element and the symbol element: the last two elements filled disc then ring."""
-    elems = re.findall(r"<(?:path|g)\b[^>]*>(?:.*?</(?:path|g)>)?", inner, flags=re.S)
-    for i in range(len(elems) - 1, 0, -1):
-        if 'fill="%s"' % RING in elems[i] and 'fill="%s"' % DISC in elems[i - 1]:
-            return elems[i - 1], elems[i]
-    raise ValueError("no symbol pair (a disc-filled element followed by a ring-filled one)")
+    """Return the symbol's clear-space path and the symbol path: two neighbouring paths with the same outline,
+    filled disc then ring (the standard's 1u clear space under the symbol). Fails when there is not exactly one."""
+    elems = re.findall(r"<path\b[^>]*?(?:/>|>(?:</path>)?)", inner)
+    outline = lambda e: re.sub(r' (?:fill|stroke|stroke-width)="[^"]*"', "", e)  # noqa: E731 (shape without colours)
+    pairs = [(a, b) for a, b in zip(elems, elems[1:])
+             if 'fill="%s"' % DISC in a and 'fill="%s"' % RING in b and outline(a) == outline(b)]
+    if len(pairs) != 1:
+        raise ValueError("expected one symbol pair (the same path filled disc, then ring), found %d" % len(pairs))
+    return pairs[0]
 
 
 def defs_of(inner):
@@ -213,8 +221,11 @@ def write(marks_dir=MARKS):
 
 def check(marks_dir=MARKS):
     """Return the list of derived files that are missing or differ from the master."""
-    stale = [str(p.relative_to(marks_dir)) for p, t in plan(marks_dir).items()
+    files = plan(marks_dir)
+    stale = [str(p.relative_to(marks_dir)) for p, t in files.items()
              if not p.is_file() or p.read_text(encoding="utf-8") != t]
+    stale += ["%s (not derived from a master: remove it)" % p.relative_to(marks_dir) for p in sorted(marks_dir.glob("*/*.svg"))
+              if p not in files and not p.name.endswith("-fulcrum.svg")]
     print("MARKS CHECK %s" % ("PASS" if not stale else "FAIL: stale, run --write: " + ", ".join(stale)))
     return stale
 
@@ -250,6 +261,8 @@ def render(out_dir, marks_dir=MARKS):
         code = subprocess.run(["node", "-e", RENDER_JS, f.name], check=False).returncode
     except FileNotFoundError:
         code = 1
+    finally:
+        pathlib.Path(f.name).unlink()
     print("MARKS rendered %d PNG files into %s" % (len(jobs), out_dir) if code == 0 else "MARKS render failed")
     return code
 
@@ -266,7 +279,7 @@ def self_test():
         '<g fill="%s" fill-opacity="1.0"><circle cx="70" cy="256" r="3.0"></circle></g>'
         '<path d="M1 1" fill="%s"></path>'
         '<path d="M2 2" fill="%s" stroke="%s"></path><path d="M2 2" fill="%s" stroke="%s"></path>'
-        '<g fill="%s" aria-hidden="true"><path d="M3 3"></path></g>') % (
+        '<g fill="%s" aria-hidden="true"><g><path d="M3 3"></path></g><path d="M4 4"></path></g>') % (
             DISC, RING, DOTS, ACCENT, DISC, DISC, RING, RING, GOLD))
     files = derive("t", {"name": "T", "tile_centre": [256, 256]}, master)
     usaf, black, white = files["t-usaf.svg"], files["t-black.svg"], files["t-white.svg"]
@@ -274,7 +287,7 @@ def self_test():
     checks = [
         DISC not in usaf and 'fill-opacity="0.75"' in usaf and "#FFCD00" in usaf,
         'fill="#FFFFFF"' in black and 'd="M3 3"' in black and RING not in black and "<mask" not in black,
-        'd="M3 3"' not in white and 'fill="#FFFFFF" mask="url(#m-t-notext-white)"' in white,
+        'd="M3 3"' not in white and 'd="M4 4"' not in white and white.count("<g") == white.count("</g>") and 'fill="#FFFFFF" mask="url(#m-t-notext-white)"' in white,
         'd="M1 1"' not in small and 'r="3.0"' not in small and small.count('d="M2 2"') == 2,
         cream.count('d="M2 2"') == 1 and 'fill="%s"' % RING in cream and 'fill="%s" stroke="%s"' % (DISC, DISC) in cream,
         len(files) == 8,
