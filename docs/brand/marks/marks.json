@@ -1,55 +1,11 @@
 {
   "_about": "Brand marks: one Fulcrum master per mark (drawn on the Logo Studies canvas to the Rho family standard); scripts/marks.py derives every other version. tile_centre: the centre of the symbol's ink box on the 512 px mark grid (from the approved app tiles, 2026-11-29). element_scale: the size of the element tile's mark about the centre (default 1.13 in scripts/marks.py). Sigma's tile_centre is the centre of its bowl (v3, 2026-11-30).",
   "marks": {
-    "core": {
-      "name": "Core",
-      "project": "the kit (family set only)",
-      "tile_centre": [
-        256.0,
-        256.0
-      ]
-    },
-    "rho": {
-      "name": "Rho",
-      "project": "Anax",
-      "tile_centre": [
-        261.4,
-        256.0
-      ]
-    },
-    "gamma": {
-      "name": "Gamma",
-      "project": "Ion (33-332.Z)",
-      "tile_centre": [
-        256.0,
-        256.0
-      ]
-    },
-    "sigma": {
-      "name": "Sigma",
-      "project": "Schima",
-      "tile_centre": [
-        256.2,
-        254.7
-      ],
-      "element_scale": 1.09
-    },
-    "delta": {
-      "name": "Delta",
-      "project": "Kanon (90-161.Z)",
-      "tile_centre": [
-        256.0,
-        256.0
-      ],
-      "element_scale": 0.98
-    },
-    "epsilon": {
-      "name": "Epsilon",
-      "project": "ICF and Sofos",
-      "tile_centre": [
-        256.0,
-        256.0
-      ]
-    }
+    "core": {"name": "Core", "project": "the kit (family set only)", "tile_centre": [256.0, 256.0]},
+    "rho": {"name": "Rho", "project": "Anax", "tile_centre": [261.4, 256.0]},
+    "gamma": {"name": "Gamma", "project": "Ion (33-332.Z)", "tile_centre": [256.0, 256.0]},
+    "sigma": {"name": "Sigma", "project": "Schima", "tile_centre": [256.2, 254.7], "element_scale": 1.09},
+    "delta": {"name": "Delta", "project": "Kanon (90-161.Z)", "tile_centre": [256.0, 256.0], "element_scale": 0.98},
+    "epsilon": {"name": "Epsilon", "project": "ICF and Sofos", "tile_centre": [256.0, 256.0]}
   }
 }

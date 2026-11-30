@@ -227,6 +227,15 @@ def element_tile(name, inner, palette, scale):
     bg, letter, edge, accent = TILES[palette]
     rest, _ = text_group(inner)
     rest = strip_dots(rest.replace(disc_and_ring(inner), ""))
+    rest = re.sub(r'<g [^>]*>\s*</g>', "", rest)  # groups left empty by the dots cut
+    if DOTS in rest:
+        raise ValueError("%s: a dot is left in the element tile (a dots group shape strip_dots does not cut)" % name)
+    # Key each id to this tile, so several tiles on one page never share a mask or clip id.
+    suffix = "-%s-el-%s" % (re.sub(r"\W+", "", name.lower()), palette)
+    for ident in set(re.findall(r'\bid="([^"]+)"', rest)):
+        rest = re.sub(r'\bid="%s"' % re.escape(ident), 'id="%s%s"' % (ident, suffix), rest)
+        rest = rest.replace("url(#%s)" % ident, "url(#%s%s)" % (ident, suffix))
+        rest = rest.replace('href="#%s"' % ident, 'href="#%s%s"' % (ident, suffix))
     defs = defs_of(rest)
     body = swap(rest.replace(defs, "") if defs else rest, {DISC: bg, RING: letter, ACCENT: accent, GOLD: accent})
     out = ('%s%s<g transform="translate(256 256) scale(%s) translate(-256 -256)">%s</g>'
@@ -348,7 +357,7 @@ def self_test():
     files = derive("t", {"name": "T", "tile_centre": [256, 256]}, master)
     usaf, black, white = files["t-usaf.svg"], files["t-black.svg"], files["t-white.svg"]
     small, light = files["t-small-fulcrum.svg"], files["t-app-white.svg"]
-    element = files["t-app-element-blue.svg"]
+    element, element_white = files["t-app-element-blue.svg"], files["t-app-element-white.svg"]
     checks = [
         DISC not in usaf and 'fill-opacity="0.75"' in usaf and "#FFCD00" in usaf,
         'fill="#FFFFFF"' in black and 'd="M3 3"' in black and RING not in black and "<mask" not in black,
@@ -358,6 +367,8 @@ def self_test():
         light.count('d="M2 2"') == 1 and 'fill="#FFFFFF"' in light and 'stroke="#C9D2DD"' in light and RING not in light,
         'd="M1 1" fill="#FFCD00"' in element and 'r="3.0"' not in element and 'd="M3 3"' not in element,
         'r="248"' not in element and 'r="230"' not in element and DISC not in element and element.count('d="M2 2"') == 2,
+        'd="M1 1" fill="#00539F"' in element_white and 'stroke="#C9D2DD"' in element_white,
+        'id="c-t-el-blue"' in element and 'id="c"' not in element,
         len(files) == 9,
         "clipPath" not in small and "clipPath" not in light and "clipPath" in black,
         defs_of("<defs><clipPath id='c'></clipPath></defs>", "<path clip-path=\"url( '#c' )\"/>") != "",

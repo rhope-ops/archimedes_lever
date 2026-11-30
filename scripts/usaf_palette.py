@@ -19,6 +19,8 @@ Writes: docs/brand/usaf.css with --write only (the self-test: temporary files).
 Credentials: none.
 """
 import argparse
+import contextlib
+import io
 import json
 import pathlib
 import re
@@ -60,7 +62,11 @@ def findings(tokens):
         out += ["%s %s: not #RRGGBB: %s" % (theme, k, v) for k, v in tokens[theme].items() if not HEX.match(str(v))]
     if out:
         return out
-    for fore, back, minimum in tokens["contrast"]:
+    for pair in tokens["contrast"]:
+        if not (isinstance(pair, list) and len(pair) == 3):
+            out.append("contrast entry is not [fore, back, minimum]: %s" % (pair,))
+            continue
+        fore, back, minimum = pair
         for theme in THEMES:
             t = tokens[theme]
             if fore not in t or back not in t:
@@ -134,13 +140,21 @@ def self_test():
     bad = json.loads(json.dumps(real))
     bad["dark"]["Ink"] = "white"
     checks.append(("a non-hex value fails", any("not #RRGGBB" in f for f in findings(bad))))
-    with tempfile.TemporaryDirectory() as tmp:
+    bad = json.loads(json.dumps(real))
+    bad["contrast"].append(["Ink", "White"])
+    checks.append(("a short contrast entry is reported", any("not [fore, back" in f for f in findings(bad))))
+    quiet = io.StringIO()
+    with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(quiet):
         d = pathlib.Path(tmp)
         (d / "docs/brand").mkdir(parents=True)
         (d / SOURCE).write_text(json.dumps(real), encoding="utf-8")
         checks.append(("a missing css fails", run(d, write=False) == 1))
         checks.append(("--write builds a current css", run(d, write=True) == 0))
         checks.append(("css has both themes", '[data-theme="dark"]' in (d / OUTPUT).read_text(encoding="utf-8")))
+        with (d / OUTPUT).open("a", encoding="utf-8") as css:
+            css.write("/* hand edit */\n")
+        checks.append(("a stale css fails", run(d, write=False) == 1))
+        checks.append(("this repo's css is current", run(ROOT, write=False) == 0))
     failed = [name for name, ok in checks if not ok]
     print("USAF TEST %s" % ("PASS" if not failed else "FAIL: " + ", ".join(failed)))
     return 0 if not failed else 1
