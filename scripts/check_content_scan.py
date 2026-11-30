@@ -59,7 +59,7 @@ MAX_BYTES_CEILING = 50_000_000  # a larger value is ignored: the scan of one fil
 BOTH_FILES = "profile: <both .check and .pii-guard exist>"  # load_allow adds it; it reads as an unknown tier line
 UNREADABLE = "profile: <the settings file is not UTF-8 text>"  # load_allow adds it; it reads as an unknown tier line
 UNKNOWN_PROFILE = ("unknown profile line in .check (or .pii-guard), or the file is not UTF-8 text: the only tier line is "
-                   "`profile: dod`. Correct or remove the line, or save the file as UTF-8; if both .check and .pii-guard "
+                   "`profile: dod` (or `preset: dod`). Correct or remove the line, or save the file as UTF-8; if both .check and .pii-guard "
                    "exist, move the lines of .pii-guard into .check and delete it. The check does not guess a tier.")
 CONFIG_NAMES = (".check", ".pii-guard")  # the settings file; the second is the name before 2026-11-18, still read
 BLOCKED = "the settings file has a `block:` line for this path: this file must not be committed or sent"
@@ -83,6 +83,43 @@ def max_bytes_of(allow):
         if m and MAX_BYTES <= int(m.group(1)) <= MAX_BYTES_CEILING:
             return int(m.group(1))
     return MAX_BYTES
+
+
+PRESETS = {"dod": ("profile: dod", "dod-security: on", "nipr-safe: on", "usaf.dps.mil")}  # `preset: <name>` = these lines
+PRESET_LINE = re.compile(r"(?i)^preset\s*:\s*(.*)$")
+PRESET_LIKE = re.compile(r"(?i)^preset(?![A-Za-z0-9._/-])")  # a misspelt preset line ("preset dod", "preset=dod") also fails
+UNKNOWN_PRESET = "profile: <unknown or repeated preset line>"  # load_allow adds it; it reads as an unknown tier line
+_PRESET_KEYS = (re.compile(r"(?i)^dod-security\s*:"), re.compile(r"(?i)^nipr-safe\s*:"))
+
+
+def expand_preset(lines):
+    """Replace a `preset: <name>` line of the settings file with the lines it stands for (PRESETS). The one place
+    that expands a preset: every reader of `.check` calls it before it parses a line.
+
+    An explicit line wins: a key the file sets itself (a tier line, `dod-security:`, `nipr-safe:`) is not added
+    from the preset, so `preset: dod` then `dod-security: off` turns that one off, and a key still has one line.
+    A file with no preset line comes back unchanged.
+
+    Args:
+        lines: the lines of the settings file (raw or stripped; a trailing `#` comment is ignored for the match).
+    Returns:
+        A new list of lines.
+    Raises:
+        ValueError: for an unknown preset name, a misspelt preset line, or a second preset line (fail closed).
+    """
+    body = [re.split(r"(?:^|\s)#", ln, maxsplit=1)[0].strip() for ln in lines]
+    found = [(i, b) for i, b in enumerate(body) if PRESET_LIKE.match(b) and len(b) <= OPTION_MAX]
+    if not found:
+        return list(lines)
+    names = [(PRESET_LINE.match(b) or [None, None])[1] for _, b in found]
+    if len(found) > 1 or names[0] is None or names[0].strip().lower() not in PRESETS:
+        raise ValueError("`preset:` takes one line with a known name: " + ", ".join(sorted(PRESETS)))
+    rest = [b for i, b in enumerate(body) if i != found[0][0]]
+    own = [any(is_tier_line(b) for b in rest)] + [any(k.match(b) for b in rest) for k in _PRESET_KEYS]
+    given = [ln for i, ln in enumerate(PRESETS[names[0].strip().lower()]) if i >= len(own) or not own[i]]
+    out = list(lines)
+    out[found[0][0]:found[0][0] + 1] = given
+    return out
 
 
 def is_tier_line(v):
@@ -158,9 +195,14 @@ def load_allow(root, ref=None):
     # Invisible format characters (zero-width space, a second byte-order mark) are dropped: they must not hide a line.
     text = "".join(c for c in text if unicodedata.category(c) != "Cf")
     # A comment starts at the line start or after whitespace, so "skip: docs/#1.txt" keeps its "#".
-    vals = (re.split(r"(?:^|\s)#", line, maxsplit=1)[0].strip() for line in text.splitlines())
+    vals = [re.split(r"(?:^|\s)#", line, maxsplit=1)[0].strip() for line in text.splitlines()]
+    try:
+        vals = expand_preset(vals)  # `preset: dod` stands for its lines; an unknown preset reads as an unknown tier line
+        unknown = False
+    except ValueError:
+        unknown = True
     # Both files present: the old one could hold the tier line that the new one lacks, so the scan fails.
-    return {v for v in vals if v} | ({UNREADABLE} if bad else set()) | ({BOTH_FILES} if both else set())
+    return {v for v in vals if v} | ({UNKNOWN_PRESET} if unknown else set()) | ({UNREADABLE} if bad else set()) | ({BOTH_FILES} if both else set())
 
 
 def _covers(path, allow, key):
