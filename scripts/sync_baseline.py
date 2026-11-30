@@ -107,7 +107,8 @@ COPY_FILES = ["scripts/session_checkin.sh", "scripts/stop_check.py", "scripts/ch
               "docs/code-standard.md", "scripts/git-hooks/pre-push",
               "scripts/fulcrum_palette.py", "docs/brand/fulcrum.json", "docs/brand/fulcrum.css", "scripts/build_site.py",
               ".claude/skills/delegate/SKILL.md", ".claude/skills/audit/SKILL.md", ".claude/skills/project-log/SKILL.md",
-              ".claude/rule-tests.md", ".github/workflows/check.yml", ".github/workflows/branch-cleanup.yml", ".github/workflows/review-record.yml",
+              ".claude/rule-tests.md", ".github/workflows/check.yml", ".github/workflows/branch-cleanup.yml",
+              ".github/workflows/review-record.yml", "GEMINI.md", "scripts/ag_setup.sh",
               ".claude/skills/deliver/SKILL.md", ".claude/skills/personal-data/SKILL.md", ".claude/skills/rule-change/SKILL.md",
               ".claude/skills/data-change/SKILL.md", ".claude/skills/verify/SKILL.md", ".claude/skills/verify/measure.mjs",
               ".claude/skills/handoff/SKILL.md",
@@ -117,7 +118,7 @@ COPY_FILES = ["scripts/session_checkin.sh", "scripts/stop_check.py", "scripts/ch
 # A file a project may tune: added when missing, replaced when the project's copy is an earlier kit version, else kept
 # (copy_state). (The kit's agent files are kit files since 2026-11-18: an old copy can restate a rule; a project adds
 # an agent of its own under its own name.)
-COPY_IF_MISSING = ["docs/FIRST_USE.md", "GEMINI.md"]
+COPY_IF_MISSING = ["docs/FIRST_USE.md"]
 # The DoD group (fleet v2 DEC 4): only when the project's .check has `dod-security: on`; added when missing, replaced when
 # the copy is an earlier kit version, else kept (never in the kit lock: a project tunes its own scan paths). ICF-Source has it off.
 DOD_FILES = ["SECURITY.md", ".github/dependabot.yml", ".github/workflows/security.yml"]
