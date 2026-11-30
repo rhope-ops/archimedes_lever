@@ -363,7 +363,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     temp_bad = "$p = Join-Path $env:" + "TEMP 'child.ps1'; & $p"
     od_bad = "$od = Join-Path $env:USERPROFILE ('OneDrive - United " + "States Air Force')"
     site_bad = "https://usaf.dps." + "mil/sites/my-real-wing"
-    site_ok = "https://usaf.dps." + "mil/sites/<team-site>"
+    site_ok = "https://usaf.dps." + "mil/sites/<site>"
     iex_bad = "Invoke-" + "Expression $cmd"
     tls_bad = "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor " + "3072"
     hidden_no_comment = "Start-Process powershell.exe -ArgumentList '-WindowStyle " + "Hidden -File app.ps1'"
