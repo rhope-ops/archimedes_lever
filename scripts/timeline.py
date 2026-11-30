@@ -74,16 +74,20 @@ def load(label, path, repo):
     Returns:
         (arcs, events), each a list of dicts.
     """
-    t = log_check.tables(path.read_text(encoding="utf-8"))
+    raw = log_check.tables(path.read_text(encoding="utf-8"))
+    # A central log (rhope-ops/logs, 2026-11-30): each row names its project; arcs become "<project>-<arc>".
+    central = "Log" in raw and raw["Log"][1] == log_check.CENTRAL_LOG_COLS
+    row_proj = [c[1] if central and len(c) == 10 else label for _, c in raw.get("Log", (0, [], []))[2]]
+    t = log_check.central_to_plain(raw)
     arcs = [dict(zip(log_check.ARC_COLS, c, strict=False)) for _, c in t.get("Arcs", (0, [], []))[2]]
     events = []
-    for _, c in t["Log"][2]:
+    for (_, c), proj in zip(t["Log"][2], row_proj, strict=True):
         if len(c) != len(log_check.LOG_COLS):
             continue
         e = dict(zip(["num", "when", "type", "arc", "topic", "raised", "missed", "evidence", "result"], c, strict=False))
         m = log_check.WHEN_RE.match(e["when"])
         start = dt.datetime.strptime(f"{m.group(1)} {m.group(2).lstrip('~')}", "%Y-%m-%d %H:%M") if m else None
-        e.update(project=label, repo=repo, sort=start.isoformat() if start else "", day=m.group(1) if m else "")
+        e.update(project=label, row_project=proj, repo=repo, sort=start.isoformat() if start else "", day=m.group(1) if m else "")
         events.append(e)
     for a in arcs:
         a["project"] = label
@@ -344,6 +348,27 @@ def shell_checks(page, d):
             ("dod-security reads on, off, default off; any other value is refused", got == modes and refused)]
 
 
+def central_case(d):
+    """Load a central log (Project column) and say whether its rows keep their project and join their arcs.
+
+    Args:
+        d: a temporary folder for the sample file.
+
+    Returns:
+        True when both rows keep their project, both arcs load with their own columns, and each event joins its arc.
+    """
+    f = pathlib.Path(d, "CENTRAL.md")
+    f.write_text("## Log\n\n| # | Project | When | Type | Arc | Topic | Raised by | What the other missed | Evidence | Result |\n"
+                 "|---|---|---|---|---|---|---|---|---|---|\n| 1 | kit | 2026-11-30 08:50 | milestone | setup | A | C | - | Commit a | D |\n"
+                 "| 2 | anax | 2026-11-30 09:00 | miss | setup | B | C | - | Commit b | F |\n\n## Arcs\n\n"
+                 "| Project | Arc | Span | Summary | Problem | Turning point | Outcome | Lesson |\n|---|---|---|---|---|---|---|---|\n"
+                 "| kit | setup | x | S | P | #1 | O | L |\n| anax | setup | x | S | P | #2 | O | L |\n", encoding="utf-8")
+    arcs, events = load("Fleet", f, None)
+    joined = {(e["project"], e["arc"]) for e in events} == {(a["project"], a["Arc"]) for a in arcs}
+    return [e["row_project"] for e in events] == ["kit", "anax"] and [a["Arc"] for a in arcs] == ["kit-setup", "anax-setup"] \
+        and arcs[0]["Problem"] == "P" and joined
+
+
 def self_test():
     """Render a sample log and check escaping, links, order, zones, outline and refusal; print the results.
 
@@ -364,6 +389,7 @@ def self_test():
         checks = [
             ("renders", page is not None and not problems),
             ("all 4 rows", page and page.count("<article") == 4),
+            ("central log: rows keep their project", central_case(d)),
             ("html escaped", page and "<script>x</script>" not in page and "&lt;script&gt;" in page),
             ("commit linked", page and "https://github.com/sample-org/demo/commit/63ae6e2" in page),
             ("newest first", page and page.index("23:50") < page.index("22:11")),

@@ -46,6 +46,9 @@ import tempfile
 LOG_COLS = ["#", "When", "Type", "Arc", "Topic", "Raised by", "What the other missed", "Evidence", "Result"]
 ARC_COLS = ["Arc", "Span", "Summary", "Problem", "Turning point", "Outcome", "Lesson"]
 OLD_ARC_COLS = ["Arc", "Span", "Summary", "Outcome"]
+# A central log for several projects (rhope-ops/logs, 2026-11-30) adds a Project column after "#" and before "Arc".
+CENTRAL_LOG_COLS = LOG_COLS[:1] + ["Project"] + LOG_COLS[1:]
+CENTRAL_ARC_COLS = ["Project"] + ARC_COLS
 ROW_REF = re.compile(r"#(\d+)")
 TYPES = {"milestone", "breakthrough", "miss", "decision"}
 ARC_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -165,6 +168,27 @@ def check_arcs(p, table, found):
     return arcs, turns
 
 
+def central_to_plain(t):
+    """Fold the Project column of a central log into the arc name, so one project's log rules apply.
+
+    Args:
+        t: the tables, as tables() gives them ({heading: (line, header, rows)}).
+
+    Returns:
+        The same tables; a central Log or Arcs table loses its Project column and each arc becomes "<project>-<arc>"
+        (an arc name may then repeat across projects).
+    """
+    out = dict(t)
+    if "Log" in t and t["Log"][1] == CENTRAL_LOG_COLS:
+        ln, _, rows = t["Log"]
+        out["Log"] = (ln, LOG_COLS, [(r, c[:1] + c[2:4] + [c[1].lower() + "-" + c[4]] + c[5:]) if len(c) == 10 else (r, c)
+                                     for r, c in rows])
+    if "Arcs" in t and t["Arcs"][1] == CENTRAL_ARC_COLS:
+        ln, _, rows = t["Arcs"]
+        out["Arcs"] = (ln, ARC_COLS, [(r, [c[0].lower() + "-" + c[1]] + c[2:]) if len(c) == 8 else (r, c) for r, c in rows])
+    return out
+
+
 def check_log_row(p, ln, c, arcs, state, found):
     """Check one row of the Log table and update used arcs, last row number and row numbers.
 
@@ -243,6 +267,7 @@ def check(path):
     if "Log" not in t:
         found.append(f"{p}: no table under '## Log'")
         return 0, found
+    t = central_to_plain(t)
     arcs, turns = check_arcs(p, t["Arcs"], found) if "Arcs" in t else ({}, [])
     ln, head, rows = t["Log"]
     if len(head) > 1 and re.fullmatch(r"When \(.+\)", head[1]):
@@ -556,6 +581,16 @@ def self_test():
         ok = expect(name, check, text, want) and ok
 
     expect_log("clean log passes", GOOD, None)
+    central = ("## Log\n\n| # | Project | When | Type | Arc | Topic | Raised by | What the other missed | Evidence | Result |\n"
+               "|---|---|---|---|---|---|---|---|---|---|\n"
+               "| 1 | kit | 2026-11-30 08:50 | milestone | setup | A | Claude | - | Commit abc1234 | Done |\n"
+               "| 2 | anax | 2026-11-30 09:00 | miss | setup | B | Claude | - | Commit abc1235 | Fixed |\n\n"
+               "## Arcs\n\n| Project | Arc | Span | Summary | Problem | Turning point | Outcome | Lesson |\n"
+               "|---|---|---|---|---|---|---|---|\n| kit | setup | 2026-11-30 | S. | - | #1 | Ready | - |\n"
+               "| anax | setup | 2026-11-30 | S. | - | #2 | Ready | - |\n")
+    expect_log("central log with a Project column passes (one arc name in two projects)", central, None)
+    expect_log("central log: an arc of another project is unknown", central.replace("| 2 | anax |", "| 2 | ion |"),
+               "Arc 'ion-setup' has no row")
     expect_log("bad type", GOOD.replace("| miss |", "| oops |"), "Type 'oops'")
     expect_log("bad time", GOOD.replace("2026-11-10 22:11", "2026-11-10 25:11"), "When '2026-11-10 25:11'")
     expect_log("estimate before date ok", GOOD.replace("2026-11-11 ~06:40", "~2026-11-11 06:40"), None)

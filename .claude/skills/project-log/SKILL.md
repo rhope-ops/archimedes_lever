@@ -7,7 +7,7 @@ description: Use before you write or change a project log row, and when a decisi
 
 AGENTS.md "Project log" points here; `python3 scripts/log_check.py` checks the format. The log records how the project got there (milestones, breakthroughs, misses, decisions) for a timeline and a narrative deck. A public repo keeps it in a private place, because entries can hold environment or security detail.
 
-- One row per story event (the types below). Not a change log: no row per commit, merge or file change; git log holds those. Columns, in this order: # | When | Type | Arc | Topic | Raised by | What the other missed | Evidence | Result.
+- One row per story event (the types below). Not a change log: no row per commit, merge or file change; git log holds those. Columns, in this order: # | When | Type | Arc | Topic | Raised by | What the other missed | Evidence | Result (a central log adds Project after #).
 - When: `YYYY-MM-DD HH:MM` in the project time zone (the `- Time zone:` line at the top of AGENTS.md). A range: `YYYY-MM-DD HH:MM–HH:MM`. Mark an estimate with `~` before the date or the time.
 - Type, one of:
   - `milestone`: a deliverable exists or a goal is met (first import works, v1 published).
@@ -20,15 +20,14 @@ AGENTS.md "Project log" points here; `python3 scripts/log_check.py` checks the f
 - Raised by: who first said it (the Administrator, Claude, a named agent or person). "What the other missed": the gap on the other side, or `-`.
 - Evidence: a commit, file, test or measurement. Never chat text alone.
 
-## A log in a Claude doc
+## Write the row
 
-A public repo names its log in "Project rules": a private Claude doc link. Write each row there, in the turn it happens. A session that another session starts has the Docs tools too (tested 2026-11-25), so try the write before any paste (test: docs/reviews/2026-11-25-project-log-doc-plan.md):
+Write the row in the place AGENTS.md names: docs/LOG.md, or the place in "Project rules". Scan it first (`scripts/check.sh --content --stdin`): personal data and secrets never go in. Never ask the Administrator where an existing log is or to paste a row; when a step fails, give the full row and the failed step in your turn summary, and the next session that can write it writes it.
 
-1. Load the Docs tools: ToolSearch `select:mcp__Claude_Docs__read,mcp__Claude_Docs__update,mcp__Claude_Docs__guide`.
-2. Call `guide` with items `["topic.index","topic.editing"]`.
-3. Call `read` with ref `{"object":"project","id":"<the id at the end of the link>"}` to get the tab body id.
-4. Read the body outline (payload `{"projection":"outline"}`). Find the Log table: its header holds "What the other missed".
-5. Read that table (payload `{"kind":"view","parentId":"<table id>"}`) to get the last row number.
-6. Append the row: an `update` op `insert` on the table id, `"side":"end"`, `"as":"blocks"`, one cell for each of the 9 columns (topic.editing, ex.2).
-7. Update the arc row in the Arcs table: `replace` each changed cell's words by `find`, `"as":"text"`.
-8. If step 1 finds no Docs tools, or a Docs call is refused, put the full row in the turn summary under Copy. Use the table format above. Add the missing tool or the refused call, its error and "Paste into: project log".
+### A central log in another repo
+
+When "Project rules" names a central log (for example `log/LOG.md` in rhope-ops/logs), it serves several projects: a Project column follows `#` in the Log table and leads the Arcs table, and the value is the name that rule gives. Add each row at the end of the Log table, with the next number. `python3 scripts/log_check.py <path>` checks it.
+
+1. Claude cloud session: if that repo is not attached, attach it (`add_repo`, access `push`; the Administrator's decision of 2026-11-30 in the kit's docs/DECISIONS.md covers this write) and clone it with `--depth 1`.
+2. Add the row at the end of the Log table, and update the arc row in the Arcs table (or add one).
+3. Commit on your branch, push, open a pull request into the default branch with the line `Review: none (lane A)`, and merge it. The same for Claude and Antigravity: no direct push to a default branch (AGENTS.md "Git history").
