@@ -55,6 +55,9 @@ for f in DECISIONS.md LOG.md; do
 done
 rm -rf -- docs/templates
 
+# The kit's own "Project rules" (fleet choices, its central log) are not a new project's rules: keep the heading only (2026-11-30).
+python3 -c 'import pathlib, re; p = pathlib.Path("AGENTS.md"); t = p.read_text(encoding="utf-8")
+p.write_text(re.sub(r"(?ms)^(## Project rules\n).*", r"\1\n- None yet.\n", t), encoding="utf-8")'
 files=(AGENTS.md docs/NEXT_PROMPT.md docs/DECISIONS.md docs/host-prompts.md docs/LOG.md)
 for f in "${files[@]}"; do
   perl -pi -e 's/\{\{PROJECT_NAME\}\}/$ENV{BS_NAME}/g; s/\{\{REPO\}\}/$ENV{BS_REPO}/g; s/\{\{PURPOSE\}\}/$ENV{BS_PURPOSE}/g;
