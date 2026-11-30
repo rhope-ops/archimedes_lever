@@ -24,7 +24,7 @@ One entry per line, `#` comments:
     block: <path or glob>   must not be committed or sent (a glob with no "/" matches the file name in any folder)
     denylist: warn          with no name denylist, --require-denylist warns instead of failing (starter projects)
     profile: dod            the DoD tier (below)
-    preset: dod             `profile: dod`, `dod-security: on`, `nipr-safe: on` and the allowed host usaf.dps.mil in one line
+    preset: dod             `profile: dod`, `dod-security: on`, `nipr-safe: on` and the DoD SharePoint host in one line
                             (an explicit line for the same key wins; an unknown preset fails the scan)
 Only the Administrator adds an allowed string or a skip line; agents never add one to get past a block (AGENTS.md
 "Secrets and personal data").
