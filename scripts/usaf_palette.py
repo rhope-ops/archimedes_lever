@@ -117,7 +117,11 @@ def run(root, write):
 
 
 def self_test():
-    """Check the real file, then seeded defects in a copy; print USAF TEST PASS or the failures."""
+    """Check the real file, then seeded defects in a copy, and print USAF TEST PASS or the failures.
+
+    Returns:
+        0 when every check passes, else 1.
+    """
     real = json.loads((ROOT / SOURCE).read_text(encoding="utf-8"))
     checks = [("the real token file passes", findings(real) == []),
               ("css name", css_name("OnBlue") == "--usaf-on-blue" and css_name("Ink") == "--usaf-ink")]
@@ -143,7 +147,11 @@ def self_test():
 
 
 def main():
-    """Parse the command line and run the check, the rebuild or the self-test."""
+    """Parse the command line and run the check, the rebuild or the self-test.
+
+    Returns:
+        The exit code: 0 on success, 1 on failure.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true", help="rebuild docs/brand/usaf.css, then check")
     parser.add_argument("--test", action="store_true", help="self-test")
