@@ -1391,6 +1391,10 @@ def audit_due(root, cfg, today):
         The reason as a text, or "".
     """
     last = cfg.get("last_audit") or {}
+    if isinstance(last, str):  # an older state file holds the date alone
+        last = {"date": last}
+    if not isinstance(last, dict):
+        last = {}
     if not last.get("date"):
         # Never audited: due once the repo is every_days or every_commits past its first commit (kit default, 2026-11-13),
         # so a new project does not report AUDIT DUE on day one. No history readable, or a shallow clone (its oldest
