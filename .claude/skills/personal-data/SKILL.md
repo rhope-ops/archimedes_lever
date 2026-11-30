@@ -44,4 +44,5 @@ Not covered: claude.ai chats (no hooks), a Bash command that builds its payload 
 
 - Where each list lives, and what the Administrator types where: docs/FIRST_USE.md, step 4. The terms list uses the same places under the names `CHECK_TERMS` (environment variable or Actions secret) and `~/.config/check/terms.txt`.
 - Never open the Administrator's master file.
+- A host with no environment variable for the list (Antigravity): the agent copies the separate copy that the Administrator made for agents to `~/.config/pii-guard/denylist.txt`, without printing it (GEMINI.md "Environment and name list"); never into a repo.
 - A session that reports DENYLIST has no name list: tell the Administrator which place is missing.

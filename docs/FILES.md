@@ -6,7 +6,7 @@ Every file in the archimedes_lever kit and what it does. Kit only: `scripts/boot
 |---|---|
 | AGENTS.md | Rules for every agent in two tiers, "Hard rules" (nothing relaxes them) and "Defaults" (the method is the agent's unless the task states it), at most 28 bullets; procedures live in the skills. Project rules go at the end (at most 15). `scripts/bloat_check.py --rules` checks both caps. |
 | CLAUDE.md | One line that imports AGENTS.md, because Claude Code reads CLAUDE.md. |
-| GEMINI.md | Host adapter mapping AGENTS.md rules to Antigravity / Gemini tools (`ask_question`, `view_file`, `research`/`self` subagents, preinstalled `pwsh` toolchain, and public-repo CI denylist behavior). Synced via `COPY_IF_MISSING`. |
+| GEMINI.md | Host adapter mapping AGENTS.md rules to Antigravity / Gemini tools (`ask_question`, `view_file`, subagents, the preinstalled `pwsh` toolchain, `scripts/ag_setup.sh`, the name list from the agents' Drive copy) and pinned to the Administrator's preference text. A locked kit file (2026-11-30). |
 | docs/NEXT_PROMPT.md | Short handoff: where things stand, open work, and what needs the Administrator. |
 | docs/DECISIONS.md | The administrator's own decisions. Public. A record that agents read on demand, not at start, and not a rule set: a decision that must bind every session is a line in AGENTS.md "Project rules". A project gets the blank copy from docs/templates/ instead. |
 | docs/templates/ | Blank DECISIONS.md and LOG.md for a new project. Bootstrap moves them into docs/ and deletes this folder; sync uses the LOG.md copy. |

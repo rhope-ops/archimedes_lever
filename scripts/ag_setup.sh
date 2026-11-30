@@ -11,8 +11,8 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || exit 1
 # 1. Repo skills as Antigravity workspace skills (Antigravity reads .agents/skills/<name>/SKILL.md).
 if [ -d .claude/skills ]; then
   mkdir -p .agents && ln -sfn ../.claude/skills .agents/skills
-  ex=.git/info/exclude
-  [ -f "$ex" ] && ! grep -qx '/.agents/' "$ex" && printf '/.agents/\n' >> "$ex"
+  ex=$(git rev-parse --git-path info/exclude 2>/dev/null)  # also right in a linked worktree (.git is a file there)
+  [ -n "$ex" ] && mkdir -p "$(dirname "$ex")" && touch "$ex" && { grep -qx '/.agents/' "$ex" || printf '/.agents/\n' >> "$ex"; }
   echo "ag_setup: skills linked (.agents/skills -> .claude/skills)"
 fi
 
@@ -23,8 +23,9 @@ command -v gitleaks >/dev/null || GOBIN="${HOME}/.local/bin" go install github.c
   || echo "ag_setup: WARN gitleaks install failed"
 
 # 3. The name list: a file only (never printed). The agent copies it from the Administrator's Drive (GEMINI.md).
-if [ -n "${PII_GUARD_DENYLIST:-}" ] || [ -s "${PII_GUARD_DENYLIST_FILE:-$HOME/.config/pii-guard/denylist.txt}" ]; then
+# The content check's own reader decides (a file of only comments is no list); its output shows only a count and a fingerprint.
+if python3 scripts/check_content.py --status 2>/dev/null | grep -q '^denylist: [0-9]'; then
   echo "ag_setup: name list present"
 else
-  echo "ag_setup: NAME LIST MISSING: copy the agents' name-list file from the Administrator's Google Drive to ~/.config/pii-guard/denylist.txt (do not print it); pushes are blocked until then"
+  echo "ag_setup: NAME LIST MISSING: copy the agents' name-list file from the Administrator's Google Drive to ~/.config/pii-guard/denylist.txt (do not print it); until then a push is blocked (it only warns in a repo whose .check says denylist: warn)"
 fi

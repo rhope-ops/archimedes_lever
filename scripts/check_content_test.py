@@ -343,7 +343,7 @@ def case_cli_profile(d, env):
 
 
 def ag_status_cases(d, env):
-    """--status in an Antigravity VM: strict private fails closed, private `.check` `denylist: warn` passes, public passes.
+    """--status in an Antigravity VM with no name list: it fails in every case (no host exception since 2026-11-30).
 
     Args:
         d: the temporary repo folder.
