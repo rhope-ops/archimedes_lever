@@ -997,6 +997,24 @@ def case_private_repo(fx):
               (rep.returncode, bool(missing) and all(x in missing[0] for x in ("pv1", "pv2"))), (0, True))
 
 
+def case_push_turn(fx):
+    """--push-turn logs a non-Claude turn with rough char/4 token estimates and merges subsequent turns.
+
+    Args:
+        fx: the shared test fixture (Fixture).
+    """
+    r1 = subprocess.run([sys.executable, os.path.abspath(fx.tl.__file__), "--push-turn", fx.work, "ag1", "1",
+                         "gemini", "400", "120", "2026-11-30T10:00:00Z"], capture_output=True, text=True, env=fx.env)
+    r2 = subprocess.run([sys.executable, os.path.abspath(fx.tl.__file__), "--push-turn", fx.work, "ag1", "2",
+                         "gemini", "2", "0", "2026-11-30T10:01:00Z"], capture_output=True, text=True, env=fx.env)
+    rows = fx.remote_rows("ag1") or []
+    got = [(r["message_id"], r["agent"], r["model"], r["input_tokens"], r["output_tokens"]) for r in rows]
+    fx.expect("--push-turn: two turns logged with char/4 estimates and antigravity agent",
+              (r1.returncode, r2.returncode, got),
+              (0, 0, [("ag_ag1_1", "antigravity", "gemini", "100", "30"),
+                       ("ag_ag1_2", "antigravity", "gemini", "1", "0")]))
+
+
 def run(tl):
     """Run every case in order on one fixture; print the total line and return the exit code.
 
@@ -1013,7 +1031,7 @@ def run(tl):
                      case_fetch_head_and_timeout, case_waiting_push, case_bad_input_and_off, case_agent_type,
                      case_skill_use, case_agent_type_bad_input, case_report, case_prices,
                      case_self_update, case_cost_files, case_bad_records, case_limit_split,
-                     case_best_and_sources, case_private_repo):
+                     case_best_and_sources, case_private_repo, case_push_turn):
             case(fx)
     finally:
         tl.push = fx.real_push
