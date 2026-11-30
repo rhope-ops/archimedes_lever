@@ -87,7 +87,7 @@ def load(label, path, repo):
         e = dict(zip(["num", "when", "type", "arc", "topic", "raised", "missed", "evidence", "result"], c, strict=False))
         m = log_check.WHEN_RE.match(e["when"])
         start = dt.datetime.strptime(f"{m.group(1)} {m.group(2).lstrip('~')}", "%Y-%m-%d %H:%M") if m else None
-        e.update(project=proj, repo=repo, sort=start.isoformat() if start else "", day=m.group(1) if m else "")
+        e.update(project=label, row_project=proj, repo=repo, sort=start.isoformat() if start else "", day=m.group(1) if m else "")
         events.append(e)
     for a in arcs:
         a["project"] = label
@@ -349,13 +349,13 @@ def shell_checks(page, d):
 
 
 def central_case(d):
-    """Load a central log (Project column) and say whether both rows load with their own project.
+    """Load a central log (Project column) and say whether its rows keep their project and join their arcs.
 
     Args:
         d: a temporary folder for the sample file.
 
     Returns:
-        True when both rows keep their project and both arcs load with their own columns.
+        True when both rows keep their project, both arcs load with their own columns, and each event joins its arc.
     """
     f = pathlib.Path(d, "CENTRAL.md")
     f.write_text("## Log\n\n| # | Project | When | Type | Arc | Topic | Raised by | What the other missed | Evidence | Result |\n"
@@ -364,8 +364,9 @@ def central_case(d):
                  "| Project | Arc | Span | Summary | Problem | Turning point | Outcome | Lesson |\n|---|---|---|---|---|---|---|---|\n"
                  "| kit | setup | x | S | P | #1 | O | L |\n| anax | setup | x | S | P | #2 | O | L |\n", encoding="utf-8")
     arcs, events = load("Fleet", f, None)
-    return [e["project"] for e in events] == ["kit", "anax"] and [a["Arc"] for a in arcs] == ["kit-setup", "anax-setup"] \
-        and arcs[0]["Problem"] == "P"
+    joined = {(e["project"], e["arc"]) for e in events} == {(a["project"], a["Arc"]) for a in arcs}
+    return [e["row_project"] for e in events] == ["kit", "anax"] and [a["Arc"] for a in arcs] == ["kit-setup", "anax-setup"] \
+        and arcs[0]["Problem"] == "P" and joined
 
 
 def self_test():
