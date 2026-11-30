@@ -399,7 +399,7 @@ def case_preset(root, _run):
         root: a temporary repo folder.
         _run: unused (the case signature of in_repo).
     """
-    host = "usaf" + ".dps." + "mi" + "l"  # split so this file does not flag itself in a DoD repo
+    host = "usaf.dps.mil"
     four = ["profile: dod", "dod-security: on", "nipr-safe: on", host]
     assert expand_preset(["# c", "preset: dod", "x"]) == ["# c"] + four + ["x"], "the preset expands in its place"
     zw = "\u200b"  # an invisible character must not hide the preset from the readers (the content check drops it too)
