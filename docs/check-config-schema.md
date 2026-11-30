@@ -44,6 +44,7 @@ Notes:
 |---|---|---|---|---|
 | `fleet: on` | `on` | off | `scripts/check.sh:369`; `scripts/fleet_harvest.py:56` | `fleet: on` |
 | `dod-security: on\|off` | `on` or `off` | `off` | `scripts/build_site.py`, function `dod_security` (see the note below) | `dod-security: on` |
+| `preset: dod` | `dod` only; any other value fails | none | `scripts/check_content_scan.py`, function `expand_preset` (see the note below) | `preset: dod` |
 
 Note on `dod-security`: the key is new in the plan `docs/reviews/2026-11-23-fleet-v2-plan.md` (DEC 4). Its one
 reader is `scripts/build_site.py` (`dod_security`). Two tools use it: a page the kit builds gets a
@@ -51,6 +52,13 @@ Content-Security-Policy and a no-referrer meta tag, and `scripts/sync_baseline.p
 (`DOD_FILES`: `SECURITY.md`, `.github/dependabot.yml`, `.github/workflows/security.yml`) when the project has no
 copy. A copy that is byte-identical to an earlier kit version is replaced; a copy the project changed is kept, and the
 sync prints a line that names it. The group is never in the kit lock. ICF-Source keeps the key off.
+
+Note on `preset`: `preset: dod` stands for the four lines `profile: dod`, `dod-security: on`, `nipr-safe: on` and
+`usaf.dps.mil` (an allowed host), so a DoD project needs one line. `expand_preset` is the one place that expands it,
+and each reader of `.check` calls it before it parses a line. An explicit line wins: a tier line, `dod-security:` or
+`nipr-safe:` in the file stops the preset from adding that key (`preset: dod` then `dod-security: off` turns it off).
+A key the file repeats itself still fails. An unknown name, a misspelt line (`preset dod`) or a second preset line
+fails closed (the content check reads it as an unknown tier line; `dod_security` and `nipr_safe` raise ValueError).
 
 ## Keys of the code standard
 

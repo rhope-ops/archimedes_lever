@@ -34,6 +34,11 @@ The setting lines (a missing key means the default; a key marked * may appear on
                                     no-referrer meta tag only when `on` (default off); the sync adds the DoD group
                                     (sync_baseline.DOD_FILES) and NIPR code-safety rules hold when `on`
     nipr-safe: on|off               enforces all 7 DEC-NIPR invariants via scripts/nipr_guard.py (default off)
+    preset: dod                     stands for `profile: dod`, `dod-security: on`, `nipr-safe: on` and the allowed host
+                                    `usaf.dps.mil` (scripts/check_content_scan.py `expand_preset`, the one place that
+                                    expands it; every reader calls it first). An explicit line for one of those keys wins
+                                    (`dod-security: off` after the preset turns it off); an unknown preset name, a
+                                    misspelt preset line or a second one fails closed.
 An unknown `code-` or `audit-` key, a key in capitals, a single key on two lines, or a value that is not valid raises
 ValueError: the check that reads it fails with that message (a typo must not relax a limit in silence).
 
@@ -66,7 +71,7 @@ import unicodedata
 from pathlib import Path
 
 from build_site import dod_security  # noqa: E402 - scripts/build_site.py: the reader of `dod-security:`
-from check_content_scan import UNKNOWN_PROFILE, load_allow, profile_of  # noqa: E402 - the content-check tier
+from check_content_scan import UNKNOWN_PROFILE, expand_preset, load_allow, profile_of  # noqa: E402 - the content-check tier
 
 CHECK = ".check"
 STATE = ".check.state.json"
@@ -210,7 +215,7 @@ def nipr_safe(root, ref=None):
     """
     data = read(root, CHECK, ref)
     text = data.decode("utf-8-sig", "replace") if data is not None else ""
-    found = [re.match(r"(?i)^nipr-safe\s*:\s*(.*)$", line.strip()) for line in text.splitlines()]
+    found = [re.match(r"(?i)^nipr-safe\s*:\s*(.*)$", line.strip()) for line in expand_preset(text.splitlines())]
     values = [m.group(1) for m in found if m]
     if len(values) > 1 or any(v not in ("on", "off") for v in values):
         raise ValueError(f"{CHECK}: `nipr-safe:` takes one line, `on` or `off`")

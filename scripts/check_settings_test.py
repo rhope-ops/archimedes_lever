@@ -20,10 +20,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from build_site import dod_security
+from check_content_scan import expand_preset, load_allow, profile_of
 from check_settings import (AUDIT_DEFAULTS, CHECK, CODE_DEFAULTS, HEADER_BLOCK, KIT_CAPS, MIGRATE, NAMES_CHECK, OLD_AUDIT,
                             OLD_CHECK, OLD_CODE, OLD_HEADERS, STATE, STATE_PARTS, STRICT, audit_config,
                             audit_lines, audit_settings, code_base, code_config, code_from_old, code_lines,
-                            code_settings, load_state, migrate, pairs, save_part, state_text)
+                            code_settings, load_state, migrate, nipr_safe, pairs, save_part, state_text)
 
 
 def fails(call, *args):
@@ -384,10 +386,51 @@ def run():
     Returns:
         The exit code 0.
     """
-    for case in (case_settings, case_paste, case_migrate, case_migrate_dropped, case_migrate_header, case_validate):
+    for case in (case_settings, case_paste, case_migrate, case_migrate_dropped, case_migrate_header, case_validate, case_preset):
         in_repo(case)
     print("SETTINGS TEST PASS")
     return 0
+
+
+def case_preset(root, _run):
+    """Self-test of `preset: dod`: it expands to the 4 settings in every reader, an explicit line wins, an unknown
+    preset fails closed, and a `.check` with no preset reads as before.
+    Args:
+        root: a temporary repo folder.
+        _run: unused (the case signature of in_repo).
+    """
+    four = ["profile: dod", "dod-security: on", "nipr-safe: on", "usaf.dps.mil"]
+    assert expand_preset(["# c", "preset: dod", "x"]) == ["# c"] + four + ["x"], "the preset expands in its place"
+    zw = "\u200b"  # an invisible character must not hide the preset from the readers (the content check drops it too)
+    assert expand_preset([zw + "preset: dod"]) == four, "a zero-width space before the preset still expands"
+    assert expand_preset(["pre\u00adset: dod"]) == four, "a soft hyphen inside the key still expands"
+    assert expand_preset([zw + "nipr-safe: on"]) == ["nipr-safe: on"], "an explicit line comes back without the invisible character"
+    plain = ["profile: dod", "dod-security: off", "skip: a"]
+    assert expand_preset(plain) == plain, "no preset: the lines come back unchanged"
+
+    def write(text):
+        """Write `.check` with this text."""
+        (root / CHECK).write_text(text)
+
+    write("preset: dod  # the DoD set\n")
+    allow = load_allow(root)
+    assert profile_of(allow) == "dod" and "usaf.dps.mil" in allow and dod_security(root) and nipr_safe(root), \
+        "preset: dod sets the tier, both features and the host"
+    write("preset: dod\ndod-security: off\n")
+    assert not dod_security(root) and nipr_safe(root) and profile_of(load_allow(root)) == "dod", \
+        "an explicit dod-security: off wins over the preset"
+    write("nipr-safe: off\npreset: dod\n")
+    assert dod_security(root) and not nipr_safe(root), "an explicit line before the preset wins as well"
+    write("preset: dod\ndod-security: on\ndod-security: off\n")
+    assert "takes one line" in fails(dod_security, root), "a key repeated by the file itself still fails"
+    for bad in ("preset: army", "preset:", "preset dod", "preset=dod", "preset: dod\npreset: dod"):
+        write(bad + "\n")
+        assert "preset" in fails(dod_security, root) and "preset" in fails(nipr_safe, root) \
+            and profile_of(load_allow(root)) == "unknown", "an unknown preset fails closed: " + bad
+    write("profile: dod\ndod-security: on\nusaf.dps.mil\n")
+    assert dod_security(root) and not nipr_safe(root) and profile_of(load_allow(root)) == "dod", "no preset: as before"
+    write("")
+    assert not dod_security(root) and not nipr_safe(root) and profile_of(load_allow(root)) == "minimum", "empty: defaults"
 
 
 def in_repo(case):
@@ -426,6 +469,10 @@ class CheckSettingsTest(unittest.TestCase):
     def test_validate(self):
         """--validate-config reads every key group and names the group of each error."""
         in_repo(case_validate)
+
+    def test_preset(self):
+        """`preset: dod` expands to the four settings; an explicit line wins; an unknown preset fails."""
+        in_repo(case_preset)
 
     def test_migrate_header(self):
         """--migrate renews the kit header block of `.check`."""
