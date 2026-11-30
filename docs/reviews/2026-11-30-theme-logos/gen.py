@@ -91,3 +91,55 @@ for key,e in entries.items():
         n[k]=uri(s);(pathlib.Path(__file__).parent/f"{key}-{k}.svg").write_text(s)
 json.dump(out,open(pathlib.Path(__file__).parent/"logos.json","w"))
 print("round2",{k:round(len(json.dumps(v))/1024) for k,v in out.items()},"KB")
+
+# ---- round 3: one-path gear, Sigma centred on its bowl, element tiles with dotted lines ----
+BOWL=(256.2,254.7)  # centre of the sigma's round bowl in master units (ink box x 167.0-345.3, bowl top 158.4, bottom 351.0)
+def gear_path(cx,cy,r_root,r_tip,teeth,col,r_hole):
+    """One filled gear ring: trapezoid teeth on a root circle, with a round hole (even-odd)."""
+    pts=[];n=teeth
+    for i in range(n):
+        a0=2*math.pi*i/n;w=2*math.pi/n
+        for frac,r in ((0.0,r_root),(0.18,r_tip),(0.50,r_tip),(0.68,r_root)):
+            a=a0+frac*w-math.pi/2;pts.append(f"{cx+r*math.cos(a):.2f} {cy+r*math.sin(a):.2f}")
+    outer="M"+" L".join(pts)+" Z"
+    hole=f"M{cx+r_hole} {cy} A{r_hole} {r_hole} 0 1 0 {cx-r_hole} {cy} A{r_hole} {r_hole} 0 1 0 {cx+r_hole} {cy} Z"
+    return f'<path d="{outer} {hole}" fill="{col}" fill-rule="evenodd"></path>'
+def sigma_v3(inner,disc,ring,sym,acc,scale=1.0):
+    pair="".join(M.symbol_pair(inner));pair=M.swap(pair,{M.DISC:disc,M.RING:sym})
+    edge=f' stroke="{UM}" stroke-width="8"' if disc=="#FFFFFF" else ""
+    return (f'<circle cx="256" cy="256" r="248" fill="{disc}"{edge}></circle><circle cx="256" cy="256" r="230" fill="none" stroke="{ring}" stroke-width="8"></circle>'
+            +gear_path(256,256,186,212,30,acc,162)+f'<g transform="translate(256 256) scale({scale}) translate(-{BOWL[0]} -{BOWL[1]})">{pair}</g>')
+def element_tile3(key,inner,light,dots):
+    bg,fg,acc=("#FFFFFF",UM,AFB) if light else (UM,"#FFFFFF",YEL)
+    ed=f'<path d="{sq_path()}" fill="none" stroke="{EDGE}" stroke-width="12"></path>' if light else ""
+    if key=="sigma":
+        pair="".join(M.symbol_pair(inner));pair=M.swap(pair,{M.DISC:bg,M.RING:fg})
+        dot="".join(f'<circle cx="{256+150*math.cos(2*math.pi*i/40):.1f}" cy="{256+150*math.sin(2*math.pi*i/40):.1f}" r="3.5" fill="{fg}" fill-opacity="0.6"></circle>' for i in range(40)) if dots else ""
+        content=gear_path(256,256,200,232,30,acc,174)+dot+f'<g transform="translate(256 256) scale(1.12) translate(-{BOWL[0]} -{BOWL[1]})">{pair}</g>'
+    else:
+        rest,_=M.text_group(inner);rest=rest.replace(M.disc_and_ring(inner),"")
+        if not dots:
+            body=M.swap(strip_dots(rest),{M.DISC:bg,M.RING:fg,M.ACCENT:acc,M.GOLD:acc,M.DOTS:fg})
+        else:  # the kit's USAF swap sets each dot to 75 % opacity; then map USAF colours to this tile
+            body=M.swap(M.usaf_swap(rest),{"#00308F":bg,"#FFFFFF":fg,"#FFCD00":acc})
+        sc=0.98 if key=="delta" else 1.13
+        content=f'<g transform="translate(256 256) scale({sc}) translate(-256 -256)">{body}</g>'
+    return M.page(key+" element tile",f'<path d="{sq_path()}" fill="{bg}"></path>{ed}{content}')
+for key,e in entries.items():
+    if key=="core":continue
+    inner=M.body((MK/key/f"{key}-fulcrum.svg").read_text())
+    n=out[key]["new"]
+    v={"tile_el_light":element_tile3(key,inner,True,False),"tile_el_dark":element_tile3(key,inner,False,False),
+       "tile_dot_light":element_tile3(key,inner,True,True),"tile_dot_dark":element_tile3(key,inner,False,True)}
+    if key=="sigma":
+        v["shortcut"]=M.page("sigma v3",sigma_v3(inner,"#FFFFFF",UM,UM,AFB))
+        v["inverted"]=M.page("sigma v3 inv",sigma_v3(inner,UM,"#FFFFFF","#FFFFFF",PALE))
+        v["emblem_dark"]=M.page("sigma v3 yellow",sigma_v3(inner,UM,"#FFFFFF","#FFFFFF",YEL))
+        _,sym=M.symbol_pair(inner)
+        for nm,(bg,fg,ed) in {"tile_light":("#FFFFFF",UM,EDGE),"tile_dark":(UM,"#FFFFFF",None)}.items():
+            s2=M.swap(sym,{M.RING:fg});edp=f'<path d="{sq_path()}" fill="none" stroke="{ed}" stroke-width="12"></path>' if ed else ""
+            v[nm]=M.page("sigma tile",f'<path d="{sq_path()}" fill="{bg}"></path>{edp}<g transform="translate(256 256) scale({M.TILE_SCALE*0.84}) translate(-{BOWL[0]} -{BOWL[1]})">{s2}</g>')
+    for k,s in v.items():
+        n[k]=uri(s);(pathlib.Path(__file__).parent/f"{key}-{k}.svg").write_text(s)
+json.dump(out,open(pathlib.Path(__file__).parent/"logos.json","w"))
+print("round3 ok")
