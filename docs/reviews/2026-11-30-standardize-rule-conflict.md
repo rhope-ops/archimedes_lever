@@ -10,4 +10,10 @@ Reviewers: fresh `reviewer` subagents on Opus, given the changed lines, AGENTS.m
 
 Code review (Opus): run 1 MAJOR 3 (fixed: invisible characters in .check readers; this record; round skill STE), run 2 MAJOR 0, MINOR 2 (lane names: removed).
 
-rule-conflict-check: 83ecbb044bc0
+
+Runs after the takeover (the Administrator approved each text in question dialogs):
+- Run 4 (header sentence, Lint line): MAJOR 1 (Lint line approval: it is in the approved takeover table), MINOR 3 (recorded).
+- Run 5 (own DoD365 items, named modules): MAJOR 1 (the closed list banned built-in .NET and Windows Runtime classes). Fixed by the approved text.
+- Run 6 (final text, grep of every module, COM object, assembly and WinRT type in the 4 repos): MAJOR 0, MINOR 3 (the example placement in "No reconnaissance"; the plan bullets edited in place; kanon "Platform" names only standard connectors). Recorded, no text change.
+
+rule-conflict-check: e2583e1b684b

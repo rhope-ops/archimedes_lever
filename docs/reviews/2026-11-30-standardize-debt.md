@@ -11,4 +11,4 @@ Changed rule lines: AGENTS.md "Hard rules" "No reconnaissance" (new) and "Gov pl
 
 The kit file `.ps1` bundles in kanon and schima stay: rule B covers what reaches the device (one .txt file by a raw link), not the files in the repo.
 
-debt-check: 83ecbb044bc0
+debt-check: e2583e1b684b
