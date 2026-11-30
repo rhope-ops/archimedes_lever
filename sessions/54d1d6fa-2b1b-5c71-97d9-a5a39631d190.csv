@@ -1,0 +1,5 @@
+message_id,timestamp,turn,session_id,repo,model,source,agent,agent_id,input_tokens,cache_creation_input_tokens,cache_read_input_tokens,output_tokens,cache_write_1h_tokens,speed,web_search_requests,inference_geo,skill_use
+msg_011ChZUk6q1uidmBgaP8ynZm,2026-11-30T17:07:11.336Z,1,54d1d6fa-2b1b-5c71-97d9-a5a39631d190,archimedes_lever,claude-opus-5-5,main,main,,2,31695,63324,550,31695,standard,0,global,
+msg_011ChZUkkm3Xxktk7827uPmN,2026-11-30T17:07:21.105Z,1,54d1d6fa-2b1b-5c71-97d9-a5a39631d190,archimedes_lever,claude-opus-5-5,main,main,,2,1189,95019,261,1189,standard,0,global,"{""deliver"":{""slice"":1}}"
+msg_011ChZUm1MPsb5Md9SAxzFwW,2026-11-30T17:07:23.416Z,1,54d1d6fa-2b1b-5c71-97d9-a5a39631d190,archimedes_lever,claude-opus-5-5,main,main,,2,319,96208,50,319,standard,0,global,"{""deliver"":{""skill_tool"":1}}"
+msg_011ChZUmATL7zQgnmvMurLTE,2026-11-30T17:07:33.095Z,1,54d1d6fa-2b1b-5c71-97d9-a5a39631d190,archimedes_lever,claude-opus-5-5,main,main,,4,4322,96527,948,4322,standard,0,global,
