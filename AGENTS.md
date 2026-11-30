@@ -1,6 +1,6 @@
 # {{PROJECT_NAME}}: agent instructions
 
-This file is the source of truth for every Claude agent on this repo, subagents included. CLAUDE.md imports it, so Claude Code loads it at start; in a claude.ai chat, read it first. "The Administrator" is the role that decides; the Administrator approves content changes and the Administrator makes tags and releases. One person can hold all three roles.
+This file is the source of truth for every Claude agent on this repo, subagents included. CLAUDE.md imports it, so Claude Code loads it at start; in a claude.ai chat, read it first. "The Administrator" is the role that decides; the Administrator approves content changes; an agent makes a release tag only by `.claude/skills/deliver/SKILL.md` "Release".
 
 - Repo: {{REPO}}
 - Purpose: {{PURPOSE}}
