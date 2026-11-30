@@ -3,13 +3,15 @@
 
 Usage:
     python3 scripts/social_preview.py --out DIR                  # write <file>.html for every card
-    python3 scripts/social_preview.py --out DIR --only RADE      # one card (match on "repo")
+    python3 scripts/social_preview.py --out DIR --only anax      # one card (match on "repo")
     python3 scripts/social_preview.py --out DIR --png            # also render <file>.png (needs node and Playwright)
+    python3 scripts/social_preview.py --out DIR --marks MDIR     # embed each mark found in MDIR (self-contained card)
     python3 scripts/social_preview.py --test                     # self-test; prints SOCIAL-PREVIEW TEST PASS
 
 Inputs: docs/brand/social-cards.json (one entry per card: name, source, label, purpose, motto, mark file name).
-The HTML names its mark by file name only: put the mark SVG next to the HTML before you render (the kit's mark:
-docs/assets/core-mark.svg; a project's mark: Google Drive, Logos > <project>).
+Without --marks the HTML names its mark by file name only: put the mark SVG next to the HTML before you render (the
+kit's mark: docs/assets/core-mark.svg; a project's mark: Google Drive, Logos > <project>). With --marks, a mark file
+found in that folder is embedded in the HTML as a data URI, so the card renders on its own.
 Outputs: <file>.html (and <file>.png with --png) in DIR; one line per file written.
 Fonts: FreeSerif and Inter must be installed for the render.
 Network: none.
@@ -17,6 +19,7 @@ Writes: the files in DIR only (the self-test: a temporary folder).
 Credentials: none.
 """
 import argparse
+import base64
 import html
 import json
 import pathlib
@@ -70,11 +73,29 @@ def sub_line(card):
     return ""
 
 
-def card_html(card):
+def mark_src(card, marks=None):
+    """Return the img src of the card's mark: a data URI when the file is in marks, else the file name.
+
+    Args:
+        card: one entry of the source file.
+        marks: a folder that holds mark SVG files, or None.
+
+    Returns:
+        The src text (not yet HTML-escaped).
+    """
+    if marks is not None:
+        path = pathlib.Path(marks) / card["mark"]
+        if path.is_file():
+            return "data:image/svg+xml;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+    return card["mark"]
+
+
+def card_html(card, marks=None):
     """Return the complete HTML page of one card.
 
     Args:
         card: one entry of the source file.
+        marks: a folder that holds mark SVG files to embed, or None.
 
     Returns:
         The page text.
@@ -88,7 +109,7 @@ def card_html(card):
         '<img class="mark" src="%s" alt="">\n<div>\n<h1 class="title">%s</h1>\n%s'
         '<div class="rule"></div>\n<p class="desc">%s</p>\n<p class="motto">%s</p>\n'
         "</div>\n</div></body></html>\n"
-    ) % (esc(card["name"]), STYLE, esc(card["mark"]), esc(card["name"]), sub_line(card),
+    ) % (esc(card["name"]), STYLE, esc(mark_src(card, marks)), esc(card["name"]), sub_line(card),
          esc(card["purpose"]), esc(card["motto"]))
 
 
@@ -120,13 +141,14 @@ def render_png(paths):
         return 1
 
 
-def build(out_dir, only=None, png=False):
+def build(out_dir, only=None, png=False, marks=None):
     """Write the HTML (and PNG) of each card to out_dir; return 0 on success.
 
     Args:
         out_dir: the folder to write into (made when missing).
         only: a repo name, or None for all cards.
         png: also render PNG files when True.
+        marks: a folder of mark SVG files to embed, or None.
 
     Returns:
         0 on success, 1 when no card matched or the render failed.
@@ -139,7 +161,7 @@ def build(out_dir, only=None, png=False):
     written = []
     for card in cards:
         path = (out_dir / (card["file"] + ".html")).resolve()
-        path.write_text(card_html(card), encoding="utf-8")
+        path.write_text(card_html(card, marks), encoding="utf-8")
         written.append(path)
         print("SOCIAL-PREVIEW wrote %s" % path)
     if png and render_png(written) != 0:
@@ -171,6 +193,10 @@ def self_test():
     except ValueError:
         checks.append(True)
     with tempfile.TemporaryDirectory() as tmp:
+        (pathlib.Path(tmp) / "m.svg").write_text("<svg/>", encoding="utf-8")
+        embedded = card_html(base, marks=tmp)
+        checks.append('src="data:image/svg+xml;base64,PHN2Zy8+"' in embedded)
+        checks.append('src="m.svg"' in card_html(base, marks=pathlib.Path(tmp) / "none"))
         checks.append(build(pathlib.Path(tmp)) == 0)
         checks.append(len(list(pathlib.Path(tmp).glob("*.html"))) == len(load_cards()))
     if all(checks):
@@ -190,13 +216,14 @@ def main():
     parser.add_argument("--out", type=pathlib.Path, help="folder for the HTML (and PNG) files")
     parser.add_argument("--only", help="build the card of this repo only")
     parser.add_argument("--png", action="store_true", help="also render PNG files (node and Playwright)")
+    parser.add_argument("--marks", type=pathlib.Path, help="folder of mark SVG files to embed in the HTML")
     parser.add_argument("--test", action="store_true", help="run the self-test")
     args = parser.parse_args()
     if args.test:
         return self_test()
     if args.out is None:
         parser.error("--out is required")
-    return build(args.out, args.only, args.png)
+    return build(args.out, args.only, args.png, args.marks)
 
 
 if __name__ == "__main__":
