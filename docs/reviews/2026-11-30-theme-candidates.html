@@ -1,0 +1,145 @@
+<title>Theme Candidates</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: four window mocks in a responsive grid (same mock as the Anax ICF palette preview), then a computed contrast matrix and the USAF light shift table. */
+:root{--bg:#EEF1F4;--sheet:#FFFFFF;--fg:#111A26;--muted:#4D5867;--rule:#CCD3DC;--accent:#00539F;--pass:#11683A;--fail:#A3201B;
+  --font:"Segoe UI",system-ui,-apple-system,sans-serif;--mono:Consolas,"SFMono-Regular",Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0C121B;--sheet:#141C28;--fg:#E4EAF2;--muted:#9AA6B6;--rule:#2A3647;--accent:#7FA8F0;--pass:#5FD08E;--fail:#FF8A80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0C121B;--sheet:#141C28;--fg:#E4EAF2;--muted:#9AA6B6;--rule:#2A3647;--accent:#7FA8F0;--pass:#5FD08E;--fail:#FF8A80;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);line-height:1.5;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:32px}
+h1{font-size:1.6rem;margin:0;text-wrap:balance}h2{font-size:1.15rem;margin:0 0 10px;text-wrap:balance}
+.lede{color:var(--muted);margin:6px 0 0;max-width:72ch}.meta{color:var(--muted);font-size:12px;margin:6px 0 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:20px}
+.cand{display:grid;gap:8px;min-width:0}
+.cand header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.cand h2{margin:0}.cand h2 small{color:var(--muted);font-weight:400;font-size:13px}
+.copy{font:600 12px var(--font);min-height:32px;padding:6px 12px;border-radius:4px;border:1px solid var(--rule);background:var(--sheet);color:var(--fg);cursor:pointer}
+.copy:focus-visible,.cand button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+fieldset.ring{border:1px solid var(--rule);border-radius:6px;background:var(--sheet);margin:0 0 16px;padding:10px 14px;display:grid;gap:6px}fieldset.ring legend{font-weight:600;padding:0 4px}fieldset.ring label{display:flex;gap:8px;align-items:flex-start;min-height:24px;cursor:pointer}fieldset.ring input{width:18px;height:18px;margin:2px 0 0;flex:none}fieldset.ring input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.verdict{font-size:12.5px;color:var(--muted);margin:0}
+.win{margin:0;border:1px solid;border-radius:6px;overflow:hidden;font-size:13px;min-width:0}
+.band{display:flex;align-items:center;gap:10px;padding:10px 16px}.logo{width:22px;height:22px;border-radius:5px;flex:none}
+.light{height:6px}.body{padding:14px 18px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.band{flex-wrap:wrap}.body p{margin:0}
+.kick{font-weight:600;font-size:11px;letter-spacing:.06em}.turn{font-weight:700;display:flex;gap:8px;align-items:center}
+.chip{font-size:10px;padding:1px 6px;border-radius:3px;letter-spacing:.05em}
+.body h3{margin:0;font-size:20px;font-weight:600}.small{font-size:12px}
+.row{display:flex;justify-content:space-between;padding:6px 8px;border-radius:3px}
+.track{height:8px;border-radius:2px;overflow:hidden;border:1px solid}.track div{height:100%}
+.inp{font:12px var(--mono);border:1px solid;padding:5px 6px;border-radius:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.btn{border:1px solid;border-radius:3px;padding:7px 12px;font-weight:600;font-size:12px}
+.tw{overflow-x:auto;background:var(--sheet);border:1px solid var(--rule);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{padding:6px 10px;border-bottom:1px solid var(--rule);text-align:left;white-space:nowrap}
+th{color:var(--muted);font-weight:600}td.n{font-variant-numeric:tabular-nums;text-align:right}
+.ok{color:var(--pass);font-weight:600}.no{color:var(--fail);font-weight:700}
+.sws{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--muted)}.sws>span{display:inline-flex;align-items:center}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid var(--rule);vertical-align:-2px;margin-right:6px}
+code{font:12px var(--mono);overflow-wrap:anywhere}
+.note{font-size:12.5px;color:var(--muted);margin:8px 0 0;max-width:80ch}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:4px;font-size:13px}
+@media (prefers-reduced-motion:no-preference){.toast{transition:opacity .2s}}
+</style>
+<main>
+<header>
+<h1>Theme proposals: USAF and Fulcrum</h1>
+<p class="lede">Section 1 is the proposal: three themes on one set of color roles, so every app can switch theme without code changes. Section 2 is the palette as it is now, for comparison. Every window is the same RADE window. Every color comes from the token set named under each window. Contrast ratios are computed on this page with the WCAG 2.1 formula. Status shows an icon and a word as well as a color.</p>
+<p class="meta">Values as of 2026-11-30 15:20 CST. USAF = the ICF tokens in <code>icf/styles/10-tokens.css</code> and the engine-v57 window tokens. Fulcrum = <code>docs/brand/fulcrum.json</code> 2.1.1 in the kit.</p>
+</header>
+<section><h2>1. Proposal</h2>
+<p class="note" style="margin:0 0 10px">Rules in all three: one meaning per color. Yellow means only "your turn". Blue (orange in Fulcrum) means only the main action, links and progress. Green, amber and red mean only passed, needs review and failed, each with an icon and a word. Each control edge and the progress bar have 3:1 or more against what is next to them.</p>
+<fieldset class="ring" id="ring"><legend>Focus ring (you chose "something else"; pick one to see it on "Back (Esc)")</legend>
+<label><input type="radio" name="ring" id="ring-blue" value="blue" checked> Ultramarine: AF ultramarine in light, ice blue in dark, ink in Fulcrum</label>
+<label><input type="radio" name="ring" id="ring-halo" value="halo"> Halo: a ring in the text color with a 2 px gap in the background color</label>
+<label><input type="radio" name="ring" id="ring-ember" value="ember"> Ember: Fulcrum orange in all themes (it then also means "focus" in USAF)</label></fieldset>
+<div class="grid" id="props" aria-label="Proposed themes"></div>
+<h3 style="font-size:1rem;margin:20px 0 8px">How to combine them</h3>
+<div class="tw"><table><thead><tr><th>Option</th><th>Light mode</th><th>Dark mode</th><th>Good</th><th>Cost</th></tr></thead><tbody>
+<tr><td><b>A. Brand per app</b> (REC)</td><td>USAF Light for gov apps; Fulcrum Light for personal apps and kit pages</td><td>USAF Dark for gov apps; Fulcrum Dark for the others</td><td>Each app keeps one identity in both modes. Gov apps stay in official AF colors (AFI 84-105 3.7.5.3, cited in kanon palette.json).</td><td>4 themes to keep, all on the same roles</td></tr>
+<tr><td>B. Split by mode</td><td>Fulcrum Light everywhere</td><td>USAF Dark everywhere</td><td>2 themes only. The orange and cream you like are on every light screen.</td><td>Each app changes identity when Windows switches mode: an orange main button in light, a blue one in dark.</td></tr>
+<tr><td>C. USAF only</td><td>USAF Light</td><td>USAF Dark</td><td>Simplest; one identity</td><td>Fulcrum stays on logos only; no orange and cream in the apps</td></tr>
+</tbody></table></div>
+</section>
+<section><h2>2. The palette now</h2><div class="grid" id="cands" aria-label="Theme windows"></div></section>
+<section><h2>4. engine-v56 and now, side by side</h2>
+<p class="note" style="margin:0 0 12px">At engine-v56 there was no USAF Dark: the dark set was Fulcrum Dark. So the dark pair below is Fulcrum Dark (v56) next to USAF Dark (now).</p>
+<div class="grid" id="then" aria-label="engine-v56 and now"></div></section>
+<section><h2>3. Contrast, computed</h2><div class="tw"><table id="cx"></table></div>
+<p class="note">Need: 4.5:1 for text, 3:1 for non-text (a control's edge, a bar against its track, the focus ring). A fail where a border is decoration only is not a WCAG failure. It is a failure where the border is the only visible edge of a control.</p></section>
+<section><h2>5. What changed since engine-v56</h2><h3 style="font-size:1rem;margin:0 0 8px">Light: USAF v56 → USAF now</h3><div class="tw"><table id="shift"></table></div><h3 style="font-size:1rem;margin:16px 0 8px">Dark: Fulcrum Dark (v56) → USAF Dark now</h3><div class="tw"><table id="shift2"></table></div>
+<p class="note">Luminance change is the WCAG relative luminance of the new value against the old one. engine-v56 is the USAF light set in <code>anax/engine/ui-tokens.json</code> on main. "Now" is the ICF light set that the open Anax engine-v57 pull request and the Schima app use.</p></section>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+const T={
+ pUL:{name:"USAF Light",sub:"proposal · AF blue, navy, sparse AF yellow",prop:1,White:"#FFFFFF",Ink:"#14243B",Gray:"#556275",Blue:"#00539F",BlueEdge:"#00539F",OnBlue:"#FFFFFF",Link:"#00539F",Focus:"#00308F",Face:"#FFFFFF",Edge:"#7B8899",Hair:"#E3E9F1",Track:"#DCE3EC",Off:"#F1F4F8",OffInk:"#5C6878",Yellow:"#FFCD00",OnYellow:"#0B2545",Red:"#B0241C",Green:"#1E7344",Amber:"#9A5B00",Band:"#0B2545",BandInk:"#FFFFFF",BandMuted:"#B9C7D8",Info:"#00539F",Tint:"#EAF1FA",OffRed:"#A3201B",LogoTile:"#F3EEE4"},
+ pUD:{name:"USAF Dark",sub:"proposal · ICF-inspired blue night",prop:1,White:"#111B2B",Ink:"#E6ECF4",Gray:"#A3B1C3",Blue:"#86ADF2",BlueEdge:"#86ADF2",OnBlue:"#0A1424",Link:"#8FB4F5",Focus:"#C9DCFF",Face:"#1A2740",Edge:"#71839D",Hair:"#24344F",Track:"#24344F",Off:"#0E1727",OffInk:"#8E9CB0",Yellow:"#FFD24A",OnYellow:"#0A1424",Red:"#FF8E85",Green:"#63D394",Amber:"#F5A65B",Band:"#08101C",BandInk:"#E6ECF4",BandMuted:"#A3B1C3",Info:"#86ADF2",Tint:"#17294A",OffRed:"#D9736C",LogoTile:"#00308F"},
+ pFL:{name:"Fulcrum Light",sub:"proposal · cream and ember orange",prop:1,White:"#F8F3EA",Ink:"#15171D",Gray:"#585C66",Blue:"#E4572E",BlueEdge:"#A63A16",OnBlue:"#15171D",Link:"#A63A16",Focus:"#15171D",Face:"#FFFCF6",Edge:"#857E72",Hair:"#E8E0D2",Track:"#E3DACB",Off:"#EFE8DC",OffInk:"#5E5A53",Yellow:"#D4AF37",OnYellow:"#15171D",Red:"#A3241A",Green:"#176B3A",Amber:"#855700",Band:"#15171D",BandInk:"#F3EEE4",BandMuted:"#A9ACB5",Info:"#1F5A9E",Tint:"#F6E3D3",OffRed:"#8E3A2E",LogoTile:"#E4572E"},
+ usafL:{name:"USAF Light",sub:"ICF Light · engine-v57",src:"icf 10-tokens.css; Anax ICF palette preview",
+  White:"#FFFFFF",Ink:"#0E1A2B",Gray:"#4A586B",Blue:"#00539F",OnBlue:"#FFFFFF",Link:"#00539F",Focus:"#A21CAF",Face:"#FFFFFF",Edge:"#6C7B8E",Hair:"#DCE6F7",Track:"#6C7B8E",Off:"#EDF1F5",OffInk:"#4A586B",Yellow:"#F2C14E",Red:"#A3201B",Green:"#11683A",Band:"#0E1A2B",BandInk:"#FFFFFF",BandMuted:"#C9D2DD",Info:"#00539F",Tint:"#DCE6F7",OnYellow:"#0E1A2B",OffRed:"#A3201B",LogoTile:"#00539F"},
+ usafD:{name:"USAF Dark",sub:"ICF Dark · engine-v57",src:"icf 10-tokens.css; Anax ICF palette preview",
+  White:"#121C2B",Ink:"#E6ECF4",Gray:"#9AA8BA",Blue:"#7FA8F0",OnBlue:"#07101C",Link:"#7FA8F0",Focus:"#F0ABFC",Face:"#1A2B47",Edge:"#64758E",Hair:"#2A384C",Track:"#2A384C",Off:"#0A111C",OffInk:"#9AA8BA",Yellow:"#F2C14E",Red:"#FF8A80",Green:"#5FD08E",Band:"#0A111C",BandInk:"#E6ECF4",BandMuted:"#9AA8BA",Info:"#7FA8F0",Tint:"#1A2B47",OnYellow:"#07101C",OffRed:"#D96B64",LogoTile:"#00308F"},
+ fulD:{name:"Fulcrum Dark",sub:"Fulcrum 2.1.1 · engine-v56 dark",src:"kit fulcrum.json; anax ui-tokens.json dark set",
+  White:"#15171D",Ink:"#F3EEE4",Gray:"#A9ACB5",Blue:"#EB653B",OnBlue:"#15171D",Link:"#8DB8F0",Focus:"#FF8C66",Face:"#222631",Edge:"#7A7F8C",Hair:"#30343D",Track:"#3A3F4A",Off:"#262A33",OffInk:"#9599A3",Yellow:"#D4AF37",Red:"#F49B91",Green:"#5FD08E",Band:"#0E1015",BandInk:"#F3EEE4",BandMuted:"#A9ACB5",Info:"#8DB8F0",Tint:"#1B2433",OnYellow:"#15171D",OffRed:"#C98F89",LogoTile:"#EB653B"},
+ v56L:{name:"USAF Light (v56)",sub:"engine-v56 · anax ui-tokens.json on main",src:"anax engine/ui-tokens.json colors, origin/main 8d7ddd6",
+  White:"#FFFFFF",Ink:"#0B2545",Gray:"#5A6573",Blue:"#00539F",OnBlue:"#FFFFFF",Link:"#00539F",Focus:"#0B2545",Face:"#FFFFFF",Edge:"#7A8794",Hair:"#E3E8EE",Track:"#7F93A8",Off:"#F4F6F8",OffInk:"#5F6874",Yellow:"#FFCD00",Red:"#8B1A1A",Green:"#2E8540",Band:"#081B33",BandInk:"#FFFFFF",BandMuted:"#B9C7D8",Info:"#00539F",Tint:"#F2F6FB",OnYellow:"#0B2545",OffRed:"#8B1A1A",LogoTile:"#00539F"},
+ fulL:{name:"Fulcrum Light",sub:"Fulcrum 2.1.1 light roles · no window set yet",src:"kit fulcrum.json light roles, mapped to the window names by this preview",
+  White:"#F3EEE4",Ink:"#15171D",Gray:"#5A5E6A",Blue:"#E4572E",OnBlue:"#15171D",Link:"#A63A16",Focus:"#B83B14",Face:"#FBF8F2",Edge:"#7A766E",Hair:"#DED6C8",Track:"#CFC7B8",Off:"#E6E0D5",OffInk:"#5E5A53",Yellow:"#D4AF37",Red:"#A3241A",Green:"#176B3A",Band:"#15171D",BandInk:"#F3EEE4",BandMuted:"#A9ACB5",Info:"#1F5A9E",Tint:"#E4E9F1",OnYellow:"#15171D",OffRed:"#8E3A2E",LogoTile:"#E4572E"}
+};
+const PROPS=["pUL","pUD","pFL"];const ORDER=["usafL","usafD","fulD","fulL"];const THEN=["v56L","usafL","fulD","usafD"];
+const VERDICT={
+ usafL:"Highest margins on text in light. Blue primary on white: strong. One fail: the blue bar on its gray track is 1.78:1, so the filled part is hard to see. The gold line replaces the pure AF yellow (#FFCD00).",
+ usafD:"Highest margins in dark. One blue family across both modes, so the app looks the same in both.",
+ fulD:"Passes AA. Orange primary changes the app's look between light and dark.",
+ fulL:"Possible: text passes AA. Weak point: the orange button fill is 3.19:1 on cream, just over the 3:1 minimum. Needs a window set before it can ship."
+};
+function lum(h){h=h.replace('#','');return[0,2,4].map(i=>parseInt(h.substr(i,2),16)/255).map(c=>c<=.03928?c/12.92:Math.pow((c+.055)/1.055,2.4)).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0)}
+function cr(a,b){const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+const CAN={"pUL": "#F2F5F9", "pUD": "#0B1220", "pFL": "#EDE6D8"};let RING="blue";
+try{const r=localStorage.getItem("ring");if(["blue","halo","ember"].includes(r))RING=r}catch(e){}
+function ringColor(c){if(!c.prop)return c.Focus;if(RING==="ember")return c===T.pUD?"#FF8C66":"#C8461F";if(RING==="halo")return c.Ink;return c.Focus}
+function ringCss(c){const col=ringColor(c);return RING==="halo"&&c.prop?`outline:2px solid ${col};outline-offset:2px;box-shadow:0 0 0 2px ${c.White}`:`outline:2px solid ${col};outline-offset:2px`}
+function win(c){return `<figure class="win" style="background:${c.White};border-color:${c.Edge}">
+<div class="band" style="background:${c.Band}"><span class="logo" style="background:${c.LogoTile}" aria-hidden="true"></span><span style="color:${c.BandInk};font-weight:600">Anax</span><span style="color:${c.BandMuted}">engine · R50</span></div>
+<div class="light" style="background:${c.Yellow};border-bottom:1px solid ${c.Ink}"></div>
+<div class="body">
+<p class="kick" style="color:${c.Gray}">STEP 2 OF 3</p>
+<p class="turn" style="color:${c.Link}">Your turn <span class="chip" style="background:${c.Yellow};color:${c.OnYellow}">YOUR TURN</span></p>
+<h3 style="color:${c.Ink}">Sign in to the test site.</h3>
+<p style="color:${c.Ink}">Select <b>Sign in</b>. Use your work account.</p>
+<p class="small" style="color:${c.Gray}">Last round on this computer: 29 Nov 26</p>
+<div class="row" style="background:${c.Tint}"><span style="color:${c.Ink}">Copy the files</span><span style="color:${c.Info}">62 %</span></div>
+<div class="track" style="background:${c.Track};border-color:${c.Edge}"><div style="background:${c.Info};width:62%"></div></div>
+<div class="track" style="background:${c.Track};border-color:${c.Edge}"><div style="background:${c.Green};width:100%"></div></div>
+<p class="small"><b style="color:${c.Green}">✓ PASSED</b> · ${c.Amber?`<b style="color:${c.Amber}">! NEEDS REVIEW</b> · `:""}<b style="color:${c.Red}">✕ FAILED</b> · <span style="color:${c.Link};text-decoration:underline">Details (F2)</span></p>
+<div class="inp" style="background:${c.White};color:${c.Ink};border-color:${c.Edge}">https://example.test/sites/example</div>
+<div class="btns">
+<span class="btn" style="background:${c.Blue};color:${c.OnBlue};border-color:${c.BlueEdge||c.Blue}">Run</span>
+<span class="btn" style="background:${c.Face};color:${c.Ink};border-color:${c.Edge};${ringCss(c)}">Back (Esc)</span>
+<span class="btn" style="background:${c.Hair};color:${c.Ink};border-color:${c.Edge}">Pointer</span>
+<span class="btn" style="background:${c.Off};color:${c.OffInk};border-color:${c.Track}">Not available</span>
+<span class="btn" style="background:${c.Off};color:${c.OffRed};border-color:${c.OffRed}">Uninstall</span>
+</div></div></figure>`}
+const cands=document.getElementById('cands');
+cands.innerHTML=ORDER.map(k=>{const c=T[k];return `<article class="cand"><header><h2>${c.name} <small>${c.sub}</small></h2><button class="copy" id="copy-${k}" type="button" data-k="${k}">Copy tokens</button></header>${win(c)}<p class="verdict">${VERDICT[k]}</p></article>`}).join('');
+function renderProps(){document.getElementById("props").innerHTML=PROPS.map(k=>{const c=T[k];return `<article class="cand"><header><h2>${c.name} <small>${c.sub}</small></h2><button class="copy" id="copy-${k}" type="button" data-k="${k}">Copy tokens</button></header><div style="background:${CAN[k]};padding:12px;border-radius:8px">${win(c)}</div><div class="sws">${["Blue","Link","Yellow","Green","Amber","Red","Band","Tint"].map(r=>`<span title="${r} ${c[r]}"><span class="sw" style="background:${c[r]}"></span>${r}</span>`).join("")}</div></article>`}).join("");renderCx()}
+document.getElementById("ring").addEventListener("change",e=>{RING=e.target.value;try{localStorage.setItem("ring",RING)}catch(x){}renderProps()});
+document.getElementById("ring-"+RING).checked=true;
+document.getElementById("props").addEventListener("click",e=>{const b=e.target.closest(".copy");if(b)copyTokens(b)});
+document.getElementById("then").innerHTML=THEN.map(k=>{const c=T[k];return `<article class="cand"><header><h2>${c.name} <small>${c.sub}</small></h2></header>${win(c)}</article>`}).join("");
+const toast=document.getElementById('toast');let tt;
+function say(m){toast.textContent=m;toast.hidden=false;clearTimeout(tt);tt=setTimeout(()=>toast.hidden=true,1800)}
+function copyTokens(b){const c={...T[b.dataset.k]};const txt=JSON.stringify(c,null,2);
+ navigator.clipboard.writeText(txt).then(()=>say(`Copied ${c.name} tokens`),()=>{say('Copy is blocked here. Select the text in the box.');const p=document.createElement('pre');p.textContent=txt;p.style.cssText='overflow:auto;max-height:200px;font-size:11px';b.closest('.cand').append(p);const r=document.createRange();r.selectNodeContents(p);getSelection().removeAllRanges();getSelection().addRange(r)})}
+cands.addEventListener('click',e=>{const b=e.target.closest('.copy');if(b)copyTokens(b)});
+const PAIRS=[["NEEDS REVIEW on window","Amber","White",4.5],["Main button edge vs window","BlueEdge","White",3],["Text on window","Ink","White",4.5],["Muted text on window","Gray","White",4.5],["Link on window","Link","White",4.5],["Button text on primary","OnBlue","Blue",4.5],["Primary fill vs window","Blue","White",3],["Control edge vs window","Edge","White",3],["Focus ring vs window","Focus","White",3],["Progress bar vs track","Info","Track",3],["Track fill vs window (an edge line is needed under 3:1; the proposals draw one)","Track","White",3],["FAILED on window","Red","White",4.5],["PASSED on window","Green","White",4.5],["Chip text on yellow","OnYellow","Yellow",4.5],["Band subtitle on band","BandMuted","Band",4.5],["Disabled text on its fill","OffInk","Off",4.5]];
+function renderCx(){const CX=["pUL","pUD","pFL","v56L",...ORDER];const val=(k,f)=>f==="Focus"?ringColor(T[k]):(T[k][f]||(f==="BlueEdge"?T[k].Blue:undefined));
+document.getElementById('cx').innerHTML=`<thead><tr><th>Pair</th><th>Need</th>${CX.map(k=>`<th>${T[k].prop?"Proposed ":""}${T[k].name}</th>`).join('')}</tr></thead><tbody>`+
+ PAIRS.map(([l,f,b,n])=>`<tr><td>${l}</td><td class="n">${n}:1</td>${CX.map(k=>{if(!val(k,f))return '<td class="n">—</td>';const r=cr(val(k,f),T[k][b]);return `<td class="n">${r.toFixed(2)} ${r>=n?'<span class="ok">✓ pass</span>':'<span class="no">✕ fail</span>'}</td>`}).join('')}</tr>`).join('')+`</tbody>`}
+const KEYS=["White","Ink","Gray","Blue","Link","Focus","Edge","Hair","Track","Off","Yellow","Red","Green","Band","BandMuted","Tint"];
+const sw=h=>`<span class="sw" style="background:${h}"></span><code>${h}</code>`;
+function shift(a,b,id){let dk=0,lt=0;const rows=KEYS.map(k=>{const x=T[a][k],y=T[b][k],la=lum(x),lb=lum(y);let ch="same";
+ if(x.toUpperCase()!==y.toUpperCase()){const pct=Math.round((lb-la)/Math.max(la,.0001)*100);if(lb<la){dk++;ch=`<b>darker</b> ${pct}%`}else{lt++;ch=`lighter +${pct}%`}}
+ return `<tr><td>${k}</td><td>${sw(x)}</td><td>${sw(y)}</td><td class="n">${ch}</td></tr>`}).join("");
+ document.getElementById(id).innerHTML=`<thead><tr><th>Token</th><th>${T[a].name}</th><th>${T[b].name}</th><th>Luminance change</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="4">${dk} darker · ${lt} lighter · ${KEYS.length-dk-lt} same</th></tr></tfoot>`}
+shift("v56L","usafL","shift");renderProps();shift("fulD","usafD","shift2");
+</script>
