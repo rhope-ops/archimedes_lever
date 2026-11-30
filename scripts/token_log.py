@@ -51,6 +51,9 @@ Report:  python3 scripts/token_log.py --report [REF]  (in a repo: fetches the lo
   estimated cost by week in America/Chicago, by source, agent and model, and per subagent task, from PRICES; the
   highest percent of each 7-day plan limit, the limit used per session (an estimate: each rise split by estimated $
   among the sessions logged on the branch), and Claude Code's /cost by week next to the estimate)
+Summary:  python3 scripts/token_log.py --summary [--session ID]  (one line for the end-of-turn summary: the latest turn of the
+  newest log of this project folder, or of session ID, main plus subagents, then the session; costs and limits only from
+  the agents-pane record, else n/a; the cost of one turn has no source, so it is n/a)
 Self-update: after each background push, the installed copy (token_log.py in ~/.claude/hooks) checks the kit's newest
   release tag (vN.N.N, never main) at most once a day and replaces its files (UPDATE_FILES) with newer copies whose self-test passes
   (TOKEN_LOG_UPDATE=off turns it off). The setup script installs it only when a container is built, so a resumed container kept an old copy.
@@ -59,8 +62,9 @@ Prevents: token use and cost per session that no one can see (no log, or a log l
 Network: the private log repo, else the git remote "origin" of the repo (fetch and push of the branch
 claude/token-usage); the self-update: a
 shallow clone of the kit (kit_url()) at most once a day; none in the self-test.
-Writes: the branch claude/token-usage (sessions/, costs/ and limits/: one CSV file each for each session), through a temporary index; push.log, lock
-files and update.stamp in TOKEN_LOG_HOME; the installed hook file (self-update); never the work tree.
+Writes: nothing for --summary (stdout only); else the branch claude/token-usage (sessions/, costs/ and limits/: one CSV
+file each for each session), through a temporary index; push.log, lock files and update.stamp in TOKEN_LOG_HOME;
+the installed hook file (self-update); never the work tree.
 Credentials: none itself; the push uses the credentials git already has for the private log repo or origin; no git
 network call asks for credentials (GIT_TERMINAL_PROMPT=0).
 """
@@ -1304,6 +1308,103 @@ def push_turn_main(args):
         return 1
 
 
+# ---------------------------------------------------------------- the end-of-turn line -------------------------------
+
+def session_log_path(sid=None):
+    """The session log --summary reads: the log of sid, else the newest log of the project folder the hook would use
+    (CLAUDE_PROJECT_DIR, else the current folder, else its git root; Claude Code keeps the logs in
+    ~/.claude/projects/<that path with each character that is not a letter or digit as "-">/<session id>.jsonl).
+
+    Args:
+        sid: a session id, or None for the newest log.
+    Returns:
+        (session id, log path), or (None, None) when no log is found.
+    """
+    base = os.path.expanduser("~/.claude/projects")
+    cwd = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    top = git(cwd, "rev-parse", "--show-toplevel", check=False)
+    for start in [cwd] + ([top] if top and top != cwd else []):
+        folder = os.path.join(base, re.sub(r"[^A-Za-z0-9]", "-", start))
+        if sid:
+            found = [os.path.join(folder, sid + ".jsonl")] if os.path.isfile(os.path.join(folder, sid + ".jsonl")) else []
+        else:
+            found = sorted(glob.glob(os.path.join(folder, "*.jsonl")), key=os.path.getmtime, reverse=True)
+        if found:
+            return os.path.basename(found[0])[:-len(".jsonl")], found[0]
+    return None, None
+
+
+def fmt_usd(v):
+    """"~$1.23" for a number, "n/a" for anything else."""
+    return f"~${v:.2f}" if isinstance(v, (int, float)) and not isinstance(v, bool) else "n/a"
+
+
+def fmt_pct(v):
+    """"12%" for a number, "n/a" for anything else."""
+    return "n/a" if not isinstance(v, (int, float)) or isinstance(v, bool) else f"{v:g}%"
+
+
+def pane_figures(sid):
+    """The costs and limits from the agents-pane record of the session, or all None when there is none or it is bad.
+
+    Args:
+        sid: the session id.
+    Returns:
+        (session cost in USD, 5-hour percent used, 7-day percent used); each None when the record has no such number.
+    """
+    try:
+        rec = read_cost_record(os.path.join(home(), "cost", sid + ".json"), sid)
+    except (ValueError, OSError):
+        rec = None
+    if rec is None:
+        return None, None, None
+    pct = {x.get("window"): x.get("percent_used") for x in rec.get("limits", []) if isinstance(x, dict)}
+    return rec.get("session_usd"), pct.get("five_hour"), pct.get("seven_day")
+
+
+def summary_line(sid, tpath):
+    """The one-line summary of the latest turn and of the session, from the session log (and its subagent logs) and
+    the agents-pane record. A number with no source is "n/a": nothing is estimated. The cost of one turn has no
+    source (the record holds session totals only), so it is always "n/a".
+
+    Args:
+        sid: the session id.
+        tpath: the path of the session's log file.
+    Returns:
+        The line (text).
+    """
+    rows = list(log_rows(sid, tpath, "").values())
+    prompts = sorted(read_log(tpath, "main")[1])
+    turn = max([r["turn"] for r in rows] or [0])
+    mine = [r for r in rows if r["turn"] == turn]
+    start = parse_ts(prompts[turn - 1] if 0 < turn <= len(prompts) else min([r["timestamp"] for r in mine] or [""]))
+    end = parse_ts(max([r["timestamp"] for r in mine] or [""]))
+    minutes = f"{max((end - start).total_seconds(), 0) / 60:.1f}" if start and end else "n/a"
+    agents = sorted({r["agent"] for r in mine if r["source"] == "subagent"})
+    n_agents = len({r["agent_id"] for r in mine if r["source"] == "subagent"})
+    skills = sorted({k for r in mine if r["skill_use"] for k in json.loads(r["skill_use"])})
+    usd, five, seven = pane_figures(sid)
+    return (f"This turn: {minutes} min · {len(mine)} calls · {sum(r['output_tokens'] for r in mine)} out · n/a · "
+            f"{n_agents} subagents ({', '.join(agents) or 'none'}) · skills: {', '.join(skills) or 'none'}. "
+            f"Session: {len(prompts)} turns · {fmt_usd(usd)} · limits {fmt_pct(five)} / {fmt_pct(seven)}.")
+
+
+def summary_main(args):
+    """Print the summary line (--summary [--session ID]).
+
+    Args:
+        args: the arguments after --summary: [] or ["--session", ID].
+    Returns:
+        The exit code: 0, or 1 when no session log is found.
+    """
+    sid, tpath = session_log_path(args[1] if len(args) == 2 else None)
+    if not tpath:
+        print("token_log --summary: no session log found", file=sys.stderr)
+        return 1
+    print(summary_line(sid, tpath))
+    return 0
+
+
 def self_test():
     """Run the self-test in scripts/token_log_test.py on this module (temporary repos, no network)."""
     import token_log_test  # scripts/token_log_test.py: kept apart so each case stays short (rule C3)
@@ -1315,6 +1416,8 @@ if __name__ == "__main__":
         sys.exit(self_test())
     if sys.argv[1:2] == ["--report"] and len(sys.argv) <= 3:
         sys.exit(report_main(sys.argv[2:]))
+    if sys.argv[1:2] == ["--summary"] and (len(sys.argv) == 2 or sys.argv[2:3] == ["--session"] and len(sys.argv) == 4):
+        sys.exit(summary_main(sys.argv[2:]))
     if sys.argv[1:2] == ["--push"] and len(sys.argv) == 5:
         push_main(sys.argv[2:])
         update_main()

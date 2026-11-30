@@ -1015,6 +1015,61 @@ def case_push_turn(fx):
                        ("ag_ag1_2", "antigravity", "gemini", "1", "0")]))
 
 
+def case_summary(fx):
+    """--summary: the latest turn (main and subagent rows, skills, minutes) and the session; costs and limits come
+    only from the agents-pane record, else n/a; --session picks a log; no log is an error.
+
+    Args:
+        fx: the shared test fixture (Fixture).
+    """
+    tl, root = fx.tl, fx.root
+    u = json.loads(msg("x", "2026-02-01T00:00:00Z"))["message"]["usage"]
+    blocks = [{"type": "tool_use", "id": "tu1", "name": "Agent", "input": {"subagent_type": "scout"}},
+              {"type": "tool_use", "id": "tu2", "name": "Skill", "input": {"skill": "alpha"}}]
+    reply = {"type": "assistant", "timestamp": "2026-02-01T01:02:00Z",
+             "message": {"id": "b1", "model": "claude-test", "usage": u, "content": blocks}}
+    done = {"type": "user", "timestamp": "2026-02-01T01:02:30Z", "toolUseResult": {"agentId": "ab1"},
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "tu1", "content": "x"}]}}
+    folder = os.path.join(root, "home", ".claude", "projects", "-sample-proj")
+    os.makedirs(folder)
+    log = os.path.join(folder, "sum1.jsonl")
+    append(log, prompt("2026-02-01T00:00:00Z"), msg("a1", "2026-02-01T00:00:10Z"), prompt("2026-02-01T01:00:00Z"),
+           json.dumps(reply), json.dumps(done))
+    os.makedirs(os.path.join(folder, "sum1", "subagents"))
+    append(os.path.join(folder, "sum1", "subagents", "agent-ab1.jsonl"), msg("sa1", "2026-02-01T01:03:00Z", side=True))
+    saved = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_PROJECT_DIR", "TOKEN_LOG_HOME")}
+    os.environ["TOKEN_LOG_HOME"] = os.path.join(root, "pane")
+    base = ("This turn: 3.0 min · 2 calls · 2000 out · n/a · 1 subagents (scout) · skills: alpha. "
+            "Session: 2 turns · {} · limits {} / {}.")
+    try:
+        fx.expect("--summary: no cost record: cost and limits are n/a", tl.summary_line("sum1", log),
+                  base.format("n/a", "n/a", "n/a"))
+        os.makedirs(os.path.join(root, "pane", "cost"), exist_ok=True)
+        with open(os.path.join(root, "pane", "cost", "sum1.json"), "w") as f:
+            json.dump(record("sum1", pct=(12, 34.5), usd=2.345), f)
+        fx.expect("--summary: the record gives the session cost and both limits", tl.summary_line("sum1", log),
+                  base.format("~$2.35", "12%", "34.5%"))
+        with open(os.path.join(root, "pane", "cost", "sum1.json"), "w") as f:
+            f.write("{not json")
+        fx.expect("--summary: a bad record: n/a", tl.summary_line("sum1", log), base.format("n/a", "n/a", "n/a"))
+        os.environ["HOME"], os.environ["CLAUDE_PROJECT_DIR"] = os.path.join(root, "home"), "/sample/proj"
+        r = subprocess.run([sys.executable, os.path.abspath(tl.__file__), "--summary"], capture_output=True, text=True,
+                           env={**fx.env, "HOME": os.environ["HOME"], "CLAUDE_PROJECT_DIR": "/sample/proj",
+                                "TOKEN_LOG_HOME": os.path.join(root, "pane")})
+        fx.expect("--summary: the newest log of the project folder, one line", (r.returncode, r.stdout),
+                  (0, base.format("n/a", "n/a", "n/a") + "\n"))
+        r = subprocess.run([sys.executable, os.path.abspath(tl.__file__), "--summary", "--session", "nope"],
+                           capture_output=True, text=True, env={**fx.env, "HOME": os.environ["HOME"],
+                                                                "CLAUDE_PROJECT_DIR": "/sample/proj"})
+        fx.expect("--summary --session: an unknown session is an error", (r.returncode, r.stdout), (1, ""))
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 def run(tl):
     """Run every case in order on one fixture; print the total line and return the exit code.
 
@@ -1031,7 +1086,7 @@ def run(tl):
                      case_fetch_head_and_timeout, case_waiting_push, case_bad_input_and_off, case_agent_type,
                      case_skill_use, case_agent_type_bad_input, case_report, case_prices,
                      case_self_update, case_cost_files, case_bad_records, case_limit_split,
-                     case_best_and_sources, case_private_repo, case_push_turn):
+                     case_best_and_sources, case_private_repo, case_push_turn, case_summary):
             case(fx)
     finally:
         tl.push = fx.real_push
