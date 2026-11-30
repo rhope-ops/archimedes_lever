@@ -13,3 +13,11 @@ Findings:
 - MINOR 5. Token cost: session load 6,103 -> 6,169 tokens (cap 5,500; over before this change).
 
 rule-conflict-check: da730ef0950e
+
+## Round 2 (after the Administrator's decision, 2026-11-30)
+
+Change: the Administrator chose to add "(in a repo with `dod-security: on` or `nipr-safe: on`, the repo only)" to the AGENTS.md and GEMINI.md texts (docs/DECISIONS.md row of 2026-11-30).
+
+Reviewer: `reviewer` subagent, fresh context, Opus tier. Result: MAJOR 0 · MINOR 6. MAJOR 1 of round 1 is fixed. MINOR findings (recorded; rule text does not change again): plan homes and docs/plans/; hard rules already bar government and personal data in the repo; read-only reviewer (the main session saves); overlap with "as soon as it exists"; no decision row defines "the project's Google Drive folder"; session load ~6,186 tokens (cap 5,500, over before).
+
+rule-conflict-check: 66e06309a8e8
