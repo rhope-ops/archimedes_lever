@@ -81,7 +81,7 @@ def load(label, path, repo):
     t = log_check.central_to_plain(raw)
     arcs = [dict(zip(log_check.ARC_COLS, c, strict=False)) for _, c in t.get("Arcs", (0, [], []))[2]]
     events = []
-    for (_, c), proj in zip(t["Log"][2], row_proj):
+    for (_, c), proj in zip(t["Log"][2], row_proj, strict=True):
         if len(c) != len(log_check.LOG_COLS):
             continue
         e = dict(zip(["num", "when", "type", "arc", "topic", "raised", "missed", "evidence", "result"], c, strict=False))
