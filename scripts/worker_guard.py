@@ -129,6 +129,25 @@ def checkout_discards(rest):
             or len(words) > 2)
 
 
+RESTORE_SAFE_FLAGS = {'--staged', '-S', '-q', '--quiet', '-s', '--source', '--no-progress'}
+
+
+def restore_discards(rest):
+    """Whether a worker's `git restore` can touch the working tree: safe only with `--staged` and safe flags.
+
+    An allowlist, because git accepts combined short flags (`-SW`) and abbreviated long options (`--work`).
+
+    Args:
+        rest: the words after `restore`.
+
+    Returns:
+        True when the command is not an index-only restore.
+    """
+    flags = [w for w in rest if w.startswith('-') and w != '--']
+    return (not set(flags) & {'--staged', '-S'}
+            or any(f not in RESTORE_SAFE_FLAGS and not f.startswith('--source=') for f in flags))
+
+
 def switch_discards(rest):
     """Whether a worker's `git switch` uses a flag outside the safe list (`-f`, `--discard-changes`, `-qf`, `--disc`...).
 
@@ -209,7 +228,7 @@ def check_git(args, branch, readonly=False):
         return 'git checkout only makes a new branch (-b); change branches with git switch; never check out paths (it discards work)'
     if sub == 'switch' and switch_discards(rest):
         return 'no forced git switch (it discards work); ask the orchestrator'
-    if sub == 'restore' and not (set(rest) & {'--staged', '-S'} and not set(rest) & {'--worktree', '-W'}):
+    if sub == 'restore' and restore_discards(rest):
         return 'no git restore of the working tree (it discards work); ask the orchestrator'
     if sub == 'branch' and branch_delete(rest):
         return 'no branch deletes; the orchestrator or the Administrator deletes branches'
@@ -528,14 +547,16 @@ def selftest():
              'git checkout --pathspec-from-file=f HEAD', 'git checkout --ours a', 'git checkout -f', 'git checkout --force main',
              'git switch -f x', 'git switch --discard-changes x', 'git checkout -qf other', 'git checkout -fb x',
              'git switch -qf other', 'git checkout --forc other', 'git switch --disc other', "git checkout '*.py'",
-             'git checkout :/', 'git -C scripts checkout worker_guard.py', 'git checkout a.txt', 'git checkout claude/y']
+             'git checkout :/', 'git -C scripts checkout worker_guard.py', 'git checkout a.txt', 'git checkout claude/y',
+             'git restore --staged --work a.txt', 'git restore --staged --wor a.txt', 'git restore --staged -SW a.txt']
     allow = ['git push -u origin claude/t40-slc', 'git push -u origin claude/main-menu', 'git push origin claude/fix-main',
              'git merge origin/main', 'git status', 'python3 tools/check.py --no-perf', 'git log --oneline main..HEAD',
              'git fetch origin main', 'git commit -m "push main menu fix"', 'git commit -m "fix rebase of main"',
              'git push', 'git push origin HEAD', 'git commit -m "note; git rebase later"', 'git branch -a', 'git branch -vv',
              'git push origin claude/x 2>&1', 'git push -u origin claude/x > /dev/null', 'git branch --sort -committerdate', 'git branch --sort=-committerdate',
              'git branch -m old new', 'git branch --list', 'git checkout -b claude/y',
-             'git restore --staged a.txt', 'git checkout -b claude/z origin/main', 'git checkout -q -b claude/z',
+             'git restore --staged a.txt', 'git restore -S -- a.txt', 'git restore --staged --source=HEAD~1 a.txt',
+             'git checkout -b claude/z origin/main', 'git checkout -q -b claude/z',
              'git checkout -b claude/z -t origin/claude/z', 'git switch claude/y', 'git switch -c claude/z', 'git switch -q main',
              'git switch -c claude/z origin/main']
     bad = [c for c in block if not reason(c, 'claude/x')] + [c for c in allow if reason(c, 'claude/x')]
