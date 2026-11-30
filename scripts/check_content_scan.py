@@ -103,10 +103,13 @@ def expand_preset(lines):
     Args:
         lines: the lines of the settings file (raw or stripped; a trailing `#` comment is ignored for the match).
     Returns:
-        A new list of lines.
+        A new list of lines, without invisible format characters.
     Raises:
         ValueError: for an unknown preset name, a misspelt preset line, or a second preset line (fail closed).
     """
+    # Invisible format characters (zero-width space, soft hyphen) are dropped first, as load_allow does: a reader
+    # must never miss a `preset:`, `dod-security:` or `nipr-safe:` line that the content check reads.
+    lines = ["".join(c for c in ln if unicodedata.category(c) != "Cf") for ln in lines]
     body = [re.split(r"(?:^|\s)#", ln, maxsplit=1)[0].strip() for ln in lines]
     found = [(i, b) for i, b in enumerate(body) if PRESET_LIKE.match(b) and len(b) <= OPTION_MAX]
     if not found:

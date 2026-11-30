@@ -22,7 +22,7 @@ AGENTS.md "Data boundary", "IMMUTABLE NIPR code safety" and "Instructions people
 1. Run `.claude/skills/instructions/SKILL.md` before you write or change a step.
 2. Start with one line on what the round does and an estimate of the time.
 3. Say what the round writes or changes, before anything runs.
-4. Write one action in each step. Name the exact thing to select and the exact text to type.
+4. Write one action in each step. Name the exact button or field to select and the exact text to type.
 5. Copy each screen name from the code of the bundle, not from memory.
 6. Say what to send back (file names and subject line) and what to do if a step fails.
 7. Give a fresh agent only the steps. Ask it to say back each action.

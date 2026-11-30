@@ -24,11 +24,11 @@ The syncs of steps 1, 3, 6 and 8 go as one kit release (20.0.0) and one pull req
 
 A. Kit "Hard rules":
 
-- **No reconnaissance.** In a repo with `dod-security: on` or `nipr-safe: on` in `.check`, no tool or agent does anything that is, or could be taken as, network reconnaissance: no host finding or pinging, no port checks, no probing of network or logical boundaries, and no listing of tenant sites, teams or users beyond the ones the person selects. A tool reaches only fixed hosts and the sites, teams or folders the person selects; it may list local and already-mapped drives as unchecked choices and reads nothing until the person checks one and confirms. Any doubt: ask the Administrator first.
+- **No reconnaissance.** In a repo with `dod-security: on` or `nipr-safe: on` in `.check`, no tool or agent does anything that is, or could be taken as, network reconnaissance: no host finding or pinging, no port checks, no probing of network or logical boundaries, and no listing of tenant sites, teams or users outside the sites, teams or folders the person selects. A tool reaches only fixed hosts and the sites, teams or folders the person selects; it may list local and already-mapped drives as unchecked choices and reads nothing until the person checks one and confirms. Any doubt: ask the Administrator first.
 
 B. Kit "Hard rules":
 
-- **Gov platform.** In a repo with `dod-security: on` or `nipr-safe: on` in `.check`, code for a gov device runs on Windows PowerShell 5.1 (and 7) with only the modules the project names; it reaches the device as one .txt file opened by a raw link, never a .ps1 file or only a code block in a page; it never downloads code at run time; and a round never collects or sends a script file.
+- **Gov platform.** In a repo with `dod-security: on` or `nipr-safe: on` in `.check`, code for a gov device runs on Windows PowerShell 5.1 (cloud tests may also use 7) with only the modules the project names; each paste reaches the device as a .txt file opened by a raw link, never by a link to a .ps1 file and never only as a code block in a page; it never downloads code at run time; and a round never collects or sends a script file.
 
 C. "Public repo" (project rules):
 
@@ -46,4 +46,6 @@ ion "protect default": target the default branch; block deletion and force pushe
 
 ## Changes approved during the run (the Administrator, 2026-11-30)
 
-- Text A: "no listing of tenant sites, teams or users beyond the ones the person selects" (Ion reads the access entries of a selected site).
+- Text A ends "...and no listing of tenant sites, teams or users outside the sites, teams or folders the person selects." (Ion reads the access entries of a selected site).
+- Text B: "...runs on Windows PowerShell 5.1 (cloud tests may also use 7) with only the modules the project names; each paste reaches the device as a .txt file opened by a raw link, never by a link to a .ps1 file and never only as a code block in a page; ..."
+- kanon, anax and schima get a results e-mail trash line like ion's "Results e-mail".

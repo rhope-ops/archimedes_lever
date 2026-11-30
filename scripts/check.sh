@@ -194,7 +194,7 @@ selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py
 selftest check_content scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py \
   -- python3 scripts/check_content.py --test
 # The IMMUTABLE NIPR guard (AGENTS.md "IMMUTABLE NIPR code safety"; DEC-NIPR): its self-test always; its scan where .check has
-# `nipr-safe: on` or `dod-security: on` (below).
+# `nipr-safe: on` or `dod-security: on`, also through `preset: dod` (below).
 selftest nipr_guard scripts/nipr_guard.py -- python3 scripts/nipr_guard.py --test
 selftest review_record scripts/check_review_record.py -- python3 scripts/check_review_record.py --test
 # A project's own extension files (the kit has none): each proves itself when it has a self-test. The deps are the
@@ -216,7 +216,7 @@ selftest fleet_harvest scripts/fleet_harvest.py scripts/fleet_harvest_test.py sc
 selftest check_blocks scripts/check_blocks.py .claude/settings.json -- python3 scripts/check_blocks.py --test
 selftest check_lock scripts/check_lock.py -- python3 scripts/check_lock.py --test
 selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs/brand/fulcrum.css -- python3 scripts/fulcrum_palette.py --test
-selftest build_site scripts/build_site.py -- python3 scripts/build_site.py --test
+selftest build_site scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/build_site.py --test
 extension build_site_local scripts/build_site_local.py scripts/build_site.py
 selftest first_use_check scripts/first_use_check.py scripts/check_blocks.py scripts/check_content.py scripts/check_content_scan.py \
   -- python3 scripts/first_use_check.py --test

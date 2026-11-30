@@ -401,6 +401,10 @@ def case_preset(root, _run):
     """
     four = ["profile: dod", "dod-security: on", "nipr-safe: on", "usaf.dps.mil"]
     assert expand_preset(["# c", "preset: dod", "x"]) == ["# c"] + four + ["x"], "the preset expands in its place"
+    zw = "\u200b"  # an invisible character must not hide the preset from the readers (the content check drops it too)
+    assert expand_preset([zw + "preset: dod"]) == four, "a zero-width space before the preset still expands"
+    assert expand_preset(["pre\u00adset: dod"]) == four, "a soft hyphen inside the key still expands"
+    assert expand_preset([zw + "nipr-safe: on"]) == ["nipr-safe: on"], "an explicit line comes back without the invisible character"
     plain = ["profile: dod", "dod-security: off", "skip: a"]
     assert expand_preset(plain) == plain, "no preset: the lines come back unchanged"
 
