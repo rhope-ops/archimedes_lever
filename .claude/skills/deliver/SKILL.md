@@ -32,6 +32,8 @@ A small change has at most 20 added plus deleted lines outside test files (`git 
 
 ## Project identity
 
+Every project has: (1) a social preview card, uploaded in Settings › Social preview and shown at the top of README.md; (2) a description; (3) the Fulcrum mark (master); (4) the USAF mark; (5) PNG at 512 and 1024 plus the small-size mark; (6) app tiles: blue default, cream light, ink dark, at 16–512 px (the Administrator, 2026-11-30).
+
 A change to a project's product name (the README title) or its AGENTS.md Purpose line also updates, in the same delivery, its social preview card, its GitHub About text and its board in Project Studies (see `kit.config.json`). README.md is the source; the card, the About text and the board are copies, never the reverse (the Administrator, 2026-11-21). The Drive writes and the board republish are writes to data and a live page: ask the Administrator first unless their request names them (AGENTS.md "The Administrator's approval"). A new card design is a UI change (lane C: preview first).
 
 1. Card. A project: Google Drive, folder Logos › `<project>`: edit `<project>-social-preview.html` (title: the repository name; subtitle: the README title, then the line under it) and render it at 1280 × 640, scale 1, in Chromium, with the `*-fulcrum.svg` mark beside it. First move the old PNG and `<project>-description.txt` to Logos › Superseded, with "(superseded, <reason>)" in each name. The kit: `docs/assets/` (docs/FILES.md), in the same pull request.
