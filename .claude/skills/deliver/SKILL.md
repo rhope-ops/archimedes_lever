@@ -84,7 +84,7 @@ A release tag makes a kit version that the token-log hook installs in every sess
 
 1. Bump `KIT_VERSION` and add the `docs/CHANGELOG.md` row in a pull request (MAJOR when kit rule text changed), and merge it by its lane.
 2. Tag the merge commit of that pull request on origin/main, after its full lane and CI passed: `git tag -a v<version> <merge sha> -m "kit <version>"`.
-3. Push that one tag: `git push origin refs/tags/v<version>`. Never move, force or delete a tag (the deny rules in `.claude/settings.json`); a wrong tag gets a new, higher version.
+3. Push that one tag: `git push origin refs/tags/v<version>`. Never move, force or delete a tag: `scripts/git-hooks/pre-push` blocks a push that changes a tag on the remote; a wrong tag gets a new, higher version.
 4. Report the tag and its commit. Where the host refuses the push, report it as blocked with the exact command.
 
 ## Branch clean-up
