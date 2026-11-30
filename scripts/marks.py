@@ -110,8 +110,10 @@ def defs_of(inner, used_by=None):
     if not m:
         return ""
     if used_by is not None:
-        ids = set(re.findall(r'\bid="([^"]+)"', m.group(0)))
-        if not ids & set(re.findall(r"url\(#([^)]+)\)", used_by)):
+        ids = set(re.findall(r"""(?<![\w-])id\s*=\s*["']([^"']+)["']""", m.group(0)))
+        refs = set(re.findall(r"""url\(\s*["']?#([^)"'\s]+)""", used_by))
+        refs |= set(re.findall(r"""href\s*=\s*["']#([^"']+)["']""", used_by))
+        if not ids & refs:
             return ""
     return m.group(0)
 
@@ -314,6 +316,8 @@ def self_test():
         cream.count('d="M2 2"') == 1 and 'fill="%s"' % RING in cream and 'fill="%s" stroke="%s"' % (DISC, DISC) in cream,
         len(files) == 7,
         "clipPath" not in small and "clipPath" not in cream and "clipPath" in black,
+        defs_of("<defs><clipPath id='c'></clipPath></defs>", "<path clip-path=\"url( '#c' )\"/>") != "",
+        defs_of('<defs><g id = "c"></g></defs>', '<use href="#c"/>') != "",
     ]
     with tempfile.TemporaryDirectory() as tmp:
         d = pathlib.Path(tmp)
