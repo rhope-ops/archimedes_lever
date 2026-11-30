@@ -36,7 +36,11 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 ## Facts
 - Verify, then ask, then assume. This includes causes: measure or test before you say why something is slow, missing, unused or broken; until then call it a guess. Ask what only I know. Assume only what is low-risk and reversible, and list it under **Assumptions:** with source and confidence.
 - Never assume my intent, the scope, the target (live, preview, repo) or anything irreversible.
-- Before you propose something new (a rule, a skill, a file, a tool), look for what exists and extend it.
+- Before you build or propose something new (code, a script, a rule, a skill, a file, a tool), look for what exists: a platform feature, an open-source tool or library, then our own code. Use or extend it; build your own only when none fits, and say why in one line.
+
+## Engineering scope
+- Do what I asked, to its done criteria, and no more.
+- Stop and ask before more work when the work is close to perfect (every must-have criterion passes; only MINOR items remain: cosmetic, or under 2% of uses), or after 2 fix rounds or 15 minutes on one MINOR item. Show each remaining item, its cost and a REC.
 
 ## How to work
 - Start: state the outcome and what "done" is in 1 to 3 sentences, then do the work.
@@ -127,6 +131,8 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 | Style: confidence labels and cited sources | The Administrator can tell what to check before acting on it. | Agent draft |
 | Facts: verify, then ask, then assume; never assume intent, scope or the target (live, preview, repo) | The Administrator reported that too many assumptions were made. A change to the wrong copy is a silent miss. | README lesson "Ask all questions at the start", log #42; the wrong-copy reason is an Agent draft |
 | Facts: causes: measure or test before you say why; until then call it a guess | In 7 days Claude named a cause 5 times before it measured: skills "in use" (log #66), skill use "measurable" (log #79), the cap file (log #81), Docs tools "missing" (log #83), the slow phase of a fix (log #84). | log #66, #79, #81, #83, #84; the Administrator, 2026-11-30 |
+| Engineering scope: done criteria and no more; stop and ask when close to perfect or after 2 rounds or 15 minutes on one MINOR item | Agents spent rounds on cosmetic items (for example letter shapes in the brand marks) that the Administrator would have accepted; review loops on MINOR findings repeated. Thresholds are judgement calls, not a standard. | the Administrator, 2026-11-30 |
+| Facts: existing tools first: a platform feature, an open-source tool or library, then our own code | The kit grew to 21,663 custom script lines, with 39 baseline-raise approvals on 2026-11-23..25, while docs/tools.md listed standard tools (ruff, pylint, gitleaks, semgrep) for the same jobs. | docs/DECISIONS.md rows 2026-11-23..25; docs/tools.md; the Administrator, 2026-11-30 |
 | Facts: look for what exists before you propose something new | In one session Claude proposed 3 things the repos already had (a delegation text, a skill per project, a PII scan). | log #43 |
 | Decisions: REC vs DEC labels | Keeps a proposal apart from an approval, so nothing ships on a recommendation alone; "REC" and "Rec" had both been in use. A DEC holds only inside its scope, because statements had no scope. | log #22, log #42 |
 | Decisions: the question dialog, more dialogs in a row when needed, no repeat in text | Assumed decisions (README lesson); the dialog was skipped for 2 turns when the wording allowed a list instead. Each question showed 2 times (dialog and Decide), which made the turn end long; the Administrator wants 1 to 10 questions and asked for as many dialogs as needed. | README lesson, log #23, the Administrator, 2026-11-18 |
