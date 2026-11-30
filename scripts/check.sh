@@ -358,8 +358,24 @@ if [ -f scripts/log_check_plan.py ]; then
   done
 fi
 
-# The IMMUTABLE NIPR guard scan (DEC-NIPR), both lanes, where .check has `nipr-safe: on` or `dod-security: on`.
-if [ -f scripts/nipr_guard.py ] && grep -Eq '^[[:space:]]*(nipr-safe|dod-security):[[:space:]]*on[[:space:]]*$' .check 2>/dev/null; then
+# The IMMUTABLE NIPR guard scan (DEC-NIPR), both lanes, where .check has `nipr-safe: on` or `dod-security: on` (also
+# through `preset: dod`). The Python readers are the one home of the .check settings; a .check they cannot read runs
+# the guard (fail closed).
+nipr_on() {
+  [ -f .check ] || return 1
+  python3 - <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+try:
+    from check_settings import nipr_safe
+    from build_site import dod_security
+    on = nipr_safe(".") or dod_security(".")
+except Exception:  # a misspelt preset or setting: run the guard
+    on = True
+sys.exit(0 if on else 1)
+PY
+}
+if [ -f scripts/nipr_guard.py ] && nipr_on; then
   run "nipr guard" python3 scripts/nipr_guard.py
 fi
 
