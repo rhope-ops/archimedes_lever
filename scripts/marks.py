@@ -96,10 +96,24 @@ def symbol_pair(inner):
     return pairs[0]
 
 
-def defs_of(inner):
-    """Return the <defs> block of the master, or an empty string."""
+def defs_of(inner, used_by=None):
+    """Return the <defs> block of the master, or an empty string.
+
+    Args:
+        inner: the master's content without the outer <svg> and <title>.
+        used_by: when given, return the block only if this text refers to one of its ids (url(#id)).
+
+    Returns:
+        The <defs> block or "".
+    """
     m = re.search(r"<defs>.*?</defs>", inner, flags=re.S)
-    return m.group(0) if m else ""
+    if not m:
+        return ""
+    if used_by is not None:
+        ids = set(re.findall(r'\bid="([^"]+)"', m.group(0)))
+        if not ids & set(re.findall(r"url\(#([^)]+)\)", used_by)):
+            return ""
+    return m.group(0)
 
 
 def disc_and_ring(inner):
@@ -174,7 +188,7 @@ def tile(name, inner, centre, palette):
     square = ("M{c} 0 H{e} C{a} 0 512 {b} 512 {c} V{e} C512 {a} {a} 512 {e} 512 H{c} C{b} 512 0 {a} 0 {e} V{c} "
               "C0 {b} {b} 0 {c} 0 Z").format(c=c, e=e, a=round(e + k, 4), b=round(c - k, 4))
     out = ('%s<path d="%s" fill="%s"></path><g transform="translate(256.0 256.0) scale(%s) translate(-%.2f -%.2f)">%s</g>'
-           % (defs_of(inner), square, bg, TILE_SCALE, centre[0], centre[1], sym))
+           % (defs_of(inner, sym), square, bg, TILE_SCALE, centre[0], centre[1], sym))
     return page("%s app logo, %s tile" % (name, palette), out)
 
 
@@ -191,7 +205,8 @@ def derive(key, entry, master):
     """
     name, inner = entry["name"], body(master)
     usaf = usaf_swap(inner)
-    small = defs_of(inner) + disc_and_ring(inner) + "".join(symbol_pair(inner))
+    kept = disc_and_ring(inner) + "".join(symbol_pair(inner))
+    small = defs_of(inner, kept) + kept
     files = {
         "usaf": page("%s, USAF colours" % name, usaf),
         "black": black(name, inner),
@@ -279,6 +294,7 @@ def self_test():
         0 on pass, 1 on fail.
     """
     master = page("T, Fulcrum colours", (
+        '<defs><clipPath id="c"><path d="M5 5"></path></clipPath></defs>'
         '<circle cx="256" cy="256" r="248" fill="%s"></circle>'
         '<circle cx="256" cy="256" r="230" fill="none" stroke="%s" stroke-width="8.0"></circle>'
         '<g fill="%s" fill-opacity="1.0"><circle cx="70" cy="256" r="3.0"></circle></g>'
@@ -297,6 +313,7 @@ def self_test():
         'd="M1 1"' not in small and 'r="3.0"' not in small and small.count('d="M2 2"') == 2,
         cream.count('d="M2 2"') == 1 and 'fill="%s"' % RING in cream and 'fill="%s" stroke="%s"' % (DISC, DISC) in cream,
         len(files) == 7,
+        "clipPath" not in small and "clipPath" not in cream and "clipPath" in black,
     ]
     with tempfile.TemporaryDirectory() as tmp:
         d = pathlib.Path(tmp)
