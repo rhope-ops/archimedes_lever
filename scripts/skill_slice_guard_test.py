@@ -47,6 +47,20 @@ class SkillSliceGuardTest(unittest.TestCase):
         for command in ("git diff -- .claude/skills/deliver/SKILL.md", "ls .claude/skills", "python3 scripts/check.sh"):
             self.assertEqual(run_hook(bash(command)), (0, ""), command)
 
+    def test_grep_flags_and_mixed_commands(self):
+        """grep -i is no write; a git or write part does not hide a slice in another part."""
+        for command in ("grep -i deliver .claude/skills/deliver/SKILL.md", "grep -in step .claude/skills/s/SKILL.md",
+                        "grep -A5 -i x .claude/skills/h/SKILL.md | head",
+                        "git status && sed -n 1,80p .claude/skills/deliver/SKILL.md",
+                        "git log -1; cat .claude/skills/a/SKILL.md", "ls > out.txt; head skills/k/SKILL.md"):
+            self.assertEqual(run_hook(bash(command))[0], 2, command)
+
+    def test_here_document_bodies_are_not_commands(self):
+        """Lines inside a here-document are text; a command after the closing word still counts."""
+        for command in ("cat <<-END\nsed -n 1p skills/n/SKILL.md\n\tEND\nls", "cat <<\"X\" | head\nskills/p/SKILL.md\nX"):
+            self.assertEqual(run_hook(bash(command))[0], 0, command)
+        self.assertEqual(run_hook(bash("cat <<-END\nx\nEND\ncat skills/o/SKILL.md"))[0], 2)
+
     def test_writes_and_git_are_allowed(self):
         """A write to a SKILL.md and a git command that holds its path exit 0."""
         for command in ("cat > .claude/skills/x/SKILL.md <<EOF", "sed -i s/a/b/ .claude/skills/x/SKILL.md",

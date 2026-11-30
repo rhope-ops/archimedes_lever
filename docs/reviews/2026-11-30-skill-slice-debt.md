@@ -12,7 +12,7 @@ Measured on 2026-11-30 on each local clone (search of instruction files for a sh
 | kanon | nothing | none; gets the hook with the next kit sync |
 | schima | nothing | none; gets the hook with the next kit sync |
 
-Sync: projects get `scripts/skill_slice_guard.py` and its test by sync (`COPY_FILES` of scripts/sync_baseline.py), and the settings entry runs only when the script exists (`[ -f ... ] || exit 0`, no `|| exit 2`; the guard allows the command on any error). A project that has the entry but not yet the script is not blocked. The guard imports nothing from the kit (a project has no token_log.py). Writes (`sed -i`, `>`, `>>`, `<<`) and `git` commands are not blocked. `scripts/synced_hooks_test.py` runs every hook command in a synced project.
+Sync: projects get `scripts/skill_slice_guard.py` and its test by sync (`COPY_FILES` of scripts/sync_baseline.py), and the settings entry runs only when the script exists (`[ -f ... ] || exit 0`, no `|| exit 2`; the guard allows the command on any error). A project that has the entry but not yet the script is not blocked. The guard imports nothing from the kit (a project has no token_log.py). A simple command that writes (`sed -i` or `--in-place` with sed, `>`, `>>`, `<<`), a `git` command and the body of a here-document are not blocked; the other simple commands of the same line are checked (`git status && sed -n 1,80p …/SKILL.md` is blocked; `grep -i` is a read). `scripts/synced_hooks_test.py` runs every hook command in a synced project.
 
 Behavior change: last week 87 of 174 skill loads (50%) were shell slices (token log, 2026-11-23 to 2026-11-30). After the sync those calls are blocked and the agent loads the skill with the Skill tool; expect more tokens per skill load and no missed steps.
 

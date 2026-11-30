@@ -30,7 +30,9 @@ SLICE_COMMANDS = ("grep", "sed", "head", "tail", "cat", "awk")  # shell commands
 SIMPLE_COMMANDS = re.compile(r";|&&|\|\||\||\n")  # the split between simple commands
 ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")  # NAME=value before the command word
 SHELL_WORDS = ("do", "then", "else", "if", "while", "!", "(", "{", "time", "sudo")  # words before the command word
-WRITES = re.compile(r"(?<![0-9&])>>?(?!&)|<<|(?:^|\s)(?:-i\S*|--in-place\S*)(?:\s|$)")  # a write: > >> << sed -i
+REDIRECT = re.compile(r"(?<![0-9&])>>?(?!&)|<<")  # an output redirect or a here-document: the command writes
+IN_PLACE = re.compile(r"(?:^|\s)(?:-i\S*|--in-place\S*)(?:\s|$)")  # sed -i: a write only when the command word is sed
+HEREDOC = re.compile(r"(?<!<)<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")  # <<WORD, <<'WORD', <<"WORD", <<-WORD
 
 
 def command_word(part):
@@ -47,10 +49,42 @@ def command_word(part):
     return os.path.basename(words[0]) if words else ""
 
 
+def without_heredocs(command):
+    """The command with the body of each here-document taken out (from the line after <<WORD to the line that is WORD;
+    an open here-document runs to the end). The line with <<WORD stays: a body is text, not commands.
+
+    Args:
+        command: the shell command text.
+    Returns:
+        The command text, without the bodies.
+    """
+    kept, end = [], None
+    for line in command.split("\n"):
+        if end is not None:
+            end = None if line.strip() == end else end
+            continue
+        kept.append(line)
+        found = HEREDOC.search(line)
+        end = found.group(2) if found else None
+    return "\n".join(kept)
+
+
+def is_write(part):
+    """True when one simple command writes: an output redirect, a here-document, or sed with -i or --in-place.
+
+    Args:
+        part: one simple command (text).
+    Returns:
+        True or False.
+    """
+    return bool(REDIRECT.search(part)) or (command_word(part) == "sed" and bool(IN_PLACE.search(part)))
+
+
 def sliced_skills(command):
     """The skills whose SKILL.md a shell command reads with grep, sed, head, tail, cat or awk. The command word and
-    the path must be in the same simple command (split on ; && || | and new lines). A command that starts with git,
-    and a simple command that writes (WRITES), give nothing.
+    the path must be in the same simple command (split on ; && || | and new lines); here-document bodies are not
+    commands. A simple command that writes (is_write) or whose command word is not a slice command (git, for one)
+    gives nothing; the other simple commands of the same line still count.
 
     Args:
         command: the shell command text.
@@ -58,10 +92,8 @@ def sliced_skills(command):
         A sorted list of skill names, each one time.
     """
     names = set()
-    if command_word(command) == "git":
-        return []
-    for part in SIMPLE_COMMANDS.split(command):
-        if command_word(part) in SLICE_COMMANDS and not WRITES.search(part):
+    for part in SIMPLE_COMMANDS.split(without_heredocs(command)):
+        if command_word(part) in SLICE_COMMANDS and not is_write(part):
             names.update(SKILL_PATH.findall(part))
     return sorted(names)
 

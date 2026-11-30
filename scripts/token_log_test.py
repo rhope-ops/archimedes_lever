@@ -440,26 +440,46 @@ def case_skill_use(fx):
     fx.expect("old row without skill_use: merged with an empty value", merged[0]["skill_use"], "")
 
 
+SLICE_CASES = [  # (shell command, skills it reads in slices)
+    ("sed -n 1,9p .claude/skills/a/SKILL.md", ["a"]), ("cat skills/b/SKILL.md | head", ["b"]),
+    ("git log -- skills/c/SKILL.md", []), ("sed -i s/a/b/ skills/d/SKILL.md", []),
+    ("sed --in-place s/a/b/ skills/d/SKILL.md", []), ("cat > skills/e/SKILL.md <<EOF", []), ("ls skills/f/SKILL.md", []),
+    ("x=1 grep y skills/g/SKILL.md; ls", ["g"]), ('for f in a; do grep x "$f/SKILL.md"; done', []),
+    ("grep -i deliver .claude/skills/deliver/SKILL.md", ["deliver"]), ("grep -in step .claude/skills/s/SKILL.md", ["s"]),
+    ("grep -A5 -i x .claude/skills/h/SKILL.md | head", ["h"]),
+    ("git status && sed -n 1,80p .claude/skills/deliver/SKILL.md", ["deliver"]),
+    ("git log -1; cat .claude/skills/a/SKILL.md", ["a"]), ("ls > out.txt; head skills/k/SKILL.md", ["k"]),
+    ("git commit -m \"$(cat <<'EOF'\ngrep x skills/m/SKILL.md\nEOF\n)\"", []),
+    ("cat <<-END\nsed -n 1p skills/n/SKILL.md\n\tEND\ncat skills/o/SKILL.md", ["o"]),
+    ("cat <<\"X\" | head\nskills/p/SKILL.md\nX", []), ("cat <<EOF\ngrep x skills/q/SKILL.md", [])]
+
+
 def case_slice_rule(fx):
-    """The slice rule of token_log.py equals the one of scripts/skill_slice_guard.py (a project has only the guard).
+    """The slice rule of token_log.py equals the one of scripts/skill_slice_guard.py (a project has only the guard):
+    the same constants, and the same command_word() and sliced_skills() results on each sample command. The guard
+    module must import: no import is a failure, not a skip.
 
     Args:
         fx: the shared test fixture (Fixture).
     """
     sys.path.insert(0, os.path.dirname(os.path.abspath(fx.rows.__file__)))
     try:
-        import skill_slice_guard  # the guard's copy of the slice rule; an installed hook has none: no check
-        same = all(getattr(fx.rows, n).pattern == getattr(skill_slice_guard, n).pattern if hasattr(
-            getattr(skill_slice_guard, n), "pattern") else getattr(fx.rows, n) == getattr(skill_slice_guard, n)
-            for n in ("SKILL_PATH", "SLICE_COMMANDS", "SIMPLE_COMMANDS", "ENV_ASSIGNMENT", "SHELL_WORDS", "WRITES"))
-        cmds = ["sed -n 1,9p .claude/skills/a/SKILL.md", "cat skills/b/SKILL.md | head", "git log -- skills/c/SKILL.md",
-                "sed -i s/a/b/ skills/d/SKILL.md", "cat > skills/e/SKILL.md <<EOF", "ls skills/f/SKILL.md",
-                "x=1 grep y skills/g/SKILL.md; ls", 'for f in a; do grep x "$f/SKILL.md"; done']
-        fx.expect("slice rule: token_log.py and skill_slice_guard.py hold equal rules and give equal results",
-                  (same, [fx.rows.sliced_skills(c) for c in cmds]),
-                  (True, [[c] for c in ("a",)] + [["b"], [], [], [], [], ["g"], []]))
-    except ImportError:
-        pass
+        import skill_slice_guard
+    except ImportError as e:
+        fx.expect("slice rule: scripts/skill_slice_guard.py imports", str(e), "")
+        return
+    names = ("SKILL_PATH", "SLICE_COMMANDS", "SIMPLE_COMMANDS", "ENV_ASSIGNMENT", "SHELL_WORDS", "REDIRECT", "IN_PLACE", "HEREDOC")
+    fx.expect("slice rule: the constants of token_log.py and skill_slice_guard.py are equal",
+              [n for n in names if getattr(getattr(fx.rows, n), "pattern", getattr(fx.rows, n))
+               != getattr(getattr(skill_slice_guard, n), "pattern", getattr(skill_slice_guard, n))], [])
+    cmds = [c for c, _ in SLICE_CASES]
+    fx.expect("slice rule: skill_slice_guard.sliced_skills on the sample commands",
+              [skill_slice_guard.sliced_skills(c) for c in cmds], [w for _, w in SLICE_CASES])
+    fx.expect("slice rule: token_log.sliced_skills gives the same results",
+              [fx.rows.sliced_skills(c) for c in cmds], [w for _, w in SLICE_CASES])
+    fx.expect("slice rule: command_word and without_heredocs are equal in both copies",
+              [(fx.rows.command_word(c), fx.rows.without_heredocs(c)) for c in cmds],
+              [(skill_slice_guard.command_word(c), skill_slice_guard.without_heredocs(c)) for c in cmds])
 
 
 def case_agent_type_bad_input(fx):
