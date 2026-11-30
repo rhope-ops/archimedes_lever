@@ -440,6 +440,48 @@ def case_skill_use(fx):
     fx.expect("old row without skill_use: merged with an empty value", merged[0]["skill_use"], "")
 
 
+SLICE_CASES = [  # (shell command, skills it reads in slices)
+    ("sed -n 1,9p .claude/skills/a/SKILL.md", ["a"]), ("cat skills/b/SKILL.md | head", ["b"]),
+    ("git log -- skills/c/SKILL.md", []), ("sed -i s/a/b/ skills/d/SKILL.md", []),
+    ("sed --in-place s/a/b/ skills/d/SKILL.md", []), ("cat > skills/e/SKILL.md <<EOF", []), ("ls skills/f/SKILL.md", []),
+    ("x=1 grep y skills/g/SKILL.md; ls", ["g"]), ('for f in a; do grep x "$f/SKILL.md"; done', []),
+    ("grep -i deliver .claude/skills/deliver/SKILL.md", ["deliver"]), ("grep -in step .claude/skills/s/SKILL.md", ["s"]),
+    ("grep -A5 -i x .claude/skills/h/SKILL.md | head", ["h"]),
+    ("git status && sed -n 1,80p .claude/skills/deliver/SKILL.md", ["deliver"]),
+    ("git log -1; cat .claude/skills/a/SKILL.md", ["a"]), ("ls > out.txt; head skills/k/SKILL.md", ["k"]),
+    ("git commit -m \"$(cat <<'EOF'\ngrep x skills/m/SKILL.md\nEOF\n)\"", []),
+    ("cat <<-END\nsed -n 1p skills/n/SKILL.md\n\tEND\ncat skills/o/SKILL.md", ["o"]),
+    ("cat <<\"X\" | head\nskills/p/SKILL.md\nX", []), ("cat <<EOF\ngrep x skills/q/SKILL.md", [])]
+
+
+def case_slice_rule(fx):
+    """The slice rule of token_log.py equals the one of scripts/skill_slice_guard.py (a project has only the guard):
+    the same constants, and the same command_word() and sliced_skills() results on each sample command. The guard
+    module must import: no import is a failure, not a skip.
+
+    Args:
+        fx: the shared test fixture (Fixture).
+    """
+    sys.path.insert(0, os.path.dirname(os.path.abspath(fx.rows.__file__)))
+    try:
+        import skill_slice_guard
+    except ImportError as e:
+        fx.expect("slice rule: scripts/skill_slice_guard.py imports", str(e), "")
+        return
+    names = ("SKILL_PATH", "SLICE_COMMANDS", "SIMPLE_COMMANDS", "ENV_ASSIGNMENT", "SHELL_WORDS", "REDIRECT", "IN_PLACE", "HEREDOC")
+    fx.expect("slice rule: the constants of token_log.py and skill_slice_guard.py are equal",
+              [n for n in names if getattr(getattr(fx.rows, n), "pattern", getattr(fx.rows, n))
+               != getattr(getattr(skill_slice_guard, n), "pattern", getattr(skill_slice_guard, n))], [])
+    cmds = [c for c, _ in SLICE_CASES]
+    fx.expect("slice rule: skill_slice_guard.sliced_skills on the sample commands",
+              [skill_slice_guard.sliced_skills(c) for c in cmds], [w for _, w in SLICE_CASES])
+    fx.expect("slice rule: token_log.sliced_skills gives the same results",
+              [fx.rows.sliced_skills(c) for c in cmds], [w for _, w in SLICE_CASES])
+    fx.expect("slice rule: command_word and without_heredocs are equal in both copies",
+              [(fx.rows.command_word(c), fx.rows.without_heredocs(c)) for c in cmds],
+              [(skill_slice_guard.command_word(c), skill_slice_guard.without_heredocs(c)) for c in cmds])
+
+
 def case_agent_type_bad_input(fx):
     """Each bad field alone: a non-text type, an unmapped id, a non-text id and a non-number count. Each row still
     pushes; the bad type and the unmapped id say "unknown".
@@ -1015,6 +1057,129 @@ def case_push_turn(fx):
                        ("ag_ag1_2", "antigravity", "gemini", "1", "0")]))
 
 
+SUMMARY_BASE = ("This turn: 3.0 min · 2 calls · 2000 out · n/a · 1 subagents (scout) · skills: alpha. "
+                "Session: 2 turns · {} · limits {} / {}.")
+
+
+def summary_log(fx):
+    """Write the sample session log of the --summary cases (2 turns; the last has a subagent and a skill) and point
+    TOKEN_LOG_HOME at an empty pane folder. The cases restore the environment with restore_env().
+
+    Args:
+        fx: the shared test fixture (Fixture).
+    Returns:
+        (the log path, the saved environment).
+    """
+    root = fx.root
+    u = json.loads(msg("x", "2026-02-01T00:00:00Z"))["message"]["usage"]
+    blocks = [{"type": "tool_use", "id": "tu1", "name": "Agent", "input": {"subagent_type": "scout"}},
+              {"type": "tool_use", "id": "tu2", "name": "Skill", "input": {"skill": "alpha"}}]
+    reply = {"type": "assistant", "timestamp": "2026-02-01T01:02:00Z",
+             "message": {"id": "b1", "model": "claude-test", "usage": u, "content": blocks}}
+    done = {"type": "user", "timestamp": "2026-02-01T01:02:30Z", "toolUseResult": {"agentId": "ab1"},
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "tu1", "content": "x"}]}}
+    folder = os.path.join(root, "home", ".claude", "projects", "-sample-proj")
+    log = os.path.join(folder, "sum1.jsonl")
+    if not os.path.exists(log):
+        os.makedirs(os.path.join(folder, "sum1", "subagents"))
+        append(log, prompt("2026-02-01T00:00:00Z"), msg("a1", "2026-02-01T00:00:10Z"), prompt("2026-02-01T01:00:00Z"),
+               json.dumps(reply), json.dumps(done))
+        append(os.path.join(folder, "sum1", "subagents", "agent-ab1.jsonl"), msg("sa1", "2026-02-01T01:03:00Z", side=True))
+    saved = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_PROJECT_DIR", "TOKEN_LOG_HOME")}
+    os.environ["TOKEN_LOG_HOME"] = os.path.join(root, "pane")
+    return log, saved
+
+
+def restore_env(saved):
+    """Put back the environment variables that summary_log() saved."""
+    for k, v in saved.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+
+
+def write_pane(fx, rec):
+    """Write the agents-pane record of the sample session (a dict, or raw text)."""
+    os.makedirs(os.path.join(fx.root, "pane", "cost"), exist_ok=True)
+    with open(os.path.join(fx.root, "pane", "cost", "sum1.json"), "w") as f:
+        f.write(rec if isinstance(rec, str) else json.dumps(rec))
+
+
+def case_summary(fx):
+    """--summary: the latest turn (main and subagent rows, skills, minutes) and the session; the session cost and the
+    limits come only from the agents-pane record, else n/a.
+
+    Args:
+        fx: the shared test fixture (Fixture).
+    """
+    log, saved = summary_log(fx)
+    try:
+        fx.expect("--summary: no cost record: cost and limits are n/a", fx.tl.summary_line("sum1", log),
+                  SUMMARY_BASE.format("n/a", "n/a", "n/a"))
+        write_pane(fx, record("sum1", pct=(12, 34.5), usd=2.345))
+        fx.expect("--summary: the record gives the session cost and both limits", fx.tl.summary_line("sum1", log),
+                  SUMMARY_BASE.format("~$2.35", "12%", "34.5%"))
+        write_pane(fx, "{not json")
+        fx.expect("--summary: a bad record: n/a", fx.tl.summary_line("sum1", log), SUMMARY_BASE.format("n/a", "n/a", "n/a"))
+    finally:
+        restore_env(saved)
+
+
+def case_summary_turn_cost(fx):
+    """--summary, the cost of this turn: the "turns" entry of the record that starts within 30 s of the turn's prompt
+    (the closest one); no entry, no key or a bad value gives n/a.
+
+    Args:
+        fx: the shared test fixture (Fixture).
+    """
+    log, saved = summary_log(fx)
+    entry = {"started_at": "2026-02-01T01:00:20Z", "ended_at": "2026-02-01T01:05:00Z", "usd": 0.5}
+    turns = [entry, {**entry, "started_at": "2026-02-01T01:00:05Z", "usd": 0.75},
+             {**entry, "started_at": "2026-02-01T00:00:00Z", "usd": 9}]
+    try:
+        for name, val, want in (("the closest entry within 30 s", turns, "~$0.75"), ("no entry within 30 s", turns[2:], "n/a"),
+                                ("no turns key", None, "n/a"), ("turns of a bad type", "x", "n/a"),
+                                ("a bad entry and a bad usd", [5, {**entry, "usd": "1"}, {**entry, "usd": True}], "n/a")):
+            write_pane(fx, {**record("sum1"), **({} if val is None else {"turns": val})})
+            fx.expect("--summary: this-turn cost, " + name, fx.tl.summary_line("sum1", log).split(" · ")[3], want)
+    finally:
+        restore_env(saved)
+
+
+def case_summary_cli(fx):
+    """--summary on the command line: the newest log of the project folder; --session picks one; a bad argument prints
+    a usage line and exits 2 (it never starts the hook).
+
+    Args:
+        fx: the shared test fixture (Fixture).
+    """
+    log, saved = summary_log(fx)
+    env = {**fx.env, "HOME": os.path.join(fx.root, "home"), "CLAUDE_PROJECT_DIR": "/sample/proj",
+           "TOKEN_LOG_HOME": os.path.join(fx.root, "pane")}
+    try:
+        write_pane(fx, "{not json")
+
+        def cli(*args):
+            """Run token_log.py --summary with args; return the finished process."""
+            return subprocess.run([sys.executable, os.path.abspath(fx.tl.__file__), "--summary", *args],
+                                  capture_output=True, text=True, env=env)
+
+        r = cli()
+        fx.expect("--summary: the newest log of the project folder, one line", (r.returncode, r.stdout),
+                  (0, SUMMARY_BASE.format("n/a", "n/a", "n/a") + "\n"))
+        r = cli("--session", "sum1")
+        fx.expect("--summary --session: that session's log", (r.returncode, r.stdout.count("\n")), (0, 1))
+        r = cli("--session", "nope")
+        fx.expect("--summary --session: an unknown session is an error", (r.returncode, r.stdout), (1, ""))
+        for bad in (["--session"], ["--session", ""], ["--bogus"], ["--session", "a", "b"]):
+            r = cli(*bad)
+            fx.expect(f"--summary {' '.join(bad)!r}: a usage line, exit 2, no hook run",
+                      (r.returncode, r.stdout, r.stderr.startswith("usage: token_log.py --summary")), (2, "", True))
+    finally:
+        restore_env(saved)
+
+
 def run(tl):
     """Run every case in order on one fixture; print the total line and return the exit code.
 
@@ -1029,9 +1194,10 @@ def run(tl):
     try:
         for case in (case_first_turn, case_second_turn, case_blocked_and_shallow, case_retry, case_coalesce,
                      case_fetch_head_and_timeout, case_waiting_push, case_bad_input_and_off, case_agent_type,
-                     case_skill_use, case_agent_type_bad_input, case_report, case_prices,
+                     case_skill_use, case_slice_rule, case_agent_type_bad_input, case_report, case_prices,
                      case_self_update, case_cost_files, case_bad_records, case_limit_split,
-                     case_best_and_sources, case_private_repo, case_push_turn):
+                     case_best_and_sources, case_private_repo, case_push_turn, case_summary,
+                     case_summary_turn_cost, case_summary_cli):
             case(fx)
     finally:
         tl.push = fx.real_push

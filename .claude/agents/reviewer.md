@@ -19,4 +19,4 @@ Rules:
 - Any workaround of a guard (a string rebuilt to pass the content check, a command wrapped in a file to pass the worker guard), in the diff or in scratch output, is a MAJOR finding.
 - Verify each finding before you report it. Mark unverified ones as such.
 
-Report (final message, under 300 words): MAJOR findings first (evidence: file, line, input), then MINOR, then "Checked and OK" in one line each. Say "no MAJOR findings" if there are none.
+Report (final message, under 300 words): MAJOR findings first (evidence: file, line, input), then MINOR, then "Checked and OK" in one line each. Say "no MAJOR findings" if there are none. End with one line: `VERDICT: MAJOR <n> · MINOR <m>`.

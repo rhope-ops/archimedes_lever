@@ -51,6 +51,10 @@ Report:  python3 scripts/token_log.py --report [REF]  (in a repo: fetches the lo
   estimated cost by week in America/Chicago, by source, agent and model, and per subagent task, from PRICES; the
   highest percent of each 7-day plan limit, the limit used per session (an estimate: each rise split by estimated $
   among the sessions logged on the branch), and Claude Code's /cost by week next to the estimate)
+Summary:  python3 scripts/token_log.py --summary [--session ID]  (one line for the end-of-turn summary: the latest turn of the
+  newest log of this project folder, or of session ID, main plus subagents, then the session; costs and limits only from
+  the agents-pane record, else n/a; the cost of the turn: the record's "turns" entry that starts within 30 s of the
+  turn's prompt; a bad argument prints a usage line and exits 2)
 Self-update: after each background push, the installed copy (token_log.py in ~/.claude/hooks) checks the kit's newest
   release tag (vN.N.N, never main) at most once a day and replaces its files (UPDATE_FILES) with newer copies whose self-test passes
   (TOKEN_LOG_UPDATE=off turns it off). The setup script installs it only when a container is built, so a resumed container kept an old copy.
@@ -59,8 +63,9 @@ Prevents: token use and cost per session that no one can see (no log, or a log l
 Network: the private log repo, else the git remote "origin" of the repo (fetch and push of the branch
 claude/token-usage); the self-update: a
 shallow clone of the kit (kit_url()) at most once a day; none in the self-test.
-Writes: the branch claude/token-usage (sessions/, costs/ and limits/: one CSV file each for each session), through a temporary index; push.log, lock
-files and update.stamp in TOKEN_LOG_HOME; the installed hook file (self-update); never the work tree.
+Writes: nothing for --summary (stdout only); else the branch claude/token-usage (sessions/, costs/ and limits/: one CSV
+file each for each session), through a temporary index; push.log, lock files and update.stamp in TOKEN_LOG_HOME;
+the installed hook file (self-update); never the work tree.
 Credentials: none itself; the push uses the credentials git already has for the private log repo or origin; no git
 network call asks for credentials (GIT_TERMINAL_PROMPT=0).
 """
@@ -98,6 +103,12 @@ SLICE_COMMANDS = ("grep", "sed", "head", "tail", "cat", "awk")  # shell commands
 SIMPLE_COMMANDS = re.compile(r";|&&|\|\||\||\n")  # the split between simple commands (no \s* around it: linear on long runs of spaces)
 ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")  # NAME=value before the command word
 SHELL_WORDS = ("do", "then", "else", "if", "while", "!", "(", "{", "time", "sudo")  # words before the command word
+REDIRECT = re.compile(r"(?<![0-9&])>>?(?!&)|<<")  # an output redirect or a here-document: the command writes
+IN_PLACE = re.compile(r"(?:^|\s)(?:-i\S*|--in-place\S*)(?:\s|$)")  # sed -i: a write only when the command word is sed
+HEREDOC = re.compile(r"(?<!<)<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")  # <<WORD, <<'WORD', <<"WORD", <<-WORD
+# The five rules above, REDIRECT, IN_PLACE, HEREDOC, command_word(), without_heredocs(), is_write() and sliced_skills()
+# are equal to scripts/skill_slice_guard.py (which a project gets by sync and which imports nothing); a case of the
+# self-test compares them.
 
 # The /cost and /usage record of the agents-pane mod: <TOKEN_LOG_HOME>/cost/<session id>.json, version 1.
 COST_FIELDS = ["session_id", "written_at", "source", "agent_id", "type", "model", "status", "usd", "input", "output",
@@ -196,23 +207,59 @@ def agent_types(tpath):
     return types
 
 
+def command_word(part):
+    """The command word of a simple command: the first word after env assignments and shell words, or "".
+
+    Args:
+        part: one simple command (text).
+    Returns:
+        The word's base name, or "".
+    """
+    words, i = part.split(), 0
+    while i < len(words) and (words[i] in SHELL_WORDS or ENV_ASSIGNMENT.match(words[i])):
+        i += 1
+    return os.path.basename(words[i]) if i < len(words) else ""
+
+
+def without_heredocs(command):
+    """The command with the body of each here-document taken out (the line with <<WORD stays; an open one runs to the
+    end). Written differently from the copy in scripts/skill_slice_guard.py.
+
+    Args:
+        command: the shell command text.
+    Returns:
+        The command text, without the bodies.
+    """
+    lines, out, i = command.split("\n"), [], 0
+    while i < len(lines):
+        out.append(lines[i])
+        found = HEREDOC.search(lines[i])
+        i += 1
+        while found and i < len(lines) and lines[i].strip() != found.group(2):
+            i += 1
+        i += 1 if found else 0
+    return "\n".join(out)
+
+
+def is_write(part):
+    """True when one simple command writes: an output redirect, a here-document, or sed with -i or --in-place."""
+    if REDIRECT.search(part):
+        return True
+    return command_word(part) == "sed" and IN_PLACE.search(part) is not None
+
+
 def sliced_skills(command):
-    """The skills whose SKILL.md a shell command reads with grep, sed, head, tail, cat or awk. The command word and
-    the path must be in the same simple command (split on ; && || | and new lines).
+    """The skills whose SKILL.md a shell command reads with grep, sed, head, tail, cat or awk (rules in the copy in
+    scripts/skill_slice_guard.py; a self-test case checks that both give equal results).
 
     Args:
         command: the shell command text.
     Returns:
         A sorted list of skill names, each one time.
     """
-    names = set()
-    for part in SIMPLE_COMMANDS.split(command):
-        words = part.split()
-        while words and (words[0] in SHELL_WORDS or ENV_ASSIGNMENT.match(words[0])):
-            words.pop(0)
-        if words and os.path.basename(words[0]) in SLICE_COMMANDS:
-            names.update(SKILL_PATH.findall(part))
-    return sorted(names)
+    parts = SIMPLE_COMMANDS.split(without_heredocs(command))
+    reads = [p for p in parts if command_word(p) in SLICE_COMMANDS and not is_write(p)]
+    return sorted({name for p in reads for name in SKILL_PATH.findall(p)})
 
 
 def _block_skills(block, seen):
@@ -1304,6 +1351,137 @@ def push_turn_main(args):
         return 1
 
 
+# ---------------------------------------------------------------- the end-of-turn line -------------------------------
+
+def session_log_path(sid=None):
+    """The session log --summary reads: the log of sid, else the newest log of the project folder the hook would use
+    (CLAUDE_PROJECT_DIR, else the current folder, else its git root; Claude Code keeps the logs in
+    ~/.claude/projects/<that path with each character that is not a letter or digit as "-">/<session id>.jsonl).
+
+    Args:
+        sid: a session id, or None for the newest log.
+    Returns:
+        (session id, log path), or (None, None) when no log is found.
+    """
+    base = os.path.expanduser("~/.claude/projects")
+    cwd = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    top = git(cwd, "rev-parse", "--show-toplevel", check=False)
+    for start in [cwd] + ([top] if top and top != cwd else []):
+        folder = os.path.join(base, re.sub(r"[^A-Za-z0-9]", "-", start))
+        if sid:
+            found = [os.path.join(folder, sid + ".jsonl")] if os.path.isfile(os.path.join(folder, sid + ".jsonl")) else []
+        else:
+            found = sorted(glob.glob(os.path.join(folder, "*.jsonl")), key=os.path.getmtime, reverse=True)
+        if found:
+            return os.path.basename(found[0])[:-len(".jsonl")], found[0]
+    return None, None
+
+
+def fmt_usd(v):
+    """"~$1.23" for a number, "n/a" for anything else."""
+    return f"~${v:.2f}" if isinstance(v, (int, float)) and not isinstance(v, bool) else "n/a"
+
+
+def fmt_pct(v):
+    """"12%" for a number, "n/a" for anything else."""
+    return "n/a" if not isinstance(v, (int, float)) or isinstance(v, bool) else f"{v:g}%"
+
+
+def pane_record(sid):
+    """The agents-pane record of the session, or None when there is none or it is bad.
+
+    Args:
+        sid: the session id.
+    Returns:
+        The record (a dict), or None.
+    """
+    try:
+        return read_cost_record(os.path.join(home(), "cost", sid + ".json"), sid)
+    except (ValueError, OSError):
+        return None
+
+
+def pane_figures(rec):
+    """The session cost and the plan limits of a record.
+
+    Args:
+        rec: the record from pane_record(), or None.
+    Returns:
+        (session cost in USD, 5-hour percent used, 7-day percent used); each None when the record has no such number.
+    """
+    if rec is None:
+        return None, None, None
+    pct = {x.get("window"): x.get("percent_used") for x in rec.get("limits", []) if isinstance(x, dict)}
+    return rec.get("session_usd"), pct.get("five_hour"), pct.get("seven_day")
+
+
+def turn_usd(rec, start):
+    """The cost of one turn: the usd of the record's "turns" entry whose started_at is within 30 s of the turn's prompt
+    time (the closest one).
+
+    Args:
+        rec: the record from pane_record(), or None.
+        start: the prompt time of the turn (an aware datetime), or None.
+    Returns:
+        The usd (a number), or None when there is no record, no "turns" list, no such entry or a bad value.
+    """
+    turns = rec.get("turns") if rec else None
+    best = None
+    for t in turns if isinstance(turns, list) and start else []:
+        at = parse_ts(t.get("started_at")) if isinstance(t, dict) else None
+        usd = t.get("usd") if at else None
+        if isinstance(usd, (int, float)) and not isinstance(usd, bool) and usd == usd:
+            gap = abs((at - start).total_seconds())
+            if gap <= 30 and (best is None or gap < best[0]):
+                best = (gap, usd)
+    return best[1] if best else None
+
+
+def summary_line(sid, tpath):
+    """The one-line summary of the latest turn and of the session, from the session log (and its subagent logs) and
+    the agents-pane record. A number with no source is "n/a": nothing is estimated. The cost of the turn is the
+    "turns" entry of the record that starts within 30 s of the turn's prompt (turn_usd).
+
+    Args:
+        sid: the session id.
+        tpath: the path of the session's log file.
+    Returns:
+        The line (text).
+    """
+    rows = list(log_rows(sid, tpath, "").values())
+    prompts = sorted(read_log(tpath, "main")[1])
+    turn = max([r["turn"] for r in rows] or [0])
+    mine = [r for r in rows if r["turn"] == turn]
+    start = parse_ts(prompts[turn - 1] if 0 < turn <= len(prompts) else min([r["timestamp"] for r in mine] or [""]))
+    end = parse_ts(max([r["timestamp"] for r in mine] or [""]))
+    minutes = f"{max((end - start).total_seconds(), 0) / 60:.1f}" if start and end else "n/a"
+    agents = sorted({r["agent"] for r in mine if r["source"] == "subagent"})
+    n_agents = len({r["agent_id"] for r in mine if r["source"] == "subagent"})
+    skills = sorted({k for r in mine if r["skill_use"] for k in json.loads(r["skill_use"])})
+    rec = pane_record(sid)
+    usd, five, seven = pane_figures(rec)
+    return (f"This turn: {minutes} min · {len(mine)} calls · {sum(r['output_tokens'] for r in mine)} out · "
+            f"{fmt_usd(turn_usd(rec, start))} · "
+            f"{n_agents} subagents ({', '.join(agents) or 'none'}) · skills: {', '.join(skills) or 'none'}. "
+            f"Session: {len(prompts)} turns · {fmt_usd(usd)} · limits {fmt_pct(five)} / {fmt_pct(seven)}.")
+
+
+def summary_main(args):
+    """Print the summary line (--summary [--session ID]).
+
+    Args:
+        args: the arguments after --summary: [] or ["--session", ID].
+    Returns:
+        The exit code: 0, or 1 when no session log is found.
+    """
+    sid, tpath = session_log_path(args[1] if len(args) == 2 else None)
+    if not tpath:
+        print("token_log --summary: no session log found", file=sys.stderr)
+        return 1
+    print(summary_line(sid, tpath))
+    return 0
+
+
 def self_test():
     """Run the self-test in scripts/token_log_test.py on this module (temporary repos, no network)."""
     import token_log_test  # scripts/token_log_test.py: kept apart so each case stays short (rule C3)
@@ -1315,6 +1493,11 @@ if __name__ == "__main__":
         sys.exit(self_test())
     if sys.argv[1:2] == ["--report"] and len(sys.argv) <= 3:
         sys.exit(report_main(sys.argv[2:]))
+    if sys.argv[1:2] == ["--summary"]:
+        if len(sys.argv) == 2 or sys.argv[2:3] == ["--session"] and len(sys.argv) == 4 and sys.argv[3]:
+            sys.exit(summary_main(sys.argv[2:]))
+        print("usage: token_log.py --summary [--session ID]", file=sys.stderr)
+        sys.exit(2)
     if sys.argv[1:2] == ["--push"] and len(sys.argv) == 5:
         push_main(sys.argv[2:])
         update_main()

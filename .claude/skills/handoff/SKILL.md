@@ -25,6 +25,7 @@ AGENTS.md "Handoff" points here. The next session cannot see this chat: it reads
    - One code block, at most 100 words, that stands alone: goal, state, approved decisions, next step, full links.
    - Its first line is the next session's title without the date and pull request number (`RADE · Build round R31`), so that session starts named and adds its own date ("Session names").
    - Each claim in it is true on origin now (a commit that is pushed, a pull request that exists): the next session checks them.
+   - Add the session part of `python3 ~/.claude/hooks/token_log.py --summary` (in the kit: `scripts/token_log.py --summary`) to the resume prompt.
 7. Before you say a session can be archived: step 6 of "Session names".
 
 In the kit clone itself (the KIT line at start), docs/NEXT_PROMPT.md is the template that projects get: do not fill it. The kit's own handoff file is docs/KIT_HANDOFF.md, with the same sections.
