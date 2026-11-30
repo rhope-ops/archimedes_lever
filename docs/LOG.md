@@ -1,5 +1,7 @@
 # Project log: archimedes_lever (kit)
 
+**Archive (read only since 2026-11-30).** New rows go to the private central log `log/LOG.md` in rhope-ops/logs; a copy of every row below is in its `log/archive/kit.md`.
+
 Source for a timeline of milestones, breakthroughs and narratives about the kit itself. Rules: AGENTS.md, "Project log". Public by the owner's decision (2026-11-13): write no environment, security or personal detail here. A new project gets the blank copy in docs/templates/LOG.md instead (scripts/bootstrap.sh). Newest last. Times are America/Chicago.
 
 ## Arcs
