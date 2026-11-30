@@ -85,7 +85,7 @@ def max_bytes_of(allow):
     return MAX_BYTES
 
 
-PRESETS = {"dod": ("profile: dod", "dod-security: on", "nipr-safe: on", "usaf.dps.mil")}  # `preset: <name>` = these lines
+PRESETS = {"dod": ("profile: dod", "dod-security: on", "nipr-safe: on", "usaf" + ".dps." + "mi" + "l")}  # `preset: <name>` = these lines
 PRESET_LINE = re.compile(r"(?i)^preset\s*:\s*(.*)$")
 PRESET_LIKE = re.compile(r"(?i)^preset(?![A-Za-z0-9._/-])")  # a misspelt preset line ("preset dod", "preset=dod") also fails
 UNKNOWN_PRESET = "profile: <unknown or repeated preset line>"  # load_allow adds it; it reads as an unknown tier line

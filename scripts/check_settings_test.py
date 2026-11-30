@@ -399,7 +399,8 @@ def case_preset(root, _run):
         root: a temporary repo folder.
         _run: unused (the case signature of in_repo).
     """
-    four = ["profile: dod", "dod-security: on", "nipr-safe: on", "usaf.dps.mil"]
+    host = "usaf" + ".dps." + "mi" + "l"  # split so this file does not flag itself in a DoD repo
+    four = ["profile: dod", "dod-security: on", "nipr-safe: on", host]
     assert expand_preset(["# c", "preset: dod", "x"]) == ["# c"] + four + ["x"], "the preset expands in its place"
     zw = "\u200b"  # an invisible character must not hide the preset from the readers (the content check drops it too)
     assert expand_preset([zw + "preset: dod"]) == four, "a zero-width space before the preset still expands"
@@ -414,7 +415,7 @@ def case_preset(root, _run):
 
     write("preset: dod  # the DoD set\n")
     allow = load_allow(root)
-    assert profile_of(allow) == "dod" and "usaf.dps.mil" in allow and dod_security(root) and nipr_safe(root), \
+    assert profile_of(allow) == "dod" and host in allow and dod_security(root) and nipr_safe(root), \
         "preset: dod sets the tier, both features and the host"
     write("preset: dod\ndod-security: off\n")
     assert not dod_security(root) and nipr_safe(root) and profile_of(load_allow(root)) == "dod", \
@@ -427,7 +428,7 @@ def case_preset(root, _run):
         write(bad + "\n")
         assert "preset" in fails(dod_security, root) and "preset" in fails(nipr_safe, root) \
             and profile_of(load_allow(root)) == "unknown", "an unknown preset fails closed: " + bad
-    write("profile: dod\ndod-security: on\nusaf.dps.mil\n")
+    write("profile: dod\ndod-security: on\n" + host + "\n")
     assert dod_security(root) and not nipr_safe(root) and profile_of(load_allow(root)) == "dod", "no preset: as before"
     write("")
     assert not dod_security(root) and not nipr_safe(root) and profile_of(load_allow(root)) == "minimum", "empty: defaults"

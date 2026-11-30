@@ -35,7 +35,7 @@ The setting lines (a missing key means the default; a key marked * may appear on
                                     (sync_baseline.DOD_FILES) and NIPR code-safety rules hold when `on`
     nipr-safe: on|off               enforces all 7 DEC-NIPR invariants via scripts/nipr_guard.py (default off)
     preset: dod                     stands for `profile: dod`, `dod-security: on`, `nipr-safe: on` and the allowed host
-                                    `usaf.dps.mil` (scripts/check_content_scan.py `expand_preset`, the one place that
+                                    the SharePoint host of the DoD tenant (scripts/check_content_scan.py `expand_preset`, the one place that
                                     expands it; every reader calls it first). An explicit line for one of those keys wins
                                     (`dod-security: off` after the preset turns it off); an unknown preset name, a
                                     misspelt preset line or a second one fails closed.

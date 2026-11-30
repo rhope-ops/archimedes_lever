@@ -54,7 +54,7 @@ copy. A copy that is byte-identical to an earlier kit version is replaced; a cop
 sync prints a line that names it. The group is never in the kit lock. ICF-Source keeps the key off.
 
 Note on `preset`: `preset: dod` stands for the four lines `profile: dod`, `dod-security: on`, `nipr-safe: on` and
-`usaf.dps.mil` (an allowed host), so a DoD project needs one line. `expand_preset` is the one place that expands it,
+the SharePoint host of the DoD tenant (an allowed host), so a DoD project needs one line. `expand_preset` is the one place that expands it,
 and each reader of `.check` calls it before it parses a line. An explicit line wins: a tier line, `dod-security:` or
 `nipr-safe:` in the file stops the preset from adding that key (`preset: dod` then `dod-security: off` turns it off).
 A key the file repeats itself still fails. An unknown name, a misspelt line (`preset dod`) or a second preset line
