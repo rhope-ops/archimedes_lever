@@ -1039,6 +1039,40 @@ def case_private_repo(fx):
               (rep.returncode, bool(missing) and all(x in missing[0] for x in ("pv1", "pv2"))), (0, True))
 
 
+def case_private_repo_main(fx):
+    """After the rename of the private log repo's branch to main: rows go to main, never to a new old-named branch;
+    origin and the source repos keep claude/token-usage (a project's main gets no log commits); TOKEN_LOG_BRANCH
+    still wins; --report reads main.
+
+    Args:
+        fx: the shared test fixture (Fixture); case_private_repo made private.git.
+    """
+    private = os.path.join(fx.root, "private.git")
+    renamed = os.path.join(fx.root, "renamed.git")
+    fx.sh(fx.root, "git", "clone", "-q", "--bare", private, renamed)
+    fx.sh(fx.root, "git", "--git-dir", renamed, "branch", "-m", "claude/token-usage", "main")
+    t6 = os.path.join(fx.root, "proj", "pv6.jsonl")
+    append(t6, prompt("2026-01-06T04:00:00Z"), msg("v6", "2026-01-06T04:00:01Z"))
+    fx.hook(fx.work, "pv6", t6, fx.logs, extra={"TOKEN_LOG_REPO": "file://" + renamed})
+    heads = fx.sh(fx.root, "git", "--git-dir", renamed, "for-each-ref", "--format=%(refname:short)", "refs/heads/")
+    on_main = subprocess.run(["git", "--git-dir", renamed, "show", "main:sessions/pv6.csv"], capture_output=True,
+                             text=True).stdout
+    kept = subprocess.run(["git", "--git-dir", renamed, "show", "main:sessions/pv1.csv"], capture_output=True,
+                          text=True).stdout
+    fx.expect("private log repo with main: the rows go to main, on top of the old rows; no claude/token-usage made",
+              ("v6" in on_main, "v1" in kept, heads.split()), (True, True, ["main"]))
+    fx.expect("origin and a source repo keep the old branch; TOKEN_LOG_BRANCH wins on the private repo",
+              (fx.tl.log_branches(False), fx.tl.log_branches(True)), (["claude/token-usage"], ["main", "claude/token-usage"]))
+    os.environ["TOKEN_LOG_BRANCH"] = "x/log"
+    fx.expect("TOKEN_LOG_BRANCH set: only that branch", fx.tl.log_branches(True), ["x/log"])
+    os.environ.pop("TOKEN_LOG_BRANCH")
+    rep = subprocess.run([sys.executable, os.path.abspath(fx.tl.__file__), "--report"], cwd=fx.work, text=True,
+                         capture_output=True, env={**fx.env, "TOKEN_LOG_REPO": "file://" + renamed}, timeout=120)
+    missing = [ln for ln in rep.stdout.splitlines() if ln.startswith("no /cost record")]
+    fx.expect("--report: reads main of a renamed private log repo",
+              (rep.returncode, bool(missing) and "pv6" in missing[0]), (0, True))
+
+
 def case_push_turn(fx):
     """--push-turn logs a non-Claude turn with rough char/4 token estimates and merges subsequent turns.
 
@@ -1196,7 +1230,7 @@ def run(tl):
                      case_fetch_head_and_timeout, case_waiting_push, case_bad_input_and_off, case_agent_type,
                      case_skill_use, case_slice_rule, case_agent_type_bad_input, case_report, case_prices,
                      case_self_update, case_cost_files, case_bad_records, case_limit_split,
-                     case_best_and_sources, case_private_repo, case_push_turn, case_summary,
+                     case_best_and_sources, case_private_repo, case_private_repo_main, case_push_turn, case_summary,
                      case_summary_turn_cost, case_summary_cli):
             case(fx)
     finally:

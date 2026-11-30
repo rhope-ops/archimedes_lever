@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Claude Code Stop hook: log the token use of each API call to the branch claude/token-usage of the private log repo
-(else of the session's repo).
+(its main once that exists) (else of the session's repo).
 
 Kit only: projects do not get a copy. A cloud environment's setup script installs it from the kit's newest release
 tag as a user-level Stop hook, so every repo session is logged (the Administrator, 2026-11-17).
@@ -10,8 +10,9 @@ does nothing: sessions with no repo are not logged, and the repo is the folder t
 (CLAUDE_PROJECT_DIR, else the hook's cwd), so a session that starts outside a repo is not logged. The push:
   1. Reads the session log and its subagent logs (<session>/**/*.jsonl). The log repeats the same usage on every
      content block of one reply, so each message id gives one row.
-  2. Fetches claude/token-usage into a private ref (refs/token-log/remote, or refs/token-log/remote-private for the
-     private log repo; --depth 1 only in a shallow clone).
+  2. Fetches the log branch (claude/token-usage; main in the private log repo once it exists) into a private ref
+     (refs/token-log/remote, or refs/token-log/remote-private for the private log repo; --depth 1 only in a shallow
+     clone).
   3. Merges, by message id, the rows already in sessions/<session id>.csv with the rows from the logs. The file is
      built from the logs alone, so no local state can be lost: a failed push, a race with another session, or a
      new container is caught up by the next push, and no row is counted twice.
@@ -63,7 +64,7 @@ Prevents: token use and cost per session that no one can see (no log, or a log l
 Network: the private log repo, else the git remote "origin" of the repo (fetch and push of the branch
 claude/token-usage); the self-update: a
 shallow clone of the kit (kit_url()) at most once a day; none in the self-test.
-Writes: nothing for --summary (stdout only); else the branch claude/token-usage (sessions/, costs/ and limits/: one CSV
+Writes: nothing for --summary (stdout only); else the log branch of step 2 (sessions/, costs/ and limits/: one CSV
 file each for each session), through a temporary index; push.log, lock files and update.stamp in TOKEN_LOG_HOME;
 the installed hook file (self-update); never the work tree.
 Credentials: none itself; the push uses the credentials git already has for the private log repo or origin; no git
@@ -502,6 +503,22 @@ def branch_name():
     return os.environ.get("TOKEN_LOG_BRANCH") or "claude/token-usage"
 
 
+# The private log repo's branch after its rename (the Administrator, 2026-11-30): used there when it exists and
+# TOKEN_LOG_BRANCH is not set. origin and the source repos keep branch_name(): a project's main gets no log commits.
+LOG_REPO_MAIN = "main"
+
+
+def log_branches(private):
+    """The branches to try on one remote, best first.
+
+    Args:
+        private: True for the private log repo (log_repo()).
+    Returns:
+        [LOG_REPO_MAIN, branch_name()] for the private log repo when TOKEN_LOG_BRANCH is not set, else [branch_name()].
+    """
+    return [LOG_REPO_MAIN, branch_name()] if private and not os.environ.get("TOKEN_LOG_BRANCH") else [branch_name()]
+
+
 def git(cwd, *args, env=None, check=True, timeout=None):
     """Run a local git command; return its stripped stdout ("" on failure when check is False)."""
     r = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, env=env, timeout=timeout)
@@ -601,7 +618,7 @@ def push(root, sid, tpath, extra_rows=None):
     url = log_repo(os.path.abspath(__file__))
     if url:
         try:
-            return push_to(root, sid, tpath, url, PRIVATE_REF + "-private", extra_rows=extra_rows)
+            return push_to(root, sid, tpath, url, PRIVATE_REF + "-private", extra_rows=extra_rows, private=True)
         except RuntimeError as e:
             if not str(e).startswith("ls-remote: "):
                 raise
@@ -620,7 +637,7 @@ def has_replies(tpath):
         return False
 
 
-def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None):
+def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None, private=False):
     """Merge this session's rows into sessions/<sid>.csv on the log branch of one remote, add the /cost and /usage
     files of cost_files(), and push them in one commit. Tries again at once only
     after a race with another push.
@@ -633,14 +650,17 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None):
         private_ref: the local ref that holds that remote's log branch.
         costs: False to leave out costs/ and limits/ (a fallback push to origin).
         extra_rows: optional {message_id: row} dict to merge instead of reading tpath.
+        private: True for the private log repo: its main is the log branch when it exists (log_branches()).
     Returns:
         A short result text: "pushed ...", "up to date" or "nothing to log". Raises RuntimeError when git fails.
     """
-    ref, path = branch_name(), f"sessions/{sid}.csv"
+    path, want = f"sessions/{sid}.csv", log_branches(private)
     for attempt in (1, 2):
-        rc, heads, err = git_net(root, "ls-remote", "--heads", remote, ref)
+        rc, heads, err = git_net(root, "ls-remote", "--heads", remote, *want)
         if rc != 0:
             raise RuntimeError("ls-remote: " + err)
+        found = {ln.split("\trefs/heads/", 1)[1] for ln in heads.splitlines() if "\trefs/heads/" in ln}
+        ref = next((b for b in want if b in found), want[-1])  # none there: the push makes the last one
         heads = [ln for ln in heads.splitlines() if ln.endswith("\trefs/heads/" + ref)]  # exact: not x/<ref>
         parent, rows = [], {}
         if heads:
@@ -1063,8 +1083,10 @@ def fetch_refs(core, root):
         if not remote:
             continue
         ref = named[i] if i < len(named) else f"refs/token-log/report-source-{i - len(named)}"
-        rc, _, err = core.git_net(root, "fetch", "-q", "--no-write-fetch-head", remote,
-                                  f"+refs/heads/{core.branch_name()}:{ref}")
+        for branch in core.log_branches(i == 1):  # the private log repo: main first, then the old branch
+            rc, _, err = core.git_net(root, "fetch", "-q", "--no-write-fetch-head", remote, f"+refs/heads/{branch}:{ref}")
+            if rc == 0:
+                break
         if rc == 0:
             refs.append(ref)
         else:
