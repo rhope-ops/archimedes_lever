@@ -11,6 +11,7 @@ Updated: 2026-11-29 10:10: kit 16.0.5 (`FLEET-MASTER-PLAN-v5.md`). Older items: 
 
 ## Open
 
+- Logo pass (approved 2026-11-30): [plan](reviews/2026-11-30-logo-pass-plan.md); step 1 next.
 - Skill-use re-audit due 2026-12-08; open items in [close-out list](reviews/2026-11-25-closeout-and-trim-proposals.md).
 
 ## Needs the Administrator

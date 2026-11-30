@@ -2,7 +2,7 @@
 
 New checklist line in `.claude/skills/deliver/SKILL.md` "Project identity" (the Administrator, 2026-11-30): every project has
 (1) a social preview card in Settings and at the top of README.md, (2) a description, (3) the Fulcrum mark, (4) the USAF mark,
-(5) PNG at 512 and 1024 plus the small-size mark, (6) app tiles: blue default, cream light, ink dark, at 16–512 px.
+(5) PNG at 512 and 1024 plus the small-size mark, (6) app tiles: blue default, cream light, ink dark, at 16–512 px. Changed the same day: blue for the default and dark mode, cream for light mode, no ink tile.
 
 Defect it names: brand items were made per session and drifted (a renamed project kept its old card; the kit card shows Core without σ).
 
