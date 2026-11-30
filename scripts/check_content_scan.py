@@ -312,6 +312,9 @@ SECRET = [re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")]
 MILHOST = re.compile(
     r"(?i)(?<![A-Za-z0-9-])(?<![A-Za-z0-9-]\.)(?:(?:[a-z0-9-]+\.)+mil(?![A-Za-z0-9-]|\.[A-Za-z0-9])"   # any host under the military domain
     r"|(?:[a-z0-9-]+\.)*sharepoint-mil\.us\b|(?:[a-z0-9-]+\.)*dod\.teams\.microsoft\.us\b)")          # DoD cloud tenant hosts
+# The host names the kit rules name (AGENTS.md "Data boundary"): allowed in every DoD repo without a `.check` line
+# (the Administrator, 2026-11-30). Lower case; split so this file does not flag itself.
+KIT_ALLOWED_HOSTS = frozenset({"genai." + "mi" + "l"})
 MARKING_LONG = [re.compile(r) for r in (   # the marks that are phrases: they may also stand over two lines (find_split_marking)
     r"(?i)\bcontrolled\s+unclassified\s+" r"information\b", r"(?i)\bfor\s+official\s+use\s+" r"only\b")]
 MARKING = [re.compile(r) for r in (
@@ -706,7 +709,7 @@ def scan_text(text, where, deny, allow, dod=False, terms=()):
         return found
     # Compiled once per call, used only on a line with a name hit (one finditer per allow line per line was slow).
     allow_res = [re.compile(re.escape(v), re.IGNORECASE) for v in allow if not v.startswith(("skip:", "block:"))] if name_re else []
-    hosts_ok = {v.lower() for v in allow} if dod else set()  # a host name has no case
+    hosts_ok = ({v.lower() for v in allow} | KIT_ALLOWED_HOSTS) if dod else set()  # a host name has no case
     lines = text.splitlines()
     for i in range(len(lines)) if rows is None else rows:   # only the lines that can give a finding (candidate_lines)
         n, line = i + 1, lines[i]
