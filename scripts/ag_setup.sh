@@ -2,8 +2,8 @@
 # Antigravity session setup (GEMINI.md "Hooks and guardrails"; the Administrator's plan of 2026-11-30, step 4).
 # Prevents: an Antigravity session that misses the repo skills or a check tool, or pushes with no name list.
 # Network: the package registries (pip, Go proxy) only when a check tool is missing.
-# Writes: the link .agents/skills -> ../.claude/skills (kept out of git in .git/info/exclude); missing check tools.
-# Credentials: none. It never reads or prints the name list; it only says whether the file exists.
+# Writes: the link .agents/skills -> ../.claude/skills (kept out of git in info/exclude of the common git dir); missing check tools.
+# Credentials: none. It never prints the name list: check_content.py --status reads it and shows only a count and a fingerprint.
 # Run it at session start from the repo root: bash scripts/ag_setup.sh. It is idempotent.
 set -u
 cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || exit 1
