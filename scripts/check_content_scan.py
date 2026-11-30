@@ -8,12 +8,12 @@ the check_content.py header).
 
 A project's own finders (the extension point): when the file scripts/check_content_local.py stands next to this one,
 the scanner loads it. The kit has no such file, and the kit's own patterns stay the default. The module defines one
-or both of these names (a kind is one of email, secret, phone, id, milhost, dodid, marking):
+or both of these names (a kind is one of email, secret, phone, id, milhost, dodid, marking, sitepath):
     REPLACE = {kind: [finder, ...]}   these finders take the place of the kit's finders for that kind (at least one)
     ADD     = {kind: [finder, ...]}   these finders run after the finders of that kind
     finder(line) -> an iterable of (start, end, value): the span of each match in the line of text, and the text
                     that is the finding (it is masked in the output and compared with the allowed strings)
-The kinds milhost, dodid and marking run only in the DoD tier, whoever finds them. The module must not import this
+The kinds milhost, dodid, marking and sitepath run only in the DoD tier, whoever finds them. The module must not import this
 scanner when it is loaded (its own self-test may); `python3 scripts/check_content_local.py --test` is that self-test,
 and scripts/check.sh runs it when the file has one. A module that cannot be imported, or that has neither name in this
 shape, makes every scan fail (LOCAL_ERROR; scan_text raises LocalError) and the hook block: the scanner never falls
@@ -324,11 +324,16 @@ MARKING = [re.compile(r) for r in (
 _DODID_KW = r"(?<![A-Za-z])(?:DOD[\s_-]*ID|EDIPI|CAC)(?![A-Za-z])"  # also dod_id, and DODID joined to the number
 DODID = [re.compile(r"(?i)" + _DODID_KW + r"\D{0,20}?(\d{10})(?!\d)"),          # keyword, then the number
          re.compile(r"(?i)(?<!\d)(\d{10})(?!\d)\D{0,20}?" + _DODID_KW)]        # the number, then the keyword
+# A SharePoint site path (SITEPATH): the host, "sites" or "teams", then the first path segment (the site name). The name is
+# `<...>` (a placeholder) or the run of characters up to a "/", a blank, a quote, a bracket or a mark. A bare prefix has no name.
+SITEPATH = re.compile(r"(?i)(?<![A-Za-z0-9.-])usaf\.dps\.mil/(?:sites|teams)/(<[^<>\s/]*>|[^/\s\"'`()\[\]<>?#,;|\\]+)")
+# A path of a test file: a folder named tests or test, or a file name of one of these forms (exempt from SITEPATH).
+TEST_FILE_NAMES = ("test_*.py", "*_test.py", "*.Tests.ps1", "*.test.js")
 ALLOWED_EMAIL = re.compile(
     r"(?i)(@users\.noreply\.github\.com$|^(no-?reply)@|@example\.(com|org|net)$|\.(example|invalid|test|localhost)$)")
 
-KINDS = ("email", "secret", "phone", "id", "milhost", "dodid", "marking")   # the order of the findings of one line
-DOD_KINDS = ("milhost", "dodid", "marking")                                  # run only in the DoD tier (`profile: dod`)
+KINDS = ("email", "secret", "phone", "id", "milhost", "dodid", "marking", "sitepath")   # the order of the findings of one line
+DOD_KINDS = ("milhost", "dodid", "marking", "sitepath")                                # run only in the DoD tier (`profile: dod`)
 
 
 def find_email(line):
@@ -382,6 +387,36 @@ def find_marking(line):
             yield m.start(), m.end(), m.group().strip()
 
 
+def find_sitepath(line):
+    """Yield (start, end, path) for each SharePoint site path of the form host/sites/NAME or host/teams/NAME (the host
+    without a scheme) whose site name is not `<site>` or `example` (SITEPATH). A bare prefix with no name is not one.
+    The path is the finding: a trailing dot (end of a sentence) is not part of it.
+
+    Args:
+        line: one line of text.
+    """
+    for m in SITEPATH.finditer(line):
+        name = m.group(1).rstrip(".")
+        if name and name != "<site>" and name.lower() != "example":
+            end = m.end(1) - (len(m.group(1)) - len(name))
+            yield m.start(), end, m.string[m.start():end]
+
+
+def is_test_path(where):
+    """True when `where` is the path of a test file: a folder of the path is named tests or test, or the file name is
+    test_*.py, *_test.py, *.Tests.ps1 or *.test.js.
+
+    Args:
+        where: the name of the place of a text (a path with / or \\; any other name has no such part and gives False).
+
+    Returns:
+        True for a test file, else False.
+    """
+    parts = str(where).replace("\\", "/").split("/")
+    return any(d.lower() in ("tests", "test") for d in parts[:-1]) \
+        or any(fnmatch.fnmatchcase(parts[-1], g) for g in TEST_FILE_NAMES)
+
+
 def find_split_marking(first, second):
     """Yield (start, end, mark) for each phrase mark (MARKING_LONG) that stands over the end of `first` and the start of
     `second`, two lines in a row. The mark is read with one space at the break; start and end are in `first` plus that
@@ -421,7 +456,8 @@ def find_split_dodid(first, second):
 SPLIT_FINDERS = (("marking", find_marking, find_split_marking), ("dodid", find_dodid, find_split_dodid))
 
 KIT_FINDERS = {"email": [find_email], "secret": [find_secret], "phone": [find_phone], "id": [find_id],
-               "milhost": [find_milhost], "dodid": [find_dodid], "marking": [find_marking]}
+               "milhost": [find_milhost], "dodid": [find_dodid], "marking": [find_marking],
+               "sitepath": [find_sitepath]}
 
 # Gates (speed only, never a finding): for each kind, patterns of which one matches wherever a kit finder of that kind
 # can match. Each is a part of one of that kind's patterns with its look-arounds, anchors and \b removed (removing them
@@ -439,6 +475,7 @@ GATES = {
     "id": ([_DIGITS], ["ssn", "social security"]),
     "dodid": ([_DIGITS], []),
     "milhost": ([], [r"\.mil", r"sharepoint-mil\.us", r"dod\.teams\.microsoft\.us"]),
+    "sitepath": ([], [r"dps\.mil/sites/", r"dps\.mil/teams/"]),
     "marking": (["CU" "I", "SEC" "RET", "CONFID" "ENTIAL", "UNCLASS" "IFIED", "FO" "UO", "NOF" "ORN"],
                 ["controlled", r"top\s+sec" "ret", "official", "secret/" "/", "confidential/" "/", "unclassified/" "/"]),
 }
@@ -605,7 +642,7 @@ def mask(kind, s):
     """Show the kind and a length, never enough to rebuild the value (CI logs may be public)."""
     if kind in ("unscanned", "blocked"):
         return s  # a reason, not a value
-    if kind in ("name", "term", "secret", "milhost", "marking"):
+    if kind in ("name", "term", "secret", "milhost", "marking", "sitepath"):
         return f"<{len(s)} chars>"
     if kind == "email" and "@" in s:
         return "***@" + "*" * len(s.split("@", 1)[1])
@@ -654,7 +691,7 @@ def scan_text(text, where, deny, allow, dod=False, terms=()):
     if LOCAL_ERROR:
         raise LocalError(LOCAL_ERROR)
     found = []
-    kinds = [k for k in KINDS if dod or k not in DOD_KINDS]
+    kinds = [k for k in KINDS if (dod or k not in DOD_KINDS) and not (k == "sitepath" and is_test_path(where))]
     words = list(deny) + list(terms)
     names_low = {w.lower() for w in deny}
     name_re = re.compile(r"(?i)(?<![A-Za-z0-9])(" + "|".join(re.escape(w) for w in words) + r")(?![A-Za-z0-9])") if words else None
@@ -848,7 +885,7 @@ def unscanned_in_commit(sha, root, allow, unscanned):
 def _flush_commit_added(found, short, cur, added, deny, allow, dod, terms, unscanned):
     """Scan accumulated added lines for one file in a commit patch and append findings."""
     if added and not cur.endswith(SKIP_SUFFIX) and cur not in unscanned and not skipped(cur, allow):
-        found.extend((f"commit {short} {cur}", "+", k, v) for _, _, k, v in scan_text("\n".join(added), "", deny, allow, dod, terms))
+        found.extend((f"commit {short} {cur}", "+", k, v) for _, _, k, v in scan_text("\n".join(added), cur, deny, allow, dod, terms))
     added.clear()
 
 
