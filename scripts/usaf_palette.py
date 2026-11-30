@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Build and check the USAF Light and USAF Dark app tokens: docs/brand/usaf.json is the source, docs/brand/usaf.css is built from it.
+
+Usage:
+    python3 scripts/usaf_palette.py            # check: every colour is #RRGGBB, both themes have the same names, every
+                                               # contrast pair meets its minimum in both themes, the CSS is current
+    python3 scripts/usaf_palette.py --write    # rebuild docs/brand/usaf.css from the JSON, then check
+    python3 scripts/usaf_palette.py --test     # self-test; prints USAF TEST PASS
+
+Inputs: docs/brand/usaf.json (name, version, date, source, rules, light, dark, contrast pairs [fore, back, minimum]).
+Outputs: "USAF PASS" and exit 0, or one line per finding and exit 1; with --write, docs/brand/usaf.css.
+The values were locked on 2026-11-30 (docs/reviews/2026-11-30-theme-impeccable.md). The PowerShell
+windows read the same names from the Anax engine's engine/ui-tokens.json; this file is the kit's copy for pages.
+Standard library only; the contrast maths is the one in scripts/fulcrum_palette.py (WCAG 2.x).
+Prevents: the app colours drift: a theme misses a name, a value is not a colour, a pair fails its contrast minimum, or the
+CSS is stale against the JSON
+Network: none.
+Writes: docs/brand/usaf.css with --write only (the self-test: temporary files).
+Credentials: none.
+"""
+import argparse
+import json
+import pathlib
+import re
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from fulcrum_palette import contrast  # noqa: E402  (one home for the WCAG maths)
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SOURCE = "docs/brand/usaf.json"
+OUTPUT = "docs/brand/usaf.css"
+THEMES = ("light", "dark")
+REQUIRED_KEYS = ("name", "version", "date", "source", "rules", "light", "dark", "contrast")
+HEX = re.compile(r"^#[0-9A-F]{6}$")
+
+
+def css_name(token):
+    """Return the CSS custom property for a token name: Ink -> --usaf-ink, OnBlue -> --usaf-on-blue."""
+    return "--usaf-" + re.sub(r"(?<!^)(?=[A-Z])", "-", token).lower()
+
+
+def findings(tokens):
+    """Return a list of problems in the token file (empty when it is right).
+
+    Args:
+        tokens: the parsed JSON.
+
+    Returns:
+        One text line per problem.
+    """
+    out = ["missing key: %s" % k for k in REQUIRED_KEYS if k not in tokens]
+    if out:
+        return out
+    light, dark = tokens["light"], tokens["dark"]
+    if set(light) != set(dark):
+        out.append("themes differ in names: %s" % sorted(set(light) ^ set(dark)))
+    for theme in THEMES:
+        out += ["%s %s: not #RRGGBB: %s" % (theme, k, v) for k, v in tokens[theme].items() if not HEX.match(str(v))]
+    if out:
+        return out
+    for fore, back, minimum in tokens["contrast"]:
+        for theme in THEMES:
+            t = tokens[theme]
+            if fore not in t or back not in t:
+                out.append("contrast pair names an unknown colour: %s on %s" % (fore, back))
+                continue
+            ratio = contrast(t[fore], t[back])
+            if ratio < minimum:
+                out.append("%s %s on %s: %.2f, needs %s" % (theme, fore, back, ratio, minimum))
+    return out
+
+
+def render_css(tokens):
+    """Return the CSS text: light values on :root, dark values for a dark system setting and for data-theme="dark".
+
+    Args:
+        tokens: the parsed JSON.
+
+    Returns:
+        The CSS file text.
+    """
+    def block(theme):
+        # One declaration per token, in the JSON order.
+        return "".join("  %s: %s;\n" % (css_name(k), v) for k, v in tokens[theme].items())
+    head = ("/* %s %s (%s). Built by scripts/usaf_palette.py from %s; do not edit by hand.\n   Rules: %s */\n"
+            % (tokens["name"], tokens["version"], tokens["date"], SOURCE, tokens["rules"]))
+    return (head + ":root {\n" + block("light") + "  color-scheme: light;\n}\n"
+            "@media (prefers-color-scheme: dark) {\n:root:not([data-theme=\"light\"]) {\n" + block("dark")
+            + "  color-scheme: dark;\n}\n}\n:root[data-theme=\"dark\"] {\n" + block("dark") + "  color-scheme: dark;\n}\n")
+
+
+def run(root, write):
+    """Check the token file (and rebuild the CSS first with write); return the exit code.
+
+    Args:
+        root: the repo root that holds docs/brand/.
+        write: True to rebuild the CSS before the check.
+
+    Returns:
+        0 when every check passes, else 1.
+    """
+    tokens = json.loads((root / SOURCE).read_text(encoding="utf-8"))
+    problems = findings(tokens)
+    css = root / OUTPUT
+    if write and not problems:
+        css.write_text(render_css(tokens), encoding="utf-8")
+    if not problems and (not css.is_file() or css.read_text(encoding="utf-8") != render_css(tokens)):
+        problems.append("%s is stale: run python3 scripts/usaf_palette.py --write" % OUTPUT)
+    for line in problems:
+        print("USAF FAIL " + line)
+    if not problems:
+        print("USAF PASS: %d colours per theme, %d contrast pairs in both themes" % (
+            len(tokens["light"]), len(tokens["contrast"])))
+    return 1 if problems else 0
+
+
+def self_test():
+    """Check the real file, then seeded defects in a copy; print USAF TEST PASS or the failures."""
+    real = json.loads((ROOT / SOURCE).read_text(encoding="utf-8"))
+    checks = [("the real token file passes", findings(real) == []),
+              ("css name", css_name("OnBlue") == "--usaf-on-blue" and css_name("Ink") == "--usaf-ink")]
+    bad = json.loads(json.dumps(real))
+    bad["light"]["Gray"] = "#CCCCCC"  # muted text too light on white
+    checks.append(("a weak pair fails", any("Gray on White" in f for f in findings(bad))))
+    bad = json.loads(json.dumps(real))
+    del bad["dark"]["Amber"]
+    checks.append(("a missing name fails", any("themes differ" in f for f in findings(bad))))
+    bad = json.loads(json.dumps(real))
+    bad["dark"]["Ink"] = "white"
+    checks.append(("a non-hex value fails", any("not #RRGGBB" in f for f in findings(bad))))
+    with tempfile.TemporaryDirectory() as tmp:
+        d = pathlib.Path(tmp)
+        (d / "docs/brand").mkdir(parents=True)
+        (d / SOURCE).write_text(json.dumps(real), encoding="utf-8")
+        checks.append(("a missing css fails", run(d, write=False) == 1))
+        checks.append(("--write builds a current css", run(d, write=True) == 0))
+        checks.append(("css has both themes", '[data-theme="dark"]' in (d / OUTPUT).read_text(encoding="utf-8")))
+    failed = [name for name, ok in checks if not ok]
+    print("USAF TEST %s" % ("PASS" if not failed else "FAIL: " + ", ".join(failed)))
+    return 0 if not failed else 1
+
+
+def main():
+    """Parse the command line and run the check, the rebuild or the self-test."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--write", action="store_true", help="rebuild docs/brand/usaf.css, then check")
+    parser.add_argument("--test", action="store_true", help="self-test")
+    args = parser.parse_args()
+    if args.test:
+        return self_test()
+    return run(ROOT, args.write)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

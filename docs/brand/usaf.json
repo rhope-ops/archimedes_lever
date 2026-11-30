@@ -1,0 +1,198 @@
+{
+ "name": "USAF Light and USAF Dark",
+ "version": "1.0.0",
+ "date": "2026-11-30",
+ "source": "Locked on 2026-11-30 (universal theme task) after an impeccable audit and critique: docs/reviews/2026-11-30-theme-impeccable.md. Names follow the Anax engine's engine/ui-tokens.json (26 names) plus Amber, BandFocus, Placeholder and Page.",
+ "rules": "one meaning per color. Blue = main action and links. Info (teal) = progress: bar, percent, RUNNING, running row (Tint). Yellow (gold) = the YOUR TURN chip ONLY: no line under the band. Green/Amber/Red = passed/needs review/failed, always with an icon or word. Tips are Gray with an icon. Violet removed.",
+ "light": {
+  "White": "#FFFFFF",
+  "Ink": "#14243B",
+  "Navy": "#14243B",
+  "Gray": "#556275",
+  "Blue": "#00539F",
+  "OnBlue": "#FFFFFF",
+  "Link": "#00539F",
+  "Focus": "#00308F",
+  "Face": "#FFFFFF",
+  "FaceInk": "#14243B",
+  "Edge": "#7B8899",
+  "Hair": "#E3E9F1",
+  "Track": "#DCE3EC",
+  "Off": "#F1F4F8",
+  "OffInk": "#5C6878",
+  "Yellow": "#C9A227",
+  "Red": "#B0241C",
+  "Green": "#1E7344",
+  "GreenInk": "#1E7344",
+  "Band": "#0B2545",
+  "BandInk": "#FFFFFF",
+  "BandMuted": "#B9C7D8",
+  "Info": "#0B4F5C",
+  "Tint": "#DCF1F2",
+  "OnYellow": "#0B2545",
+  "OffRed": "#A3201B",
+  "Amber": "#9A5B00",
+  "BandFocus": "#FFFFFF",
+  "Placeholder": "#556275",
+  "Page": "#F2F5F9"
+ },
+ "dark": {
+  "White": "#111B2B",
+  "Ink": "#E6ECF4",
+  "Navy": "#E6ECF4",
+  "Gray": "#A3B1C3",
+  "Blue": "#86ADF2",
+  "OnBlue": "#0A1424",
+  "Link": "#8FB4F5",
+  "Focus": "#C9DCFF",
+  "Face": "#1A2740",
+  "FaceInk": "#E6ECF4",
+  "Edge": "#71839D",
+  "Hair": "#24344F",
+  "Track": "#24344F",
+  "Off": "#0E1727",
+  "OffInk": "#8E9CB0",
+  "Yellow": "#F2C14E",
+  "Red": "#FF8E85",
+  "Green": "#63D394",
+  "GreenInk": "#63D394",
+  "Band": "#08101C",
+  "BandInk": "#E6ECF4",
+  "BandMuted": "#A3B1C3",
+  "Info": "#A6E8EC",
+  "Tint": "#123338",
+  "OnYellow": "#0A1424",
+  "OffRed": "#D9736C",
+  "Amber": "#F5A65B",
+  "BandFocus": "#C9DCFF",
+  "Placeholder": "#A3B1C3",
+  "Page": "#0B1220"
+ },
+ "contrast": [
+  [
+   "Ink",
+   "White",
+   4.5
+  ],
+  [
+   "Ink",
+   "Page",
+   4.5
+  ],
+  [
+   "Gray",
+   "White",
+   4.5
+  ],
+  [
+   "Gray",
+   "Tint",
+   4.5
+  ],
+  [
+   "Link",
+   "White",
+   4.5
+  ],
+  [
+   "OnBlue",
+   "Blue",
+   4.5
+  ],
+  [
+   "Blue",
+   "White",
+   3
+  ],
+  [
+   "Edge",
+   "White",
+   3
+  ],
+  [
+   "Edge",
+   "Page",
+   3
+  ],
+  [
+   "Focus",
+   "White",
+   3
+  ],
+  [
+   "Info",
+   "White",
+   4.5
+  ],
+  [
+   "Info",
+   "Tint",
+   4.5
+  ],
+  [
+   "Info",
+   "Track",
+   3
+  ],
+  [
+   "Red",
+   "White",
+   4.5
+  ],
+  [
+   "Green",
+   "White",
+   4.5
+  ],
+  [
+   "Amber",
+   "White",
+   4.5
+  ],
+  [
+   "OnYellow",
+   "Yellow",
+   4.5
+  ],
+  [
+   "BandInk",
+   "Band",
+   4.5
+  ],
+  [
+   "BandMuted",
+   "Band",
+   4.5
+  ],
+  [
+   "BandFocus",
+   "Band",
+   3
+  ],
+  [
+   "OffInk",
+   "Off",
+   4.5
+  ],
+  [
+   "OffRed",
+   "Off",
+   4.5
+  ],
+  [
+   "FaceInk",
+   "Face",
+   4.5
+  ],
+  [
+   "FaceInk",
+   "Hair",
+   4.5
+  ],
+  [
+   "Placeholder",
+   "White",
+   4.5
+  ]
+ ]
+}

@@ -11,7 +11,9 @@ Inputs: docs/brand/marks/marks.json (one entry per mark: name, tile centre) and 
 the master drawn and reviewed on the Logo Studies canvas to the Rho family standard. Only the master is drawn by hand.
 Outputs, beside the master: <mark>-usaf.svg (colour swap), <mark>-black.svg and <mark>-white.svg (one colour; white has no
 phrase), <mark>-small-fulcrum.svg and <mark>-small-usaf.svg (disc, ring and symbol only, for displays under 64 px), and
-<mark>-app-blue.svg and <mark>-app-cream.svg (letter tiles: blue = default and dark mode, cream = light mode).
+<mark>-app-blue.svg and <mark>-app-white.svg (plain letter tiles: blue = 16 and 24 px icons and the dark-mode band, white
+= the light-mode band), and <mark>-app-element-blue.svg and <mark>-app-element-white.svg (the symbol with the mark's own
+element and no dots: blue = the default icon at 32 px and up; white = the same on a light ground).
 PNG (--png): the full marks at 512 and 1024 px, the small marks at 16, 24, 32 and 48 px, the tiles at 16 to 512 px.
 Network: none. Writes: docs/brand/marks/ (--write) and DIR (--png) only. Credentials: none.
 """
@@ -27,10 +29,12 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MARKS = ROOT / "docs/brand/marks"
 DISC, RING, ACCENT, DOTS, GOLD = "#15171D", "#F3EEE4", "#E4572E", "#5A5E6A", "#D4AF37"
 USAF = {DISC: "#00308F", RING: "#FFFFFF", ACCENT: "#FFCD00", GOLD: "#FFCD00", DOTS: "#FFFFFF"}
-# Tile palettes (the Administrator, 2026-11-30): blue = default and dark mode, cream = light mode; (background, letter).
-# No ink tile: ink is almost invisible on the blue header bands most apps use.
-TILES = {"blue": ("#00308F", "#FFFFFF"), "cream": (RING, DISC)}
-TILE_SCALE = 1.92274  # one family scale, set by Core's capital omega: 0.96137 of the 256 px tile grid, here on 512
+# Tile palettes (the Administrator, 2026-11-30, universal theme; replaces the cream tile): (background, letter, edge, accent).
+# blue = the default icon and the dark-mode band; white = the light-mode band. The white tile has a thin grey edge so it
+# shows on a white taskbar or page. The accent colours the mark's own element on the element tiles.
+TILES = {"blue": ("#00308F", "#FFFFFF", None, "#FFCD00"), "white": ("#FFFFFF", "#00308F", "#C9D2DD", "#00539F")}
+TILE_SCALE = 1.92274 * 0.84  # Core's family scale (0.96137 of the 256 grid), 16 % smaller so the symbol has clear space
+ELEMENT_SCALE = 1.13  # the element tile: the mark without disc, ring, dots and phrase, scaled about the centre
 TILE_CORNER = 96
 HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="%s">'
 SIZES = {"full": (512, 1024), "small": (16, 24, 32, 48), "app": (16, 24, 32, 48, 64, 128, 256, 512)}
@@ -171,27 +175,63 @@ def usaf_swap(inner):
     return swap(re.sub(r"<(?:g|circle|path)\b[^>]*>", tag, inner), USAF)
 
 
+def tile_square(bg, edge):
+    """Return the rounded-square path of a tile, filled with bg, and its edge line when edge is given."""
+    c, e, k = TILE_CORNER, 512 - TILE_CORNER, TILE_CORNER * 0.55228475  # cubic quarter circle (no arcs: the app converters)
+    square = ("M{c} 0 H{e} C{a} 0 512 {b} 512 {c} V{e} C512 {a} {a} 512 {e} 512 H{c} C{b} 512 0 {a} 0 {e} V{c} "
+              "C0 {b} {b} 0 {c} 0 Z").format(c=c, e=e, a=round(e + k, 4), b=round(c - k, 4))
+    out = '<path d="%s" fill="%s"></path>' % (square, bg)
+    return out + ('<path d="%s" fill="none" stroke="%s" stroke-width="12"></path>' % (square, edge) if edge else "")
+
+
 def tile(name, inner, centre, palette):
-    """Return the app tile: the symbol only (no clear space) on a rounded square, at the family scale.
+    """Return the plain letter tile: the symbol only (no clear space) on a rounded square, at the family scale.
 
     Args:
         name: the mark's display name.
         inner: the master's content without the outer <svg> and <title>.
-        centre: the [x, y] centre of the symbol's ink box on the 512 px mark grid.
-        palette: "blue", "cream" or "ink" (TILES).
+        centre: the [x, y] centre of the symbol on the 512 px mark grid (Sigma: the centre of its bowl).
+        palette: "blue" or "white" (TILES).
 
     Returns:
         The complete SVG text.
     """
-    bg, letter = TILES[palette]
+    bg, letter, edge, _ = TILES[palette]
     _, sym = symbol_pair(inner)
     sym = swap(sym, {RING: letter})
-    c, e, k = TILE_CORNER, 512 - TILE_CORNER, TILE_CORNER * 0.55228475  # cubic quarter circle (no arcs: the app converters)
-    square = ("M{c} 0 H{e} C{a} 0 512 {b} 512 {c} V{e} C512 {a} {a} 512 {e} 512 H{c} C{b} 512 0 {a} 0 {e} V{c} "
-              "C0 {b} {b} 0 {c} 0 Z").format(c=c, e=e, a=round(e + k, 4), b=round(c - k, 4))
-    out = ('%s<path d="%s" fill="%s"></path><g transform="translate(256.0 256.0) scale(%s) translate(-%.2f -%.2f)">%s</g>'
-           % (defs_of(inner, sym), square, bg, TILE_SCALE, centre[0], centre[1], sym))
+    out = ('%s%s<g transform="translate(256.0 256.0) scale(%s) translate(-%.2f -%.2f)">%s</g>'
+           % (defs_of(inner, sym), tile_square(bg, edge), round(TILE_SCALE, 5), centre[0], centre[1], sym))
     return page("%s app logo, %s tile" % (name, palette), out)
+
+
+def strip_dots(inner):
+    """Return inner without its dots: elements filled with the dots colour and paths of 0.75u dots."""
+    inner = re.sub(r'<g [^>]*fill="%s"[^>]*>(?:(?!<g\b).)*?</g>' % DOTS, "", inner, flags=re.S)
+    inner = re.sub(r'<(circle|path)\b[^>]*fill="%s"[^>]*?(?:/>|>(?:</\1>)?)' % DOTS, "", inner)
+    return re.sub(r'<path\b[^>]*%s[^>]*?(?:/>|>(?:</path>)?)' % DOT_PATH.pattern, "", inner)
+
+
+def element_tile(name, inner, palette, scale):
+    """Return the element tile: the mark without its disc, ring, dots and phrase (the symbol and the mark's own
+    element), on a rounded square. The Administrator, 2026-11-30: the default app icon at 32 px and up.
+
+    Args:
+        name: the mark's display name.
+        inner: the master's content without the outer <svg> and <title>.
+        palette: "blue" or "white" (TILES).
+        scale: the size of the mark on the tile, about the centre (marks.json element_scale, else ELEMENT_SCALE).
+
+    Returns:
+        The complete SVG text.
+    """
+    bg, letter, edge, accent = TILES[palette]
+    rest, _ = text_group(inner)
+    rest = strip_dots(rest.replace(disc_and_ring(inner), ""))
+    defs = defs_of(rest)
+    body = swap(rest.replace(defs, "") if defs else rest, {DISC: bg, RING: letter, ACCENT: accent, GOLD: accent})
+    out = ('%s%s<g transform="translate(256 256) scale(%s) translate(-256 -256)">%s</g>'
+           % (defs, tile_square(bg, edge), scale, body))
+    return page("%s app logo, %s element tile" % (name, palette), out)
 
 
 def derive(key, entry, master):
@@ -218,6 +258,7 @@ def derive(key, entry, master):
     }
     for palette in TILES:
         files["app-" + palette] = tile(name, inner, entry["tile_centre"], palette)
+        files["app-element-" + palette] = element_tile(name, inner, palette, entry.get("element_scale", ELEMENT_SCALE))
     return {"%s-%s.svg" % (key, k): v for k, v in files.items()}
 
 
@@ -306,16 +347,19 @@ def self_test():
             DISC, RING, DOTS, ACCENT, DISC, DISC, RING, RING, GOLD))
     files = derive("t", {"name": "T", "tile_centre": [256, 256]}, master)
     usaf, black, white = files["t-usaf.svg"], files["t-black.svg"], files["t-white.svg"]
-    small, cream = files["t-small-fulcrum.svg"], files["t-app-cream.svg"]
+    small, light = files["t-small-fulcrum.svg"], files["t-app-white.svg"]
+    element = files["t-app-element-blue.svg"]
     checks = [
         DISC not in usaf and 'fill-opacity="0.75"' in usaf and "#FFCD00" in usaf,
         'fill="#FFFFFF"' in black and 'd="M3 3"' in black and RING not in black and "<mask" not in black,
         'd="M3 3"' not in white and 'd="M4 4"' not in white and white.count("<g") == white.count("</g>"),
         'fill="#FFFFFF" mask="url(#m-t-notext-white)"' in white,
         'd="M1 1"' not in small and 'r="3.0"' not in small and small.count('d="M2 2"') == 2,
-        cream.count('d="M2 2"') == 1 and 'fill="%s"' % RING in cream and 'fill="%s" stroke="%s"' % (DISC, DISC) in cream,
-        len(files) == 7,
-        "clipPath" not in small and "clipPath" not in cream and "clipPath" in black,
+        light.count('d="M2 2"') == 1 and 'fill="#FFFFFF"' in light and 'stroke="#C9D2DD"' in light and RING not in light,
+        'd="M1 1" fill="#FFCD00"' in element and 'r="3.0"' not in element and 'd="M3 3"' not in element,
+        'r="248"' not in element and 'r="230"' not in element and DISC not in element and element.count('d="M2 2"') == 2,
+        len(files) == 9,
+        "clipPath" not in small and "clipPath" not in light and "clipPath" in black,
         defs_of("<defs><clipPath id='c'></clipPath></defs>", "<path clip-path=\"url( '#c' )\"/>") != "",
         defs_of('<defs><g id = "c"></g></defs>', '<use href="#c"/>') != "",
     ]
@@ -325,7 +369,7 @@ def self_test():
         (d / "t" / "t-fulcrum.svg").write_text(master, encoding="utf-8")
         (d / "marks.json").write_text(json.dumps({"marks": {"t": {"name": "T", "tile_centre": [256, 256]}}}),
                                       encoding="utf-8")
-        checks.append(len(check(d)) == 7)
+        checks.append(len(check(d)) == 9)
         write(d)
         checks.append(check(d) == [])
     print("MARKS TEST %s" % ("PASS" if all(checks) else "FAIL %s" % checks))
