@@ -9,7 +9,7 @@ Decisions in this plan:
 
 | Step | Work | Lane | Proof |
 |---|---|---|---|
-| 1 | `scripts/marks.py` + `docs/brand/marks/<letter>/`: masters in, USAF, one colour (black, white), small (Fulcrum, USAF), app tiles (blue, cream, ink), PNG 16–1024 out; `--check` fails when an output is stale | B | Outputs match the approved canvas files (pixel diff); self-test |
+| 1 | `scripts/marks.py` + `docs/brand/marks/<letter>/`: masters in, USAF, one colour (black, white), small (Fulcrum, USAF), app tiles (blue: default and dark mode; cream: light mode), PNG 16–1024 out; `--check` fails when an output is stale | B | Outputs match the approved canvas files (pixel diff); self-test |
 | 2 | Cream tiles and one tile file name per app repo (`<letter>-app-{blue,cream,ink}`), manifest slots as above | B, one PR per repo | Render in the repo; checks green |
 | 3 | Drive › Logos: one folder per project, names `<letter>-<palette>[-notext][-<size>]`, old files to Superseded; Core with σ | data write (approved) | Drive listing before and after |
 | 4 | Logo Studies: one status block per mark board | canvas | Board text |

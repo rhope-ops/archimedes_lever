@@ -65,14 +65,18 @@ def text_group(inner):
         A tuple (inner without the phrase, the phrase).
     """
     found, rest = [], inner
-    m = re.search(r'<g [^>]*fill="%s"[^>]*>' % GOLD, rest)
-    if m:  # the phrase group: cut to its own </g>, counting nested groups
+    while True:  # each gold group: cut to its own </g>, counting nested groups
+        m = re.search(r'<g [^>]*fill="%s"[^>]*>' % GOLD, rest)
+        if not m:
+            break
         depth, pos = 0, m.start()
         for t in re.finditer(r"<(/?)g\b[^>]*?(/?)>", rest[m.start():]):
             depth += 0 if t.group(2) else (-1 if t.group(1) else 1)
             if depth == 0:
                 pos = m.start() + t.end()
                 break
+        if pos == m.start():
+            raise ValueError("a gold <g> without its </g>")
         found.append(rest[m.start():pos])
         rest = rest[:m.start()] + rest[pos:]
     loose = r'<path [^>]*fill="%s"[^>]*?(?:/>|>(?:</path>)?)' % GOLD
@@ -84,7 +88,7 @@ def symbol_pair(inner):
     """Return the symbol's clear-space path and the symbol path: two neighbouring paths with the same outline,
     filled disc then ring (the standard's 1u clear space under the symbol). Fails when there is not exactly one."""
     elems = re.findall(r"<path\b[^>]*?(?:/>|>(?:</path>)?)", inner)
-    outline = lambda e: re.sub(r' (?:fill|stroke|stroke-width)="[^"]*"', "", e)  # noqa: E731 (shape without colours)
+    outline = lambda e: re.sub(r' (?:fill|stroke|stroke-width)="[^"]*"|\s*/?>(?:</path>)?$', "", e)  # noqa: E731 (shape only)
     pairs = [(a, b) for a, b in zip(elems, elems[1:], strict=False)
              if 'fill="%s"' % DISC in a and 'fill="%s"' % RING in b and outline(a) == outline(b)]
     if len(pairs) != 1:
@@ -166,9 +170,9 @@ def tile(name, inner, centre, palette):
     bg, letter = TILES[palette]
     _, sym = symbol_pair(inner)
     sym = swap(sym, {RING: letter})
-    c = TILE_CORNER
-    square = ("M{c} 0 H{e} A{c} {c} 0 0 1 512 {c} V{e} A{c} {c} 0 0 1 {e} 512 H{c} A{c} {c} 0 0 1 0 {e} V{c} "
-              "A{c} {c} 0 0 1 {c} 0 Z").format(c=c, e=512 - c)
+    c, e, k = TILE_CORNER, 512 - TILE_CORNER, TILE_CORNER * 0.55228475  # cubic quarter circle (no arcs: the app converters)
+    square = ("M{c} 0 H{e} C{a} 0 512 {b} 512 {c} V{e} C512 {a} {a} 512 {e} 512 H{c} C{b} 512 0 {a} 0 {e} V{c} "
+              "C0 {b} {b} 0 {c} 0 Z").format(c=c, e=e, a=round(e + k, 4), b=round(c - k, 4))
     out = ('%s<path d="%s" fill="%s"></path><g transform="translate(256.0 256.0) scale(%s) translate(-%.2f -%.2f)">%s</g>'
            % (defs_of(inner), square, bg, TILE_SCALE, centre[0], centre[1], sym))
     return page("%s app logo, %s tile" % (name, palette), out)
