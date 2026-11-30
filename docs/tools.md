@@ -94,6 +94,7 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 | File | Job | Lines | Callers | Self-test | Commits 30 d | Lines changed | Sync churn | Candidates |
 |---|---|---|---|---|---|---|---|---|
 | `scripts/nipr_guard.py` | The IMMUTABLE NIPR code-safety guard (DEC-NIPR): the 7 invariants on PowerShell, Python, shell, workflow and paste-bundle files. | 0 | check.sh | yes | 0 | 0 | 0 | PSScriptAnalyzer custom rules, semgrep, InjectionHunter |
+| `scripts/check_review_record.py` | The review record: the pull-request Action fails a pull request whose text has no filled-in `Review:` line (2026-11-30). | 0 | review-record.yml, check.sh | yes | 0 | 0 | 0 | Danger JS, GitHub required pull-request reviews (needs a second account), pr-lint style Actions |
 | `scripts/check_sh_test.sh` | The self-test of scripts/check.sh: lanes, stamp, SKIP lines and package mode in temporary repos. | 0 | check.sh | yes | 0 | 0 | 0 | bats-core, shunit2, ShellSpec |
 | `scripts/check.sh` | One check command for the repo (AGENTS.md "Commands": Test): the one front door of every check and guard. | 445 | hooks,CI,settings +62 scripts | yes | 60 | 733 | 40 | pre-commit framework, Claude Code permission rules, GitHub rulesets |
 | `scripts/check_blocks.py` | The block lists of scripts/check.sh that are not content patterns: the git commands and file reads that | 150 | check.sh +8 scripts | yes | 3 | 158 | 4 | pre-commit framework, Claude Code permission rules, GitHub rulesets |
