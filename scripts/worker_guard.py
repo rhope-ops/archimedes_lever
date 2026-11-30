@@ -105,6 +105,27 @@ def branch_delete(rest):
     return False
 
 
+CHECKOUT_DISCARD_FLAGS = {'-p', '--patch', '-f', '--force', '--ours', '--theirs', '-m', '--merge', '--overlay', '--no-overlay'}
+CHECKOUT_NEW_BRANCH = {'-b', '-B', '--orphan', '-t', '--track'}
+
+
+def checkout_discards(rest):
+    """Whether a `git checkout` can discard work: a path checkout, a forced checkout or a patch checkout.
+
+    Args:
+        rest: the words after `checkout`.
+
+    Returns:
+        True when the command can overwrite files in the working tree.
+    """
+    if '--' in rest or any(w.startswith('--pathspec-from-file') for w in rest) or set(rest) & CHECKOUT_DISCARD_FLAGS:
+        return True
+    words = [w for w in rest if not w.startswith('-')]
+    if any(w == '.' or w.startswith(('./', '../', '/')) or os.path.exists(w) for w in words):
+        return True
+    return len(words) >= 2 and not set(rest) & CHECKOUT_NEW_BRANCH
+
+
 def _check_push(rest, branch):
     """Return a reason to block `git push`, or None.
 
@@ -169,8 +190,10 @@ def check_git(args, branch, readonly=False):
         return 'no reset --hard; ask the orchestrator'
     if sub == 'clean':
         return 'no git clean; ask the orchestrator'
-    if sub == 'checkout' and ('--' in rest or '.' in rest):
-        return 'no git checkout of paths (it discards work); ask the orchestrator'
+    if sub == 'checkout' and checkout_discards(rest):
+        return 'no git checkout of paths or forced checkout (it discards work); ask the orchestrator'
+    if sub == 'switch' and set(rest) & {'-f', '--force', '--discard-changes'}:
+        return 'no forced git switch (it discards work); ask the orchestrator'
     if sub == 'restore' and not (set(rest) & {'--staged', '-S'} and not set(rest) & {'--worktree', '-W'}):
         return 'no git restore of the working tree (it discards work); ask the orchestrator'
     if sub == 'branch' and branch_delete(rest):
@@ -485,14 +508,18 @@ def selftest():
              'git push --prune origin', 'git push origin ">" main', 'git push origin claude/x > /dev/null; git push origin main',
              'git branch -df x', 'git branch -rd origin/x', 'git branch --dele x', 'git branch --del x',
              'git checkout -- scripts/a.py', 'git checkout HEAD -- a.txt', 'git checkout .', 'git restore a.txt',
-             'git restore --worktree --staged a.txt', 'git restore --source=HEAD~1 a.txt']
+             'git restore --worktree --staged a.txt', 'git restore --source=HEAD~1 a.txt',
+             'git checkout HEAD~1 a.txt', 'git checkout HEAD a.txt', 'git checkout ./', 'git checkout ./a.txt', 'git checkout -p',
+             'git checkout --pathspec-from-file=f HEAD', 'git checkout --ours a', 'git checkout -f', 'git checkout --force main',
+             'git switch -f x', 'git switch --discard-changes x']
     allow = ['git push -u origin claude/t40-slc', 'git push -u origin claude/main-menu', 'git push origin claude/fix-main',
              'git merge origin/main', 'git status', 'python3 tools/check.py --no-perf', 'git log --oneline main..HEAD',
              'git fetch origin main', 'git commit -m "push main menu fix"', 'git commit -m "fix rebase of main"',
              'git push', 'git push origin HEAD', 'git commit -m "note; git rebase later"', 'git branch -a', 'git branch -vv',
              'git push origin claude/x 2>&1', 'git push -u origin claude/x > /dev/null', 'git branch --sort -committerdate', 'git branch --sort=-committerdate',
              'git branch -m old new', 'git branch --list', 'git checkout -b claude/y', 'git checkout claude/y',
-             'git restore --staged a.txt']
+             'git restore --staged a.txt', 'git checkout v1.2', 'git checkout -b claude/z origin/main',
+             'git checkout -t origin/claude/y', 'git switch claude/y', 'git switch -c claude/z']
     bad = [c for c in block if not reason(c, 'claude/x')] + [c for c in allow if reason(c, 'claude/x')]
     for c in ['git push', 'git push origin HEAD', 'git push 2>&1', 'git push > /dev/null', 'git push 2> err.txt',
               'git push origin 2>&1']:     # on main these must block
