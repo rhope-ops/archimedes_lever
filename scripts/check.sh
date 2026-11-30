@@ -300,7 +300,7 @@ fi
 # does not skip ignored files (a self-test's __pycache__ is a false finding; the Administrator, 2026-11-25).
 gitleaks_tracked() {
   mkdir "$tmp/gitleaks" && git ls-files -z | tar --null --ignore-failed-read -T - -cf - 2>/dev/null | tar -xf - -C "$tmp/gitleaks" &&
-    gitleaks detect --no-git --source "$tmp/gitleaks" --redact
+    (cd "$tmp/gitleaks" && gitleaks detect --no-git --source . --redact)  # relative paths: a project's path allowlist matches
 }
 if [ "$lane" = full ] && [ -d scripts ]; then
   if command -v bandit >/dev/null; then run "bandit" bandit -q -r scripts/ -ll
