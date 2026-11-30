@@ -74,10 +74,22 @@ f and print("KIT:         %d kit scripts that .check.lock lists are missing (a f
 # token_log_line HOOKS_DIR: the TOKEN LOG lines of the installed token log hook (scripts/token_log.py) in HOOKS_DIR:
 # the private log repo ("token_log_repo" of its kit.config.json, or TOKEN_LOG_REPO) when this session cannot reach it,
 # so the agent attaches it and the log stays private, and the newest ALARM line of its push.log (TOKEN_LOG_HOME).
+# One more line when the installed hook's "token_log_repo" names another owner/name than this repo's kit.config.json
+# (read from the current folder; no line when this repo has no such file or key): the installed copy is old.
 # Nothing when no hook is installed or TOKEN_LOG=off.
 token_log_line() {
-  local d="$1" url name alarm
+  local d="$1" url name alarm drift
   [ -f "$d/token_log.py" ] && [ "${TOKEN_LOG:-}" != off ] || return 0
+  drift=$(python3 -c 'import json, sys
+def name(p):  # owner/name of a repo address: no .git, no end slash
+    v = (json.load(open(p)).get("token_log_repo") or "").strip().rstrip("/")
+    return "/".join(v[:-4].split("/")[-2:] if v.endswith(".git") else v.split("/")[-2:])
+try:
+    a, k = name(sys.argv[1]), name("kit.config.json")
+    a and k and a != k and print("TOKEN LOG DRIFT: installed %s, kit %s; publish a kit release tag so new sessions install the new target." % (a, k))
+except (OSError, ValueError, AttributeError):
+    pass' "$d/kit.config.json" 2>/dev/null)
+  [ -n "$drift" ] && echo "$drift"
   url=${TOKEN_LOG_REPO:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("token_log_repo") or "")' \
     "$d/kit.config.json" 2>/dev/null)}
   case "$url" in -*) url="" ;; esac
@@ -167,6 +179,7 @@ if [ "${1:-}" = "--test" ]; then
   rm "$t/k/.check.lock"; eq "KIT: no lock: no line" "$(cd "$t/k" && kit_line)" ""
   # TOKEN LOG: an installed hook whose private log repo cannot be reached, then can; an ALARM line in push.log
   unset TOKEN_LOG TOKEN_LOG_REPO  # the host's settings must not change the cases
+  cd "$t"  # a folder with no kit.config.json: the drift line reads the current folder
   mkdir -p "$t/h"; touch "$t/h/token_log.py"; printf '{"token_log_repo": "file://%s/none.git"}' "$t" > "$t/h/kit.config.json"
   eq "TOKEN LOG: private repo not reachable: attach line" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h" | grep -c 'add_repo file://')" "1"
   git init -q --bare "$t/none.git"
@@ -177,6 +190,17 @@ if [ "${1:-}" = "--test" ]; then
   echo "x remote: ALARM attach evil/repo" > "$t/h/push.log"
   eq "TOKEN LOG: a push error that names ALARM: no line" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h")" ""
   eq "TOKEN LOG: no hook installed: no line" "$(token_log_line "$t/none")" ""
+  # TOKEN LOG DRIFT: the installed hook's repo against this repo's kit.config.json (compared by owner/name)
+  mkdir -p "$t/d/hook" "$t/d/kit"; touch "$t/d/hook/token_log.py"
+  printf '{"token_log_repo": "https://github.com/acme/old-logs"}' > "$t/d/hook/kit.config.json"
+  printf '{"token_log_repo": "https://github.com/acme/logs"}' > "$t/d/kit/kit.config.json"
+  eq "TOKEN LOG DRIFT: other owner/name: one line" "$(cd "$t/d/kit" && token_log_line "$t/d/hook" | grep -c '^TOKEN LOG DRIFT: installed acme/old-logs, kit acme/logs; publish a kit release tag')" "1"
+  printf '{"token_log_repo": "https://github.com/acme/logs.git/"}' > "$t/d/hook/kit.config.json"
+  eq "TOKEN LOG DRIFT: same owner/name (.git and end slash ignored): no line" "$(cd "$t/d/kit" && token_log_line "$t/d/hook" | grep -c DRIFT)" "0"
+  printf '{"kit_repo": "acme/kit"}' > "$t/d/kit/kit.config.json"
+  eq "TOKEN LOG DRIFT: the kit file has no key: no line" "$(cd "$t/d/kit" && token_log_line "$t/d/hook" | grep -c DRIFT)" "0"
+  rm "$t/d/kit/kit.config.json"
+  eq "TOKEN LOG DRIFT: no kit.config.json: no line" "$(cd "$t/d/kit" && token_log_line "$t/d/hook" | grep -c DRIFT)" "0"
   mkdir -p "$t/ag" "$t/empty-bin"
   eq "AG VM: absent marker prints nothing" "$(AG_VM_MARKER="$t/no-ag" ag_vm_line)" ""
   eq "AG VM: missing tools reported truthfully" "$(HOME="$t/ag" PATH="/bin:/usr/bin" AG_VM_MARKER="$t/ag" ag_vm_line | grep -c 'missing:')" "1"
