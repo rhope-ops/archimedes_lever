@@ -3,7 +3,7 @@
 
 Usage:
     python3 scripts/social_preview.py --out DIR                  # write <file>.html for every card
-    python3 scripts/social_preview.py --out DIR --only RADE      # one card (match on "repo")
+    python3 scripts/social_preview.py --out DIR --only anax      # one card (match on "repo")
     python3 scripts/social_preview.py --out DIR --png            # also render <file>.png (needs node and Playwright)
     python3 scripts/social_preview.py --out DIR --marks MDIR     # embed each mark found in MDIR (self-contained card)
     python3 scripts/social_preview.py --test                     # self-test; prints SOCIAL-PREVIEW TEST PASS
