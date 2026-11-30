@@ -44,6 +44,7 @@ def body(svg):
 def swap(text, mapping):
     """Replace each colour of mapping in fill and stroke attributes (case-insensitive)."""
     def one(m):
+        # Swap one colour attribute; colours outside the mapping stay.
         return '%s="%s"' % (m.group(1), mapping.get(m.group(2).upper(), m.group(2)))
     return re.sub(r'\b(fill|stroke)="(#[0-9A-Fa-f]{6})"', one, text)
 
@@ -54,10 +55,18 @@ def page(label, inner):
 
 
 def text_group(inner):
-    """Return (inner without the phrase, the phrase): the gold <g>, or each gold <path> when there is no group."""
+    """Split off the phrase: the gold <g>, or each gold <path> when there is no group.
+
+    Args:
+        inner: the master's content without the outer <svg> and <title>.
+
+    Returns:
+        A tuple (inner without the phrase, the phrase).
+    """
     found = []
 
     def cut(m):
+        # Keep the removed phrase element and drop it from the text.
         found.append(m.group(0))
         return ""
     rest = re.sub(r'<g [^>]*fill="%s"[^>]*>.*?</g>|<path [^>]*fill="%s"[^>]*>(?:</path>)?' % (GOLD, GOLD), cut, inner,
@@ -98,6 +107,14 @@ def white(key, name, inner):
     """Return the white one-colour file: every part white on a transparent ground, no phrase (Core, 2026-11-29).
 
     A mask shows each ink part and hides the disc and the keylines, so the parts never touch.
+
+    Args:
+        key: the mark's folder name, used in the mask id.
+        name: the mark's display name.
+        inner: the master's content without the outer <svg> and <title>.
+
+    Returns:
+        The complete SVG text.
     """
     inner, _ = text_group(inner)
     defs = defs_of(inner)
@@ -116,6 +133,7 @@ DOT_PATH = re.compile(r'd="M[\d. ]+(?: a3\.00 3\.00 0 1 0 -?6\.00 0)+ Z(?: M[\d.
 def usaf_swap(inner):
     """Return the USAF colour swap: every dot (slate, or a path of 0.75u dots) is white at 75 %."""
     def tag(m):
+        # Set one dot element to 75 % opacity (standard palettes.usaf.dots_opacity).
         t = m.group(0)
         if 'fill="%s"' % DOTS in t or DOT_PATH.search(t):
             t = re.sub(r' fill-opacity="[^"]*"', "", t)
@@ -125,7 +143,17 @@ def usaf_swap(inner):
 
 
 def tile(name, inner, centre, palette):
-    """Return the app tile: the symbol only (no clear space) on a rounded square, at the family scale."""
+    """Return the app tile: the symbol only (no clear space) on a rounded square, at the family scale.
+
+    Args:
+        name: the mark's display name.
+        inner: the master's content without the outer <svg> and <title>.
+        centre: the [x, y] centre of the symbol's ink box on the 512 px mark grid.
+        palette: "blue", "cream" or "ink" (TILES).
+
+    Returns:
+        The complete SVG text.
+    """
     bg, letter = TILES[palette]
     _, sym = symbol_pair(inner)
     sym = swap(sym, {RING: letter})
@@ -138,7 +166,16 @@ def tile(name, inner, centre, palette):
 
 
 def derive(key, entry, master):
-    """Return {file name: SVG text} for every derived version of one mark."""
+    """Return every derived version of one mark.
+
+    Args:
+        key: the mark's folder name.
+        entry: its marks.json entry (name, tile_centre).
+        master: the text of its Fulcrum master SVG.
+
+    Returns:
+        A dict of file name to SVG text.
+    """
     name, inner = entry["name"], body(master)
     usaf = usaf_swap(inner)
     small = defs_of(inner) + disc_and_ring(inner) + "".join(symbol_pair(inner))
@@ -193,7 +230,15 @@ await b.close();})();"""
 
 
 def render(out_dir, marks_dir=MARKS):
-    """Render the PNG files of every mark into out_dir with node and Playwright; return the node exit code."""
+    """Render the PNG files of every mark with node and Playwright.
+
+    Args:
+        out_dir: the folder for the PNG files (made when missing).
+        marks_dir: the folder that holds the marks.
+
+    Returns:
+        The node exit code (0 = every PNG written).
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     jobs = []
     for svg in sorted(marks_dir.glob("*/*.svg")):
@@ -210,7 +255,11 @@ def render(out_dir, marks_dir=MARKS):
 
 
 def self_test():
-    """Derive a tiny synthetic mark and check each rule; return 0 on pass."""
+    """Derive a tiny synthetic mark and check each rule.
+
+    Returns:
+        0 on pass, 1 on fail.
+    """
     master = page("T, Fulcrum colours", (
         '<circle cx="256" cy="256" r="248" fill="%s"></circle>'
         '<circle cx="256" cy="256" r="230" fill="none" stroke="%s" stroke-width="8.0"></circle>'
@@ -244,7 +293,11 @@ def self_test():
 
 
 def main():
-    """Parse the command line and run; return the exit code."""
+    """Parse the command line and run the chosen steps.
+
+    Returns:
+        The exit code: 0 on success, 1 on failure.
+    """
     ap = argparse.ArgumentParser(description="Derive every mark version from its Fulcrum master.")
     ap.add_argument("--write", action="store_true", help="rewrite the derived SVG files")
     ap.add_argument("--check", action="store_true", help="fail when a derived SVG is stale")
