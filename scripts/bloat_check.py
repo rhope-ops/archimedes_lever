@@ -33,7 +33,7 @@ Usage:
 It measures:
     session load  bytes and ~tokens (bytes / 4) of what every session loads: AGENTS.md, CLAUDE.md,
                   docs/NEXT_PROMPT.md, the `audit-start-read:` files, and the skill and agent names and descriptions.
-                  Caps for every repo (KIT_CAPS; a project can lower one, never raise it): 200 lines and 5,000 tokens
+                  Caps for every repo (KIT_CAPS; a project can lower one, never raise it): 200 lines and 5,500 tokens
                   of AGENTS.md and 50 rule bullets in it (warning 40) fail --rules; the session load warns at 5,000 and 5,500
     third-party   the names and descriptions of the skills and agents that `.check` names in `audit-third-party:`
                   lines: counted apart from the session load, against their own kit cap of 1,500 tokens (the Administrator,
