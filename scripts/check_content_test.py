@@ -186,6 +186,45 @@ def case_dod_patterns():
     expect("dod id: 11 digits are not an ID", "EDIPI 12345" + "678901", [], dod=True)
 
 
+def sp_kinds(text, where="docs/x.md", allow=(), dod=True):
+    """The sorted finding kinds of one text in a file of this path, without the host finding (the sample host is allowed)."""
+    host = "usaf" + dot + "dps" + dot + "mi" + "l"
+    got = scan_text(text, where, [], set(allow) | {host}, dod)
+    return sorted({k for _, _, k, _ in got}), got
+
+
+def case_sitepath():
+    """DoD tier: a real-looking site path is a finding; `<site>`, `example`, a bare prefix and test files are not."""
+    base = "https://usaf" + dot + "dps" + dot + "mi" + "l"
+    real, team = base + "/sites/realunit", base + "/teams/abc"
+    check("sitepath: found in the DoD tier", sp_kinds("see " + real, "docs/x.md")[0] == ["sitepath"])
+    check("sitepath: found with no scheme and in upper case", sp_kinds("USAF" + dot + "DPS" + dot + "MI" + "L/SITES/RealUnit")[0] == ["sitepath"])
+    check("sitepath: not found in the minimum tier", sp_kinds("see " + real, dod=False)[0] == [])
+    for label, text in (("<site>", base + "/sites/<site>"), ("example", base + "/sites/example"),
+                        ("EXAMPLE", base + "/teams/EXAMPLE"), ("example, then a path", base + "/sites/example/Lists/x"),
+                        ("bare prefix, quote", '"' + base + '/sites/"'), ("bare prefix, blank", base + "/sites/ x"),
+                        ("bare prefix, bracket", "(" + base + "/teams/)"), ("bare prefix, line end", base + "/sites/")):
+        check("sitepath: not found: " + label, sp_kinds(text)[0] == [])
+    check("sitepath: another name next to an allowed one is found", sp_kinds(base + "/sites/example2")[0] == ["sitepath"])
+    check("sitepath: found in app/a.ps1 (teams)", sp_kinds(team, "app/a.ps1")[0] == ["sitepath"])
+    check("sitepath: found in a path that only looks like a test", sp_kinds(real, "docs/latest.md")[0] == ["sitepath"])
+    for where in ("tests/x.py", "pkg/test/x.py", "a/tests/b/c.md", "scripts/foo_test.py", "test_foo.py", "x/A.Tests.ps1",
+                  "web/a.test.js", "tests\\x.py"):
+        check("sitepath: test file exempt: " + where, sp_kinds(base + "/sites/other", where)[0] == [])
+    outside = os.path.join(os.path.dirname(os.getcwd()), "test", "repo", "docs", "real.md")  # a "test" folder above the repo
+    check("sitepath: a test folder outside the repo does not exempt", sp_kinds(real, outside)[0] == ["sitepath"])
+    inside = os.path.join(os.getcwd(), "tests", "x.md")
+    check("sitepath: an absolute path inside the repo tests folder is exempt", sp_kinds(real, inside)[0] == [])
+    check("sitepath: ../tests is outside the repo", sp_kinds(real, "../tests/x.md")[0] == ["sitepath"])
+    check("sitepath: test file still gets the other checks",
+          sp_kinds("mail ann" + at + "corp" + dot + "io " + real, "tests/x.py")[0] == ["email"])
+    check("sitepath: allow line suppresses it", sp_kinds("see " + real, allow=["usaf" + dot + "dps" + dot + "mi" + "l/sites/realunit"])[0] == [])
+    found = sp_kinds("see " + real + ".")[1]
+    check("sitepath: output is the length only", [(k, v) for _, _, k, v in found] == [("sitepath", "<%d chars>" % len(real[8:]))])
+    check("sitepath: its gate keeps the line", check_content_scan.candidate_lines(
+        "plain\nsee " + real, ["sitepath"], [], check_content_scan.FINDERS) == [1])
+
+
 def case_dod_split_lines():
     """A phrase mark, or a DoD ID keyword and its number, over two lines in a row: found in the DoD tier only, reported
     at the first line, allowed by its text; a blank line between the lines, or a third line, is not joined."""
@@ -848,6 +887,7 @@ def gate_samples():
         "x" + dot + "sharepoint-mi" + "l" + dot + "us", "dod" + dot + "teams" + dot + "microsoft" + dot + "us",
         "CU" + "I//SP", "  CU" + "I  ", "Controlled Unclassified " + "Information", "UNCLASSIFIED/" + "/FO" + "UO",
         "for official use " + "only", "NOF" + "ORN", "Top\u00a0Sec" + "ret", "TOP\tSEC" + "RET", "sec" + "ret/" + "/rel",
+        "https://usaf" + dot + "dps" + dot + "mi" + "l/sites/realunit", "usaf" + dot + "dps" + dot + "mi" + "l/teams/<site>",
         "by JANE DOE", "\u212aim said", "o\u2019brien", "ZO\u00cb", "yu", "the BlueBird plan",
     ] + [w + " 555 123 " + "4567" for w in ("Phone", "tel", "CELL", "mobile", "fax", "call")]
 
@@ -1154,7 +1194,7 @@ def run():
     FAILED.clear()
     with tempfile.TemporaryDirectory() as kit:
         without_local(kit)
-        for case in (case_speed, case_minimum_patterns, case_secrets_and_masks, case_dod_patterns, case_dod_split_lines,
+        for case in (case_speed, case_minimum_patterns, case_secrets_and_masks, case_dod_patterns, case_sitepath, case_dod_split_lines,
                      case_profile_lines, case_denylist_and_fingerprint, case_cli, case_commits, case_hook,
                      case_terms, case_block_lines, case_check_file, case_setting_lines, case_hook_tools,
                      case_gates, case_pool):
