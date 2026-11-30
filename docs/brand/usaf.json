@@ -3,7 +3,7 @@
  "version": "1.0.0",
  "date": "2026-11-30",
  "source": "Locked on 2026-11-30 (universal theme task) after an impeccable audit and critique: docs/reviews/2026-11-30-theme-impeccable.md. Names follow the Anax engine's engine/ui-tokens.json (26 names) plus Amber, BandFocus, Placeholder and Page.",
- "rules": "one meaning per color. Blue = main action and links. Info (teal) = progress: bar, percent, RUNNING, running row (Tint). Yellow (gold) = the YOUR TURN chip ONLY: no line under the band. Green/Amber/Red = passed/needs review/failed, always with an icon or word. Tips are Gray with an icon. Violet removed.",
+ "rules": "one meaning per color. Blue = main action and links. Info (teal) = progress: bar, percent, RUNNING, running row (Tint). Yellow (gold) = the YOUR TURN chip ONLY: no line under the band. Green/Amber/Red = passed/needs review/failed, always with an icon or word. Tips are Gray with an icon. Violet removed. The bar track has a 1 px Edge outline; a bar is checked against its track (Info and Green on Track), not the track against the window.",
  "light": {
   "White": "#FFFFFF",
   "Ink": "#14243B",
@@ -131,6 +131,11 @@
   ],
   [
    "Info",
+   "Track",
+   3
+  ],
+  [
+   "Green",
    "Track",
    3
   ],
