@@ -23,7 +23,7 @@ AGENTS.md "Handoff" points here. The next session cannot see this chat: it reads
 5. Write the handoff once for each session or pause, as a commit in the session's last pull request before its last review (a commit after the review moves the head and runs the review again); a handoff-only pull request (lane A) only when that pull request has merged.
 6. In the turn summary, give a resume prompt. This step is its home; other skills point here.
    - One code block, at most 100 words, that stands alone: goal, state, approved decisions, next step, full links.
-   - Its first line is the next session's title without the date and pull request number (`RADE · Build round R31`), so that session starts named and adds its own date ("Session names").
+   - Its first line is the next session's title without the date and pull request number (`Anax · Build round R31`), so that session starts named and adds its own date ("Session names").
    - Each claim in it is true on origin now (a commit that is pushed, a pull request that exists): the next session checks them.
    - Add the session part of `python3 ~/.claude/hooks/token_log.py --summary` (in the kit: `scripts/token_log.py --summary`) to the resume prompt.
 7. Before you say a session can be archived: step 6 of "Session names".
@@ -46,7 +46,7 @@ The Administrator finds sessions by project and task (the Administrator, 2026-11
 
 1. Title: `<Short name> · <Task, 2-6 words> · YYYY-MM-DD`. The short name is the AGENTS.md `- Short name:` value (when it is missing: the first word of the project name; in the kit clone: `Kit`; the TITLE line prints the result); the date is the day the session started, in the header's time zone; the task says what the session does, not what it was asked ("Build round R30", "Title bar fix, engine v23"). Set it at the start. Keep a title that already has this form (a resumed session); a title from a resume prompt gets today's date.
 2. Tag: `project:<short name in lower case>` (for example `project:90-161.z`), once.
-3. Pull request: when the session opens its first pull request, add ` · #<number>` at the end (`RADE · Title bar fix · 2026-11-19 · #118`). Later pull requests do not change the title.
+3. Pull request: when the session opens its first pull request, add ` · #<number>` at the end (`Anax · Title bar fix · 2026-11-19 · #118`). Later pull requests do not change the title.
 4. Child sessions: a session you create gets a title of the same form and the same tag.
 5. SESSIONS: list the sessions with this project's tag; report in one line each those that wait on the Administrator (status "blocked", or a summary that names an action of the Administrator), with their titles.
 6. Archive: never archive a session yourself. When every pull request of the session is merged (its own, and those of the agents and scheduled tasks it started), nothing waits on the Administrator, and no agent or scheduled task it started is pending, write in the turn summary that the session is ready for the Administrator to review and archive. Archive it only when the Administrator asks in their own message (the Administrator, 2026-11-20). Otherwise, leave it open.

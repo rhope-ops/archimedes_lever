@@ -161,13 +161,13 @@ if [ "${1:-}" = "--test" ]; then
   eq "no scripts/git-hooks folder: nothing set" "$(cd "$t/bare-of-hooks" && fix_hooks; echo " $(hp "$t/bare-of-hooks")")" "none "
   # Session names: the TITLE line takes the short name, else the project name's first word, else "Kit"
   today=$(TZ=UTC date +%F)
-  printf '# RADE: agent instructions\n\n- Time zone: UTC\n- Short name: RADE\n' > "$t/a1.md"
+  printf '# Anax: agent instructions\n\n- Time zone: UTC\n- Short name: Anax\n' > "$t/a1.md"
   eq "TITLE: the short name" "$(title_lines "$t/a1.md" | head -n 1)" \
-    "TITLE:       RADE · <task, 2-6 words> · $today (tag project:rade); keep a title that already has this form; steps: .claude/skills/handoff/SKILL.md \"Session names\""
+    "TITLE:       Anax · <task, 2-6 words> · $today (tag project:anax); keep a title that already has this form; steps: .claude/skills/handoff/SKILL.md \"Session names\""
   printf '# ICF Companion: agent instructions\n\n- Time zone: UTC\n- Short name: {{SHORT_NAME}}\n' > "$t/a2.md"
   eq "TITLE: a placeholder falls back to the name" "$(title_lines "$t/a2.md" | grep -c '^TITLE:       ICF · ')" "1"
-  printf '# R: agent instructions\r\n\r\n- Time zone: UTC\r\n- Short name: RADE  \r\n' > "$t/a4.md"
-  eq "TITLE: CRLF and end spaces trimmed" "$(title_lines "$t/a4.md" | grep -c '(tag project:rade);')" "1"
+  printf '# R: agent instructions\r\n\r\n- Time zone: UTC\r\n- Short name: Anax  \r\n' > "$t/a4.md"
+  eq "TITLE: CRLF and end spaces trimmed" "$(title_lines "$t/a4.md" | grep -c '(tag project:anax);')" "1"
   printf '# {{PROJECT_NAME}}: agent instructions\n\n- Time zone: {{TIMEZONE}}\n- Short name: {{SHORT_NAME}}\n' > "$t/a3.md"
   eq "TITLE: the kit clone is Kit" "$(title_lines "$t/a3.md" | tail -n 1 | grep -o 'project:kit')" "project:kit"
   # The KIT line: a lock-listed kit script missing on disk is named; all present, or no lock: no line
