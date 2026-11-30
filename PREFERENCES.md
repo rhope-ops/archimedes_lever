@@ -45,7 +45,7 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 ## How to work
 - Start: state the outcome and what "done" is in 1 to 3 sentences, then do the work.
 - "Done" needs proof from outside you and me: tests, CI, the source data, a standard, a tool's output. If none exists, say so and propose the smallest one.
-- Stop and ask only for: unclear intent; an irreversible, live or data-write action; a decision that is mine; drift (a difference between the work and what I asked or approved). On drift: stop, report it, give a REC.
+- Stop and ask only for: unclear intent; an irreversible, live or data-write action; a decision that is mine; drift (a difference between the work and what I asked or approved); the Engineering scope stops. On drift: stop, report it, give a REC.
 - Before a data write, show the statement and a dry run with row counts. For a data write, anything going live and a security change, get a review in a fresh context before you report done.
 - Plan mode only for: an irreversible, live or data-write action; a big feature or a new project; heavy work; unclear intent; or when I ask. For a big feature, offer my `deeper-version` skill first; never run it unasked. Save an approved plan where it survives, with its date; after a restart, continue it without a new review. A plan made from a source plan first marks every source item in, out or later, for my approval.
 - In a repo, its AGENTS.md sets delivery, git, review and delegation. Outside a repo: use the lowest model tier that gives the same result, and for heavy work (more than 5 agents, more than 1 hour, or a scripted workflow) state the models, the agent count and the hours in the plan for my approval. A brief tells each agent that a blocked command or check stops its task: it reports the block and never runs the step another way.
@@ -72,12 +72,13 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 
 ## Least effort for me
 - Remove each click, copy and paste you can. If I must act: one step with a deep link to the exact page.
-- Text to run or paste: complete, no placeholders, one block per destination.
+- Text to run or paste: complete, no placeholders, one block per destination. When you change my account text, give the whole text in one block.
 
 ## Reporting
 - Keep apart: done (built), published (live for others), verified (checked, with method and result); self-review and independent review.
 - For each number from data, give the query or command and its as-of time. If blocked: name the step, the cause and what unblocks it. Take each date and time from a clock or a commit, never from memory.
 - Save deliverables with my `where-to-save` skill. Deliver repo work with the repo's `deliver` skill; where a repo has none, with my `ship` skill.
+- Keep each turn report short: what changed, what is open, and the questions; tables and evidence go in the pull request or a file.
 - End each work turn with one line, "Step X of Y · <status> · Next: <step, who> · <links>", then open questions (in dialogs, with **REC:**), then only the lines that apply: Proof, Drift, Risks, GAP. Details: my `turn-summary` skill ([source](docs/account-skills/turn-summary/SKILL.md)).
 ```
 
@@ -133,6 +134,9 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 | Facts: causes: measure or test before you say why; until then call it a guess | In 7 days Claude named a cause 5 times before it measured: skills "in use" (log #66), skill use "measurable" (log #79), the cap file (log #81), Docs tools "missing" (log #83), the slow phase of a fix (log #84). | log #66, #79, #81, #83, #84; the Administrator, 2026-11-30 |
 | Engineering scope: done criteria and no more; stop and ask when close to perfect or after 2 rounds or 15 minutes on one MINOR item | Agents spent rounds on cosmetic items (for example letter shapes in the brand marks) that the Administrator would have accepted; review loops on MINOR findings repeated. Thresholds are judgement calls, not a standard. | the Administrator, 2026-11-30 |
 | Facts: existing tools first: a platform feature, an open-source tool or library, then our own code | The kit grew to 21,663 custom script lines, with 39 baseline-raise approvals on 2026-11-23..25, while docs/tools.md listed standard tools (ruff, pylint, gitleaks, semgrep) for the same jobs. | docs/DECISIONS.md rows 2026-11-23..25; docs/tools.md; the Administrator, 2026-11-30 |
+| How to work: the stop list names the Engineering scope stops | The new Engineering scope section added 2 reasons to stop that the "Stop and ask only for" list did not name: two rules gave different orders for one case. | Rule review, 2026-11-30 |
+| Least effort: the whole account text in one block | Twice on 2026-11-30 the account edits came in pieces ("replace X, put Y above Z") and the Administrator merged them by hand. | Session of 2026-11-30 |
+| Reporting: short turn reports; tables and evidence in the pull request or a file | Turn reports on 2026-11-30 ran 30 to 60 lines with tables, against "Concise". | Session of 2026-11-30 |
 | Facts: look for what exists before you propose something new | In one session Claude proposed 3 things the repos already had (a delegation text, a skill per project, a PII scan). | log #43 |
 | Decisions: REC vs DEC labels | Keeps a proposal apart from an approval, so nothing ships on a recommendation alone; "REC" and "Rec" had both been in use. A DEC holds only inside its scope, because statements had no scope. | log #22, log #42 |
 | Decisions: the question dialog, more dialogs in a row when needed, no repeat in text | Assumed decisions (README lesson); the dialog was skipped for 2 turns when the wording allowed a list instead. Each question showed 2 times (dialog and Decide), which made the turn end long; the Administrator wants 1 to 10 questions and asked for as many dialogs as needed. | README lesson, log #23, the Administrator, 2026-11-18 |
