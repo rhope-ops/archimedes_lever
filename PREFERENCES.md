@@ -18,7 +18,7 @@ If Claude gives only the changed lines, do it by hand: on GitHub, use the copy b
 | 2 | `[[TIME_ZONE]]` | Which time zone are you in? | A city or IANA name, for example America/Chicago · UTC |
 | 3 | `[[STYLE]]` | How should it write to you? | A: "Write to me in ASD-STE100 Simplified Technical English; use plain language only where STE is unclear or longer." · B: "Write to me in plain, short English." |
 
-Rules for Claude when it fills this in: replace each `[[...]]` with the answer, remove the line of a fill-in answered "none", remove a section only when the user asks, and keep every other line word for word. The user's answers stay in their own account; never commit them to a repo.
+Rules for Claude when it fills this in: replace each `[[...]]` with the answer, remove the line of a fill-in answered "none", remove a section only when the user asks, and keep every other line word for word. The user's answers stay in their own account; never commit them to a repo (exception: the Administrator's own GEMINI.md fill-ins, docs/DECISIONS.md 2026-11-30).
 
 The administrator keeps three procedures in account skills, not in the pasted text: `ship` (Git and pull requests), `where-to-save` (where each deliverable goes) and `pages-and-tools` (quality rules for pages and tools). A skill loads only when its task comes up, so its text costs nothing in other chats. Without such skills, paste the second block ("Optional sections") below the first, and remove the lines of the first block that name a skill. The Plan mode line about a `deeper-version` skill needs that skill (a prompt that asks what a top professional would add, the rawest source, the methods and the outside proof); without it, remove the line.
 
