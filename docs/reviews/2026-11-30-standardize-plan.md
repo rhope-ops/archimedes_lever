@@ -24,7 +24,7 @@ The syncs of steps 1, 3, 6 and 8 go as one kit release (20.0.0) and one pull req
 
 A. Kit "Hard rules":
 
-- **No reconnaissance.** In a repo with `dod-security: on` or `nipr-safe: on` in `.check`, no tool or agent does anything that is, or could be taken as, network reconnaissance: no host finding or pinging, no port checks, no probing of network or logical boundaries, and no listing of tenant sites, teams or users. A tool reaches only fixed hosts and the sites, teams or folders the person selects; it may list local and already-mapped drives as unchecked choices and reads nothing until the person checks one and confirms. Any doubt: ask the Administrator first.
+- **No reconnaissance.** In a repo with `dod-security: on` or `nipr-safe: on` in `.check`, no tool or agent does anything that is, or could be taken as, network reconnaissance: no host finding or pinging, no port checks, no probing of network or logical boundaries, and no listing of tenant sites, teams or users beyond the ones the person selects. A tool reaches only fixed hosts and the sites, teams or folders the person selects; it may list local and already-mapped drives as unchecked choices and reads nothing until the person checks one and confirms. Any doubt: ask the Administrator first.
 
 B. Kit "Hard rules":
 
@@ -43,3 +43,7 @@ D. Central log (each DoD project, in place of its current line):
 ## Ruleset for step 2 (the Administrator)
 
 ion "protect default": target the default branch; block deletion and force pushes; require a pull request (0 approvals); require the status check `checks`.
+
+## Changes approved during the run (the Administrator, 2026-11-30)
+
+- Text A: "no listing of tenant sites, teams or users beyond the ones the person selects" (Ion reads the access entries of a selected site).
