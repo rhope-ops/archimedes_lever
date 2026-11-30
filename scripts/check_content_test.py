@@ -211,6 +211,11 @@ def case_sitepath():
     for where in ("tests/x.py", "pkg/test/x.py", "a/tests/b/c.md", "scripts/foo_test.py", "test_foo.py", "x/A.Tests.ps1",
                   "web/a.test.js", "tests\\x.py"):
         check("sitepath: test file exempt: " + where, sp_kinds(base + "/sites/other", where)[0] == [])
+    outside = os.path.join(os.path.dirname(os.getcwd()), "test", "repo", "docs", "real.md")  # a "test" folder above the repo
+    check("sitepath: a test folder outside the repo does not exempt", sp_kinds(real, outside)[0] == ["sitepath"])
+    inside = os.path.join(os.getcwd(), "tests", "x.md")
+    check("sitepath: an absolute path inside the repo tests folder is exempt", sp_kinds(real, inside)[0] == [])
+    check("sitepath: ../tests is outside the repo", sp_kinds(real, "../tests/x.md")[0] == ["sitepath"])
     check("sitepath: test file still gets the other checks",
           sp_kinds("mail ann" + at + "corp" + dot + "io " + real, "tests/x.py")[0] == ["email"])
     check("sitepath: allow line suppresses it", sp_kinds("see " + real, allow=["usaf" + dot + "dps" + dot + "mi" + "l/sites/realunit"])[0] == [])

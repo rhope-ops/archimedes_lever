@@ -408,11 +408,17 @@ def is_test_path(where):
 
     Args:
         where: the name of the place of a text (a path with / or \\; any other name has no such part and gives False).
+            An absolute path is read relative to the current folder (the repo root); a path outside the repo gives False.
 
     Returns:
         True for a test file, else False.
     """
-    parts = str(where).replace("\\", "/").split("/")
+    path = str(where)
+    if os.path.isabs(path):  # judge only the part inside the repo (the scans run from its root): a folder named tests
+        path = os.path.relpath(path, os.getcwd())  # above the repo must not exempt its files
+    parts = path.replace("\\", "/").split("/")
+    if parts[0] == "..":  # outside the repo: never a test file of this repo
+        return False
     return any(d.lower() in ("tests", "test") for d in parts[:-1]) \
         or any(fnmatch.fnmatchcase(parts[-1], g) for g in TEST_FILE_NAMES)
 
