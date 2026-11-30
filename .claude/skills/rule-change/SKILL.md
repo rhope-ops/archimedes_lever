@@ -5,7 +5,7 @@ description: Use when the Administrator asks to add, change or remove a rule, wh
 
 # Change a rule
 
-AGENTS.md "Rule text" holds the gate: the Administrator approves the exact text. This file holds the steps. Each rule costs tokens in every session, so the first question is whether it must be a rule.
+AGENTS.md "Rule text" holds the gate: the Administrator approves the exact text of a hard rule; a default or a project rule needs the Administrator's request and its text in full in the pull request. This file holds the steps. Each rule costs tokens in every session, so the first question is whether it must be a rule.
 
 ## Where it belongs (use the first that fits)
 
@@ -34,7 +34,7 @@ Why: <the trigger, with its evidence>. Replaces: <the line it replaces, or "noth
 
 ## Approval
 
-- Show the exact text in full: in the turn, in a plan, or in the pull request text. One approval covers every text shown that way; the Administrator's merge of a lane C pull request approves the rule texts its text shows.
+- Show the exact text in full: in the turn, in a plan, or in the pull request text. One approval covers every text shown that way; the Administrator's merge of a lane C pull request approves the rule texts its text shows; a lane B rule change (AGENTS.md "Delivery") shows each changed rule in full in its text.
 - A short answer ("ok", "1", "a") counts only when one reading is possible. If not, show the text again and ask.
 
 ## Steps

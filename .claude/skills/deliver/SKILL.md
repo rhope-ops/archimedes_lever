@@ -9,7 +9,7 @@ AGENTS.md "Delivery", "Checks" and "Fresh review" hold the rules; this file hold
 
 ## Small change (fast path)
 
-A small change has at most 20 added plus deleted lines outside test files (`git diff --numstat $(git merge-base origin/main HEAD)`), nothing in lane C, by file or by effect (table "Merge lanes") and a test that covers it.
+A small change has at most 20 added plus deleted lines outside test files (`git diff --numstat $(git merge-base origin/main HEAD)`), nothing in lane C and no rule, instruction or guard file, by file or by effect (table "Merge lanes") and a test that covers it.
 
 1. When its test passes, tell the Administrator the fix and the test result in one line. Then deliver.
 2. Steps 0-3 as below, with one push.
@@ -47,10 +47,10 @@ Take the highest lane that any file or effect of the pull request falls in.
 | Lane | What | Merge |
 |---|---|---|
 | A | Docs that are not rules: README, docs/, handoff, reviews, decisions and log rows; other files that are not code, scripts, checks or rules | When green, no question |
-| B | Code, scripts, checks and tests; rule text (not a hard rule; AGENTS.md "Rule text"), instruction and guard files that the Administrator asked for in their own message and that weaken no guard | When green and the fresh review has no MAJOR finding, no question; then one line to the Administrator with the pull request link |
+| B | Code, scripts, checks and tests; rule text (not a hard rule; AGENTS.md "Rule text"), instruction and guard files that the Administrator asked for in their own message and that weaken no guard and widen no access | When green and the fresh review has no MAJOR finding, no question; then one line to the Administrator with the pull request link |
 | C | Hard-rule text; a weaker guard; instruction and guard files the Administrator did not ask for (the list in AGENTS.md "Guards and checks"); a merge with a live or irreversible effect (a deploy, a data write); a security change that widens access or removes a protection; a UI or design change the Administrator has not approved; a MAJOR finding you cannot fix | Ask the Administrator, with one question that gives the pull request link, the check result and the review result |
 
-- A lane C pull request that changes rule text shows each changed rule in full in its text, so the Administrator's merge approves the exact text.
+- A pull request that changes rule text (lane B or C) shows each changed rule in full in its text; in lane C the Administrator's merge approves the exact text.
 - An approved plan can state the lane of each of its steps. A plan cannot move a lane C change to a lower lane.
 - In doubt between two lanes, take the higher one.
 - A script that `scripts/check.sh`, `scripts/check.local.sh` or a hook runs, and a workflow file, is a guard file: lane B when the Administrator asked for it and it weakens no guard, else lane C.

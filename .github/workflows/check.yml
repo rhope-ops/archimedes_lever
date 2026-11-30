@@ -4,7 +4,7 @@ name: checks
 # A private repo skips the pull-request run (Actions minutes; its merge gate is the local full lane, AGENTS.md "Checks"); a manual run still works.
 on:
   pull_request:
-    # edited: a new `Review:` line in the text runs the checks again (2026-11-30)
+    # edited: a new `Review:` line in the text runs the review-record job again (2026-11-30)
     types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 permissions:
@@ -20,7 +20,8 @@ jobs:
     # Shown on GitHub as "checks" (without a name, GitHub shows the job id "scan"). A repo that made "scan" a
     # required status check must change it to "checks" (Settings > Branches), or its pull requests wait for ever.
     name: checks
-    if: github.event_name != 'pull_request' || github.event.repository.private == false
+    # A text edit ("edited") runs only the review-record job below, not this one (Actions minutes, 2026-11-30).
+    if: (github.event_name != 'pull_request' || github.event.repository.private == false) && github.event.action != 'edited'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -53,9 +54,18 @@ jobs:
           else
             python3 scripts/check_content.py --require-denylist --all
           fi
-      - name: Review record (the pull request text names its review; AGENTS.md "Delivery", 2026-11-30)
-        # Last, and always, so a missing line never stops the content check above.
-        if: always() && github.event_name == 'pull_request'
+
+  review-record:
+    # The pull request text names its review (AGENTS.md "Delivery", 2026-11-30); a text edit reruns only this job.
+    name: review-record
+    if: github.event_name == 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Review record
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: python3 scripts/check_review_record.py

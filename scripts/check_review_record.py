@@ -17,8 +17,8 @@ import re
 import sys
 
 LINE = re.compile(r"(?im)^[ \t>*_-]*review[*_]*:[*_]*[ \t]*(?P<rest>\S.*)$")
-FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$")
-PLACEHOLDER = re.compile(r"(?i)^(todo|tbd|<[^>]*>|\.\.\.|-+)\s*$")
+FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*$|\Z)")
+PLACEHOLDER = re.compile(r"(?i)^(todo|tbd|pending|n/?a|<[^>]*>|\.\.\.|-+)\s*\.?$")
 
 
 def has_record(body):
@@ -29,7 +29,8 @@ def has_record(body):
 
     Returns:
         True when one line outside a code fence starts with "Review:" (any case, after list, quote or bold marks)
-        and has real text after it (not empty, "TODO", "TBD", "..." or a <placeholder>).
+        and has real text after it (not empty, "TODO", "TBD", "pending", "N/A", "..." or a <placeholder>; an unclosed fence
+        runs to the end of the text).
     """
     text = FENCE.sub("", body or "")
     return any(not PLACEHOLDER.match(m.group("rest").strip("*_ \t")) for m in LINE.finditer(text))
@@ -46,7 +47,8 @@ def self_test():
              ("Review:", False), ("Review:   \n", False), ("No review yet", False), ("", False), (None, False),
              ("The review: was skipped", False), ("**Review**: opus, 0 MAJOR", True), ("Review: TODO", False),
              ("Review: <reviewer, model, result>", False), ("```\nReview: fake\n```", False),
-             ("```\nReview: fake\n```\nReview: reviewer, opus, 0 MAJOR", True)]
+             ("```\nReview: fake\n```\nReview: reviewer, opus, 0 MAJOR", True), ("Review: pending", False),
+             ("Review: N/A", False), ("```\nReview: x", False), ("Review: none (lane A)", True)]
     for body, want in cases:
         assert has_record(body) is want, f"case {body!r}: want {want}"
     print("REVIEW TEST PASS")

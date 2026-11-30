@@ -722,7 +722,7 @@ def changed_rules(root, text, parts, gate):
     for mark, lines in (("+", added), ("-", removed)):
         out += [f"  {mark} {ln}" for ln in lines]  # the whole line: a change near its end must show
     if added or removed:
-        out.append("  (rule lines changed against the default branch: each one needs the Administrator's approval of its exact text)")
+        out.append("  (rule lines changed against the default branch: a hard rule needs the Administrator's approval of its exact text; a default or project rule, the Administrator's request and its text in full in the pull request)")
         h = conflict_hash(added, removed)
         if conflict_recorded(root, h):
             out.append(f"  conflict check: recorded (rule-conflict-check: {h})")
