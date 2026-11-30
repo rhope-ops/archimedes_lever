@@ -1,0 +1,11 @@
+message_id,timestamp,turn,session_id,repo,model,source,agent,agent_id,input_tokens,cache_creation_input_tokens,cache_read_input_tokens,output_tokens,cache_write_1h_tokens,speed,web_search_requests,inference_geo,skill_use
+msg_011ChZ2CG8SEj3CvGoptUy53,2026-11-30T11:19:02.111Z,1,8895cc91-5e94-5c58-b174-4a61121ab5a9,archimedes_lever,claude-opus-5-5,main,main,,2,31564,63267,288,31564,standard,0,global,
+msg_011ChZ2CZp52faZAKLfHqTmR,2026-11-30T11:19:07.046Z,1,8895cc91-5e94-5c58-b174-4a61121ab5a9,archimedes_lever,claude-opus-5-5,main,main,,2,5378,94831,405,5378,standard,0,global,
+msg_011ChZ2CszCrnaaeZzxg9DBR,2026-11-30T11:19:11.276Z,1,8895cc91-5e94-5c58-b174-4a61121ab5a9,archimedes_lever,claude-opus-5-5,main,main,,2,5518,100209,404,5518,standard,0,global,"{""deliver"":{""slice"":1}}"
+msg_011ChZ2DFyYtEGWZBazLmm6D,2026-11-30T11:19:17.184Z,1,8895cc91-5e94-5c58-b174-4a61121ab5a9,archimedes_lever,claude-opus-5-5,main,main,,2,3683,105727,422,3683,standard,0,global,
+msg_011ChZ2DeuggXVdobPVWbvGJ,2026-11-30T11:19:21.703Z,1,8895cc91-5e94-5c58-b174-4a61121ab5a9,archimedes_lever,claude-opus-5-5,main,main,,4,5933,109410,396,5933,standard,0,global,
+msg_011ChZ2E56DzRCLmCcMYVmAz,2026-11-30T11:19:27.138Z,1,8895cc91-5e94-5c58-b174-4a61121ab5a9,archimedes_lever,claude-opus-5-5,main,main,,1,21167,115343,499,21167,standard,0,global,
+msg_011ChZ2EXs3F8szbhYxRg3Nq,2026-11-30T11:19:34.110Z,1,8895cc91-5e94-5c58-b174-4a61121ab5a9,archimedes_lever,claude-opus-5-5,main,main,,2,21584,136510,504,21584,standard,0,global,
+msg_011ChZ2F41mAhVDxfEQiez1K,2026-11-30T11:19:43.212Z,1,8895cc91-5e94-5c58-b174-4a61121ab5a9,archimedes_lever,claude-opus-5-5,main,main,,2,13214,158094,377,13214,standard,0,global,
+msg_011ChZ2FR91AgkjbZHrK3pbJ,2026-11-30T11:19:53.078Z,1,8895cc91-5e94-5c58-b174-4a61121ab5a9,archimedes_lever,claude-opus-5-5,main,main,,2,7679,171308,1024,7679,standard,0,global,
+msg_011ChZ2GER7zsEunZsjeiATu,2026-11-30T11:20:11.342Z,1,8895cc91-5e94-5c58-b174-4a61121ab5a9,archimedes_lever,claude-opus-5-5,main,main,,2,15181,178987,3200,15181,standard,0,global,
