@@ -1,0 +1,11 @@
+{
+  "_about": "Brand marks: one Fulcrum master per mark (drawn on the Logo Studies canvas to the Rho family standard); scripts/marks.py derives every other version. tile_centre: the centre of the symbol's ink box on the 512 px mark grid (from the approved app tiles, 2026-11-29).",
+  "marks": {
+    "core": {"name": "Core", "project": "the kit (family set only)", "tile_centre": [256.0, 256.0]},
+    "rho": {"name": "Rho", "project": "Anax", "tile_centre": [261.4, 256.0]},
+    "gamma": {"name": "Gamma", "project": "Ion (33-332.Z)", "tile_centre": [256.0, 256.0]},
+    "sigma": {"name": "Sigma", "project": "Schima", "tile_centre": [266.0, 251.0]},
+    "delta": {"name": "Delta", "project": "Kanon (90-161.Z)", "tile_centre": [256.0, 256.0]},
+    "epsilon": {"name": "Epsilon", "project": "ICF and Sofos", "tile_centre": [256.0, 256.0]}
+  }
+}

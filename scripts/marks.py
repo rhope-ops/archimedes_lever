@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Derive every version of each brand mark from its hand-drawn Fulcrum master.
+
+Usage:
+    python3 scripts/marks.py --write                 # rewrite every derived SVG in docs/brand/marks/<mark>/
+    python3 scripts/marks.py --check                 # fail when a derived SVG differs from what --write would write
+    python3 scripts/marks.py --png DIR               # also render PNG files into DIR (needs node and Playwright)
+    python3 scripts/marks.py --test                  # self-test; prints MARKS TEST PASS
+
+Inputs: docs/brand/marks/marks.json (one entry per mark: name, tile centre) and docs/brand/marks/<mark>/<mark>-fulcrum.svg,
+the master drawn and reviewed on the Logo Studies canvas to the Rho family standard. Only the master is drawn by hand.
+Outputs, beside the master: <mark>-usaf.svg (colour swap), <mark>-black.svg and <mark>-white.svg (one colour; white has no
+phrase), <mark>-small-fulcrum.svg and <mark>-small-usaf.svg (disc, ring and symbol only, for displays under 64 px), and
+<mark>-app-blue.svg, <mark>-app-cream.svg, <mark>-app-ink.svg (letter tiles: blue default, cream light, ink dark).
+PNG (--png): the full marks at 512 and 1024 px, the small marks at 16, 24, 32 and 48 px, the tiles at 16 to 512 px.
+Network: none. Writes: docs/brand/marks/ (--write) and DIR (--png) only. Credentials: none.
+"""
+import argparse
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MARKS = ROOT / "docs/brand/marks"
+DISC, RING, ACCENT, DOTS, GOLD = "#15171D", "#F3EEE4", "#E4572E", "#5A5E6A", "#D4AF37"
+USAF = {DISC: "#00308F", RING: "#FFFFFF", ACCENT: "#FFCD00", GOLD: "#FFCD00", DOTS: "#FFFFFF"}
+# Tile palettes (standard app_logo; the Administrator, 2026-11-30): (background, letter).
+TILES = {"blue": ("#00308F", "#FFFFFF"), "cream": (RING, DISC), "ink": (DISC, RING)}
+TILE_SCALE = 1.92274  # one family scale, set by Core's capital omega: 0.96137 of the 256 px tile grid, here on 512
+TILE_CORNER = 96
+HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="%s">'
+SIZES = {"full": (512, 1024), "small": (16, 24, 32, 48), "app": (16, 24, 32, 48, 64, 128, 256, 512)}
+
+
+def body(svg):
+    """Return the content between the outer <svg ...> and </svg>, without the <title>."""
+    inner = re.sub(r"^\s*<svg[^>]*>|</svg>\s*$", "", svg)
+    return re.sub(r"<title>.*?</title>", "", inner, count=1, flags=re.S)
+
+
+def swap(text, mapping):
+    """Replace each colour of mapping in fill and stroke attributes (case-insensitive)."""
+    def one(m):
+        return '%s="%s"' % (m.group(1), mapping.get(m.group(2).upper(), m.group(2)))
+    return re.sub(r'\b(fill|stroke)="(#[0-9A-Fa-f]{6})"', one, text)
+
+
+def page(label, inner):
+    """Return a complete SVG file with an accessible label."""
+    return HEAD % label + "<title>%s</title>" % label + inner + "</svg>\n"
+
+
+def text_group(inner):
+    """Return (inner without the phrase, the phrase): the gold <g>, or each gold <path> when there is no group."""
+    found = []
+
+    def cut(m):
+        found.append(m.group(0))
+        return ""
+    rest = re.sub(r'<g [^>]*fill="%s"[^>]*>.*?</g>|<path [^>]*fill="%s"[^>]*>(?:</path>)?' % (GOLD, GOLD), cut, inner,
+                  flags=re.S)
+    return rest, "".join(found)
+
+
+def symbol_pair(inner):
+    """Return the symbol's clear-space element and the symbol element: the last two elements filled disc then ring."""
+    elems = re.findall(r"<(?:path|g)\b[^>]*>(?:.*?</(?:path|g)>)?", inner, flags=re.S)
+    for i in range(len(elems) - 1, 0, -1):
+        if 'fill="%s"' % RING in elems[i] and 'fill="%s"' % DISC in elems[i - 1]:
+            return elems[i - 1], elems[i]
+    raise ValueError("no symbol pair (a disc-filled element followed by a ring-filled one)")
+
+
+def defs_of(inner):
+    """Return the <defs> block of the master, or an empty string."""
+    m = re.search(r"<defs>.*?</defs>", inner, flags=re.S)
+    return m.group(0) if m else ""
+
+
+def disc_and_ring(inner):
+    """Return the disc circle and the ring circle of the master."""
+    circles = re.findall(r'<circle cx="256" cy="256" r="(?:248|230)"[^>]*>(?:</circle>)?', inner)
+    if len(circles) != 2:
+        raise ValueError("expected the disc (r 248) and the ring (r 230)")
+    return "".join(circles)
+
+
+def black(name, inner):
+    """Return the black one-colour file (standard one_colour): white disc and keylines, every other part black."""
+    out = swap(inner, {DISC: "#FFFFFF", RING: "#000000", ACCENT: "#000000", GOLD: "#000000", DOTS: "#000000"})
+    return page("%s, one colour (black)" % name, out)
+
+
+def white(key, name, inner):
+    """Return the white one-colour file: every part white on a transparent ground, no phrase (Core, 2026-11-29).
+
+    A mask shows each ink part and hides the disc and the keylines, so the parts never touch.
+    """
+    inner, _ = text_group(inner)
+    defs = defs_of(inner)
+    mask_inner = swap(inner.replace(defs, "") if defs else inner,
+                      {DISC: "#000000", RING: "#FFFFFF", ACCENT: "#FFFFFF", GOLD: "#FFFFFF", DOTS: "#FFFFFF"})
+    mid = "m-%s-notext-white" % key
+    out = ('<defs>%s<mask id="%s" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">%s</mask></defs>'
+           '<rect width="512" height="512" fill="#FFFFFF" mask="url(#%s)"></rect>') % (
+               re.sub(r"^<defs>|</defs>$", "", defs), mid, mask_inner, mid)
+    return page("%s, one colour (white)" % name, out)
+
+
+DOT_PATH = re.compile(r'd="M[\d. ]+(?: a3\.00 3\.00 0 1 0 -?6\.00 0)+ Z(?: M[\d. ]+(?: a3\.00 3\.00 0 1 0 -?6\.00 0)+ Z)*"')
+
+
+def usaf_swap(inner):
+    """Return the USAF colour swap: every dot (slate, or a path of 0.75u dots) is white at 75 %."""
+    def tag(m):
+        t = m.group(0)
+        if 'fill="%s"' % DOTS in t or DOT_PATH.search(t):
+            t = re.sub(r' fill-opacity="[^"]*"', "", t)
+            t = t[:-1] + ' fill-opacity="0.75">' if not t.endswith("/>") else t[:-2] + ' fill-opacity="0.75"/>'
+        return t
+    return swap(re.sub(r"<(?:g|circle|path)\b[^>]*>", tag, inner), USAF)
+
+
+def tile(name, inner, centre, palette):
+    """Return the app tile: the symbol only (no clear space) on a rounded square, at the family scale."""
+    bg, letter = TILES[palette]
+    _, sym = symbol_pair(inner)
+    sym = swap(sym, {RING: letter})
+    c = TILE_CORNER
+    square = ("M{c} 0 H{e} A{c} {c} 0 0 1 512 {c} V{e} A{c} {c} 0 0 1 {e} 512 H{c} A{c} {c} 0 0 1 0 {e} V{c} "
+              "A{c} {c} 0 0 1 {c} 0 Z").format(c=c, e=512 - c)
+    out = ('%s<path d="%s" fill="%s"></path><g transform="translate(256.0 256.0) scale(%s) translate(-%.2f -%.2f)">%s</g>'
+           % (defs_of(inner), square, bg, TILE_SCALE, centre[0], centre[1], sym))
+    return page("%s app logo, %s tile" % (name, palette), out)
+
+
+def derive(key, entry, master):
+    """Return {file name: SVG text} for every derived version of one mark."""
+    name, inner = entry["name"], body(master)
+    usaf = usaf_swap(inner)
+    small = defs_of(inner) + disc_and_ring(inner) + "".join(symbol_pair(inner))
+    files = {
+        "usaf": page("%s, USAF colours" % name, usaf),
+        "black": black(name, inner),
+        "white": white(key, name, inner),
+        "small-fulcrum": page("%s, small-size mark, Fulcrum colours" % name, small),
+        "small-usaf": page("%s, small-size mark, USAF colours" % name, swap(small, USAF)),
+    }
+    for palette in TILES:
+        files["app-" + palette] = tile(name, inner, entry["tile_centre"], palette)
+    return {"%s-%s.svg" % (key, k): v for k, v in files.items()}
+
+
+def plan(marks_dir=MARKS):
+    """Return {path: text} for every derived file of every mark in marks.json."""
+    entries = json.loads((marks_dir / "marks.json").read_text(encoding="utf-8"))["marks"]
+    out = {}
+    for key, entry in entries.items():
+        master = (marks_dir / key / ("%s-fulcrum.svg" % key)).read_text(encoding="utf-8")
+        for fname, text in derive(key, entry, master).items():
+            out[marks_dir / key / fname] = text
+    return out
+
+
+def write(marks_dir=MARKS):
+    """Write every derived file; return the number written."""
+    files = plan(marks_dir)
+    for path, text in files.items():
+        path.write_text(text, encoding="utf-8")
+    print("MARKS wrote %d files" % len(files))
+    return len(files)
+
+
+def check(marks_dir=MARKS):
+    """Return the list of derived files that are missing or differ from the master."""
+    stale = [str(p.relative_to(marks_dir)) for p, t in plan(marks_dir).items()
+             if not p.is_file() or p.read_text(encoding="utf-8") != t]
+    print("MARKS CHECK %s" % ("PASS" if not stale else "FAIL: stale, run --write: " + ", ".join(stale)))
+    return stale
+
+
+RENDER_JS = """const {chromium}=require('playwright');const fs=require('fs');
+(async()=>{const b=await chromium.launch();const p=await b.newPage();
+for(const job of JSON.parse(fs.readFileSync(process.argv[1],'utf8'))){const [src,dst,px]=job;
+await p.setViewportSize({width:px,height:px});
+await p.setContent('<html><body style="margin:0;background:transparent">'+fs.readFileSync(src,'utf8')
+.replace(/width="512" height="512"/,'width="'+px+'" height="'+px+'"')+'</body></html>');
+await p.screenshot({path:dst,omitBackground:true,clip:{x:0,y:0,width:px,height:px}});}
+await b.close();})();"""
+
+
+def render(out_dir, marks_dir=MARKS):
+    """Render the PNG files of every mark into out_dir with node and Playwright; return the node exit code."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    jobs = []
+    for svg in sorted(marks_dir.glob("*/*.svg")):
+        kind = "app" if "-app-" in svg.name else "small" if "-small-" in svg.name else "full"
+        jobs += [[str(svg), str(out_dir / ("%s-%d.png" % (svg.stem, px))), px] for px in SIZES[kind]]
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump(jobs, f)
+    try:
+        code = subprocess.run(["node", "-e", RENDER_JS, f.name], check=False).returncode
+    except FileNotFoundError:
+        code = 1
+    print("MARKS rendered %d PNG files into %s" % (len(jobs), out_dir) if code == 0 else "MARKS render failed")
+    return code
+
+
+def self_test():
+    """Derive a tiny synthetic mark and check each rule; return 0 on pass."""
+    master = page("T, Fulcrum colours", (
+        '<circle cx="256" cy="256" r="248" fill="%s"></circle>'
+        '<circle cx="256" cy="256" r="230" fill="none" stroke="%s" stroke-width="8.0"></circle>'
+        '<g fill="%s" fill-opacity="1.0"><circle cx="70" cy="256" r="3.0"></circle></g>'
+        '<path d="M1 1" fill="%s"></path>'
+        '<path d="M2 2" fill="%s" stroke="%s"></path><path d="M2 2" fill="%s" stroke="%s"></path>'
+        '<g fill="%s" aria-hidden="true"><path d="M3 3"></path></g>') % (
+            DISC, RING, DOTS, ACCENT, DISC, DISC, RING, RING, GOLD))
+    files = derive("t", {"name": "T", "tile_centre": [256, 256]}, master)
+    usaf, black, white = files["t-usaf.svg"], files["t-black.svg"], files["t-white.svg"]
+    small, cream = files["t-small-fulcrum.svg"], files["t-app-cream.svg"]
+    checks = [
+        DISC not in usaf and 'fill-opacity="0.75"' in usaf and "#FFCD00" in usaf,
+        'fill="#FFFFFF"' in black and 'd="M3 3"' in black and RING not in black and "<mask" not in black,
+        'd="M3 3"' not in white and 'fill="#FFFFFF" mask="url(#m-t-notext-white)"' in white,
+        'd="M1 1"' not in small and 'r="3.0"' not in small and small.count('d="M2 2"') == 2,
+        cream.count('d="M2 2"') == 1 and 'fill="%s"' % RING in cream and 'fill="%s" stroke="%s"' % (DISC, DISC) in cream,
+        len(files) == 8,
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        d = pathlib.Path(tmp)
+        (d / "t").mkdir()
+        (d / "t" / "t-fulcrum.svg").write_text(master, encoding="utf-8")
+        (d / "marks.json").write_text(json.dumps({"marks": {"t": {"name": "T", "tile_centre": [256, 256]}}}),
+                                      encoding="utf-8")
+        checks.append(len(check(d)) == 8)
+        write(d)
+        checks.append(check(d) == [])
+    print("MARKS TEST %s" % ("PASS" if all(checks) else "FAIL %s" % checks))
+    return 0 if all(checks) else 1
+
+
+def main():
+    """Parse the command line and run; return the exit code."""
+    ap = argparse.ArgumentParser(description="Derive every mark version from its Fulcrum master.")
+    ap.add_argument("--write", action="store_true", help="rewrite the derived SVG files")
+    ap.add_argument("--check", action="store_true", help="fail when a derived SVG is stale")
+    ap.add_argument("--png", type=pathlib.Path, help="render PNG files into this folder")
+    ap.add_argument("--test", action="store_true", help="run the self-test")
+    args = ap.parse_args()
+    if args.test:
+        return self_test()
+    if not (args.write or args.check or args.png):
+        ap.error("give --write, --check, --png or --test")
+    code = 0
+    if args.write:
+        write()
+    if args.check and check():
+        code = 1
+    if args.png and render(args.png) != 0:
+        code = 1
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
