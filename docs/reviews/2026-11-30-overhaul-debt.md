@@ -14,7 +14,7 @@ Measured on 2026-11-30 (`wc -c AGENTS.md`, bullets in "Hard rules" to "Commands"
 
 After the kit sync each AGENTS.md grows by about 110 tokens: kanon ~4,874, still under 5,000.
 
-Review record (public repos run the pull-request Action): an open pull request without a `Review:` line fails its "checks" run on its next push. Open today: ion #168 and kanon #281 (Antigravity sessions). Fix: the session that owns each adds the line; GEMINI.md "Subagents and models" already asks for a fresh review.
+Review record (public repos run the pull-request Action): an open pull request without a `Review:` line fails the separate "review-record" check (`.github/workflows/review-record.yml`) on its next push or text edit. A repo whose branch ruleset requires only "checks" does not block a merge on it; add "review-record" to the required checks where a ruleset exists. Open today: ion #168 and kanon #281 (Antigravity sessions). Fix: the session that owns each adds the line; GEMINI.md "Subagents and models" already asks for a fresh review.
 
 Branch clean-up: the first run deletes, by the rule, the 11 branches the Administrator approved on 2026-11-30 (kit: 7 `claude/tr-*`, `claude/magical-faraday-o9phhz`; ion: `feat/batch-i2-clean`, `feat/batch-i2-validators-ang-securitytab`, `rhope-ops-patch-1`). It keeps the 5 `claude/token-usage` branches and the branches of open pull requests. A manual run is a dry run by default.
 
