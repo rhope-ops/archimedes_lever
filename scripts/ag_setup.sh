@@ -2,18 +2,19 @@
 # Antigravity session setup (GEMINI.md "Hooks and guardrails"; the Administrator's plan of 2026-11-30, step 4).
 # Prevents: an Antigravity session that misses the repo skills or a check tool, or pushes with no name list.
 # Network: the package registries (pip, Go proxy) only when a check tool is missing.
-# Writes: the link .agents/skills -> ../.claude/skills (kept out of git in info/exclude of the common git dir); missing check tools.
+# Writes: a copy of .claude/skills in .agents/skills (kept out of git in info/exclude of the common git dir); missing check tools.
 # Credentials: none. It never prints the name list: check_content.py --status reads it and shows only a count and a fingerprint.
 # Run it at session start from the repo root: bash scripts/ag_setup.sh. It is idempotent.
 set -u
 cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || exit 1
 
-# 1. Repo skills as Antigravity workspace skills (Antigravity reads .agents/skills/<name>/SKILL.md).
+# 1. Repo skills as Antigravity workspace skills (Antigravity reads .agents/skills/<name>/SKILL.md). A copy, not a link:
+# Antigravity skips symlinked skill folders without a warning (reports of 2026; the Administrator's test, 2026-11-30).
 if [ -d .claude/skills ]; then
-  mkdir -p .agents && ln -sfn ../.claude/skills .agents/skills
+  mkdir -p .agents && rm -rf .agents/skills && cp -R .claude/skills .agents/skills
   ex=$(git rev-parse --git-path info/exclude 2>/dev/null)  # also right in a linked worktree (.git is a file there)
   [ -n "$ex" ] && mkdir -p "$(dirname "$ex")" && touch "$ex" && { grep -qx '/.agents/' "$ex" || printf '/.agents/\n' >> "$ex"; }
-  echo "ag_setup: skills linked (.agents/skills -> .claude/skills)"
+  echo "ag_setup: skills copied (.claude/skills -> .agents/skills; run again after a skill changes)"
 fi
 
 # 2. Check tools the full lane runs (the same pins as the kit's cloud setup).
