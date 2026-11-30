@@ -10,10 +10,10 @@ Models and size: Opus lead and reviewers, Sonnet workers for the project syncs; 
 |---|---|---|---|
 | 0 | GEMINI.md points Antigravity at the pinned account preferences (kit #249, anax #235, ion #169, kanon #282, schima #20) | C | done 2026-11-30: all 5 merged (merge commits) and on origin/main |
 | 1 | Cloud environment setup script: gitleaks, shellcheck-py, bandit, pylint (4 full-lane steps SKIP today in every repo) | environment approval | done 2026-11-30: saved to the "Work" environment; kit lane 31 -> 35 passed here; unproven until a fresh session |
-| 2 | Kit rule texts, exact text in the pull request: lane C split (below); branch clean-up rule (below); review-record check (CI fails a pull request with no `Review:` line); caps (below); a `branch-cleanup.yml` workflow that applies the branch rule on GitHub | C | in progress: one pull request (this step) |
+| 2 | Kit rule texts, exact text in the pull request: lane C split (below); branch clean-up rule (below); review-record check (CI fails a pull request with no `Review:` line); caps (below); a `branch-cleanup.yml` workflow that applies the branch rule on GitHub | C | done 2026-11-30: kit #251 (lane C split, review record, branch clean-up, caps, Engineering scope) and #253 (two fixes found in the syncs) |
 | 3 | Name list from a private repo: `check_content.py` fetches names and terms when the environment variable is missing, keeps them out of the workspace, fails closed; remove the two Antigravity special cases (16.0.3, 16.0.4) | C | open |
 | 4 | Antigravity pack: `.agents/skills` link to `.claude/skills`; idempotent `scripts/ag_setup.sh` named in GEMINI.md; GEMINI.md kit-locked with a project part; a check that the pinned preference commit is the latest PREFERENCES.md change | C | open |
-| 5 | Sync to anax, ion, kanon, schima; replace the 10 leftover "Maintainer" lines (hard rule "Role titles") | C, then auto under step 2 | open |
+| 5 | Sync to anax, ion, kanon, schima; replace the 10 leftover "Maintainer" lines (hard rule "Role titles") | C, then auto under step 2 | done 2026-11-30 for schima #21, anax #236, kanon #283 (kit ef7e8dc); ion held by the Administrator (its own tests fail as root, also on main; local commit 5822c9c, not pushed) |
 
 ## Approved directions (exact texts come in the step 2 pull request)
 
@@ -29,3 +29,16 @@ Models and size: Opus lead and reviewers, Sonnet workers for the project syncs; 
 ## Open question
 
 - "Neon": the Administrator named it as an auditing agent; which product it is is not recorded yet.
+
+## Added during the run (the Administrator, 2026-11-30)
+
+- Central project log: private rhope-ops/logs (renamed from token-logs), `log/LOG.md`; 398 earlier rows archived (logs #1-#3); kit #252 (generic default; fleet repos name the central log in Project rules; pull requests for every host).
+- Preferences: "Engineering scope" and "existing tools first" (kit #251); the account text needs the Administrator's paste.
+
+## Follow-ups (MINOR, not started)
+
+- ion: 2 tests fail when run as root (also on main); the sync waits for them.
+- kanon: "PFM" as the deciding role in .claude/skills/deliver/PROJECT.md (hard rule "Role titles").
+- anax: "Maintainer" in `.check` lines 12-13 (a guard file).
+- GEMINI.md "Token logging" names scripts/token_log.py, which only the kit has.
+- Timeline page: per-project filter for a central log (row_project).
