@@ -537,7 +537,7 @@ def cost_files(root, parent, sid):
         return {}
 
 
-def push(root, sid, tpath):
+def push(root, sid, tpath, extra_rows=None):
     """Push the log to the private log repo (log_repo()) when one is set, else to origin. Only when the private repo
     cannot be reached (its ls-remote fails: no access or not found; a timeout is not this) do the rows go to origin,
     with a push.log line, and then without costs/ and limits/: the account-wide figures stay off a repo that may be
@@ -546,20 +546,21 @@ def push(root, sid, tpath):
     Args:
         root: the repo folder.
         sid: the session id.
-        tpath: the path of the session's log file.
+        tpath: the path of the session's log file (or None when extra_rows is given).
+        extra_rows: optional {message_id: row} dict to log instead of reading tpath.
     Returns:
         The result text of push_to(). Raises RuntimeError when git fails.
     """
     url = log_repo(os.path.abspath(__file__))
     if url:
         try:
-            return push_to(root, sid, tpath, url, PRIVATE_REF + "-private")
+            return push_to(root, sid, tpath, url, PRIVATE_REF + "-private", extra_rows=extra_rows)
         except RuntimeError as e:
             if not str(e).startswith("ls-remote: "):
                 raise
             print(datetime.now(timezone.utc).isoformat(timespec="seconds"), sid, "private log repo not reachable, "
                   "pushing the rows (no costs/ or limits/) to origin:", str(e)[-300:], flush=True)
-    return push_to(root, sid, tpath, "origin", PRIVATE_REF, costs=not url)
+    return push_to(root, sid, tpath, "origin", PRIVATE_REF, costs=not url, extra_rows=extra_rows)
 
 
 def has_replies(tpath):
@@ -572,7 +573,7 @@ def has_replies(tpath):
         return False
 
 
-def push_to(root, sid, tpath, remote, private_ref, costs=True):
+def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None):
     """Merge this session's rows into sessions/<sid>.csv on the log branch of one remote, add the /cost and /usage
     files of cost_files(), and push them in one commit. Tries again at once only
     after a race with another push.
@@ -580,10 +581,11 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True):
     Args:
         root: the repo folder.
         sid: the session id.
-        tpath: the path of the session's log file.
+        tpath: the path of the session's log file (or None when extra_rows is given).
         remote: "origin" or the private log repo's URL.
         private_ref: the local ref that holds that remote's log branch.
         costs: False to leave out costs/ and limits/ (a fallback push to origin).
+        extra_rows: optional {message_id: row} dict to merge instead of reading tpath.
     Returns:
         A short result text: "pushed ...", "up to date" or "nothing to log". Raises RuntimeError when git fails.
     """
@@ -603,8 +605,8 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True):
             parent = [git(root, "rev-parse", private_ref)]
             old = git(root, "show", f"{parent[0]}:{path}", check=False)
             rows = {r["message_id"]: r for r in csv.DictReader(io.StringIO(old)) if r.get("message_id")}
-        got = log_rows(sid, tpath, os.path.basename(root))
-        if not got and has_replies(tpath):
+        got = extra_rows if extra_rows is not None else log_rows(sid, tpath, os.path.basename(root))
+        if extra_rows is None and not got and has_replies(tpath):
             print(datetime.now(timezone.utc).isoformat(timespec="seconds"), sid, "ALARM: the session log has replies "
                   "but gave 0 rows (did its format change?)", flush=True)
         rows.update(got)
@@ -626,14 +628,15 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True):
     return "not pushed"
 
 
-def locked_push(root, sid, tpath):
+def locked_push(root, sid, tpath, extra_rows=None):
     """Coalesce pushes: at most one runs and one waits per session. The waiting one reads the newest rows when it
     starts, so a third has nothing to add and exits at once ("coalesced").
 
     Args:
         root: the repo folder.
         sid: the session id.
-        tpath: the path of the session's log file.
+        tpath: the path of the session's log file (or None when extra_rows is given).
+        extra_rows: optional {message_id: row} dict to log instead of reading tpath.
     Returns:
         "coalesced" when a push already waits, else the result text of push().
     """
@@ -645,7 +648,7 @@ def locked_push(root, sid, tpath):
             return "coalesced"
         fcntl.flock(run, fcntl.LOCK_EX)
         fcntl.flock(wait, fcntl.LOCK_UN)  # the next turn's push may wait now
-        return push(root, sid, tpath)
+        return push(root, sid, tpath) if extra_rows is None else push(root, sid, tpath, extra_rows=extra_rows)
 
 
 def push_main(args, delays=RETRY_DELAYS):
@@ -1244,6 +1247,63 @@ def limits_report(rows, costs, limits):
 
 # ---------------------------------------------------------------- entry points ---------------------------------------
 
+def turn_row(sid, repo, turn, model, in_chars, out_chars, ts=None, agent="antigravity"):
+    """Build one FIELDS row for a non-Claude turn using rough char/4 token estimates.
+
+    Args:
+        sid: the session id.
+        repo: the repository name.
+        turn: integer turn index (1-based).
+        model: model identifier (for example "gemini").
+        in_chars: visible input character count.
+        out_chars: visible output character count.
+        ts: optional UTC ISO-8601 timestamp string (defaults to now).
+        agent: agent label (default "antigravity").
+    Returns:
+        A dict with all FIELDS keys populated.
+    """
+    t = max(1, int(turn))
+    ic, oc = max(0, int(in_chars)), max(0, int(out_chars))
+    stamp = ts or datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return {
+        "message_id": f"ag_{sid}_{t}", "timestamp": stamp, "turn": str(t), "session_id": sid, "repo": repo,
+        "model": model or "gemini", "source": "main", "agent": agent or "antigravity", "agent_id": "",
+        "input_tokens": str(max(1, ic // 4) if ic else 0), "cache_creation_input_tokens": "0",
+        "cache_read_input_tokens": "0", "output_tokens": str(max(1, oc // 4) if oc else 0),
+        "cache_write_1h_tokens": "0", "speed": "standard", "web_search_requests": "0",
+        "inference_geo": "", "skill_use": "",
+    }
+
+
+def push_turn_main(args):
+    """CLI handler for --push-turn REPO_DIR SESSION_ID TURN MODEL INPUT_CHARS OUTPUT_CHARS [TIMESTAMP].
+
+    Args:
+        args: 6 or 7 positional arguments after --push-turn.
+    Returns:
+        Exit code (0 on success or TOKEN_LOG=off, 1 on invalid arguments or push error).
+    """
+    if os.environ.get("TOKEN_LOG", "").lower() == "off":
+        return 0
+    repo_dir, sid, turn, model, in_chars, out_chars = args[:6]
+    ts = args[6] if len(args) > 6 else None
+    if not sid or "/" in sid:
+        print("token_log: invalid session_id", file=sys.stderr)
+        return 1
+    root = git(repo_dir, "rev-parse", "--show-toplevel", check=False)
+    if not root:
+        print("token_log: not a git repo:", repo_dir, file=sys.stderr)
+        return 1
+    row = turn_row(sid, os.path.basename(root), turn, model, in_chars, out_chars, ts=ts)
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:
+        print(stamp, sid, locked_push(root, sid, None, extra_rows={row["message_id"]: row}), flush=True)
+        return 0
+    except Exception as e:
+        print(stamp, sid, "push-turn error:", e, file=sys.stderr)
+        return 1
+
+
 def self_test():
     """Run the self-test in scripts/token_log_test.py on this module (temporary repos, no network)."""
     import token_log_test  # scripts/token_log_test.py: kept apart so each case stays short (rule C3)
@@ -1259,6 +1319,8 @@ if __name__ == "__main__":
         push_main(sys.argv[2:])
         update_main()
         sys.exit(0)
+    if sys.argv[1:2] == ["--push-turn"] and 8 <= len(sys.argv) <= 9:
+        sys.exit(push_turn_main(sys.argv[2:]))
     try:
         hook_main()
     except Exception as e:  # never fail the turn
