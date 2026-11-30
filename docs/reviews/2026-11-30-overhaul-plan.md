@@ -13,7 +13,7 @@ Models and size: Opus lead and reviewers, Sonnet workers for the project syncs; 
 | 2 | Kit rule texts, exact text in the pull request: lane C split (below); branch clean-up rule (below); review-record check (CI fails a pull request with no `Review:` line); caps (below); a `branch-cleanup.yml` workflow that applies the branch rule on GitHub | C | done 2026-11-30: kit #251 (lane C split, review record, branch clean-up, caps, Engineering scope) and #253 (two fixes found in the syncs) |
 | 3 | Name list from a private repo: `check_content.py` fetches names and terms when the environment variable is missing, keeps them out of the workspace, fails closed; remove the two Antigravity special cases (16.0.3, 16.0.4) | C | done 2026-11-30, changed by the Administrator: no file in any repo; Antigravity copies the agents' Drive copy to ~/.config/pii-guard/denylist.txt; the 2 exceptions removed (kit #255; anax #237, kanon #285, schima #22) |
 | 4 | Antigravity pack: `.agents/skills` link to `.claude/skills`; idempotent `scripts/ag_setup.sh` named in GEMINI.md; GEMINI.md kit-locked with a project part; a check that the pinned preference commit is the latest PREFERENCES.md change | C | done 2026-11-30: kit #255 and #256 (ag_setup.sh, locked GEMINI.md, pin check); synced to anax, kanon, schima |
-| 5 | Sync to anax, ion, kanon, schima; replace the 10 leftover "Maintainer" lines (hard rule "Role titles") | C, then auto under step 2 | done 2026-11-30 for schima #21, anax #236, kanon #283 (kit ef7e8dc); ion held by the Administrator (its own tests fail as root, also on main; local commit 5822c9c, not pushed) |
+| 5 | Sync to anax, ion, kanon, schima; replace the 10 leftover "Maintainer" lines (hard rule "Role titles") | C, then auto under step 2 | done 2026-11-30 for schima #21, anax #236, kanon #283 (kit ef7e8dc); ion #171 merged 2026-11-30 (kit 17.0.0, root-safe test, central log rule) |
 
 ## Approved directions (exact texts come in the step 2 pull request)
 
@@ -41,7 +41,6 @@ Models and size: Opus lead and reviewers, Sonnet workers for the project syncs; 
 - GEMINI.md: name the agents' Drive file exactly (the Administrator gives the name).
 - ag_setup.sh: pip hash pins; dead gh mocks in 2 content and first-use tests; bootstrap owner_files lists GEMINI.md.
 
-- ion: 2 tests fail when run as root (also on main); the sync waits for them.
 - kanon: "PFM" as the deciding role in .claude/skills/deliver/PROJECT.md (hard rule "Role titles").
 - anax: "Maintainer" in `.check` lines 12-13 (a guard file).
 - GEMINI.md "Token logging" names scripts/token_log.py, which only the kit has.
