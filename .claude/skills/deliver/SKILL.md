@@ -32,7 +32,7 @@ A small change has at most 20 added plus deleted lines outside test files (`git 
 
 ## Project identity
 
-Every project has: (1) a social preview card, uploaded in Settings › Social preview and shown at the top of README.md; (2) a description; (3) the Fulcrum mark (master); (4) the USAF mark; (5) PNG at 512 and 1024 plus the small-size mark; (6) app tiles: blue for the default and dark mode, cream for light mode, at 16–512 px (the Administrator, 2026-11-30).
+Every project has: (1) a social preview card, uploaded in Settings › Social preview and shown at the top of README.md; (2) a description; (3) the Fulcrum mark (master); (4) the USAF mark; (5) PNG at 512 and 1024 plus the small-size mark; (6) app tiles, at 16–512 px: the blue element tile (the symbol and the mark's own element) is the app icon at 32 px and up; the plain blue tile is the icon at 16 and 24 px and the dark-mode band tile; the plain white tile is the light-mode band tile (the Administrator, 2026-11-30).
 
 A change to a project's product name (the README title) or its AGENTS.md Purpose line also updates, in the same delivery, its social preview card, its GitHub About text and its board in Project Studies (see `kit.config.json`). README.md is the source; the card, the About text and the board are copies, never the reverse (the Administrator, 2026-11-21). The Drive writes and the board republish are writes to data and a live page: ask the Administrator first unless their request names them (AGENTS.md "The Administrator's approval"). A new card design is a UI change (lane C: preview first).
 
