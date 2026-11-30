@@ -92,7 +92,9 @@ def run_hook(project, event, matcher, command):
 
     Args:
         project: the project folder.
-        event, matcher, command: one tuple of hook_commands().
+        event: the hook event.
+        matcher: the entry's matcher regex, or None.
+        command: the hook command text.
     Returns:
         A problem text, or "" when the command passed (or is an expected skip).
     """
