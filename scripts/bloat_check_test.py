@@ -116,6 +116,8 @@ def metrics_cases(bloat, root, cfg):
     assert [f for f, _ in bloat.big_files(root, files, 2)] == ["big.txt"], "big file"
     assert "days since" in bloat.audit_due(root, cfg, datetime.date(2026, 2, 1)), "due by days"
     assert bloat.audit_due(root, cfg, datetime.date(2026, 1, 5)) == "", "not due"
+    as_text = {**cfg, "last_audit": cfg["last_audit"]["date"]}
+    assert bloat.audit_due(root, as_text, datetime.date(2026, 1, 5)) == "", "a date-only last_audit does not crash"
     never = {**cfg, "last_audit": None}
     assert bloat.audit_due(root, never, datetime.date(2026, 1, 5)) == "never audited", "no commits: due"
     return never

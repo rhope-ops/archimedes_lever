@@ -169,6 +169,10 @@ def check_git(args, branch, readonly=False):
         return 'no reset --hard; ask the orchestrator'
     if sub == 'clean':
         return 'no git clean; ask the orchestrator'
+    if sub == 'checkout' and ('--' in rest or '.' in rest):
+        return 'no git checkout of paths (it discards work); ask the orchestrator'
+    if sub == 'restore' and not (set(rest) & {'--staged', '-S'} and not set(rest) & {'--worktree', '-W'}):
+        return 'no git restore of the working tree (it discards work); ask the orchestrator'
     if sub == 'branch' and branch_delete(rest):
         return 'no branch deletes; the orchestrator or the Administrator deletes branches'
     return _check_push(rest, branch) if sub == 'push' else None
@@ -479,13 +483,16 @@ def selftest():
              'git push --force-with-lease origin claude/x', 'git status; git push origin main',
              'git push origin master', 'git clean -fd', 'git branch -D x', '(git push origin main)', 'git --no-pager -C r push --force',
              'git push --prune origin', 'git push origin ">" main', 'git push origin claude/x > /dev/null; git push origin main',
-             'git branch -df x', 'git branch -rd origin/x', 'git branch --dele x', 'git branch --del x']
+             'git branch -df x', 'git branch -rd origin/x', 'git branch --dele x', 'git branch --del x',
+             'git checkout -- scripts/a.py', 'git checkout HEAD -- a.txt', 'git checkout .', 'git restore a.txt',
+             'git restore --worktree --staged a.txt', 'git restore --source=HEAD~1 a.txt']
     allow = ['git push -u origin claude/t40-slc', 'git push -u origin claude/main-menu', 'git push origin claude/fix-main',
              'git merge origin/main', 'git status', 'python3 tools/check.py --no-perf', 'git log --oneline main..HEAD',
              'git fetch origin main', 'git commit -m "push main menu fix"', 'git commit -m "fix rebase of main"',
              'git push', 'git push origin HEAD', 'git commit -m "note; git rebase later"', 'git branch -a', 'git branch -vv',
              'git push origin claude/x 2>&1', 'git push -u origin claude/x > /dev/null', 'git branch --sort -committerdate', 'git branch --sort=-committerdate',
-             'git branch -m old new', 'git branch --list']
+             'git branch -m old new', 'git branch --list', 'git checkout -b claude/y', 'git checkout claude/y',
+             'git restore --staged a.txt']
     bad = [c for c in block if not reason(c, 'claude/x')] + [c for c in allow if reason(c, 'claude/x')]
     for c in ['git push', 'git push origin HEAD', 'git push 2>&1', 'git push > /dev/null', 'git push 2> err.txt',
               'git push origin 2>&1']:     # on main these must block

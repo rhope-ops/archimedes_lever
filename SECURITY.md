@@ -28,4 +28,4 @@ The Administrator reads each report and answers in the report, or in the private
 
 ## Scope
 
-This policy covers the scripts, hooks and workflows in this repository. The file docs/threat-model.md lists the assets and the known risks.
+This policy covers the scripts, hooks and workflows in this repository. Where the repository has a threat model (docs/threat-model.md), it lists the assets and the known risks.

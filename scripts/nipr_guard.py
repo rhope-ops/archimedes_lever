@@ -65,7 +65,7 @@ RE_INLINE_CS = re.compile(
     r"|\bcsc\.exe\b)"
 )
 RE_ALLOWED_UI_PINVOKE_HEAD = re.compile(
-    r"(?i)^\s*(?:try\s*\{\s*)?Add-Type\s+-Namespace\s+(?:Rade|Kanon|Ion|Schima)\s+-Name\s+(?:Dpi|Aumid)\s+-MemberDefinition\s+"
+    r"(?i)^\s*(?:try\s*\{\s*)?Add-Type\s+-Namespace\s+(?:Anax|Rade|Kanon|Ion|Schima)\s+-Name\s+(?:Dpi|Aumid)\s+-MemberDefinition\s+"
 )
 _ALLOWED_PINVOKE_APIS = {
     "GetThreadDpiAwarenessContext",
@@ -343,8 +343,10 @@ def _pinvoke_test_cases() -> list[tuple[str, str, str, str]]:
         "Add-Type -Namespace Rade -Name Dpi -MemberDefinition "
         "'[DllImport(\"kernel32.dll\")] public static extern IntPtr GetCurrentProcess();'"
     )
+    anax_ok = dpi_ok.replace("-Namespace Rade ", "-Namespace Anax ")
     return [
         ("NIPR-2 allows DPI P/Invoke", "engine/ui.ps1", dpi_ok, ""),
+        ("NIPR-2 allows DPI P/Invoke in the Anax namespace", "engine/ui.ps1", anax_ok, ""),
         ("NIPR-2 allows AUMID P/Invoke", "engine/ui.ps1", aumid_ok, ""),
         ("NIPR-2 catches non-DPI DllImport in Rade.Dpi", "engine/ui.ps1", sneaky, "NIPR-2"),
     ]
