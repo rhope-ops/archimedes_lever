@@ -7,6 +7,9 @@ for lane A, "Review: none (lane A)". Defect it closes: 4 kit pull requests merge
 (239, 240, 242, 248; docs/reviews/2026-11-30-overhaul-plan.md).
 
 Prevents: a pull request merges with no review on record, so a self-review or no review passes as a fresh one
+Network: none (it reads the text from the environment variable PR_BODY).
+Writes: nothing.
+Credentials: none.
 
 Usage:
     PR_BODY="..." python3 scripts/check_review_record.py   # exit 0 and REVIEW RECORD PASS, else exit 1
