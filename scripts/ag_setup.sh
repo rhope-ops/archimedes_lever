@@ -27,5 +27,7 @@ command -v gitleaks >/dev/null || GOBIN="${HOME}/.local/bin" go install github.c
 if python3 scripts/check_content.py --status 2>/dev/null | grep -q '^denylist: [0-9]'; then
   echo "ag_setup: name list present"
 else
-  echo "ag_setup: NAME LIST MISSING: copy the agents' name-list file from the Administrator's Google Drive to ~/.config/pii-guard/denylist.txt (do not print it); until then a push is blocked (it only warns in a repo whose .check says denylist: warn)"
+  echo "ag_setup: NAME LIST MISSING: copy the agents' name-list file from the Administrator's Google Drive"
+  echo "  to ~/.config/pii-guard/denylist.txt (do not print it); until then a push is blocked"
+  echo "  (it only warns in a repo whose .check says denylist: warn)"
 fi
