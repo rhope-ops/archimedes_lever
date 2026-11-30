@@ -81,6 +81,8 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 |---|---|---|---|---|---|---|---|---|
 | `scripts/token_log.py` | Claude Code Stop hook: log the token use of each API call to the branch claude/token-usage of the private log  | 517 | check.sh +7 scripts | yes | 26 | 2181 | 0 | Claude Code OpenTelemetry metrics, `/cost`, Anthropic usage API |
 | `scripts/token_log_test.py` | Self-test of scripts/token_log.py (run by `python3 scripts/token_log.py --test`; kept in its own file so each  | 455 | check.sh +4 scripts | yes | 15 | 876 | 0 | Claude Code OpenTelemetry metrics, `/cost`, Anthropic usage API |
+| `scripts/skill_slice_guard.py` | Claude Code PreToolUse hook (Bash): block a shell slice (grep, sed, head, tail, cat, awk) of a skills/<name>/SKILL.md | 58 | settings.json | yes | 1 | 58 | 0 | hookify plugin rule (per user, not shipped with the repo), Claude Code permission deny rules (match a command prefix, not a path inside it), scripts/worker_guard.py (subagents only) |
+| `scripts/skill_slice_guard_test.py` | Self-test of scripts/skill_slice_guard.py | 56 | check.sh | yes | 1 | 56 | 0 | hookify plugin rule, Claude Code permission deny rules, scripts/worker_guard.py |
 
 ## Rule caps and audit
 

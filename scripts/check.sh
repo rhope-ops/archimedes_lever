@@ -184,6 +184,7 @@ selftest check_settings scripts/check_settings.py scripts/check_settings_test.py
 selftest bloat_check scripts/bloat_check.py scripts/bloat_check_test.py scripts/log_check.py scripts/check_lock.py \
   scripts/check_settings.py scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/bloat_check.py --test
 selftest token_log scripts/token_log.py scripts/token_log_test.py scripts/skill_use.py -- python3 scripts/token_log.py --test
+selftest skill_slice_guard scripts/skill_slice_guard.py scripts/skill_slice_guard_test.py scripts/token_log.py -- python3 scripts/skill_slice_guard_test.py
 selftest code_standard scripts/code_standard.py scripts/code_standard_test.py scripts/check_settings.py scripts/build_site.py \
   scripts/check_content_scan.py -- python3 scripts/code_standard.py --test
 selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py -- python3 scripts/timeline.py --test  # it imports log_check
