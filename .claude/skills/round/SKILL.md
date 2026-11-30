@@ -38,13 +38,13 @@ AGENTS.md "Data boundary", "IMMUTABLE NIPR code safety" and "Instructions people
 6. List the open pull requests. Stop if one already holds the results of this round.
 7. Write the results file in the repo: the round, the build, a table of checks and steps, and the findings. Use counts, field names and status codes only. Do not write names, paths, IDs or file names from the device.
 8. Design a fix only for a step that failed.
-9. Merge the results file by its delivery lane (lane A: docs).
+9. Merge the results file by its delivery lane.
 10. When all results of the message are on origin/main, move the message to the Gmail trash. Do this only when a project rule allows it. Report the date, the time and the subject.
 
 ## Release a round
 
 1. Push the branch and run the full lane once.
 2. Start a fresh review of the diff. Open one pull request for the round.
-3. Merge by its delivery lane (lane B: code and scripts).
+3. Merge by its delivery lane.
 4. Verify that origin/main has the commit.
 5. Tell the Administrator the round is ready. Give the link that the project add-on of this skill names.
