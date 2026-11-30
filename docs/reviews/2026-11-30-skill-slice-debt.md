@@ -1,6 +1,6 @@
 # Fleet debt: skill-slice guard, --summary, TOKEN LOG DRIFT (2026-11-30)
 
-Changes (and the `selftest skill_slice_guard` line in scripts/check.sh): AGENTS.md "Skills" gets the sentence `Enforced: a PreToolUse hook blocks a shell slice of a SKILL.md.`; new PreToolUse hook `scripts/skill_slice_guard.py` (Bash only); `scripts/token_log.py --summary`; a TOKEN LOG DRIFT line in `scripts/session_checkin.sh`. Plan: [2026-11-30-metrics-plan.md](2026-11-30-metrics-plan.md).
+Changes (and the `selftest skill_slice_guard` and `selftest synced_hooks` lines in scripts/check.sh, and the two guard files in `COPY_FILES`): AGENTS.md "Skills" gets the sentence `Enforced: a PreToolUse hook blocks a shell slice of a SKILL.md.`; new PreToolUse hook `scripts/skill_slice_guard.py` (Bash only); `scripts/token_log.py --summary`; a TOKEN LOG DRIFT line in `scripts/session_checkin.sh`. Plan: [2026-11-30-metrics-plan.md](2026-11-30-metrics-plan.md).
 
 Measured on 2026-11-30 on each local clone (search of instruction files for a shell slice of a SKILL.md; the guard acts only on an agent's Bash tool call, so scripts and CI are not affected):
 
@@ -12,8 +12,12 @@ Measured on 2026-11-30 on each local clone (search of instruction files for a sh
 | kanon | nothing | none; gets the hook with the next kit sync |
 | schima | nothing | none; gets the hook with the next kit sync |
 
+Sync: projects get `scripts/skill_slice_guard.py` and its test by sync (`COPY_FILES` of scripts/sync_baseline.py), and the settings entry runs only when the script exists (`[ -f ... ] || exit 0`, no `|| exit 2`; the guard allows the command on any error). A project that has the entry but not yet the script is not blocked. The guard imports nothing from the kit (a project has no token_log.py). Writes (`sed -i`, `>`, `>>`, `<<`) and `git` commands are not blocked. `scripts/synced_hooks_test.py` runs every hook command in a synced project.
+
 Behavior change: last week 87 of 174 skill loads (50%) were shell slices (token log, 2026-11-23 to 2026-11-30). After the sync those calls are blocked and the agent loads the skill with the Skill tool; expect more tokens per skill load and no missed steps.
 
 TOKEN LOG DRIFT: prints in every repo whose installed hook names another log repo than its own kit.config.json. Today every new container installs `rhope-ops/token-logs` from the newest kit release tag, so the line prints until the Administrator publishes a kit release tag with `rhope-ops/logs`.
 
-debt-check: 57120a223313
+Reviewer report (`.claude/agents/reviewer.md`, synced to projects): the report ends with one line `VERDICT: MAJOR <n> · MINOR <m>` (the Administrator's dialog answer, 2026-11-30, docs/DECISIONS.md). Fails today: nothing in any fleet repo (no check reads the line; a repo's copy of the file changes with the next kit sync).
+
+debt-check: 5f8917c7b10d

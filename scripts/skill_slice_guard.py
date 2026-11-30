@@ -6,9 +6,12 @@ one week were such slices. The agent must load the whole skill with the Skill to
 
 Input: the hook JSON on stdin (tool_input.command is the shell command).
 Output: exit 0 to allow. Exit 2 with the stderr message "Load the skill with the Skill tool, not a shell slice: <name>."
-to block. The hook never fails on bad input: JSON it cannot read, or a command it does not know, is allowed (the
-settings entry turns any other exit code into a block, so a crash here would stop every shell command).
-The slice rule is one home: sliced_skills() in scripts/token_log.py (it is also what the session log counts as a slice).
+to block. Every error allows the command (JSON it cannot read, a command it does not know): the settings entry has no
+"|| exit 2" and runs only when this file exists, so a project without the script is not blocked.
+It imports nothing from the kit: a project gets this file by sync and has no token_log.py. The slice rule here is
+sliced_skills(); scripts/token_log.py keeps an equal copy (a case of its self-test compares them) that counts slices
+in the session log. A command that starts with git, and a simple command that writes (sed -i, > or >>, << here-document),
+are not slices.
 Run:        python3 scripts/skill_slice_guard.py < hook.json
 Self-test:  python3 scripts/skill_slice_guard_test.py
 Standard library only.
@@ -18,9 +21,49 @@ Writes: none (stderr only).
 Credentials: none.
 """
 import json
+import os
+import re
 import sys
 
-import token_log  # scripts/token_log.py, next to this file: the one home of the slice rule
+SKILL_PATH = re.compile(r"(?:^|(?<=[/\s\"']))skills/([A-Za-z0-9_.-]+)/SKILL\.md")
+SLICE_COMMANDS = ("grep", "sed", "head", "tail", "cat", "awk")  # shell commands that read part of a file
+SIMPLE_COMMANDS = re.compile(r";|&&|\|\||\||\n")  # the split between simple commands
+ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")  # NAME=value before the command word
+SHELL_WORDS = ("do", "then", "else", "if", "while", "!", "(", "{", "time", "sudo")  # words before the command word
+WRITES = re.compile(r"(?<![0-9&])>>?(?!&)|<<|(?:^|\s)(?:-i\S*|--in-place\S*)(?:\s|$)")  # a write: > >> << sed -i
+
+
+def command_word(part):
+    """The command word of a simple command: the first word after env assignments and shell words, or "".
+
+    Args:
+        part: one simple command (text).
+    Returns:
+        The word's base name, or "".
+    """
+    words = part.split()
+    while words and (words[0] in SHELL_WORDS or ENV_ASSIGNMENT.match(words[0])):
+        words.pop(0)
+    return os.path.basename(words[0]) if words else ""
+
+
+def sliced_skills(command):
+    """The skills whose SKILL.md a shell command reads with grep, sed, head, tail, cat or awk. The command word and
+    the path must be in the same simple command (split on ; && || | and new lines). A command that starts with git,
+    and a simple command that writes (WRITES), give nothing.
+
+    Args:
+        command: the shell command text.
+    Returns:
+        A sorted list of skill names, each one time.
+    """
+    names = set()
+    if command_word(command) == "git":
+        return []
+    for part in SIMPLE_COMMANDS.split(command):
+        if command_word(part) in SLICE_COMMANDS and not WRITES.search(part):
+            names.update(SKILL_PATH.findall(part))
+    return sorted(names)
 
 
 def blocked_names(hook):
@@ -33,7 +76,7 @@ def blocked_names(hook):
     """
     tool_input = hook.get("tool_input") if isinstance(hook, dict) else None
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
-    return token_log.sliced_skills(command) if isinstance(command, str) else []
+    return sliced_skills(command) if isinstance(command, str) else []
 
 
 def main(stdin):
@@ -42,11 +85,11 @@ def main(stdin):
     Args:
         stdin: the text stream with the hook JSON.
     Returns:
-        The exit code: 2 (with the message on stderr) for a slice of a SKILL.md, else 0.
+        The exit code: 2 (with the message on stderr) for a slice of a SKILL.md, else 0 (also on any error).
     """
     try:
         names = blocked_names(json.load(stdin))
-    except ValueError:
+    except Exception:  # any error allows the command
         return 0
     if names:
         print("Load the skill with the Skill tool, not a shell slice: " + ", ".join(names) + ".", file=sys.stderr)

@@ -91,7 +91,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/scripts/skill_slice_guard.py || exit 2",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/skill_slice_guard.py; [ -f \"$f\" ] || exit 0; python3 \"$f\"",
             "timeout": 10
           }
         ]

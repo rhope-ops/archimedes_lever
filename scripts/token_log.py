@@ -53,7 +53,8 @@ Report:  python3 scripts/token_log.py --report [REF]  (in a repo: fetches the lo
   among the sessions logged on the branch), and Claude Code's /cost by week next to the estimate)
 Summary:  python3 scripts/token_log.py --summary [--session ID]  (one line for the end-of-turn summary: the latest turn of the
   newest log of this project folder, or of session ID, main plus subagents, then the session; costs and limits only from
-  the agents-pane record, else n/a; the cost of one turn has no source, so it is n/a)
+  the agents-pane record, else n/a; the cost of the turn: the record's "turns" entry that starts within 30 s of the
+  turn's prompt; a bad argument prints a usage line and exits 2)
 Self-update: after each background push, the installed copy (token_log.py in ~/.claude/hooks) checks the kit's newest
   release tag (vN.N.N, never main) at most once a day and replaces its files (UPDATE_FILES) with newer copies whose self-test passes
   (TOKEN_LOG_UPDATE=off turns it off). The setup script installs it only when a container is built, so a resumed container kept an old copy.
@@ -102,6 +103,9 @@ SLICE_COMMANDS = ("grep", "sed", "head", "tail", "cat", "awk")  # shell commands
 SIMPLE_COMMANDS = re.compile(r";|&&|\|\||\||\n")  # the split between simple commands (no \s* around it: linear on long runs of spaces)
 ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")  # NAME=value before the command word
 SHELL_WORDS = ("do", "then", "else", "if", "while", "!", "(", "{", "time", "sudo")  # words before the command word
+WRITES = re.compile(r"(?<![0-9&])>>?(?!&)|<<|(?:^|\s)(?:-i\S*|--in-place\S*)(?:\s|$)")  # a write: > >> << sed -i
+# The five rules above and WRITES, command_word() and sliced_skills() are equal to scripts/skill_slice_guard.py (which
+# a project gets by sync and which imports nothing); a case of the self-test compares them.
 
 # The /cost and /usage record of the agents-pane mod: <TOKEN_LOG_HOME>/cost/<session id>.json, version 1.
 COST_FIELDS = ["session_id", "written_at", "source", "agent_id", "type", "model", "status", "usd", "input", "output",
@@ -200,23 +204,34 @@ def agent_types(tpath):
     return types
 
 
+def command_word(part):
+    """The command word of a simple command: the first word after env assignments and shell words, or "".
+
+    Args:
+        part: one simple command (text).
+    Returns:
+        The word's base name, or "".
+    """
+    words, i = part.split(), 0
+    while i < len(words) and (words[i] in SHELL_WORDS or ENV_ASSIGNMENT.match(words[i])):
+        i += 1
+    return os.path.basename(words[i]) if i < len(words) else ""
+
+
 def sliced_skills(command):
     """The skills whose SKILL.md a shell command reads with grep, sed, head, tail, cat or awk. The command word and
-    the path must be in the same simple command (split on ; && || | and new lines).
+    the path must be in the same simple command (split on ; && || | and new lines). A command that starts with git,
+    and a simple command that writes (WRITES), give nothing. Written differently from the copy in
+    scripts/skill_slice_guard.py; a case of the self-test checks that both give equal results.
 
     Args:
         command: the shell command text.
     Returns:
         A sorted list of skill names, each one time.
     """
-    names = set()
-    for part in SIMPLE_COMMANDS.split(command):
-        words = part.split()
-        while words and (words[0] in SHELL_WORDS or ENV_ASSIGNMENT.match(words[0])):
-            words.pop(0)
-        if words and os.path.basename(words[0]) in SLICE_COMMANDS:
-            names.update(SKILL_PATH.findall(part))
-    return sorted(names)
+    parts = [] if command_word(command) == "git" else SIMPLE_COMMANDS.split(command)
+    reads = [p for p in parts if command_word(p) in SLICE_COMMANDS and not WRITES.search(p)]
+    return sorted({name for p in reads for name in SKILL_PATH.findall(p)})
 
 
 def _block_skills(block, seen):
@@ -1344,28 +1359,60 @@ def fmt_pct(v):
     return "n/a" if not isinstance(v, (int, float)) or isinstance(v, bool) else f"{v:g}%"
 
 
-def pane_figures(sid):
-    """The costs and limits from the agents-pane record of the session, or all None when there is none or it is bad.
+def pane_record(sid):
+    """The agents-pane record of the session, or None when there is none or it is bad.
 
     Args:
         sid: the session id.
     Returns:
-        (session cost in USD, 5-hour percent used, 7-day percent used); each None when the record has no such number.
+        The record (a dict), or None.
     """
     try:
-        rec = read_cost_record(os.path.join(home(), "cost", sid + ".json"), sid)
+        return read_cost_record(os.path.join(home(), "cost", sid + ".json"), sid)
     except (ValueError, OSError):
-        rec = None
+        return None
+
+
+def pane_figures(rec):
+    """The session cost and the plan limits of a record.
+
+    Args:
+        rec: the record from pane_record(), or None.
+    Returns:
+        (session cost in USD, 5-hour percent used, 7-day percent used); each None when the record has no such number.
+    """
     if rec is None:
         return None, None, None
     pct = {x.get("window"): x.get("percent_used") for x in rec.get("limits", []) if isinstance(x, dict)}
     return rec.get("session_usd"), pct.get("five_hour"), pct.get("seven_day")
 
 
+def turn_usd(rec, start):
+    """The cost of one turn: the usd of the record's "turns" entry whose started_at is within 30 s of the turn's prompt
+    time (the closest one).
+
+    Args:
+        rec: the record from pane_record(), or None.
+        start: the prompt time of the turn (an aware datetime), or None.
+    Returns:
+        The usd (a number), or None when there is no record, no "turns" list, no such entry or a bad value.
+    """
+    turns = rec.get("turns") if rec else None
+    best = None
+    for t in turns if isinstance(turns, list) and start else []:
+        at = parse_ts(t.get("started_at")) if isinstance(t, dict) else None
+        usd = t.get("usd") if at else None
+        if isinstance(usd, (int, float)) and not isinstance(usd, bool) and usd == usd:
+            gap = abs((at - start).total_seconds())
+            if gap <= 30 and (best is None or gap < best[0]):
+                best = (gap, usd)
+    return best[1] if best else None
+
+
 def summary_line(sid, tpath):
     """The one-line summary of the latest turn and of the session, from the session log (and its subagent logs) and
-    the agents-pane record. A number with no source is "n/a": nothing is estimated. The cost of one turn has no
-    source (the record holds session totals only), so it is always "n/a".
+    the agents-pane record. A number with no source is "n/a": nothing is estimated. The cost of the turn is the
+    "turns" entry of the record that starts within 30 s of the turn's prompt (turn_usd).
 
     Args:
         sid: the session id.
@@ -1383,8 +1430,10 @@ def summary_line(sid, tpath):
     agents = sorted({r["agent"] for r in mine if r["source"] == "subagent"})
     n_agents = len({r["agent_id"] for r in mine if r["source"] == "subagent"})
     skills = sorted({k for r in mine if r["skill_use"] for k in json.loads(r["skill_use"])})
-    usd, five, seven = pane_figures(sid)
-    return (f"This turn: {minutes} min · {len(mine)} calls · {sum(r['output_tokens'] for r in mine)} out · n/a · "
+    rec = pane_record(sid)
+    usd, five, seven = pane_figures(rec)
+    return (f"This turn: {minutes} min · {len(mine)} calls · {sum(r['output_tokens'] for r in mine)} out · "
+            f"{fmt_usd(turn_usd(rec, start))} · "
             f"{n_agents} subagents ({', '.join(agents) or 'none'}) · skills: {', '.join(skills) or 'none'}. "
             f"Session: {len(prompts)} turns · {fmt_usd(usd)} · limits {fmt_pct(five)} / {fmt_pct(seven)}.")
 
@@ -1416,8 +1465,11 @@ if __name__ == "__main__":
         sys.exit(self_test())
     if sys.argv[1:2] == ["--report"] and len(sys.argv) <= 3:
         sys.exit(report_main(sys.argv[2:]))
-    if sys.argv[1:2] == ["--summary"] and (len(sys.argv) == 2 or sys.argv[2:3] == ["--session"] and len(sys.argv) == 4):
-        sys.exit(summary_main(sys.argv[2:]))
+    if sys.argv[1:2] == ["--summary"]:
+        if len(sys.argv) == 2 or sys.argv[2:3] == ["--session"] and len(sys.argv) == 4 and sys.argv[3]:
+            sys.exit(summary_main(sys.argv[2:]))
+        print("usage: token_log.py --summary [--session ID]", file=sys.stderr)
+        sys.exit(2)
     if sys.argv[1:2] == ["--push"] and len(sys.argv) == 5:
         push_main(sys.argv[2:])
         update_main()
