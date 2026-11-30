@@ -317,7 +317,14 @@ def skills_cases(bloat, rs):
 
 
 def pin_cases(bloat):
-    """The kit's GEMINI.md pin: it passes on the commit that holds the current PREFERENCES.md block, fails on an older one."""
+    """The kit's GEMINI.md pin: it passes on the commit that holds the current PREFERENCES.md block, fails on an older one.
+
+    Args:
+        bloat: the bloat_check module.
+
+    Raises:
+        AssertionError: when a case gives the wrong result.
+    """
     with tempfile.TemporaryDirectory() as d:
         kit = sample_kit(pathlib.Path(d), {"PREFERENCES.md": "x\n```markdown\nold\n```\n"})
         old = git_in_out(kit, "rev-parse", "HEAD")
