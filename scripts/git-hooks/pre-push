@@ -25,6 +25,12 @@ check() {
   local blocked=0 lref lsha rref rsha
   while read -r lref lsha rref rsha; do
     [ -z "${rref:-}" ] && continue
+    # A tag is written once: a push may create it, never move or delete it (the Administrator, 2026-11-30;
+    # .claude/skills/deliver/SKILL.md "Release"). A wrong tag gets a new, higher version.
+    case "$rref" in refs/tags/*)
+      if ! is_zero "$rsha"; then echo "pre-push: blocked: $rref exists on the remote; a tag is never moved or deleted"; blocked=1; fi
+      continue ;;
+    esac
     if is_zero "$lsha"; then
       case "$rref" in
         refs/heads/main|refs/heads/master) echo "pre-push: blocked: deleting $rref"; blocked=1 ;;
@@ -163,6 +169,9 @@ if [ "${1:-}" = "--test" ]; then
   run "sha256: new branch passes"  0 "refs/heads/x $c refs/heads/x $z64"
   run "sha256: delete branch passes" 0 "(delete) $z64 refs/heads/x $c"
   run "sha256: delete main blocked"  1 "(delete) $z64 refs/heads/main $b"
+  run "new tag passes"            0 "refs/tags/v9.9.9 $c refs/tags/v9.9.9 $zero"
+  run "moved tag blocked (even a fast-forward)" 1 "refs/tags/v9.9.9 $c refs/tags/v9.9.9 $b"
+  run "deleted tag blocked"       1 "(delete) $zero refs/tags/v9.9.9 $b"
   # lane NAME WANT INPUT: feed the push lines to lane_of and compare the lane it prints
   lane() { local name=$1 want=$2 got; got=$(printf '%s\n' "$3" | lane_of)
            if [ "$got" = "$want" ]; then echo "ok   $name"; else echo "FAIL $name (got $got)"; fails=1; fi; }
