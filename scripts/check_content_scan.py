@@ -358,8 +358,8 @@ MILHOST = re.compile(
     r"(?i)(?<![A-Za-z0-9-])(?<![A-Za-z0-9-]\.)(?:(?:[a-z0-9-]+\.)+mil(?![A-Za-z0-9-]|\.[A-Za-z0-9])"   # any host under the military domain
     r"|(?:[a-z0-9-]+\.)*sharepoint-mil\.us\b|(?:[a-z0-9-]+\.)*dod\.teams\.microsoft\.us\b)")          # DoD cloud tenant hosts
 # The host names the kit rules name (AGENTS.md "Data boundary"): allowed in every DoD repo without a `.check` line
-# (the Administrator, 2026-11-30). Lower case; split so this file does not flag itself.
-KIT_ALLOWED_HOSTS = frozenset({"genai." + "mi" + "l"})
+# (the Administrator, 2026-11-30). Lower case.
+KIT_ALLOWED_HOSTS = frozenset({"genai.mil", "usaf.dps.mil"})  # GenAI; the DoD SharePoint tenant (placeholders only: "Data boundary")
 MARKING_LONG = [re.compile(r) for r in (   # the marks that are phrases: they may also stand over two lines (find_split_marking)
     r"(?i)\bcontrolled\s+unclassified\s+" r"information\b", r"(?i)\bfor\s+official\s+use\s+" r"only\b")]
 MARKING = [re.compile(r) for r in (

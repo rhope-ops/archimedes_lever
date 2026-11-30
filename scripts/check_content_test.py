@@ -219,6 +219,9 @@ def case_sitepath():
     genai = "Gen" + "AI" + dot + "mi" + "l"
     got = scan_text("see " + genai + " and chat." + genai, "docs/x.md", [], set(), True)
     check("milhost: the kit rule host is allowed without a .check line", [v for _, _, k, v in got if k == "milhost"] == [mask("milhost", "chat." + genai)])
+    sub = "x" + dot + "usaf.dps.mil"  # a forbidden sample is built at run time, like the other negative samples here
+    sp = scan_text("usaf.dps.mil and " + sub, "docs/x.md", [], set(), True)
+    check("milhost: the DoD SharePoint host is allowed, a subdomain is not", [v for _, _, k, v in sp if k == "milhost"] == [mask("milhost", sub)])
     check("sitepath: test file still gets the other checks",
           sp_kinds("mail ann" + at + "corp" + dot + "io " + real, "tests/x.py")[0] == ["email"])
     check("sitepath: allow line suppresses it", sp_kinds("see " + real, allow=["usaf" + dot + "dps" + dot + "mi" + "l/sites/realunit"])[0] == [])
