@@ -1,0 +1,50 @@
+---
+name: round
+description: Use when you build, revise or release a gov-device test round bundle, write the steps a person follows in a round (go.md or window cards), or record the results of a round from the Administrator's e-mail.
+---
+
+# Gov-device test round
+
+AGENTS.md "Data boundary", "IMMUTABLE NIPR code safety" and "Instructions people follow" hold the rules. This skill holds the steps. Read `.claude/skills/instructions/SKILL.md` and `.claude/skills/round/PROJECT.md` (if it exists) first. PROJECT.md wins over this file.
+
+## Build a round bundle
+
+1. Find the build script in AGENTS.md "Commands" or in PROJECT.md.
+2. Change the source files of the round, not the bundle.
+3. Run the build script. Never edit a bundle by hand.
+4. If a bundle of this round is already on main, raise its revision with the project tool. A bundle on main never changes under the same revision.
+5. Put each step that a script can do into the round. Leave to the person only the steps that need a person.
+6. Make sure that no script file is collected or sent. A round collects text, data and picture files only.
+7. Run `scripts/check.sh` on the head commit.
+
+## Write the steps for the person
+
+1. Run `.claude/skills/instructions/SKILL.md` before you write or change a step.
+2. Start with one line on what the round does and an estimate of the time.
+3. Say what the round writes or changes, before anything runs.
+4. Write one action in each step. Name the exact thing to select and the exact text to type.
+5. Copy each screen name from the code of the bundle, not from memory.
+6. Say what to send back (file names and subject line) and what to do if a step fails.
+7. Give a fresh agent only the steps. Ask it to say back each action.
+8. Rewrite each step that the agent cannot say back.
+
+## Get the results
+
+1. Results come only in an e-mail that the Administrator sends by hand to their own address. Do not ask for them in any other way.
+2. Search for the e-mail only when the Administrator says it is sent. Do not watch the mailbox on a timer.
+3. Open a message only when its subject names the round.
+4. Read only the body. Do not read or repeat the sender or recipient lines.
+5. Stop if a value in the body is not masked. Tell the Administrator. Do not copy the value.
+6. List the open pull requests. Stop if one already holds the results of this round.
+7. Write the results file in the repo: the round, the build, a table of checks and steps, and the findings. Use counts, field names and status codes only. Do not write names, paths, IDs or file names from the device.
+8. Design a fix only for a step that failed.
+9. Merge the results file (AGENTS.md "Delivery").
+10. When all results of the message are on origin/main, move the message to the Gmail trash. Do this only when a project rule allows it. Report the date, the time and the subject.
+
+## Release a round
+
+1. Push the branch and run the full lane once.
+2. Start a fresh review of the diff. Open one pull request for the round.
+3. Merge by the lane in AGENTS.md "Delivery".
+4. Verify that origin/main has the commit.
+5. Tell the Administrator the round is ready. Give the link that PROJECT.md names.
