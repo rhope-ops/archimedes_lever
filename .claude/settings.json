@@ -95,6 +95,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "^SendUserFile$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/preview_guard.py; [ -f \"$f\" ] || exit 0; python3 \"$f\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [

@@ -70,6 +70,7 @@ Branch per worker: the branch the host requires (Claude cloud sessions: `claude/
 - "Read each skill you need in full with the Read tool, never by grep or sed."
 - For a change made to pass a check: the design goal, not the metric (AGENTS.md "Fresh review").
 - The tier and model, when the routing table says strong.
+- A preview for the Administrator is an Artifact page that the orchestrator builds; a worker's text render is input, never the deliverable.
 
 ## Review and merge
 

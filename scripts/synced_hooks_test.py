@@ -65,7 +65,8 @@ def hook_input(event, matcher, project):
     """
     note = os.path.join(project, "notes.txt")
     tools = {"Bash": {"command": "ls"}, "Write": {"file_path": note, "content": "hello\n"},
-             "Edit": {"file_path": note, "old_string": "a", "new_string": "b"}}
+             "Edit": {"file_path": note, "old_string": "a", "new_string": "b"},
+             "SendUserFile": {"files": [os.path.join(project, "shot.png")]}}
     base = {"session_id": "synced-hooks-test", "cwd": project, "hook_event_name": event}
     if event == "PreToolUse":
         name = next((n for n in tools if re.match(matcher or ".*", n)), "Bash")
@@ -121,7 +122,8 @@ class SyncedHooks(unittest.TestCase):
             built = build_project(project)
             self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
             commands = hook_commands(project)
-            self.assertTrue(any("skill_slice_guard" in c for _, _, c in commands), "the guard entry is missing")
+            for guard in ("skill_slice_guard", "preview_guard"):
+                self.assertTrue(any(guard in c for _, _, c in commands), guard + ": the entry is missing")
             with ThreadPoolExecutor(max_workers=len(commands)) as pool:
                 problems = [p for p in pool.map(lambda c: run_hook(project, *c), commands) if p]
             self.assertEqual(problems, [], "\n".join(problems))
