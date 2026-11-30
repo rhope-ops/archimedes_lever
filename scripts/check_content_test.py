@@ -343,7 +343,7 @@ def case_cli_profile(d, env):
 
 
 def ag_status_cases(d, env):
-    """--status in an Antigravity VM: strict private fails closed, private `.check` `denylist: warn` passes, public passes.
+    """--status in an Antigravity VM with no name list: it fails in every case (no host exception since 2026-11-30).
 
     Args:
         d: the temporary repo folder.
@@ -371,8 +371,8 @@ def ag_status_cases(d, env):
     pathlib.Path(d, ".pii-guard").write_text("denylist: warn\nProfile:DoD\n")
     subprocess.run(["git", "remote", "remove", "origin"], cwd=d, check=True, capture_output=True)
     shutil.rmtree(wf.parent)
-    check("status in AG VM: strict private fails (1), private .check denylist: warn passes in AG (0) and blocks outside AG (1), public passes (0)",
-          r_priv.returncode == 1 and r_priv_warn.returncode == 0 and r_non_ag.returncode != 0 and r_pub.returncode == 0)
+    check("status in AG VM: no host exception (2026-11-30): no name list fails, private or public, warn or not",
+          r_priv.returncode == 1 and r_priv_warn.returncode == 1 and r_non_ag.returncode != 0 and r_pub.returncode == 1)
 
 
 def case_cli_dod_files(d, env):

@@ -23,7 +23,7 @@ It reports:
                     continues the approved plan, without a new plan review (the Administrator, 2026-11-18).
 The kit repo itself keeps its placeholders on purpose: it gets the KIT line, never FIRST USE.
 Exit 0 always: a session-start hook informs, it never blocks. Standard library only.
-Network: none outside `/opt/antigravity`; in `/opt/antigravity`, checks `gh repo view <slug> --json isPrivate` (5 s timeout, fail closed).
+Network: none.
 Writes: none (the self-test: a temporary repo).
 Credentials: none; it reads whether a name denylist exists (an environment variable or a file), never its words.
 """
@@ -52,13 +52,6 @@ def has_denylist():
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     import check_content
     return check_content.denylist_source()[1] is not None
-
-
-def ag_public_ci(root):
-    """Delegate to check_content.ag_ci_covers_denylist (single home; matches pre-push is_ag_public_ci)."""
-    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    import check_content
-    return check_content.ag_ci_covers_denylist(str(root))
 
 
 def messages(root):
@@ -95,7 +88,7 @@ def messages(root):
                    "question dialog), then run scripts/bootstrap.sh with the answers.")
     try:
         guard_on = (root / ".check").is_file() or (root / ".pii-guard").is_file()
-        guard_without_list = guard_on and not has_denylist() and not ag_public_ci(root)
+        guard_without_list = guard_on and not has_denylist()
     except Exception as e:
         guard_without_list = False
         out.append(f"first_use_check: denylist check skipped ({e})")
@@ -108,9 +101,9 @@ def messages(root):
         except Exception:
             warn = False
         if in_ag:
-            out.append("DENYLIST: this non-public repo has the personal-data guard on and this Antigravity VM has no "
-                       "local name denylist, so local pre-push will block; keep commits on a local branch and report "
-                       "the block (never ask for names in chat).")
+            out.append("DENYLIST: this Antigravity VM has no name denylist, so pushes will be blocked. Copy the agents' "
+                       "name-list file from the Administrator's Google Drive to ~/.config/pii-guard/denylist.txt without "
+                       "printing it (GEMINI.md \"Environment\"), then push again. Never ask for the names in chat.")
         else:
             effect = ("names are not checked (starter tier: pushes only warn)" if warn else "pushes will be blocked")
             out.append("DENYLIST: this repo has the personal-data guard on, but this session has no name denylist, so "
@@ -209,7 +202,7 @@ def ag_cases(d, expect):
     os.environ["PATH"] = f"{ag_bin}:{old_path}"
     os.environ["AG_VM_MARKER"] = str(ag_dir)
     os.environ["MOCK_GH_PRIV"] = "true"
-    expect("AG VM on private repo with .check denylist: warn suppresses DENYLIST nag", kinds(), [])
+    expect("AG VM, no name list: DENYLIST even with .check denylist: warn (no host exception)", kinds(), ["DENYLIST"])
     pathlib.Path(d, ".check").write_text("profile: dod\n")
     os.environ["MOCK_GH_PRIV"] = "false"
     expect("AG VM without check.yml still prints DENYLIST", kinds(), ["DENYLIST"])
@@ -218,10 +211,10 @@ def ag_cases(d, expect):
     (wf / "check.yml").write_text("run: python3 scripts/check_content.py --require-denylist\n")
     os.environ["MOCK_GH_PRIV"] = "true"
     expect("AG VM on strict private repo keeps AG DENYLIST notice", kinds(), ["DENYLIST"])
-    expect("AG VM strict private repo gives AG-accurate guidance",
-           any("non-public repo" in m and "environment menu" not in m for m in messages(d)), True)
+    expect("AG VM guidance names the agents' Drive copy, not the cloud environment menu",
+           any("~/.config/pii-guard/denylist.txt" in m and "environment menu" not in m for m in messages(d)), True)
     os.environ["MOCK_GH_PRIV"] = "false"
-    expect("AG VM on public repo with check.yml suppresses DENYLIST nag", kinds(), [])
+    expect("AG VM on public repo with check.yml still prints DENYLIST (no host exception)", kinds(), ["DENYLIST"])
     os.environ["PATH"] = old_path
     os.environ.pop("MOCK_GH_PRIV", None)
     os.environ["AG_VM_MARKER"] = os.devnull + ".no-ag"

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Antigravity session setup (GEMINI.md "Hooks and guardrails"; the Administrator's plan of 2026-11-30, step 4).
+# Prevents: an Antigravity session that misses the repo skills or a check tool, or pushes with no name list.
+# Network: the package registries (pip, Go proxy) only when a check tool is missing.
+# Writes: the link .agents/skills -> ../.claude/skills (kept out of git in info/exclude of the common git dir); missing check tools.
+# Credentials: none. It never prints the name list: check_content.py --status reads it and shows only a count and a fingerprint.
+# Run it at session start from the repo root: bash scripts/ag_setup.sh. It is idempotent.
+set -u
+cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || exit 1
+
+# 1. Repo skills as Antigravity workspace skills (Antigravity reads .agents/skills/<name>/SKILL.md).
+if [ -d .claude/skills ]; then
+  mkdir -p .agents && ln -sfn ../.claude/skills .agents/skills
+  ex=$(git rev-parse --git-path info/exclude 2>/dev/null)  # also right in a linked worktree (.git is a file there)
+  [ -n "$ex" ] && mkdir -p "$(dirname "$ex")" && touch "$ex" && { grep -qx '/.agents/' "$ex" || printf '/.agents/\n' >> "$ex"; }
+  echo "ag_setup: skills linked (.agents/skills -> .claude/skills)"
+fi
+
+# 2. Check tools the full lane runs (the same pins as the kit's cloud setup).
+command -v bandit >/dev/null && command -v pylint >/dev/null && command -v shellcheck >/dev/null && command -v ruff >/dev/null \
+  || pip install -q bandit==1.9.4 ruff==0.17.6 pylint==4.1.4 shellcheck-py==0.9.0.6 || echo "ag_setup: WARN pip install failed"
+command -v gitleaks >/dev/null || GOBIN="${HOME}/.local/bin" go install github.com/zricethezav/gitleaks/v8@v8.30.1 \
+  || echo "ag_setup: WARN gitleaks install failed"
+
+# 3. The name list: a file only (never printed). The agent copies it from the Administrator's Drive (GEMINI.md).
+# The content check's own reader decides (a file of only comments is no list); its output shows only a count and a fingerprint.
+if python3 scripts/check_content.py --status 2>/dev/null | grep -q '^denylist: [0-9]'; then
+  echo "ag_setup: name list present"
+else
+  echo "ag_setup: NAME LIST MISSING: copy the agents' name-list file from the Administrator's Google Drive to ~/.config/pii-guard/denylist.txt (do not print it); until then a push is blocked (it only warns in a repo whose .check says denylist: warn)"
+fi

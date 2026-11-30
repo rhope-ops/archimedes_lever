@@ -1040,6 +1040,34 @@ def role_report(root):
                 f"{', '.join(hits[:5])}{' ...' if len(hits) > 5 else ''}"] if hits else []
 
 
+PIN = re.compile(r"archimedes_lever/([0-9a-f]{40})/PREFERENCES\.md")
+
+
+def pin_report(root):
+    """In the kit: GEMINI.md pins the commit that holds the current PREFERENCES.md block, so Gemini never follows an old
+    text (the Administrator, 2026-11-30). A FAIL in the kit names the commit to pin; a project has no such check.
+
+    Args:
+        root: the repo root (a Path).
+
+    Returns:
+        (lines to print, problems): one problem when the pin is missing, unknown or holds another block.
+    """
+    gem, pref = root / "GEMINI.md", root / "PREFERENCES.md"
+    if not is_kit(root) or not gem.is_file() or not pref.is_file():
+        return [], []
+    found = PIN.search(gem.read_text(encoding="utf-8", errors="replace"))
+    block = lambda s: s.split("```markdown", 1)[1].split("```", 1)[0] if "```markdown" in s else ""  # noqa: E731
+    try:
+        pinned = git(root, "show", f"{found.group(1)}:PREFERENCES.md") if found else ""
+    except subprocess.CalledProcessError:
+        pinned = ""
+    if pinned and block(pinned) == block(pref.read_text(encoding="utf-8", errors="replace")):
+        return [], []
+    return [], ["GEMINI.md pins a commit whose PREFERENCES.md block differs from the current one: commit PREFERENCES.md, "
+                "then set both GEMINI.md URLs to that commit (docs/DECISIONS.md, 2026-11-30)"]
+
+
 def caps_of(text):
     """Read KIT_CAPS and the budgets of AUDIT_DEFAULTS from a scripts/check_settings.py text, as literals (never run).
 
@@ -1131,7 +1159,8 @@ def file_report(root):
     warns, problems = tool_report(root)
     rows, found = ratchet_report(root)
     more, role = role_report(root)
-    return rows + warns + more, problems + found + role
+    _, pin = pin_report(root)
+    return rows + warns + more, problems + found + role + pin
 
 
 def last_changes(root):
