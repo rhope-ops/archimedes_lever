@@ -85,7 +85,7 @@ def symbol_pair(inner):
     filled disc then ring (the standard's 1u clear space under the symbol). Fails when there is not exactly one."""
     elems = re.findall(r"<path\b[^>]*?(?:/>|>(?:</path>)?)", inner)
     outline = lambda e: re.sub(r' (?:fill|stroke|stroke-width)="[^"]*"', "", e)  # noqa: E731 (shape without colours)
-    pairs = [(a, b) for a, b in zip(elems, elems[1:])
+    pairs = [(a, b) for a, b in zip(elems, elems[1:], strict=False)
              if 'fill="%s"' % DISC in a and 'fill="%s"' % RING in b and outline(a) == outline(b)]
     if len(pairs) != 1:
         raise ValueError("expected one symbol pair (the same path filled disc, then ring), found %d" % len(pairs))
@@ -288,7 +288,8 @@ def self_test():
     checks = [
         DISC not in usaf and 'fill-opacity="0.75"' in usaf and "#FFCD00" in usaf,
         'fill="#FFFFFF"' in black and 'd="M3 3"' in black and RING not in black and "<mask" not in black,
-        'd="M3 3"' not in white and 'd="M4 4"' not in white and white.count("<g") == white.count("</g>") and 'fill="#FFFFFF" mask="url(#m-t-notext-white)"' in white,
+        'd="M3 3"' not in white and 'd="M4 4"' not in white and white.count("<g") == white.count("</g>"),
+        'fill="#FFFFFF" mask="url(#m-t-notext-white)"' in white,
         'd="M1 1"' not in small and 'r="3.0"' not in small and small.count('d="M2 2"') == 2,
         cream.count('d="M2 2"') == 1 and 'fill="%s"' % RING in cream and 'fill="%s" stroke="%s"' % (DISC, DISC) in cream,
         len(files) == 7,
