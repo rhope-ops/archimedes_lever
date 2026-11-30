@@ -15,4 +15,4 @@ Project copies of the rule, removed in each project's sync pull request: ion "Da
 
 Overlap (MINOR, kept): `scripts/nipr_guard.py` invariant 4 also checks site paths in code files (`PLACEHOLDER_SITE_SLUGS`); it is part of the IMMUTABLE NIPR rule, so its scope stays; `sitepath` covers every file.
 
-debt-check: c2a2ead82ab4
+debt-check: 372ddfe6d394

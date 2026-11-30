@@ -18,7 +18,7 @@ Models and size: Opus lead and fresh Opus reviewers; about 6 pull requests in 5 
 
 Kit "Hard rules":
 
-- **Data boundary.** In a repo with `dod-security: on` or `nipr-safe: on` in `.check`, government data (real files, posts, list items, names, e-mails, IDs, office symbols, site paths, network details) stays in DoD365 and GenAI.mil: never in a repo, a chat, a test, the central log or another place outside them, and no tool writes it across the boundary. Use invented data; a site path is `<site>` in text and `example` in code, and a test that needs more sites uses other invented names. One exception: an e-mail the Administrator sends by hand to their own address for round intake, tooling or learning, with masked values only.
+- **Data boundary.** In a repo with `dod-security: on` or `nipr-safe: on` in `.check`, government data (real files, posts, list items, names, e-mails, IDs, office symbols, site paths, network details) stays in DoD365 and GenAI.mil: never in a repo, a chat, a test, the central log or another place outside them, and no tool writes it across the boundary. Use invented data; a site path is `<site>` in text and `example` in code, and a test that needs more sites uses other invented names. One exception: an e-mail the Administrator sends by hand to their own address for round intake, tooling or learning, with masked values only. An agent that reads such an e-mail uses only its body and never repeats its sender or recipient lines.
 
 ion "Masked output":
 
