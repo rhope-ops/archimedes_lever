@@ -4,6 +4,8 @@ name: checks
 # A private repo skips the pull-request run (Actions minutes; its merge gate is the local full lane, AGENTS.md "Checks"); a manual run still works.
 on:
   pull_request:
+    # edited: a new `Review:` line in the text runs the checks again (2026-11-30)
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,11 +32,6 @@ jobs:
         run: pip install ruff==0.17.6 pylint==4.1.4 shellcheck-py==0.9.0.6
       - name: Kit package (package mode only; else it prints "not used")
         run: scripts/check.sh --kit-install
-      - name: Review record (the pull request text names its review; AGENTS.md "Delivery", 2026-11-30)
-        if: github.event_name == 'pull_request'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: python3 scripts/check_review_record.py
       - name: Repo checks (self-tests, project log in the full tier, project tests)
         run: scripts/check.sh
       - name: Content check of files and commits
@@ -56,3 +53,9 @@ jobs:
           else
             python3 scripts/check_content.py --require-denylist --all
           fi
+      - name: Review record (the pull request text names its review; AGENTS.md "Delivery", 2026-11-30)
+        # Last, and always, so a missing line never stops the content check above.
+        if: always() && github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 scripts/check_review_record.py

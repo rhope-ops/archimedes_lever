@@ -16,7 +16,9 @@ import os
 import re
 import sys
 
-LINE = re.compile(r"(?im)^[ \t>*_-]*review:[*_]*[ \t]*\S")
+LINE = re.compile(r"(?im)^[ \t>*_-]*review[*_]*:[*_]*[ \t]*(?P<rest>\S.*)$")
+FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$")
+PLACEHOLDER = re.compile(r"(?i)^(todo|tbd|<[^>]*>|\.\.\.|-+)\s*$")
 
 
 def has_record(body):
@@ -26,9 +28,11 @@ def has_record(body):
         body: the pull request text (None counts as empty).
 
     Returns:
-        True when one line starts with "Review:" (any case, after list, quote or bold marks) and has text after it.
+        True when one line outside a code fence starts with "Review:" (any case, after list, quote or bold marks)
+        and has real text after it (not empty, "TODO", "TBD", "..." or a <placeholder>).
     """
-    return bool(LINE.search(body or ""))
+    text = FENCE.sub("", body or "")
+    return any(not PLACEHOLDER.match(m.group("rest").strip("*_ \t")) for m in LINE.finditer(text))
 
 
 def self_test():
@@ -40,7 +44,9 @@ def self_test():
     cases = [("Review: reviewer subagent, opus, 0 MAJOR", True), ("## Lane\nC\n\n- Review: none (lane A)", True),
              ("**Review:** fresh, 1 MAJOR fixed", True), ("review: self-review (lane C)", True),
              ("Review:", False), ("Review:   \n", False), ("No review yet", False), ("", False), (None, False),
-             ("The review: was skipped", False)]
+             ("The review: was skipped", False), ("**Review**: opus, 0 MAJOR", True), ("Review: TODO", False),
+             ("Review: <reviewer, model, result>", False), ("```\nReview: fake\n```", False),
+             ("```\nReview: fake\n```\nReview: reviewer, opus, 0 MAJOR", True)]
     for body, want in cases:
         assert has_record(body) is want, f"case {body!r}: want {want}"
     print("REVIEW TEST PASS")

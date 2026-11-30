@@ -18,4 +18,4 @@ Review record (public repos run the pull-request Action): an open pull request w
 
 Branch clean-up: the first run deletes, by the rule, the 11 branches the Administrator approved on 2026-11-30 (kit: 7 `claude/tr-*`, `claude/magical-faraday-o9phhz`; ion: `feat/batch-i2-clean`, `feat/batch-i2-validators-ang-securitytab`, `rhope-ops-patch-1`). It keeps the 5 `claude/token-usage` branches and the branches of open pull requests. A manual run is a dry run by default.
 
-debt-check: 1b955171aafb
+debt-check: c257de80a407
