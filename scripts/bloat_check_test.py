@@ -110,12 +110,23 @@ def generated_block_cases(bloat, root, cfg):
 
 
 def metrics_cases(bloat, root, cfg):
-    """Duplicates, big files, the audit due date by days, and a never-audited repo with no commits."""
+    """Duplicates, big files, the audit due date by days, a date-only last_audit, and a never-audited repo with no commits.
+
+    Args:
+        bloat: the bloat_check module.
+        root: the sample repo root (a Path).
+        cfg: the audit settings of the sample repo.
+
+    Returns:
+        The settings of a never-audited repo, for the next cases.
+    """
     files = bloat.scan_files(root, cfg)
     assert len(bloat.duplicates(root, files)) == 1, "duplicate across files, case and bullets ignored"
     assert [f for f, _ in bloat.big_files(root, files, 2)] == ["big.txt"], "big file"
     assert "days since" in bloat.audit_due(root, cfg, datetime.date(2026, 2, 1)), "due by days"
     assert bloat.audit_due(root, cfg, datetime.date(2026, 1, 5)) == "", "not due"
+    as_text = {**cfg, "last_audit": cfg["last_audit"]["date"]}
+    assert bloat.audit_due(root, as_text, datetime.date(2026, 1, 5)) == "", "a date-only last_audit does not crash"
     never = {**cfg, "last_audit": None}
     assert bloat.audit_due(root, never, datetime.date(2026, 1, 5)) == "never audited", "no commits: due"
     return never
