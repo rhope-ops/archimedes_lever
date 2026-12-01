@@ -20,6 +20,6 @@ Reviewer: `reviewer` subagent, strong tier (opus), fresh context; given only the
 
 Also: the plan put text 3 "after the first sentence"; AGENTS.md has it after the second (the sentence order of the hard rule is unchanged).
 
-Result: MAJOR 3, MINOR 6. The MAJOR findings go to the Administrator before the merge (question of 2026-12-01).
+Result: MAJOR 3, MINOR 6. The MAJOR findings went to the Administrator (question dialog, 2026-12-01). The Administrator approved fix 1 and 2 ("Approve (a) and (b)") and fix 3 ("Drop 'only'"); they are in AGENTS.md "Delivery" and "Decisions" and the deliver lane C row. MINOR 4-9 are recorded only.
 
 rule-conflict-check: 16a453e46db0

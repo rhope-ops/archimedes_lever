@@ -9,4 +9,7 @@ No check, hook or cap is added or made stricter: the lines are rule text only. A
 | kanon, ion, schima, archon, anax, 65-601.Z, 36-3003.Z, SPAR, sofos, icf (kit-synced, as `.check.lock` shows at sync time) | 0 checks. A project rule that says "one worker at a time" or "ask before a CI speed-up" would now conflict; the kit-update pull request searches "Project rules" and names each one | One kit-update pull request per repo, synced from the kit merge commit, all started at the same time |
 | archimedes_lever (kit) | 0 | This pull request |
 
+Fixes of the conflict check (MAJOR 1-3, approved 2026-12-01) change only rule wording, no check: the table above holds.
+
 debt-check: 16a453e46db0
+debt-check: 05a3981f6d80
