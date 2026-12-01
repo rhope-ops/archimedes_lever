@@ -5,13 +5,15 @@ Usage:
     python3 docs/brand/marks/alpha/alpha_master.py --write   # write alpha-fulcrum.svg beside this file
     python3 docs/brand/marks/alpha/alpha_master.py --check   # fail when alpha-fulcrum.svg differs from the drawing
 
-The master follows the Rho family standard v2.14 (Logo Studies canvas, project/standard/rho-family-standard.json): disc
+The master follows the Rho family standard v2.15 (Logo Studies canvas, project/standard/rho-family-standard.json): disc
 r 248, ring r 230, alpha 25u (200 px) tall from the FreeSerif outline, 0.5u outline and 1u clear space, phrase in gold on
 the bottom arc with its lowest ink on r 218. Chosen by the Administrator, 2026-12-01 (tentative): Logo Experiments,
 round 2, G1 with the ember stars removed. scripts/marks.py derives every other version from the file this writes.
-Accepted exceptions to the standard (open until the standard records them; docs/DECISIONS.md, 2026-12-01): the arms swell
-to 2.08u (16.7 px) and taper to 0.29u (2.3 px) at the core (the standard: 1.5u-1.75u, a taper only at a working point); the stars are free slate dots, not
-on a line that ends on r 186; the phrase ends are Core's radials (130 / 50 degrees), not a line of this mark.
+Accepted exceptions, recorded in the Rho family standard v2.15 (accent_parts.alpha; the Administrator, 2026-12-01,
+tentative): the arms swell to 16.7 px (2.08u, rounded; measured 16.671) and taper to 0.29u (2.3 px) at the core (the
+standard: 1.5u-1.75u, a taper only at a working point); the stars are free slate dots, not on a line that ends on r 186,
+with their centres (not their ink) in the band r 118-204; the phrase ends are Core's radials (130 / 50 degrees).
+Independent browser review, 2026-12-01: docs/reviews/2026-12-01-alpha-mark-review.md.
 Inputs: the FreeSerif font (GNU FreeFont, FONT below). Outputs: alpha-fulcrum.svg (--write only).
 Needs: fontTools and numpy (pip install fonttools==4.55.3 numpy==2.5.3) and FreeSerif; a different FreeSerif version can
 change the outlines, so --check then fails.
@@ -41,7 +43,7 @@ ARM_R0, ARM_REND, ARM_STEPS, ARM_WIDTH = 206.0, 40.0, 200, 22.0  # outer and inn
 PHRASE_ZONE = (45.0, 135.0, 166.0)  # no part beyond r 166 between these angles: the phrase's arc stays clear
 STAR_SEED, STAR_DRAWS = 7, 36  # the star field of the approved drawing (the first draw was an ember star, removed)
 STAR_RADII = [1.5, 2, 2, 2.5, 3, 3.5]  # px; drawn with numpy's RandomState so the seed gives the approved positions
-STAR_BAND = (118.0, 204.0)  # stars between these radii
+STAR_BAND = (118.0, 204.0)  # star centres between these radii (ink may reach 1 star radius further)
 RING_R = 230.0  # the ring's centre line: the phrase's end radials are drawn to it (standard text.size_rule)
 INSIDE_R = 229.0  # a point due south just inside the ring: the side of each end radial where the phrase lies
 TAPER_START, TAPER_SPAN, TAPER_POWER, TAPER_CORE = 0.04, 0.92, 0.7, 0.55  # arm width: sin(pi*(start+span*t))**power, then
