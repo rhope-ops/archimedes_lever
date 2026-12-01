@@ -35,4 +35,4 @@ Original: rhope-ops/kanon commit `5426ea8`, `scripts/gov/src/site-common.ps1`, f
 
 - In this folder: `spec.md`, `inputs.json`, `differences.json` (every difference, with input, old and new output).
 - `inputs.json` holds 110 of the 115 inputs. 5 cases (`order-email-before-site`, `order-email-in-site-host`, `mil-with-email`, `long-error-2`, `long-error-3`) are left out of this copy: their invented addresses use tenant-style hosts, which the kit content check blocks. None of the 5 showed a difference.
-- Not in the repo: the 3 rebuilds and the test scripts. They do not meet the kit code standard as written, and editing them would change the record. Where they go is open (the Administrator's decision).
+- Not in the repo: the 3 rebuilds and the test scripts. They do not meet the kit code standard as written, and editing them would change the record. They are in the Administrator's Drive folder Rhope/Tests, file `cleanroom-trials-2026-12-01.zip` (the Administrator, 2026-12-01).
