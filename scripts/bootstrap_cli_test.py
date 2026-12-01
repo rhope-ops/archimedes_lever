@@ -128,6 +128,12 @@ class BootstrapCli(unittest.TestCase):
         self.assertNotIn("{{", agents)
         self.assertIn("the administrator", (self.path / ".claude/skills/deliver/SKILL.md").read_text())
         self.assertTrue((self.path / "README.md").read_text().startswith("# Demo App\n\nA demo."))
+        readme = (self.path / "README.md").read_text()
+        sections = [line for line in readme.splitlines() if line.startswith("### ")]
+        self.assertEqual(sections, ["### 🔺 Summary", "### 🔺 How it works", "### 🔺 Limitations", "### 🔺 Safety", "### 🔺 Files"],
+                         "the README layout of .claude/skills/deliver/SKILL.md Project identity (7)")
+        self.assertIn("> [!NOTE]", readme)
+        self.assertIn("> Have concerns?", readme)
 
     def test_starter_run_removes_kit_files(self):
         """Prove: a starter run deletes the kit-only files and the script itself."""

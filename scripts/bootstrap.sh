@@ -97,7 +97,7 @@ cat > README.md <<EOF
 
 $BS_PURPOSE
 
-**$BS_NAME**
+**One line: who it is for.**
 
 One paragraph: what the project does for the person who uses it.
 
