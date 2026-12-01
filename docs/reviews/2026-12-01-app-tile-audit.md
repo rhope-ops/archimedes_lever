@@ -102,6 +102,14 @@ Steps:
 This is a UI change: show the Administrator the preview before the merge.
 ```
 
+## Correction (2026-12-01, ~10:40 America/Chicago)
+
+The Administrator: "why do you keep saying the tiles are missing? they're in the Logo Studies page. Archon is the only
+one that needs its tiles and i've approved that one for final implementation." The "missing" rows in the repo table above
+mean only that a repo does not hold a copy of that file; the tiles exist in the kit and on Logo Studies. The Ion and
+Schima briefs below are withdrawn. Archon gets its tiles in this session; the Anax engine finding stays open for the
+Administrator.
+
 ## Briefs for the Anax, Ion, Schima and Archon sessions (2026-12-01)
 
 Finding (code reading of rhope-ops/anax 21b7414, not run): the Anax engine takes only `logo` and `logoDark` from an app
