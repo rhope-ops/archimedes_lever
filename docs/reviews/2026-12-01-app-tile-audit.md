@@ -125,6 +125,7 @@ Steps:
 3. Contrast theme for an app: use its logoMark when set, else the current behaviour.
 4. Add a test that builds an app bundle with all 4 keys and checks which shapes each icon size uses.
 5. Release a new engine version and name it in the pull request, so Ion, Schima and Archon can move their lock to it.
+6. docs/engine.md names rho-app-dark.svg and rho-app-light.svg (retired names): change them to rho-app-blue.svg (dark) and rho-app-white.svg (light). After the kit 23.0.0 sync, python3 scripts/tile_check.py must print TILES PASS.
 This changes what users see: show the Administrator the icons at 16, 32 and 256 px before the merge.
 ```
 
@@ -173,3 +174,8 @@ Steps:
 3. In scripts/paste_bundles.json add "logoIcon": "docs/assets/logo/alpha-app-element-blue.svg" and "logoMark": "docs/assets/logo/alpha-app-hc-black.svg". Keep logo (white) and logoDark (blue).
 4. Rebuild the bundles, run scripts/check.sh, and show the taskbar icon in the pull request.
 ```
+
+## Kit guard (kit 23.0.0)
+
+The Administrator chose "Tile map + check" (dialog, 2026-12-01). Fleet debt, fix plan and the Kanon brief:
+[2026-12-01-app-tile-debt.md](2026-12-01-app-tile-debt.md).

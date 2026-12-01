@@ -1,12 +1,23 @@
 {
-  "_about": "Brand marks: one Fulcrum master per mark (drawn on the Logo Studies canvas to the Rho family standard); scripts/marks.py derives every other version. tile_centre: the centre of the symbol's ink box on the 512 px mark grid (from the approved app tiles, 2026-11-29). element_scale: the size of the element tile's mark about the centre (default 1.13 in scripts/marks.py). Sigma's tile_centre is the centre of its bowl (v3, 2026-11-30).",
+  "_about": "Brand marks: one Fulcrum master per mark (drawn on the Logo Studies canvas to the Rho family standard); scripts/marks.py derives every other version. tile_centre: the centre of the symbol's ink box on the 512 px mark grid (from the approved app tiles, 2026-11-29). element_scale: the size of the element tile's mark about the centre (default 1.13 in scripts/marks.py). Sigma's tile_centre is the centre of its bowl (v3, 2026-11-30). repos: the repositories whose own app mark it is. tiles: which tile each place uses; scripts/tile_check.py builds docs/brand/tiles.json from this file and checks every repo against it.",
   "marks": {
-    "core": {"name": "Core", "project": "the kit (family set only)", "tile_centre": [256.0, 256.0]},
-    "rho": {"name": "Rho", "project": "Anax", "tile_centre": [261.4, 256.0]},
-    "gamma": {"name": "Gamma", "project": "Ion (33-332.Z)", "tile_centre": [256.0, 256.0]},
-    "sigma": {"name": "Sigma", "project": "Schima", "tile_centre": [256.2, 254.7], "element_scale": 1.09},
-    "delta": {"name": "Delta", "project": "Kanon (90-161.Z)", "tile_centre": [256.0, 256.0], "element_scale": 0.98},
-    "epsilon": {"name": "Epsilon", "project": "ICF and Sofos", "tile_centre": [256.0, 256.0]},
-    "alpha": {"name": "Alpha", "project": "Archon", "tile_centre": [256.0, 256.0]}
+    "core": {"name": "Core", "project": "the kit (family set only)", "tile_centre": [256.0, 256.0], "repos": ["rhope-ops/archimedes_lever"]},
+    "rho": {"name": "Rho", "project": "Anax", "tile_centre": [261.4, 256.0], "repos": ["rhope-ops/anax"]},
+    "gamma": {"name": "Gamma", "project": "Ion (33-332.Z)", "tile_centre": [256.0, 256.0], "repos": ["rhope-ops/ion"]},
+    "sigma": {"name": "Sigma", "project": "Schima", "tile_centre": [256.2, 254.7], "element_scale": 1.09, "repos": ["rhope-ops/schima"]},
+    "delta": {"name": "Delta", "project": "Kanon (90-161.Z)", "tile_centre": [256.0, 256.0], "element_scale": 0.98, "repos": ["rhope-ops/kanon"]},
+    "epsilon": {"name": "Epsilon", "project": "ICF and Sofos", "tile_centre": [256.0, 256.0], "repos": ["rhope-ops/icf-source", "rhope-ops/sofos-source"]},
+    "alpha": {"name": "Alpha", "project": "Archon", "tile_centre": [256.0, 256.0], "repos": ["rhope-ops/archon"]}
+  },
+  "tiles": {
+    "_about": "Which app tile each place uses (docs/DECISIONS.md \"App logos v3\" and \"High contrast\", 2026-11-30; the Administrator, 2026-12-01: the tile with a white letter is the dark-mode tile and the default icon on the taskbar and shortcuts; the tile with a blue letter is for light mode). Every tile a role names is required in the repo of its mark; a retired name fails the check.",
+    "roles": {
+      "icon": {"tile": "app-element-blue", "use": "the default app icon at 32 px and up: taskbar, shortcuts, desktop icon, a favicon at 32 px and up"},
+      "icon_small": {"tile": "app-blue", "use": "the app icon at 16 and 24 px"},
+      "dark": {"tile": "app-blue", "use": "the band or header tile on a dark background"},
+      "light": {"tile": "app-white", "use": "the band or header tile on a light background"},
+      "contrast": {"tile": "app-hc-black", "use": "a Windows contrast theme (forced-colors); app-hc-white is the same tile with its two colours swapped"}
+    },
+    "retired": ["app-cream", "app-ink", "app-light", "app-dark"]
   }
 }
