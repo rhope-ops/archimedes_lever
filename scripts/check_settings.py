@@ -112,6 +112,9 @@ NAMES_CHECK = re.compile(r"(?<![\w.])\.check(?!\.(?:lock|state)|\w)")
 STATE_PARTS = ("code_standard", "audit", "timings")
 
 
+KIT_ONLY_CHECK_PATHS = ("docs/KIT_HANDOFF.md", "docs/MAINTAINER_RUNBOOK.md", "docs/check-config-schema.md")
+
+
 def read(root, name, ref=None):
     """The bytes of a top-level file in the working tree, or at a git ref; None when it does not exist there."""
     if ref:
@@ -136,7 +139,7 @@ def pairs(data):
     except UnicodeDecodeError:
         raise ValueError(f"{CHECK} is not UTF-8 text: save it as UTF-8") from None
     out = []
-    for raw in text.splitlines():
+    for raw in expand_preset(text.splitlines()):
         line = "".join(c for c in raw if unicodedata.category(c) != "Cf")
         body = re.split(r"(?:^|\s)#", line, maxsplit=1)[0].strip()
         m = SETTING_LINE.match(body)
@@ -334,9 +337,14 @@ def audit_settings(found):
 
 def audit_config(root):
     """What scripts/bloat_check.py works with: the audit settings of `.check`, plus "last_audit" and "timings" from
-    `.check.state.json`. ValueError when a file cannot be read or a line is not valid."""
+    `.check.state.json`. ValueError when a file cannot be read, a line is not valid, or a consumer repo leaks kit paths."""
     not_migrated(root, OLD_AUDIT)
     cfg = audit_settings(pairs(read(root, CHECK)))
+    if (Path(root) / ".check.lock").is_file():
+        for key in ("start_read", "instructions", "ignore"):
+            for val in cfg.get(key, []):
+                if val in KIT_ONLY_CHECK_PATHS:
+                    raise ValueError(f"{CHECK}: leaked kit-only path `{val}` is not allowed in a consumer repo")
     state = load_state(root)
     cfg["last_audit"] = state.get("audit", {}).get("last_audit")
     cfg["timings"] = state.get("timings", {})

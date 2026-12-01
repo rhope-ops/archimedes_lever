@@ -280,31 +280,37 @@ elif [ -f scripts/code_standard.py ]; then
   skip "code standard" "no code standard baseline in .check.state.json: adopt it with python3 scripts/code_standard.py --init (docs/code-standard.md)"
 fi
 
-# Python parse, line length and file size (docs/code-standard.md C4, C10): ruff and pylint, the configs ruff.toml and .pylintrc,
-# the caps from .check. The parse and the line cap fail; the file size only warns. Never a silent pass: a missing linter is a SKIP line.
+# Python parse, line length and file size (docs/code-standard.md C4, C10): ruff and pylint, the configs ruff.toml and .pylintrc
+# (inherited from per-SHA kit cache when absent in a consumer repo), the caps from .check. Never a silent pass.
+ruff_cfg=""; pylint_cfg=""
+[ -f ruff.toml ] && ruff_cfg="ruff.toml"
+[ -f .pylintrc ] && pylint_cfg=".pylintrc"
+if [ -z "$ruff_cfg" ] || [ -z "$pylint_cfg" ]; then
+  _cdir="$(kit_cache_dir 2>/dev/null || true)"
+  [ -z "$ruff_cfg" ] && [ -n "$_cdir" ] && [ -f "$_cdir/archimedes_kit/ruff.toml" ] && ruff_cfg="$_cdir/archimedes_kit/ruff.toml"
+  [ -z "$pylint_cfg" ] && [ -n "$_cdir" ] && [ -f "$_cdir/archimedes_kit/.pylintrc" ] && pylint_cfg="$_cdir/archimedes_kit/.pylintrc"
+fi
 python_lint() {
   local caps cap max files=() long=() f rc=0
   caps=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import check_settings as s; c = s.code_config(".")["caps"]; print(c.get("max_line_chars") or 0, c["max_file_lines"])') || return 1
   read -r cap max <<<"$caps"
-  # The files are the ones the code standard covers (include, exclude, generated). A file with a generated block is out of the line list.
   python3 scripts/code_standard.py --python-files all >"$tmp/lint.all" && python3 scripts/code_standard.py --python-files line >"$tmp/lint.line" || return 1
   while IFS= read -r -d '' f; do files+=("$f"); done <"$tmp/lint.all"
   while IFS= read -r -d '' f; do long+=("$f"); done <"$tmp/lint.line"
   [ "${#files[@]}" -gt 0 ] || return 0
-  # An empty line list must not become "every file": ruff and pylint with no file name lint the whole folder.
   if [ "$cap" != 0 ] && [ "${#long[@]}" -gt 0 ]; then
-    ruff check -q --config ruff.toml --select E501 --line-length "$cap" "${long[@]}" || rc=1
-    pylint -sn -j 0 --rcfile .pylintrc --disable=all --enable=line-too-long --max-line-length "$cap" "${long[@]}" || rc=1
+    ruff check -q --config "$ruff_cfg" --select E501 --line-length "$cap" "${long[@]}" || rc=1
+    pylint -sn -j 0 --rcfile "$pylint_cfg" --disable=all --enable=line-too-long --max-line-length "$cap" "${long[@]}" || rc=1
   fi
-  ruff check -q --config ruff.toml "${files[@]}" || rc=1
-  pylint -sn -j 0 --rcfile .pylintrc --disable=too-many-lines,line-too-long "${files[@]}" || rc=1
+  ruff check -q --config "$ruff_cfg" "${files[@]}" || rc=1
+  pylint -sn -j 0 --rcfile "$pylint_cfg" --disable=too-many-lines,line-too-long "${files[@]}" || rc=1
   if [ -n "$max" ] && [ "$max" != "None" ]; then
-    pylint -sn -j 0 --rcfile .pylintrc --disable=syntax-error,line-too-long --max-module-lines "$max" \
+    pylint -sn -j 0 --rcfile "$pylint_cfg" --disable=syntax-error,line-too-long --max-module-lines "$max" \
       --msg-template='WARN  {path}: {msg}; a warning only (docs/code-standard.md C4)' "${files[@]}" | grep '^WARN ' || true
   fi
   return $rc
 }
-if [ -f ruff.toml ] && [ -f .pylintrc ]; then
+if [ -n "$ruff_cfg" ] && [ -n "$pylint_cfg" ]; then
   if command -v ruff >/dev/null && command -v pylint >/dev/null; then run "python lint" python_lint
   else skip "python lint" "ruff or pylint is missing: pip install ruff==0.17.6 pylint==4.1.4"; fi
 fi

@@ -9,29 +9,48 @@ set -u
 top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "ag_setup: run it inside a repo (no git work tree here)"; exit 1; }
 cd "$top" || exit 1
 
-# 1. Repo skills as Antigravity workspace skills (Antigravity reads .agents/skills/<name>/SKILL.md). A copy, not a link:
-# Antigravity skips symlinked skill folders without a warning (reports of 2026; the Administrator's test, 2026-11-30).
-# It deletes only what it made: a symlink of the earlier version, or a copy with its marker file; never through a linked .agents.
+# 1. Repo & pinned kit skills as Antigravity workspace skills (.agents/skills/<name>/SKILL.md).
+# Copies pinned kit skills from ~/.cache/archimedes-kit/<sha>/ when present (plugin/cached mode, DEC 2a),
+# then overlays repo-local .claude/skills/ (including per-repo PROJECT.md overrides and custom skills).
+# A copy, not a link: Antigravity skips symlinked skill folders without a warning (2026-11-30).
 mark=.agents/skills/.ag_setup_copy
 if [ -L .agents ]; then
   echo "ag_setup: WARN .agents is a symlink; skills not copied"
 elif [ -e .agents/skills ] && [ ! -L .agents/skills ] && [ ! -f "$mark" ]; then
   echo "ag_setup: WARN .agents/skills exists and was not made by this script; skills not copied"
-elif [ -d .claude/skills ]; then
-  mkdir -p .agents && rm -rf .agents/skills && cp -R .claude/skills .agents/skills && : > "$mark"
-  ex=$(git rev-parse --git-path info/exclude 2>/dev/null)  # also right in a linked worktree (.git is a file there)
-  [ -n "$ex" ] && mkdir -p "$(dirname "$ex")" && touch "$ex" && { grep -qx '/.agents/' "$ex" || printf '/.agents/\n' >> "$ex"; }
-  echo "ag_setup: skills copied (.claude/skills -> .agents/skills; run again after a skill changes)"
+else
+  sha=""
+  [ -f .check.lock ] && sha=$(python3 -c 'import json; print(json.load(open(".check.lock")).get("commit",""))' 2>/dev/null || true)
+  cdir="${ARCHIMEDES_KIT_CACHE:-${HOME}/.cache/archimedes-kit}/${sha}"
+  cached_skills=""
+  if [ -n "$sha" ]; then
+    [ -d "$cdir/skills" ] && cached_skills="$cdir/skills"
+    [ -z "$cached_skills" ] && [ -d "$cdir/.claude/skills" ] && cached_skills="$cdir/.claude/skills"
+  fi
+  if [ -n "$cached_skills" ] || [ -d .claude/skills ]; then
+    mkdir -p .agents && rm -rf .agents/skills && mkdir -p .agents/skills
+    [ -n "$cached_skills" ] && cp -R "$cached_skills"/. .agents/skills/
+    [ -d .claude/skills ] && cp -R .claude/skills/. .agents/skills/
+    : > "$mark"
+    ex=$(git rev-parse --git-path info/exclude 2>/dev/null)
+    [ -n "$ex" ] && mkdir -p "$(dirname "$ex")" && touch "$ex" && { grep -qx '/.agents/' "$ex" || printf '/.agents/\n' >> "$ex"; }
+    echo "ag_setup: skills synced to .agents/skills (cached=${cached_skills:-none}, local=.claude/skills)"
+  fi
 fi
 
-# 2. Check tools the full lane runs (the same pins as the kit's cloud setup).
+# 2. Check tools the full lane runs (pins from toolchain.json when present, else Kit v23.0.0 defaults).
+read -r ruff_v pylint_v sc_v bandit_v gl_v < <(python3 -c 'import json, os
+p = "toolchain.json"
+d = json.load(open(p)) if os.path.isfile(p) else {}
+pt = d.get("python_tools", {})
+gl = d.get("go_tools", {}).get("gitleaks", {})
+print(pt.get("ruff","0.17.6"), pt.get("pylint","4.1.4"), pt.get("shellcheck-py","0.9.0.6"), pt.get("bandit","1.9.4"), gl.get("version","8.30.1"))')
 command -v bandit >/dev/null && command -v pylint >/dev/null && command -v shellcheck >/dev/null && command -v ruff >/dev/null \
-  || pip install -q bandit==1.9.4 ruff==0.17.6 pylint==4.1.4 shellcheck-py==0.9.0.6 || echo "ag_setup: WARN pip install failed"
-command -v gitleaks >/dev/null || GOBIN="${HOME}/.local/bin" go install github.com/zricethezav/gitleaks/v8@v8.30.1 \
+  || pip install -q "bandit==$bandit_v" "ruff==$ruff_v" "pylint==$pylint_v" "shellcheck-py==$sc_v" || echo "ag_setup: WARN pip install failed"
+command -v gitleaks >/dev/null || GOBIN="${HOME}/.local/bin" go install "github.com/zricethezav/gitleaks/v8@v$gl_v" \
   || echo "ag_setup: WARN gitleaks install failed"
 
 # 3. The name list: a file only (never printed). The agent copies it from the Administrator's Drive (GEMINI.md).
-# The content check's own reader decides (a file of only comments is no list); its output shows only a count and a fingerprint.
 if python3 scripts/check_content.py --status 2>/dev/null | grep -q '^denylist: [0-9]'; then
   echo "ag_setup: name list present"
 else

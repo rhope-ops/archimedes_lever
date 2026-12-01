@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "kit_version": "23.0.0",
+  "python_tools": {
+    "ruff": "0.17.6",
+    "pylint": "4.1.4",
+    "shellcheck-py": "0.9.0.6",
+    "bandit": "1.9.4"
+  },
+  "go_tools": {
+    "gitleaks": {
+      "module": "github.com/zricethezav/gitleaks/v8",
+      "version": "8.30.1"
+    }
+  },
+  "powershell_tools": {
+    "PSScriptAnalyzer": "1.23.0"
+  },
+  "github_actions": {
+    "actions/checkout": {
+      "sha": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "tag": "v7.0.1"
+    },
+    "actions/setup-python": {
+      "sha": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+      "tag": "v7.1.0"
+    },
+    "github/codeql-action": {
+      "sha": "915412ff23e8b7659517e607487dbeae018f2934",
+      "tag": "v4.39.5"
+    }
+  }
+}
