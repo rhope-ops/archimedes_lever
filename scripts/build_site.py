@@ -41,8 +41,6 @@ import tempfile
 import time
 from pathlib import Path
 
-from check_content_scan import expand_preset  # noqa: E402 - the one place that expands `preset:` in `.check`
-
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = 'scripts/build_site_local.py'
 COMMAND = 'scripts/build_site.py --write'
