@@ -11,8 +11,8 @@ Inputs: docs/brand/marks/marks.json (one entry per mark: name, tile centre) and 
 the master drawn and reviewed on the Logo Studies canvas to the Rho family standard. Only the master is drawn by hand.
 Outputs, beside the master: <mark>-usaf.svg (colour swap), <mark>-black.svg and <mark>-white.svg (one colour; white has no
 phrase), <mark>-small-fulcrum.svg and <mark>-small-usaf.svg (disc, ring and symbol only, for displays under 64 px), and
-<mark>-app-blue.svg and <mark>-app-white.svg (plain letter tiles: blue = 16 and 24 px icons and the dark-mode band, white
-= the light-mode band), and <mark>-app-element-blue.svg and <mark>-app-element-white.svg (the symbol with the mark's own
+<mark>-app-blue.svg and <mark>-app-white.svg (plain letter tiles: blue = 16 and 24 px icons; white = the same on a light
+ground; which tile each place uses: marks.json "tiles"), and <mark>-app-element-blue.svg and <mark>-app-element-white.svg (the symbol with the mark's own
 element and no dots: blue = the default icon at 32 px and up; white = the same on a light ground), and
 <mark>-app-hc-black.svg and <mark>-app-hc-white.svg (the plain letter tile in one colour, for a Windows contrast theme).
 PNG (--png): the full marks at 512 and 1024 px, the small marks at 16, 24, 32 and 48 px, the tiles at 16 to 512 px.

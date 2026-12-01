@@ -10,7 +10,7 @@
     "alpha": {"name": "Alpha", "project": "Archon", "tile_centre": [256.0, 256.0]}
   },
   "tiles": {
-    "_about": "Which app tile each place uses (docs/DECISIONS.md \"App logos v3\" and \"High contrast\", 2026-11-30; the Administrator, 2026-12-01: \"APP-ELEMENT-BLUE: DARK MODE / APP-ELEMENT-WHITE: LIGHT MODE\"; the white-letter tile is also the default icon on the taskbar and shortcuts). A repo holds only the tiles it uses (the full set lives here and on Logo Studies; the Administrator, 2026-12-01); a different copy of a kit tile or a retired name fails the check.",
+    "_about": "Which app tile each place uses (docs/DECISIONS.md \"App logos v3\" and \"High contrast\", 2026-11-30; the Administrator, 2026-12-01: \"APP-ELEMENT-BLUE: DARK MODE / APP-ELEMENT-WHITE: LIGHT MODE\"; app-element-blue is also the default icon on the taskbar and shortcuts at 32 px and up). A repo holds only the tiles it uses (the full set lives here and on Logo Studies; the Administrator, 2026-12-01); a different copy of a kit tile or a retired name fails the check.",
     "roles": {
       "icon": {"tile": "app-element-blue", "use": "the default app icon at 32 px and up: taskbar, shortcuts, desktop icon, a favicon at 32 px and up"},
       "icon_small": {"tile": "app-blue", "use": "the app icon at 16 and 24 px"},
