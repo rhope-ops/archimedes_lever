@@ -40,9 +40,64 @@ Core pair cannot be moved or renamed by the Drive connector (canEdit, canMove an
 Sofos-source header mark: `site/styles/30-components.css` and `site/tests/cosmic-theme.test.mjs` still name the cream tile
 for the light theme (2026-11-30 mapping).
 
-## Fix (open, needs the Administrator)
+## Fix
 
-1. Rebuild `<mark>-svg.zip` (12 SVGs) and `<mark>-png.zip` (64 PNGs) for rho, delta, sigma, gamma and epsilon from the kit,
-   the same layout as the 12-01 alpha and core zips; upload 12 files to the 6 folders above.
-2. Old zips: 12 project zips + 1 old Core pair (14 files) go to Superseded by hand.
-3. Repos: give each app session the missing file names above; Sofos and ICF take the v3 set into docs/brand/.
+Approval: the Administrator's dialog answers, 2026-12-01: "Yes, upload 12", "Same names; you move old", and for the
+repos "give me a prompt for both. they're being handled in AG now". Tile use, in the Administrator's words: "the tile
+with a WHITE letter is for the dark mode background and the default on taskbar/shortcuts. the tile with a BLUE letter
+is for light mode." (Logo Studies › App logos; matches App logos v3: element-blue at 32 px and up, blue at 16 and 24 px.)
+
+1. Done 2026-12-01 ~09:59 America/Chicago: `scripts/marks.py --check` PASS; `scripts/marks.py --png` rendered 448 PNGs;
+   recipe test: the rebuilt alpha and core zips match the 12-01 Drive copies (names, flat layout, SVG bytes; 12/12, 64/64).
+   Uploaded 12 zips (rho, delta, sigma, gamma to their folders; epsilon to ICF and Sofos). Each has 12 SVGs or 64 PNGs,
+   6 tile kinds, app-element-blue and app-white, no cream. Drive sizes match the local files; the Sofos epsilon-svg.zip
+   was downloaded again and its SHA-256 matches.
+2. Open (the Administrator, by hand): move the 12 old 11-30 project zips and the old 11-30 Core pair to each folder's
+   Superseded folder. Each folder now holds 2 files of each name; the old copy is the one dated 30 Nov.
+3. Open: the Sofos and ICF prompts below run in AG. Ion, Schima, Archon and Anax gaps (table above) go to their sessions.
+
+## Prompt for the Sofos session (AG)
+
+```
+Replace the Sofos app tiles with the v3 Epsilon tiles from the kit. The cream tile is retired.
+
+Source (public): https://github.com/rhope-ops/archimedes_lever/tree/main/docs/brand/marks/epsilon
+Also in Drive: Sofos › Brand › epsilon-svg.zip and epsilon-png.zip (the copies dated 1 Dec 2026).
+
+Use:
+- Dark theme header and the 16 and 24 px icons: epsilon-app-blue.svg (white letter on USAF blue).
+- Light theme header: epsilon-app-white.svg (blue letter on white).
+- Default icon at 32 px and up (favicon, taskbar, shortcuts): epsilon-app-element-blue.svg (white letter, yellow element on blue).
+- Windows contrast theme (forced-colors): epsilon-app-hc-black.svg and epsilon-app-hc-white.svg.
+Rule: docs/DECISIONS.md "App logos v3" in rhope-ops/archimedes_lever (the Administrator, 2026-11-30).
+
+Steps:
+1. Copy the 6 epsilon-app-*.svg files byte for byte into docs/brand/. Remove docs/brand/epsilon-app-light.svg (cream) and docs/brand/epsilon-app-dark.svg.
+2. Change the header mark in site/styles/30-components.css and its test in site/tests/cosmic-theme.test.mjs to the mapping above.
+3. Change the favicon in the site build to epsilon-app-element-blue.svg.
+4. Rebuild site/dist, run scripts/check.sh, and show a light and a dark screenshot in the pull request.
+This is a UI change: show the Administrator the preview before the merge.
+```
+
+## Prompt for the ICF session (AG)
+
+```
+Replace the ICF app tiles with the v3 Epsilon tiles from the kit. The cream tile is retired.
+
+Source (public): https://github.com/rhope-ops/archimedes_lever/tree/main/docs/brand/marks/epsilon
+Also in Drive: ICF › Brand › epsilon-svg.zip and epsilon-png.zip (the copies dated 1 Dec 2026).
+
+Use:
+- Dark theme header and the 16 and 24 px icons: epsilon-app-blue.svg (white letter on USAF blue).
+- Light theme header: epsilon-app-white.svg (blue letter on white).
+- Default icon at 32 px and up (favicon, taskbar, shortcuts): epsilon-app-element-blue.svg (white letter, yellow element on blue).
+- Windows contrast theme (forced-colors): epsilon-app-hc-black.svg and epsilon-app-hc-white.svg.
+Rule: docs/DECISIONS.md "App logos v3" in rhope-ops/archimedes_lever (the Administrator, 2026-11-30).
+
+Steps:
+1. Copy the 6 epsilon-app-*.svg files byte for byte into docs/brand/. Remove docs/brand/epsilon-app-light.svg (cream) and docs/brand/epsilon-app-dark.svg.
+2. Find every place that names epsilon-app-light or epsilon-app-dark (styles, tests, build scripts) and change it to the mapping above.
+3. Change the favicon in the site build to epsilon-app-element-blue.svg.
+4. Rebuild the site, run scripts/check.sh, and show a light and a dark screenshot in the pull request.
+This is a UI change: show the Administrator the preview before the merge.
+```
