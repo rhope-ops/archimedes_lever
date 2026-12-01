@@ -6,6 +6,7 @@
     "gamma": {"name": "Gamma", "project": "Ion (33-332.Z)", "tile_centre": [256.0, 256.0]},
     "sigma": {"name": "Sigma", "project": "Schima", "tile_centre": [256.2, 254.7], "element_scale": 1.09},
     "delta": {"name": "Delta", "project": "Kanon (90-161.Z)", "tile_centre": [256.0, 256.0], "element_scale": 0.98},
-    "epsilon": {"name": "Epsilon", "project": "ICF and Sofos", "tile_centre": [256.0, 256.0]}
+    "epsilon": {"name": "Epsilon", "project": "ICF and Sofos", "tile_centre": [256.0, 256.0]},
+    "alpha": {"name": "Alpha", "project": "Archon", "tile_centre": [256.0, 256.0]}
   }
 }
