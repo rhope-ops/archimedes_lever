@@ -116,7 +116,7 @@ printf '%s\n' '{' ' "code_standard": {' '  "debt": {}' ' }' '}' > .check.state.j
 python3 scripts/sync_baseline.py --lock-here  # the kit lock (.check.lock) of the new project
 rm -f -- scripts/sync_baseline.py scripts/sync_merge.py scripts/drift.py scripts/token_log.py scripts/token_log_test.py \
   scripts/drift_test.py scripts/bootstrap_cli_test.py scripts/check_lock_cli_test.py scripts/drift_cli_test.py \
-  scripts/sync_test.py scripts/kit_config.py kit.config.json KIT_VERSION docs/CHANGELOG.md docs/KIT_HANDOFF.md \
+  scripts/sync_test.py scripts/synced_hooks_test.py scripts/kit_config.py kit.config.json KIT_VERSION docs/CHANGELOG.md docs/KIT_HANDOFF.md \
   scripts/kit_package.py pyproject.toml  # the kit package (P3): a project installs it, it does not build it
 # The kit's threat model describes the kit. The DoD group (sync_baseline.DOD_FILES) stays only with `dod-security: on`
 # in .check (fleet v2 DEC 4: opt-in); a project writes its own threat model.

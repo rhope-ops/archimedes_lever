@@ -776,7 +776,7 @@ def plain_words(s):
 def readme_report(root, text):
     """The AGENTS.md "One home" default: README.md exists and opens with the "- Purpose:" value of AGENTS.md.
 
-    Checked only when that value is filled in (empty, or the kit template's {{PURPOSE}}, is not). A missing README.md
+    Checked only when that value is filled in (empty, or the kit template's PURPOSE placeholder, is not). A missing README.md
     (any letter case) is a problem; an opening that does not start with the purpose, as whole words, is a WARN line
     (the rule is enforced in part).
 

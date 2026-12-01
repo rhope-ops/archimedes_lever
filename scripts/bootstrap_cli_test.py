@@ -2,8 +2,8 @@
 
 What it proves: in a copy of the kit (tracked files only) in a temporary git repo, bootstrap fills the placeholders,
 renames the Administrator word, writes README.md, .check.state.json and .check.lock, deletes the kit-only files and itself, and
-leaves a repo whose lock verifies; it refuses a wrong argument count, a bad tier and a bad owner name, and changes nothing
-then. It needs perl and bash, and no network.
+leaves a repo whose lock verifies and whose check needs no kit-only script it deleted; it refuses
+a wrong argument count, a bad tier and a bad owner name, and changes nothing then. It needs perl and bash, and no network.
 Inputs:  none (each case builds a temporary git repo and runs the script by its command line, never by import).
 Outputs: unittest results.
 Run:     python3 -m unittest discover -s scripts -p 'bootstrap_cli_test.py'
@@ -11,7 +11,9 @@ Network: none (the baseline is this checkout, a local folder).
 Writes: temporary folders only.
 Credentials: none.
 """
+import ast
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -30,6 +32,45 @@ def kit_copy(path):
     new_repo(path)
     run(["git", "add", "-A"], path)
     run(GIT + ["commit", "-q", "-m", "template"], path)
+
+
+def deleted_scripts(project):
+    """The kit's tracked files under scripts/ that the bootstrapped project at project no longer has."""
+    names = run(["git", "ls-files", "-z", "scripts"], KIT).stdout.split("\0")
+    return {rel for rel in names if rel and not (project / rel).exists()}
+
+
+def needs_deleted(project, gone):
+    """Each place where the project's full check needs a deleted kit-only script: "file: what".
+
+    Two kinds: a self-test that check.sh runs (its file is present, scripts/check.sh "selftest": an absent file is
+    skipped) and that names a deleted script among its dependencies or in its command; and a remaining Python script
+    that imports a deleted module. Limit: it trusts the dependency lists of check.sh; the run of check.sh itself in a
+    bootstrapped project is the full proof.
+
+    Args:
+        project: the bootstrapped project (a Path).
+        gone: the repo-relative paths of the kit scripts that bootstrap deleted (deleted_scripts).
+
+    Returns:
+        A list of finding lines; empty when the check needs no deleted script.
+    """
+    found = []
+    stems = {Path(g).stem for g in gone if g.endswith(".py")}
+    text = (project / "scripts/check.sh").read_text().replace("\\\n", " ")
+    for line in text.splitlines():
+        m = re.search(r"\bselftest\s+(\S+)\s+(\S+)(.*?)\s--\s(.*)", line.split(" # ")[0])
+        if not m or line.lstrip().startswith("#") or "$" in m.group(2) or not (project / m.group(2)).exists():
+            continue
+        for word in (m.group(3) + " " + m.group(4)).split():
+            if word in gone:
+                found.append(f"scripts/check.sh: self-test {m.group(1)} needs {word}")
+    for f in sorted((project / "scripts").glob("*.py")):
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            mods = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+            found += [f"scripts/{f.name}:{node.lineno}: imports {m}" for m in mods if m.split(".")[0] in stems]
+    return found
 
 
 class BootstrapCli(unittest.TestCase):
@@ -87,12 +128,25 @@ class BootstrapCli(unittest.TestCase):
         """Prove: a starter run deletes the kit-only files and the script itself."""
         self.assertEqual(self.starter().returncode, 0)
         for gone in ("scripts/bootstrap.sh", "scripts/sync_baseline.py", "scripts/drift.py", "KIT_VERSION", "docs/FILES.md", "docs/tools.md",
-                     "scripts/sync_test.py", "scripts/bootstrap_cli_test.py", "docs/threat-model.md",
+                     "scripts/sync_test.py", "scripts/synced_hooks_test.py", "scripts/bootstrap_cli_test.py", "docs/threat-model.md",
                      "scripts/kit_package.py", "pyproject.toml", ".github/workflows/release.yml", "docs/reviews/archive-index.md",
                      "docs/fleet.md", "docs/account-skills", "docs/assets",
                      "SECURITY.md", ".github/dependabot.yml", ".github/workflows/security.yml"):  # DoD group: key off
             self.assertFalse((self.path / gone).exists(), gone)
         self.assertTrue((self.path / "GEMINI.md").is_file(), "GEMINI.md")
+
+    def test_check_needs_no_deleted_kit_script(self):
+        """Prove: in both tiers, the project's full check runs no self-test and imports no script that bootstrap deleted."""
+        for tier in ("starter", "full"):
+            with self.subTest(tier=tier), tempfile.TemporaryDirectory() as d:
+                project = Path(d)
+                kit_copy(project)
+                args = ["Demo App", "org/demo", "A demo.", "the administrator", "UTC", tier]
+                p = run(["bash", "scripts/bootstrap.sh", *args], project)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                gone = deleted_scripts(project)
+                self.assertIn("scripts/sync_baseline.py", gone)  # the scan has kit-only scripts to look for
+                self.assertEqual(needs_deleted(project, gone), [])
 
     def set_dod(self, value):
         """Add a `dod-security:` line to the template's .check and commit it (bootstrap reads the committed tree)."""
