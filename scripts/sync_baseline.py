@@ -155,6 +155,9 @@ MOVED_FILES = [".claude/orchestration.md", ".claude/bloat-audit.md", ".claude/pr
                    "code_standard_ratchet", "code_standard_rules", "code_standard_strict", "code_standard_strict_test",
                    "code_standard_test_docs", "code_standard_test_gate", "fleet_harvest_parse", "log_check_plan",
                    "worker_guard_scan"))]
+# Kit-only scripts that a project must not keep (they run or test the sync tools, which a project does not have):
+# bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand (2026-11-30).
+KIT_ONLY_FILES = ["scripts/synced_hooks_test.py", "scripts/check_sh_test.sh"]
 TIERS = ("starter", "full")
 NO_OWNER_RENAME = {"scripts/sync_baseline.py", "scripts/first_use_check.py", "docs/FIRST_USE.md"}
 OWNER_RE = r"[A-Za-z0-9 ._,()-]+"  # safe inside Python strings, JSON and Markdown
@@ -317,14 +320,15 @@ def check_placeholders(root):
             die(f"{rel} still has template placeholders; run scripts/bootstrap.sh first")
 
 
-def report_leftovers(root, tier, advanced, moved):
-    """List the advanced files a starter project keeps and old copies of moved files, for deletion by hand.
+def report_leftovers(root, tier, advanced, moved, kit_only=()):
+    """List the advanced files a starter project keeps, old copies of moved files and kit-only files, for deletion by hand.
 
     Args:
         root: the project folder.
         tier: the kit tier.
         advanced: the paths of the advanced files (sync_baseline.ADVANCED_FILES).
         moved: the paths that moved or were renamed in the kit (sync_baseline.MOVED_FILES).
+        kit_only: the kit-only paths a project must not keep (sync_baseline.KIT_ONLY_FILES).
     """
     if tier == "starter":
         extra = [f for f in advanced if (root / f).exists()]
@@ -333,6 +337,9 @@ def report_leftovers(root, tier, advanced, moved):
     old = [f for f in moved if (root / f).exists()]
     if old:
         print(f"These files moved or were renamed in the kit; delete the old copies by hand: {', '.join(old)}")
+    old = [f for f in kit_only if (root / f).exists()]
+    if old:
+        print(f"These files are kit-only (they need the sync tools); delete them by hand: {', '.join(old)}")
     old = [f for f in (".pii-guard", ".code-standard.json", ".bloat-audit.json") if (root / f).exists()]
     if old:
         print(f"Old settings files ({', '.join(old)}): run 'python3 scripts/check_settings.py --migrate' (it moves "
@@ -361,7 +368,7 @@ def write_files(base, root, new, changed, kit_files):
     print(f"Written, with the kit lock {check_lock.LOCK} (kit version {version}). Review with 'git diff', then commit and push.")
 
 
-def write_lock(base, root, files, kit_files):
+def write_lock(base, root, files, kit_files, commit=None):
     """Write the kit lock of the project for the kit files among `files`; return the kit version.
 
     Args:
@@ -369,14 +376,35 @@ def write_lock(base, root, files, kit_files):
         root: the project folder.
         files: the paths a sync wrote or planned.
         kit_files: the paths the kit lock covers (sync_baseline.COPY_FILES).
+        commit: the kit commit to record; None: the baseline's HEAD (a sync).
 
     Returns:
         The kit version that the lock records.
     """
     version = (base / "KIT_VERSION").read_text().strip() if (base / "KIT_VERSION").exists() else "unknown"
     check_lock.write(root, check_lock.build(root, [r for r in files if r in kit_files], version,
-                                            baseline_sha(base).split()[0]))
+                                            commit or baseline_sha(base).split()[0]))
     return version
+
+
+def kit_commit_here(root, given=None):
+    """The kit commit of a repo that bootstrap turns into a project; never the project's own commit (2026-11-30).
+
+    Args:
+        root: the repo folder.
+        given: a commit named on the command line (--kit-commit), or None.
+
+    Returns:
+        The full hash of `given`, else of the branch kit-main (docs/FIRST_USE.md step 2), else "unknown" (for example
+        a repo made with GitHub's "Use this template", which has no kit history; the first sync writes the kit commit).
+    """
+    for ref in ([given] if given else []) + ["refs/heads/kit-main"]:
+        try:
+            return git("rev-parse", "--verify", "-q", ref + "^{commit}", cwd=root)
+        except subprocess.CalledProcessError:
+            if ref == given:
+                die(f"--kit-commit {given!r} is not a commit in this repo")
+    return "unknown"
 
 
 def unlocked_kit_files(base, root, new, owner, kit_files, copy_state):
@@ -644,6 +672,8 @@ def parse_args():
     ap.add_argument("--tier", choices=TIERS, help="kit tier (default: the project's - Tier: line, else full)")
     ap.add_argument("--set-tier", choices=TIERS, help="bootstrap only: apply the tier to this repo in place")
     ap.add_argument("--lock-here", action="store_true", help="bootstrap only: write the kit lock for this repo as it is")
+    ap.add_argument("--kit-commit", help="with --lock-here: the kit commit these files came from (default: the branch "
+                    "kit-main of docs/FIRST_USE.md step 2, else unknown)")
     args = ap.parse_args()
     if not args.baseline:
         ap.error("no --baseline given and no \"kit_url\" in kit.config.json (scripts/kit_config.py)")
@@ -759,7 +789,7 @@ def main():
         set_tier(root, args.set_tier)
         return
     if args.lock_here:  # bootstrap: this clone of the kit becomes a project; lock its kit files as they are now
-        write_lock(root, root, COPY_FILES, COPY_FILES)
+        write_lock(root, root, COPY_FILES, COPY_FILES, kit_commit_here(root, args.kit_commit))
         return
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -772,7 +802,7 @@ def main():
         new, tier = planned_files(base, root, args)
         stop_on_changed_kit_files(base, root, new, project_owner(root, args), COPY_FILES, copy_state)
         changed = show_diff(root, new)
-        report_leftovers(root, tier, ADVANCED_FILES, MOVED_FILES)
+        report_leftovers(root, tier, ADVANCED_FILES, MOVED_FILES, KIT_ONLY_FILES)
         for note in COPY_NOTES:
             print(note)
         for matcher in changed_matchers(REPLACED_HOOKS, base / ".claude/settings.json"):

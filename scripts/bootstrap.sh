@@ -7,6 +7,7 @@
 # Time zone: an IANA name for project log times, for example Europe/Berlin or America/New_York (default UTC).
 # Tier (default starter): starter keeps the core rules, hooks and checks, and the name denylist only warns when missing;
 # full adds orchestration, the project log, the bloat audit and the rule tests (scripts/sync_baseline.py ADVANCED_FILES).
+# KIT_COMMIT (optional environment variable): the kit commit for .check.lock; default the branch kit-main, else unknown.
 # The script deletes itself when it finishes. Review the result, then commit and push.
 # Network: none.
 # Writes: the files of this repo: it fills the placeholders, renames the Administrator word, applies the tier, writes README.md,
@@ -39,6 +40,11 @@ cd "$(git rev-parse --show-toplevel)"
 # The dod-security line of .check, read before the first write: a typo must stop the run while the tree is unchanged.
 if ! python3 -c 'import sys; sys.path.insert(0, "scripts"); from build_site import dod_security; dod_security(".")' 2>/dev/null; then
   echo "error: the dod-security line of .check is not 'on' or 'off'; correct it and run bootstrap again" >&2
+  exit 1
+fi
+# KIT_COMMIT (optional, for the kit lock below), also checked before the first write.
+if [ -n "${KIT_COMMIT:-}" ] && ! git rev-parse --verify -q "$KIT_COMMIT^{commit}" >/dev/null; then
+  echo "error: KIT_COMMIT '$KIT_COMMIT' is not a commit in this repo" >&2
   exit 1
 fi
 
@@ -113,10 +119,12 @@ find docs/reviews -mindepth 1 -maxdepth 1 ! -name 'README.md' -exec rm -rf -- {}
 printf '%s\n' '{' ' "code_standard": {' '  "debt": {}' ' }' '}' > .check.state.json
 # Projects do not stay in sync with the kit (the Administrator, 2026-11-13): the sync tools stay in the kit only.
 # The token log hook is installed from the kit by the cloud setup scripts (the Administrator, 2026-11-17).
-python3 scripts/sync_baseline.py --lock-here  # the kit lock (.check.lock) of the new project
-rm -f -- scripts/sync_baseline.py scripts/sync_merge.py scripts/drift.py scripts/token_log.py scripts/token_log_test.py \
+# The kit lock (.check.lock) of the new project. KIT_COMMIT (optional) names the kit commit; else kit-main, else unknown.
+python3 scripts/sync_baseline.py --lock-here ${KIT_COMMIT:+--kit-commit "$KIT_COMMIT"}
+mapfile -t kit_only < <(python3 -c 'import sys; sys.path.insert(0, "scripts"); import sync_baseline as s; print("\n".join(s.KIT_ONLY_FILES))')
+rm -f -- "${kit_only[@]}" scripts/sync_baseline.py scripts/sync_merge.py scripts/drift.py scripts/token_log.py scripts/token_log_test.py \
   scripts/drift_test.py scripts/bootstrap_cli_test.py scripts/check_lock_cli_test.py scripts/drift_cli_test.py \
-  scripts/sync_test.py scripts/synced_hooks_test.py scripts/kit_config.py kit.config.json KIT_VERSION docs/CHANGELOG.md docs/KIT_HANDOFF.md \
+  scripts/sync_test.py scripts/kit_config.py kit.config.json KIT_VERSION docs/CHANGELOG.md docs/KIT_HANDOFF.md \
   scripts/kit_package.py pyproject.toml  # the kit package (P3): a project installs it, it does not build it
 # The kit's threat model describes the kit. The DoD group (sync_baseline.DOD_FILES) stays only with `dod-security: on`
 # in .check (fleet v2 DEC 4: opt-in); a project writes its own threat model.
