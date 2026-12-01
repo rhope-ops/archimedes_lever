@@ -48,24 +48,29 @@ class Sampler(BasePen):
     """Collect points along a glyph outline, 12 per segment (for measuring ink, not for drawing)."""
 
     def __init__(self, glyph_set, steps=12):
+        """Start an empty point list; steps = points per outline segment."""
         super().__init__(glyph_set)
         self.pts, self.steps, self.cur = [], steps, None
 
     def _moveTo(self, pt):
+        """Start a contour at pt."""
         self.cur = pt
         self.pts.append(pt)
 
     def _lineTo(self, pt):
+        """Sample a straight segment to pt."""
         self._curve(lambda t: (self.cur[0] + (pt[0] - self.cur[0]) * t, self.cur[1] + (pt[1] - self.cur[1]) * t))
         self.cur = pt
 
     def _curveToOne(self, p1, p2, p3):
+        """Sample a cubic segment."""
         a = self.cur
         self._curve(lambda t: tuple((1 - t) ** 3 * a[i] + 3 * (1 - t) ** 2 * t * p1[i] + 3 * (1 - t) * t * t * p2[i]
                                     + t ** 3 * p3[i] for i in (0, 1)))
         self.cur = p3
 
     def _qCurveToOne(self, p1, p2):
+        """Sample a quadratic segment."""
         a = self.cur
         self._curve(lambda t: tuple((1 - t) ** 2 * a[i] + 2 * (1 - t) * t * p1[i] + t * t * p2[i] for i in (0, 1)))
         self.cur = p2
@@ -75,7 +80,7 @@ class Sampler(BasePen):
         self.pts += [point_at(i / self.steps) for i in range(1, self.steps + 1)]
 
     def _closePath(self):
-        pass
+        """Close a contour: nothing to add, the outline returns to its start."""
 
 
 def glyph(ch):
@@ -134,7 +139,14 @@ def past_radial(ink, deg):
 
 
 def fit(em):
-    """Return (radius, centre, left gap, right gap) for one size: lowest ink on r 218, centred between the end radials."""
+    """Place the phrase at one size: lowest ink on r 218, centred between the two end radials.
+
+    Args:
+        em: the font size in px per em.
+
+    Returns:
+        (radius, centre angle, left gap, right gap): a gap above 0 means the ink crosses that end radial.
+    """
     radius, centre = 200.0, 90.0
     for _ in range(12):
         _, ink = layout(em, radius, centre)
@@ -149,7 +161,11 @@ def fit(em):
 
 
 def phrase_svg():
-    """Solve the phrase size (bisection) so its ink ends on the two radials; return its gold <g> and the px per em."""
+    """Solve the phrase size by bisection so its ink ends exactly on the two end radials.
+
+    Returns:
+        (the gold <g> of glyph paths, the px per em).
+    """
     low, high = 10.0, 140.0
     for _ in range(36):
         mid = (low + high) / 2
@@ -168,7 +184,11 @@ def phrase_svg():
 
 
 def symbol_svg():
-    """Return alpha's clear-space path (disc colour, 24 px stroke) and the alpha path (cream, 8 px stroke)."""
+    """Draw alpha: 200 px tall, its outline box centred on the grid.
+
+    Returns:
+        The clear-space path (disc colour, 24 px stroke: 0.5u outline + 1u clear space) and the alpha path (cream, 8 px stroke).
+    """
     bounds = BoundsPen(GLYPHS)
     glyph("α").draw(bounds)
     x0, y0, x1, y1 = bounds.bounds
@@ -209,7 +229,14 @@ def filled(points):
 
 
 def arm_svg(spine):
-    """Return one arm as a filled ribbon: widest in the middle, thin at both ends, thinner toward the core."""
+    """Draw one arm as a filled ribbon: widest in the middle, thin at both ends, thinner toward the core.
+
+    Args:
+        spine: the arm's (deg, radius, t) samples from arm().
+
+    Returns:
+        The ember ribbon on its keyline, as SVG.
+    """
     pts = [polar(r, d) for d, r, _ in spine]
     widths = [max(1.0, ARM_WIDTH * math.sin(math.pi * (0.04 + 0.92 * t)) ** 0.7 * (1 - 0.55 * t)) for _, _, t in spine]
     left, right = [], []
@@ -224,7 +251,11 @@ def arm_svg(spine):
 
 
 def stars_svg():
-    """Return the slate stars: seeded draws in the star band, none in the phrase zone; the first draw is not drawn."""
+    """Draw the slate stars: seeded draws in the star band, none in the phrase zone.
+
+    Returns:
+        A slate <g> of star circles (the first draw is skipped: it was the ember star the Administrator removed).
+    """
     rng, stars, drawn = np.random.RandomState(STAR_SEED), [], 0
     while drawn < STAR_DRAWS:
         radius = math.sqrt(rng.uniform(STAR_BAND[0] ** 2, STAR_BAND[1] ** 2))
@@ -250,7 +281,11 @@ def master():
 
 
 def main():
-    """Write or check the master; return the exit code."""
+    """Write the master (--write) or check it (default, --check).
+
+    Returns:
+        The exit code: 0 = written or equal, 1 = the file differs from the drawing.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true", help="write alpha-fulcrum.svg")
     parser.add_argument("--check", action="store_true", help="fail when alpha-fulcrum.svg differs from the drawing")
