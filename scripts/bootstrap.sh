@@ -156,7 +156,7 @@ fi
 
 # The Administrator's preferences template (PREFERENCES.md), the kit's file list (docs/FILES.md) and its tool list (docs/tools.md) live only in the template repo. The kit's license moves next to the docs: the copied scripts
 # stay under it, and the root LICENSE is the project's own choice (docs/FIRST_USE.md, question 6).
-rm -rf -- PREFERENCES.md docs/FILES.md docs/tools.md docs/fleet.md docs/account-skills docs/assets \
+rm -rf -- PREFERENCES.md docs/FILES.md docs/tools.md docs/fleet.md docs/changes docs/account-skills docs/assets \
   docs/brand/social-cards.json docs/brand/marks scripts/social_preview.py scripts/marks.py .github/workflows/release.yml
 # The kit's own review reports and archive describe the kit, not the project; docs/reviews/README.md stays.
 find docs/reviews -mindepth 1 -maxdepth 1 ! -name 'README.md' -exec rm -rf -- {} + 2>/dev/null || true
