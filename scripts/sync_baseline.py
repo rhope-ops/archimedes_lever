@@ -109,6 +109,7 @@ COPY_FILES = ["scripts/session_checkin.sh", "scripts/stop_check.py", "scripts/ch
               "scripts/fulcrum_palette.py", "docs/brand/fulcrum.json", "docs/brand/fulcrum.css", "scripts/build_site.py",
               "scripts/usaf_palette.py", "docs/brand/usaf.json", "docs/brand/usaf.css",
               ".claude/skills/delegate/SKILL.md", ".claude/skills/audit/SKILL.md", ".claude/skills/project-log/SKILL.md",
+              ".claude/skills/cleanroom/SKILL.md",
               ".claude/rule-tests.md", ".github/workflows/check.yml", ".github/workflows/branch-cleanup.yml",
               ".github/workflows/review-record.yml", "GEMINI.md", "scripts/ag_setup.sh",
               ".claude/skills/deliver/SKILL.md", ".claude/skills/personal-data/SKILL.md", ".claude/skills/rule-change/SKILL.md",

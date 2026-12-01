@@ -30,7 +30,7 @@ In Claude Code a PreToolUse hook (`.claude/settings.json`: `scripts/check.sh --h
 Not covered: claude.ai chats (no hooks), a Bash command that builds its payload at run time (a script file, a variable), and tools the matcher in `.claude/settings.json` does not name. For those, scan first: `printf '%s' "$TEXT" | scripts/check.sh --content --stdin --label brief`, or name the file: `scripts/check.sh --content <file>` (a missing or unreadable path fails).
 
 - Commit messages and pushed files are scanned by the pre-push hook; do not scan them again by hand.
-- In code, comments and tests, build a sample address from parts ("jane" + "@" + ...) or use an example.com address; never write one whole.
+- A sample address in code, comments and tests uses a reserved example domain (example.com, .org or .net, or a name under .example, .invalid or .test), which the check allows. Build one from parts ("jane" + "@" + ...) only in a test whose subject is the content check or a masking function and that needs a non-example address: decide that when you write the test, say why in a comment, and never do it after a block ("When it blocks").
 
 ## When it blocks
 
