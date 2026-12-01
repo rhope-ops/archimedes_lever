@@ -89,16 +89,62 @@ if [ "$BS_TIER" = starter ] && [ -f .check ] && ! grep -qx 'denylist: warn' .che
   printf '%s\n' '# Starter tier: a missing name denylist warns instead of blocking. Delete this line to block (full tier default).' 'denylist: warn' >> .check
 fi
 
-log_link=""
-[ -f docs/LOG.md ] && log_link=" Log: [docs/LOG.md](docs/LOG.md)."
+log_row=""
+[ -f docs/LOG.md ] && log_row=$'\n| [docs/LOG.md](docs/LOG.md) | The project log |'
+# README layout: .claude/skills/deliver/SKILL.md "Project identity" (7); the social preview card goes on line 1 once it exists.
 cat > README.md <<EOF
 # $BS_NAME
 
 $BS_PURPOSE
 
-Agents: read [AGENTS.md](AGENTS.md) first. Status: [docs/NEXT_PROMPT.md](docs/NEXT_PROMPT.md). Decisions: [docs/DECISIONS.md](docs/DECISIONS.md).$log_link
+**$BS_NAME**
 
-New to working with AI agents? Read [docs/WORKING_WITH_AGENTS.md](docs/WORKING_WITH_AGENTS.md).
+One paragraph: what the project does for the person who uses it.
+
+> [!NOTE]
+> $BS_NAME is in design. Nothing is built or tested yet.
+
+---
+
+### 🔺 Summary
+
+<table>
+<tr><td><b>Boundary:</b></td><td>what data stays where.</td></tr>
+<tr><td><b>Access:</b></td><td>which account and rights it uses.</td></tr>
+</table>
+
+> Have concerns? Ask $BS_OWNER.
+
+---
+
+### 🔺 How it works
+
+The steps, from start to result.
+
+---
+
+### 🔺 Limitations
+
+| Not done | Why |
+|---|---|
+| - | - |
+
+---
+
+### 🔺 Safety
+
+- What it never does.
+
+---
+
+### 🔺 Files
+
+| File | What it holds |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Rules for every agent on this repo |
+| [docs/NEXT_PROMPT.md](docs/NEXT_PROMPT.md) | Status and next steps |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions and their dates |${log_row}
+| [docs/WORKING_WITH_AGENTS.md](docs/WORKING_WITH_AGENTS.md) | New to AI agents? Start here |
 EOF
 
 present=(); for f in "${files[@]}" README.md; do [ -f "$f" ] && present+=("$f"); done
