@@ -31,7 +31,7 @@ MARKS = ROOT / "docs/brand/marks"
 DISC, RING, ACCENT, DOTS, GOLD = "#15171D", "#F3EEE4", "#E4572E", "#5A5E6A", "#D4AF37"
 USAF = {DISC: "#00308F", RING: "#FFFFFF", ACCENT: "#FFCD00", GOLD: "#FFCD00", DOTS: "#FFFFFF"}
 # Tile palettes (the Administrator, 2026-11-30, universal theme; replaces the cream tile): (background, letter, edge, accent).
-# blue = the default icon and the dark-mode band; white = the light-mode band. The white tile has a thin grey edge so it
+# blue = the 16 and 24 px icon; white = the same on a light ground (roles: marks.json "tiles"). The white tile has a thin grey edge so it
 # shows on a white taskbar or page. The accent colours the mark's own element on the element tiles.
 TILES = {"blue": ("#00308F", "#FFFFFF", None, "#FFCD00"), "white": ("#FFFFFF", "#00308F", "#C9D2DD", "#00539F")}
 TILE_SCALE = 1.92274 * 0.84  # Core's family scale (0.96137 of the 256 grid), 16 % smaller so the symbol has clear space
