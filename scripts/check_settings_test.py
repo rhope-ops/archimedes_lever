@@ -437,7 +437,7 @@ def case_preset(root, _run):
 
 
 def case_preset_v23(root, git):
-    """Kit v23.0.0 presets (dod/web/kit) expand code settings and consumer repos reject leaked kit-only paths.
+    """Kit v24.0.0 presets (dod/web/kit) expand code settings and consumer repos reject leaked kit-only paths.
 
     Args:
         root: a temporary git repo folder.
@@ -503,7 +503,7 @@ class CheckSettingsTest(unittest.TestCase):
         in_repo(case_preset)
 
     def test_preset_v23(self):
-        """Kit v23.0.0 presets (dod/web/kit) and consumer kit-path leak guard."""
+        """Kit v24.0.0 presets (dod/web/kit) and consumer kit-path leak guard."""
         in_repo(case_preset_v23)
 
     def test_migrate_header(self):

@@ -1,5 +1,5 @@
 name: reusable-review-record
-# Reusable PR Review: line check (Kit v23.0.0, DEC 1a).
+# Reusable PR Review: line check (Kit v24.0.0, DEC 1a).
 on:
   workflow_call:
 

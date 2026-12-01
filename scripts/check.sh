@@ -31,6 +31,8 @@
 #      a project's own kinds in scripts/build_site_local.py), when README.md has a `<!-- site:` mark,
 #   5c. the steps a person follows (scripts/check_instructions.py), both lanes, when .check has `audit-instructions:`
 #      lines (else on README.md); a project's own module: scripts/check_instructions_local.py,
+#   5d. the app tiles (scripts/tile_check.py: each tile file is the kit's, the repo of a mark holds every tile a role
+#      names, no retired tile), when docs/brand/tiles.json exists,
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in
 #      .claude/skills/deliver/SKILL.md then guards main).
 # The checks run in parallel: each one works on its own temporary files. CHECK_SERIAL=1 runs them one at a time.
@@ -245,6 +247,7 @@ selftest fleet_harvest scripts/fleet_harvest.py scripts/fleet_harvest_test.py sc
 selftest check_blocks scripts/check_blocks.py .claude/settings.json -- python3 scripts/check_blocks.py --test
 selftest check_lock scripts/check_lock.py -- python3 scripts/check_lock.py --test
 selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs/brand/fulcrum.css -- python3 scripts/fulcrum_palette.py --test
+selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scripts/tile_check.py --test
 selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
 selftest build_site scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/build_site.py --test
 extension build_site_local scripts/build_site_local.py scripts/build_site.py
@@ -371,6 +374,8 @@ kit_package() {
 pkg_mode && run "kit package" kit_package
 # The site page says what the README says (scripts/build_site.py), when README.md has site sections.
 [ -f scripts/build_site.py ] && grep -qs -- '<!-- site:' README.md && run "site from README" python3 scripts/build_site.py --check
+# The app tiles are the kit's current ones (scripts/tile_check.py; docs/brand/tiles.json), when the sync has brought them.
+[ -f scripts/tile_check.py ] && [ -f docs/brand/tiles.json ] && run "app tiles" python3 scripts/tile_check.py
 
 if [ ! -f scripts/log_check.py ]; then
   :  # starter tier: no project log

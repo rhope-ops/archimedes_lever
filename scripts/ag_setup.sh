@@ -38,7 +38,7 @@ else
   fi
 fi
 
-# 2. Check tools the full lane runs (pins from toolchain.json when present, else Kit v23.0.0 defaults).
+# 2. Check tools the full lane runs (pins from toolchain.json when present, else Kit v24.0.0 defaults).
 read -r ruff_v pylint_v sc_v bandit_v gl_v < <(python3 -c 'import json, os
 p = "toolchain.json"
 d = json.load(open(p)) if os.path.isfile(p) else {}

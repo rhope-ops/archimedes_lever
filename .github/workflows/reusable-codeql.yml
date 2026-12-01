@@ -1,5 +1,5 @@
 name: reusable-codeql
-# Reusable CodeQL static analysis workflow (Kit v23.0.0, DEC 1a).
+# Reusable CodeQL static analysis workflow (Kit v24.0.0, DEC 1a).
 on:
   workflow_call:
     inputs:

@@ -202,8 +202,8 @@ def self_test_cache(tmp_dir, ok):
         os.environ["ARCHIMEDES_KIT_CACHE"] = str(pathlib.Path(tmp_dir, "cache"))
         cdir = cache_dir("deadbeef")
         (cdir / "archimedes_kit").mkdir(parents=True)
-        (cdir / "archimedes_kit-23.0.0.dist-info").mkdir(parents=True)
-        (cdir / "archimedes_kit-23.0.0.dist-info/direct_url.json").write_text(
+        (cdir / "archimedes_kit-24.0.0.dist-info").mkdir(parents=True)
+        (cdir / "archimedes_kit-24.0.0.dist-info/direct_url.json").write_text(
             json.dumps({"url": "https://example.invalid/kit", "vcs_info": {"commit_id": "deadbeef"}}))
         ch, cu, cp = cached_installed("deadbeef")
         ok("per-SHA cache resolves commit, url and pkg path",

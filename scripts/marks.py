@@ -11,8 +11,8 @@ Inputs: docs/brand/marks/marks.json (one entry per mark: name, tile centre) and 
 the master drawn and reviewed on the Logo Studies canvas to the Rho family standard. Only the master is drawn by hand.
 Outputs, beside the master: <mark>-usaf.svg (colour swap), <mark>-black.svg and <mark>-white.svg (one colour; white has no
 phrase), <mark>-small-fulcrum.svg and <mark>-small-usaf.svg (disc, ring and symbol only, for displays under 64 px), and
-<mark>-app-blue.svg and <mark>-app-white.svg (plain letter tiles: blue = 16 and 24 px icons and the dark-mode band, white
-= the light-mode band), and <mark>-app-element-blue.svg and <mark>-app-element-white.svg (the symbol with the mark's own
+<mark>-app-blue.svg and <mark>-app-white.svg (plain letter tiles: blue = 16 and 24 px icons; white = the same on a light
+ground; which tile each place uses: marks.json "tiles"), and <mark>-app-element-blue.svg and <mark>-app-element-white.svg (the symbol with the mark's own
 element and no dots: blue = the default icon at 32 px and up; white = the same on a light ground), and
 <mark>-app-hc-black.svg and <mark>-app-hc-white.svg (the plain letter tile in one colour, for a Windows contrast theme).
 PNG (--png): the full marks at 512 and 1024 px, the small marks at 16, 24, 32 and 48 px, the tiles at 16 to 512 px.
@@ -31,7 +31,7 @@ MARKS = ROOT / "docs/brand/marks"
 DISC, RING, ACCENT, DOTS, GOLD = "#15171D", "#F3EEE4", "#E4572E", "#5A5E6A", "#D4AF37"
 USAF = {DISC: "#00308F", RING: "#FFFFFF", ACCENT: "#FFCD00", GOLD: "#FFCD00", DOTS: "#FFFFFF"}
 # Tile palettes (the Administrator, 2026-11-30, universal theme; replaces the cream tile): (background, letter, edge, accent).
-# blue = the default icon and the dark-mode band; white = the light-mode band. The white tile has a thin grey edge so it
+# blue = the 16 and 24 px icon; white = the same on a light ground (roles: marks.json "tiles"). The white tile has a thin grey edge so it
 # shows on a white taskbar or page. The accent colours the mark's own element on the element tiles.
 TILES = {"blue": ("#00308F", "#FFFFFF", None, "#FFCD00"), "white": ("#FFFFFF", "#00308F", "#C9D2DD", "#00539F")}
 TILE_SCALE = 1.92274 * 0.84  # Core's family scale (0.96137 of the 256 grid), 16 % smaller so the symbol has clear space

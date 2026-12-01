@@ -106,6 +106,7 @@ COPY_FILES = ["scripts/kit", "scripts/session_checkin.sh", "scripts/stop_check.p
               "docs/code-standard.md", "scripts/git-hooks/pre-push",
               "docs/brand/fulcrum.json", "docs/brand/fulcrum.css",
               "docs/brand/usaf.json", "docs/brand/usaf.css",
+              "scripts/tile_check.py", "docs/brand/tiles.json",
               ".claude/skills/delegate/SKILL.md", ".claude/skills/audit/SKILL.md", ".claude/skills/project-log/SKILL.md",
               ".claude/skills/cleanroom/SKILL.md",
               ".claude/rule-tests.md", ".github/workflows/check.yml", ".github/workflows/branch-cleanup.yml",
@@ -154,7 +155,7 @@ MOVED_FILES = [".claude/orchestration.md", ".claude/bloat-audit.md", ".claude/pr
                    "code_standard_ratchet", "code_standard_rules", "code_standard_strict", "code_standard_strict_test",
                    "code_standard_test_docs", "code_standard_test_gate", "fleet_harvest_parse", "log_check_plan",
                    "worker_guard_scan"))]
-# Kit-only scripts that a project must not keep (Kit v23.0.0 DEC 1a: kit self-tests and kit-only utilities stay in the kit):
+# Kit-only scripts that a project must not keep (Kit v24.0.0 DEC 1a: kit self-tests and kit-only utilities stay in the kit):
 # bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand.
 KIT_ONLY_FILES = [
     "scripts/synced_hooks_test.py", "scripts/check_sh_test.sh", "scripts/worker_guard_scan_samples.json",

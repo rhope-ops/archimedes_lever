@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Thin cached runner shim for archimedes-kit (Kit v23.0.0, DEC 1a).
+# Thin cached runner shim for archimedes-kit (Kit v24.0.0, DEC 1a).
 # Installs pinned archimedes-kit into ~/.cache/archimedes-kit/<sha>/ (isolated per-SHA cache; zero global pip collisions)
 # and dispatches kit tools (e.g., `scripts/kit token_log ...`, `scripts/kit --verify`, `scripts/kit --install`).
 set -euo pipefail

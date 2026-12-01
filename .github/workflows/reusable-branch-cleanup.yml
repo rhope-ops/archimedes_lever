@@ -1,5 +1,5 @@
 name: reusable-branch-cleanup
-# Reusable stale branch cleanup workflow (Kit v23.0.0, DEC 1a).
+# Reusable stale branch cleanup workflow (Kit v24.0.0, DEC 1a).
 on:
   workflow_call:
     inputs:

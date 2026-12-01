@@ -1,5 +1,5 @@
 name: reusable-check
-# Reusable repo checks + content check workflow (Kit v23.0.0, DEC 1a).
+# Reusable repo checks + content check workflow (Kit v24.0.0, DEC 1a).
 # Consumer repos call this via an 8-line caller with `secrets: inherit` pinned to @<sha>.
 on:
   workflow_call:
