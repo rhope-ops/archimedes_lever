@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Check that the README links each gov-device paste script as one raw .txt link, and that no step file links another.
+
+Usage:
+    python3 scripts/readme_script_check.py [FOLDER]   # check a repo (scripts/check.sh "readme scripts"); default: this repo
+    python3 scripts/readme_script_check.py --test     # self-test; prints README SCRIPTS TEST PASS
+
+Inputs: `.check` of the repo, README.md, go.md (when it exists) and the files that the `audit-instructions:` lines of
+`.check` name. The check is on only when `.check` has a line `readme-scripts: <N>` (N is 1 or more); with no such line it
+prints a SKIP line and exits 0.
+Rule (the Administrator, 2026-12-01): the README front page links each gov paste script as a raw
+`https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>.txt` link, and that link is the latest working version of the
+script (a version in testing counts). A repo has N such links (1 unless its project sets another count). go.md and the other
+step files never link a raw .txt script that the README does not link.
+Checks: (1) README.md holds N distinct raw .txt paths; (2) each raw .txt link in go.md and in the `audit-instructions:` files
+(Markdown and HTML only; not README.md) is a path of the README; (3) each path of the README that names this repo (the
+`origin` remote; all of them when there is no remote) exists in the working tree.
+Outputs: one line per finding as `file:line: text`, then `README SCRIPTS PASS` (exit 0) or `README SCRIPTS FAIL: <n> findings` (exit 1).
+Prevents: a README that lists old scripts, or a current round that only go.md links (2026-12-01: ion README had 4 .txt links
+and the current round was linked only from go.md; schima had 3).
+Network: none.
+Writes: nothing (the self-test: temporary folders).
+Credentials: none.
+"""
+import argparse
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+KEY = re.compile(r"^\s*readme-scripts\s*:\s*(\S*)\s*$")
+INSTRUCTIONS = re.compile(r"^\s*audit-instructions\s*:\s*(\S+)\s*$")
+# A raw link: owner, repo, ref (one folder name), then the path of a .txt file (a query or fragment is not part of it).
+RAW = re.compile(r"https://raw\.githubusercontent\.com/([^/\s\"'<>()\[\]]+)/([^/\s\"'<>()\[\]]+)/([^/\s\"'<>()\[\]]+)/"
+                 r"([^\s\"'<>()\[\]?#]+?\.txt)", re.IGNORECASE)
+STEP_SUFFIXES = (".md", ".markdown", ".html", ".htm")
+
+
+def read_settings(root):
+    """Read the two kinds of `.check` lines this check uses.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        (count, globs): count is the N of `readme-scripts:` or None when the line is missing; globs are the
+        `audit-instructions:` values. Raises ValueError for a count that is not a whole number of 1 or more, or a repeated line.
+    """
+    count, globs = None, []
+    path = root / ".check"
+    for line in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else []):
+        key, step = KEY.match(line), INSTRUCTIONS.match(line)
+        if key:
+            if count is not None or not key.group(1).isdigit() or int(key.group(1)) < 1:
+                raise ValueError(".check: `readme-scripts:` takes one line with a whole number of 1 or more")
+            count = int(key.group(1))
+        elif step:
+            globs.append(step.group(1))
+    return count, globs
+
+
+def raw_links(path):
+    """Return the raw .txt links of a file as (line, "owner/repo/path") pairs, in file order (the ref is dropped)."""
+    out = []
+    for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        out += [(n, "%s/%s/%s" % (m.group(1), m.group(2), m.group(4))) for m in RAW.finditer(line)]
+    return out
+
+
+def this_repo(root):
+    """Return `owner/repo` of the `origin` remote, or None when there is none (the self-test, a clone with no remote)."""
+    res = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True, check=False)
+    m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$", res.stdout.strip())
+    return m.group(1) if m else None
+
+
+def step_files(root, globs):
+    """Return the step files to read: go.md and the files of the `audit-instructions:` globs, without README.md.
+
+    Args:
+        root: the repo folder.
+        globs: the `audit-instructions:` values.
+
+    Returns:
+        A sorted list of paths: Markdown and HTML files only.
+    """
+    found = {root / "go.md"} if (root / "go.md").is_file() else set()
+    for pattern in globs:
+        found.update(p for p in root.glob(pattern) if p.is_file())
+    readme = root / "README.md"
+    return sorted(p for p in found if p != readme and p.suffix.lower() in STEP_SUFFIXES)
+
+
+def check(root):
+    """Run every check on the repo.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        (count, findings): count is the N of `.check` (None: the check is off); findings are `file:line: text` lines.
+    """
+    count, globs = read_settings(root)
+    if count is None:
+        return None, []
+    readme = root / "README.md"
+    if not readme.is_file():
+        return count, ["README.md:1: missing: the README links the paste scripts"]
+    links = raw_links(readme)
+    allowed = {link for _, link in links}
+    out = []
+    if len(allowed) != count:
+        out.append("README.md:%d: %d distinct raw .txt links, the rule is %d: link only the latest working script of each paste"
+                   % (links[0][0] if links else 1, len(allowed), count))
+    repo = this_repo(root)
+    for n, link in links:
+        owner, name, rel = link.split("/", 2)
+        if (repo is None or ("%s/%s" % (owner, name)).lower() == repo.lower()) and not (root / rel).is_file():
+            out.append("README.md:%d: %s is linked but is not in the repo" % (n, rel))
+    for path in step_files(root, globs):
+        out += ["%s:%d: raw .txt link %s is not on the README: link it there, or remove it here"
+                % (path.relative_to(root).as_posix(), n, link.split("/", 2)[2]) for n, link in raw_links(path) if link not in allowed]
+    return count, out
+
+
+def make_repo(root, check_text, files):
+    """Write a sample repo into a folder (self-test helper).
+
+    Args:
+        root: the folder.
+        check_text: the text of `.check`.
+        files: a dict of relative path to text.
+    """
+    (root / ".check").write_text(check_text, encoding="utf-8")
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+
+
+def self_test():
+    """Prove each finding and each non-finding in temporary folders with invented data.
+
+    Returns:
+        The exit code: 0 when every case passes.
+    """
+    base = "https://raw.githubusercontent.com/example-org/sample/main/"
+    one = "Paste [the script](%sSample-script.txt)\n" % base
+    cases = []
+    with tempfile.TemporaryDirectory() as tmp:
+        def run(name, check_text, files):
+            """Build a sample repo and return the (count, findings) of the check."""
+            root = pathlib.Path(tmp) / name
+            root.mkdir()
+            make_repo(root, check_text, files)
+            return check(root)
+
+        cases.append(run("off", "", {"README.md": one * 3})[0] is None)
+        count, found = run("pass", "readme-scripts: 1\naudit-instructions: docs/*.md\n",
+                           {"README.md": one + one, "Sample-script.txt": "x", "go.md": one, "docs/a.md": "1. Open it.\n"})
+        cases.append(count == 1 and found == [])
+        found = run("many", "readme-scripts: 1\n", {"README.md": one + one.replace("Sample", "Old"), "Sample-script.txt": "x",
+                                                    "Old-script.txt": "x"})[1]
+        cases.append(len(found) == 1 and "2 distinct" in found[0])
+        found = run("step", "readme-scripts: 1\naudit-instructions: docs/*.md\naudit-instructions: docs/*.png\n",
+                    {"README.md": one, "Sample-script.txt": "x", "Round-r2.txt": "x",
+                     "go.md": '<a href="%sRound-r2.txt?x=1">r2</a>' % base, "docs/a.md": "see %sRound-r2.txt\n" % base,
+                     "docs/b.png": "%sRound-r2.txt" % base})[1]
+        cases.append(len(found) == 2 and found[0].startswith("docs/a.md:1:") and found[1].startswith("go.md:1:"))
+        found = run("missing", "readme-scripts: 1\n", {"README.md": one})[1]
+        cases.append(len(found) == 1 and "not in the repo" in found[0])
+        cases.append(run("count2", "readme-scripts: 2\n", {"README.md": one + one.replace("Sample", "Two"),
+                                                          "Sample-script.txt": "x", "Two-script.txt": "x"})[1] == [])
+        try:
+            run("bad", "readme-scripts: 0\n", {"README.md": one})
+            cases.append(False)
+        except ValueError:
+            cases.append(True)
+    print("README SCRIPTS TEST %s" % ("PASS" if all(cases) else "FAIL %s" % cases))
+    return 0 if all(cases) else 1
+
+
+def main():
+    """Parse the command line and run the chosen step.
+
+    Returns:
+        The exit code: 0 on a pass or a skip, 1 on a finding.
+    """
+    ap = argparse.ArgumentParser(description="Check the raw .txt script links of the README and the step files.")
+    ap.add_argument("folder", nargs="?", default=str(ROOT), help="the repo folder (default: this repo)")
+    ap.add_argument("--test", action="store_true", help="run the self-test")
+    args = ap.parse_args()
+    if args.test:
+        return self_test()
+    try:
+        count, found = check(pathlib.Path(args.folder).resolve())
+    except ValueError as err:
+        print("README SCRIPTS FAIL: %s" % err)
+        return 1
+    if count is None:
+        print("README SCRIPTS SKIP: .check has no `readme-scripts:` line")
+        return 0
+    print("\n".join(found + ["README SCRIPTS PASS" if not found else "README SCRIPTS FAIL: %d findings" % len(found)]))
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
