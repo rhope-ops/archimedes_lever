@@ -7,6 +7,7 @@
 # Time zone: an IANA name for project log times, for example Europe/Berlin or America/New_York (default UTC).
 # Tier (default starter): starter keeps the core rules, hooks and checks, and the name denylist only warns when missing;
 # full adds orchestration, the project log, the bloat audit and the rule tests (scripts/sync_baseline.py ADVANCED_FILES).
+# KIT_COMMIT (optional environment variable): the kit commit for .check.lock; default the branch kit-main, else unknown.
 # The script deletes itself when it finishes. Review the result, then commit and push.
 # Network: none.
 # Writes: the files of this repo: it fills the placeholders, renames the Administrator word, applies the tier, writes README.md,

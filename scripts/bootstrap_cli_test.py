@@ -160,6 +160,13 @@ class BootstrapCli(unittest.TestCase):
                 self.assertIn("scripts/sync_baseline.py", gone)  # the scan has kit-only scripts to look for
                 self.assertEqual(needs_deleted(project, gone), [])
 
+    def test_check_self_test_says_kit_only(self):
+        """Prove: in a project (no check_sh_test.sh), scripts/check.sh --test says it is kit only and exits 0."""
+        self.assertEqual(self.starter().returncode, 0)
+        p = run(["bash", "scripts/check.sh", "--test"], self.path)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("kit only", p.stdout)
+
     def lock_commit(self):
         """The "commit" that .check.lock of the project records."""
         return json.loads((self.path / ".check.lock").read_text())["commit"]
