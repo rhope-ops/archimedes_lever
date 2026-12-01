@@ -85,19 +85,31 @@ def max_bytes_of(allow):
     return MAX_BYTES
 
 
-PRESETS = {"dod": ("profile: dod", "dod-security: on", "nipr-safe: on", "usaf.dps.mil")}  # `preset: <name>` = these lines
+PRESETS = {
+    "dod": ("profile: dod", "dod-security: on", "nipr-safe: on", "usaf.dps.mil",
+            "code-c1-safety: on", "code-strict-gate: on", "code-c2: full", "code-max-line-chars: 200"),
+    "web": ("profile: minimum", "dod-security: off", "nipr-safe: off", "code-c2: lean"),
+    "kit": ("profile: minimum", "code-c2: full"),
+}  # `preset: <name>` expands to these lines; an explicit line for any key wins
 PRESET_LINE = re.compile(r"(?i)^preset\s*:\s*(.*)$")
 PRESET_LIKE = re.compile(r"(?i)^preset(?![A-Za-z0-9._/-])")  # a misspelt preset line ("preset dod", "preset=dod") also fails
 UNKNOWN_PRESET = "profile: <unknown or repeated preset line>"  # load_allow adds it; it reads as an unknown tier line
-_PRESET_KEYS = (re.compile(r"(?i)^dod-security\s*:"), re.compile(r"(?i)^nipr-safe\s*:"))
+
+
+def _preset_key(line):
+    """Normalized key name for a preset-supplied setting line, or None for an allow value."""
+    if is_tier_line(line):
+        return "profile"
+    m = re.match(r"(?i)^([a-z0-9-]+)\s*:", line)
+    return m.group(1).lower() if m else None
 
 
 def expand_preset(lines):
     """Replace a `preset: <name>` line of the settings file with the lines it stands for (PRESETS). The one place
     that expands a preset: every reader of `.check` calls it before it parses a line.
 
-    An explicit line wins: a key the file sets itself (a tier line, `dod-security:`, `nipr-safe:`) is not added
-    from the preset, so `preset: dod` then `dod-security: off` turns that one off, and a key still has one line.
+    An explicit line wins: a key the file sets itself (a tier line, `dod-security:`, `nipr-safe:`, `code-*`) is not
+    added from the preset, so `preset: dod` then `dod-security: off` turns that one off, and a key still has one line.
     A file with no preset line comes back unchanged.
 
     Args:
@@ -118,8 +130,8 @@ def expand_preset(lines):
     if len(found) > 1 or names[0] is None or names[0].strip().lower() not in PRESETS:
         raise ValueError("`preset:` takes one line with a known name: " + ", ".join(sorted(PRESETS)))
     rest = [b for i, b in enumerate(body) if i != found[0][0]]
-    own = [any(is_tier_line(b) for b in rest)] + [any(k.match(b) for b in rest) for k in _PRESET_KEYS]
-    given = [ln for i, ln in enumerate(PRESETS[names[0].strip().lower()]) if i >= len(own) or not own[i]]
+    own_keys = {_preset_key(b) for b in rest} - {None}
+    given = [ln for ln in PRESETS[names[0].strip().lower()] if _preset_key(ln) not in own_keys]
     out = list(lines)
     out[found[0][0]:found[0][0] + 1] = given
     return out

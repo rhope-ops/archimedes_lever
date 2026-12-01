@@ -70,7 +70,6 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from build_site import dod_security  # noqa: E402 - scripts/build_site.py: the reader of `dod-security:`
 from check_content_scan import UNKNOWN_PROFILE, expand_preset, load_allow, profile_of  # noqa: E402 - the content-check tier
 
 CHECK = ".check"
@@ -112,6 +111,9 @@ NAMES_CHECK = re.compile(r"(?<![\w.])\.check(?!\.(?:lock|state)|\w)")
 STATE_PARTS = ("code_standard", "audit", "timings")
 
 
+KIT_ONLY_CHECK_PATHS = ("docs/KIT_HANDOFF.md", "docs/MAINTAINER_RUNBOOK.md", "docs/check-config-schema.md")
+
+
 def read(root, name, ref=None):
     """The bytes of a top-level file in the working tree, or at a git ref; None when it does not exist there."""
     if ref:
@@ -136,7 +138,7 @@ def pairs(data):
     except UnicodeDecodeError:
         raise ValueError(f"{CHECK} is not UTF-8 text: save it as UTF-8") from None
     out = []
-    for raw in text.splitlines():
+    for raw in expand_preset(text.splitlines()):
         line = "".join(c for c in raw if unicodedata.category(c) != "Cf")
         body = re.split(r"(?:^|\s)#", line, maxsplit=1)[0].strip()
         m = SETTING_LINE.match(body)
@@ -200,6 +202,26 @@ def not_migrated(root, name):
     if (Path(root) / name).is_file():
         raise ValueError(f"{name} is the old layout: run `{MIGRATE}` (it moves the settings into {CHECK} and the "
                          f"state into {STATE})")
+
+
+def dod_security(root, ref=None):
+    """True when `.check` of root has `dod-security: on` (or `preset: dod` and no `dod-security: off`); else False.
+
+    Args:
+        root: the repository folder that holds `.check`.
+        ref: optional git ref to read `.check` from.
+    Returns:
+        True only for `dod-security: on`.
+    Raises:
+        ValueError: for any other value, a second line or an unknown `preset:` (fail closed).
+    """
+    data = read(root, CHECK, ref)
+    text = data.decode("utf-8-sig", "replace") if data is not None else ""
+    found = [re.match(r"(?i)^dod-security\s*:\s*(.*)$", line.strip()) for line in expand_preset(text.splitlines())]
+    values = [m.group(1) for m in found if m]
+    if len(values) > 1 or any(v not in ("on", "off") for v in values):
+        raise ValueError(f"{CHECK}: `dod-security:` takes one line, `on` or `off`")
+    return values == ["on"]
 
 
 def nipr_safe(root, ref=None):
@@ -334,9 +356,22 @@ def audit_settings(found):
 
 def audit_config(root):
     """What scripts/bloat_check.py works with: the audit settings of `.check`, plus "last_audit" and "timings" from
-    `.check.state.json`. ValueError when a file cannot be read or a line is not valid."""
+    `.check.state.json`.
+
+    Args:
+        root: the repository root folder.
+    Returns:
+        The merged audit settings dictionary.
+    Raises:
+        ValueError: when a file cannot be read, a line is not valid, or a consumer repo leaks kit-only paths.
+    """
     not_migrated(root, OLD_AUDIT)
     cfg = audit_settings(pairs(read(root, CHECK)))
+    if (Path(root) / ".check.lock").is_file():
+        for key in ("start_read", "instructions", "ignore"):
+            for val in cfg.get(key, []):
+                if val in KIT_ONLY_CHECK_PATHS:
+                    raise ValueError(f"{CHECK}: leaked kit-only path `{val}` is not allowed in a consumer repo")
     state = load_state(root)
     cfg["last_audit"] = state.get("audit", {}).get("last_audit")
     cfg["timings"] = state.get("timings", {})

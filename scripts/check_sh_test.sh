@@ -184,28 +184,41 @@ printf '%s\n' '{"commit": "c0ffee", "kit_url": "https://example.invalid/kit", "f
 mkdir -p "$t/pkgbin"; printf '#!/bin/sh\necho "KIT PACKAGE PASS: $*"\n' > "$t/pkgbin/archimedes-kit"; chmod +x "$t/pkgbin/archimedes-kit"
 ok "package mode runs the package's verify" "$(cd "$t/r" && PATH="$t/pkgbin:$PATH" bash scripts/check.sh 2>&1 | grep -c '^PASS  kit package')" 1
 # --kit-install under PEP 668: a fake python3 whose pip refuses the system Python (or fails with $PIPERR).
-mkdir -p "$t/pep668"
+mkdir -p "$t/pep668" "$t/kitcache"
 cat >"$t/pep668/python3" <<EOF
 #!/bin/sh
 case "\$*" in
-*"-m pip install"*) echo "\$*" >>"$t/pip.log"; case "\$*" in *--user*) exit 0;; esac
+*"-m pip install"*) echo "\$*" >>"$t/pip.log"; case "\$*" in *--break-system-packages*) exit 0;; esac
   echo "error: \${PIPERR:-externally-managed-environment}" >&2; exit 1;;
 *"-m archimedes_kit.kit_package"*) shift 2; echo "KIT PACKAGE PASS: module \$*"; exit 0;;
 esac
 exec $(command -v python3) "\$@"
 EOF
 chmod +x "$t/pep668/python3"; nokit="$t/pep668:$(dirname "$(command -v git)"):/usr/bin:/bin"  # no archimedes-kit command
-out="$(cd "$t/r" && PATH="$nokit" bash scripts/check.sh --kit-install 2>&1)"
-ok "--kit-install: pip refused by PEP 668 makes a user install" "$(grep -c -- '--user --break-system-packages' "$t/pip.log")" 1
+out="$(cd "$t/r" && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" bash scripts/check.sh --kit-install 2>&1)"
+ok "--kit-install: pip refused by PEP 668 retries with --break-system-packages into per-SHA cache" "$(grep -c -- '--break-system-packages --target' "$t/pip.log")" 1
 ok "--kit-install: with no archimedes-kit command the package module writes the scripts" \
   "$(printf '%s\n' "$out" | grep -c '^KIT PACKAGE PASS: module --install$')" 1
 ok "the package step finds the package module with no archimedes-kit command" \
-  "$(cd "$t/r" && PATH="$nokit" bash scripts/check.sh 2>&1 | grep -c '^PASS  kit package')" 1
-rm "$t/pip.log"; out="$(cd "$t/r" && PIPERR="no network" PATH="$nokit" bash scripts/check.sh --kit-install 2>&1; echo "rc=$?")"
-ok "--kit-install: another pip error fails, shows it and makes no user install" "$(printf '%s\n' "$out" | grep -c -e '^error: no network$' -e '^rc=1$')$(grep -c -- '--user' "$t/pip.log")" 20
+  "$(cd "$t/r" && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" bash scripts/check.sh 2>&1 | grep -c '^PASS  kit package')" 1
+rm -rf "$t/pip.log" "$t/kitcache/c0ffee"
+out="$(cd "$t/r" && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" bash scripts/check.sh --kit-install 2>&1; echo "rc=$?")"
+ok "--kit-install: another pip error fails, shows it and makes no retry" "$(printf '%s\n' "$out" | grep -c -e '^error: no network$' -e '^rc=1$')$(grep -c -- '--break-system-packages' "$t/pip.log")" 20
 g add -f .check.lock; printf 'x\n' > "$t/r/scripts/gone.py"; g add -f scripts/gone.py
 ok "with each locked script tracked there is no package step" "$(c | grep -c 'kit package')" 0
 ok "with each locked script tracked --kit-install does nothing" "$(c --kit-install; echo "rc=$?")" "KIT PACKAGE: not used (each kit script in .check.lock is tracked)
 rc=0"
+# T6 gate regression (F01): check.sh must run log_check.py --decisions and fail on an unquoted DECISIONS.md row.
+rm -f "$t/r/scripts/check_content_local.py" "$t/r/.check.lock"
+cp "$here/log_check.py" "$t/r/scripts/log_check.py"
+mkdir -p "$t/r/docs"
+printf '%s\n' '# Decisions' '' '## Decisions' '' '| Date | Decision | By | Replaces |' '|---|---|---|---|' \
+  '| 2026-12-01 | Sample unquoted decision | the Administrator | - |' > "$t/r/docs/DECISIONS.md"
+out="$(c)"; rc=$?
+ok "T6 gate runs decisions approval quote and fails on unquoted row" "$rc:$(printf '%s\n' "$out" | grep -c '^FAIL  decisions approval quote')" "1:1"
+printf '%s\n' '# Decisions' '' '## Decisions' '' '| Date | Decision | By | Replaces |' '|---|---|---|---|' \
+  '| 2026-12-01 | Sample quoted decision | the Administrator: "I approve" (2026-12-01) | - |' > "$t/r/docs/DECISIONS.md"
+out="$(c)"; rc=$?
+ok "T6 gate passes on quoted DECISIONS.md row" "$rc:$(printf '%s\n' "$out" | grep -c '^PASS  decisions approval quote')" "0:1"
 [ "$fails" = 0 ] && echo "CHECK SELF-TEST PASS" || { echo "CHECK SELF-TEST FAIL"; exit 1; }
 exit 0

@@ -86,28 +86,26 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_site import dod_security  # noqa: E402 - scripts/build_site.py: the one reader of `dod-security:`
 import check_blocks  # noqa: E402,F401 - the deny rules and the placeholder pattern
 import check_lock  # noqa: E402 - the kit lock that a sync writes into the project
+from check_settings import dod_security, nipr_safe  # noqa: E402 - scripts/check_settings.py: the one reader of `dod-security:` and `nipr-safe:`
 import kit_config  # noqa: E402 - scripts/kit_config.py: the one home of the kit addresses (kit.config.json)
 from sync_merge import REPLACED_HOOKS, changed_matchers, die, merge_lines, merge_settings, migrate_arcs  # noqa: E402,F401 - scripts/sync_merge.py
-from sync_merge import (apply_tier, find_heading, header_short_name, header_timezone, header_tier, header_values,  # noqa: E402,F401
-                        headings, section, valid_timezone)  # the AGENTS.md header helpers (drift.py reads them here)
+from sync_merge import (apply_dod, apply_tier, find_heading, header_short_name, header_timezone, header_tier,  # noqa: E402,F401
+                        header_values, headings, section, valid_timezone)  # the AGENTS.md header helpers (drift.py reads them here)
 
 DEFAULT_BASELINE = kit_config.value("kit_url")  # None when kit.config.json is missing: parse_args stops
 RULES_HEADING = "## Project rules"
 COMMANDS_HEADING = "## Commands"
-COPY_FILES = ["scripts/session_checkin.sh", "scripts/stop_check.py", "scripts/check_blocks.py", "scripts/check_lock.py",
-              "scripts/worker_guard.py", "scripts/worker_guard_scan_samples.json", "scripts/log_check.py", "scripts/timeline.py",
-              "scripts/fleet_harvest.py", "scripts/fleet_harvest_test.py", "scripts/check_content.py", "scripts/first_use_check.py",
-              "scripts/check_content_scan.py", "scripts/check_content_test.py", "scripts/check_settings_test.py",
-              "scripts/check.sh", "scripts/check_settings.py", "scripts/bloat_check.py", "scripts/bloat_check_test.py",
-              "scripts/skill_use.py", "scripts/skill_slice_guard.py", "scripts/skill_slice_guard_test.py",
-              "scripts/preview_guard.py", "scripts/preview_guard_test.py",
-              "ruff.toml", ".pylintrc", "scripts/code_standard.py", "scripts/code_standard_test.py",
+COPY_FILES = ["scripts/kit", "scripts/session_checkin.sh", "scripts/stop_check.py", "scripts/check_blocks.py",
+              "scripts/check_lock.py", "scripts/worker_guard.py", "scripts/log_check.py",
+              "scripts/check_content.py", "scripts/first_use_check.py", "scripts/check_content_scan.py",
+              "scripts/check.sh", "scripts/check_settings.py", "scripts/bloat_check.py",
+              "scripts/skill_slice_guard.py", "scripts/preview_guard.py",
+              "ruff.toml", ".pylintrc", "scripts/code_standard.py",
               "docs/code-standard.md", "scripts/git-hooks/pre-push",
-              "scripts/fulcrum_palette.py", "docs/brand/fulcrum.json", "docs/brand/fulcrum.css", "scripts/build_site.py",
-              "scripts/usaf_palette.py", "docs/brand/usaf.json", "docs/brand/usaf.css",
+              "docs/brand/fulcrum.json", "docs/brand/fulcrum.css",
+              "docs/brand/usaf.json", "docs/brand/usaf.css",
               "scripts/tile_check.py", "docs/brand/tiles.json", "scripts/readme_script_check.py",
               ".claude/skills/delegate/SKILL.md", ".claude/skills/audit/SKILL.md", ".claude/skills/project-log/SKILL.md",
               ".claude/skills/cleanroom/SKILL.md",
@@ -117,7 +115,7 @@ COPY_FILES = ["scripts/session_checkin.sh", "scripts/stop_check.py", "scripts/ch
               ".claude/skills/data-change/SKILL.md", ".claude/skills/verify/SKILL.md", ".claude/skills/verify/measure.mjs",
               ".claude/skills/handoff/SKILL.md",
               ".claude/skills/kit-update/SKILL.md", ".claude/skills/instructions/SKILL.md", ".claude/skills/round/SKILL.md",
-              "scripts/check_instructions.py", "scripts/check_instructions_test.py", "scripts/nipr_guard.py", "scripts/check_review_record.py",
+              "scripts/check_instructions.py", "scripts/nipr_guard.py", "scripts/check_review_record.py",
               ".claude/agents/worker.md", ".claude/agents/scout.md", ".claude/agents/reviewer.md"]
 # A file a project may tune: added when missing, replaced when the project's copy is an earlier kit version, else kept
 # (copy_state). (The kit's agent files are kit files since 2026-11-18: an old copy can restate a rule; a project adds
@@ -135,9 +133,9 @@ BASELINE_OWNER = "the Administrator"  # role word in baseline text; no real name
 
 # Advanced parts: a starter project has none of these (one list for bootstrap, sync and drift).
 ADVANCED_FILES = [".claude/skills/delegate/SKILL.md", ".claude/skills/round/SKILL.md", ".claude/agents/scout.md", ".claude/agents/worker.md",
-                  ".claude/skills/project-log/SKILL.md", "docs/LOG.md", "scripts/log_check.py", "scripts/timeline.py",
-                  ".claude/skills/audit/SKILL.md", "scripts/bloat_check.py", "scripts/bloat_check_test.py",
-                  ".claude/rule-tests.md", "scripts/skill_use.py", ".claude/skills/cleanroom/SKILL.md"]
+                  ".claude/skills/project-log/SKILL.md", "docs/LOG.md", "scripts/log_check.py",
+                  ".claude/skills/audit/SKILL.md", "scripts/bloat_check.py",
+                  ".claude/rule-tests.md", ".claude/skills/cleanroom/SKILL.md"]
 # Moved or renamed in the kit (to .claude/skills/ on 2026-11-16; the guard to check_content on 2026-11-18; run-verify
 # and ui-verify merged into verify, and port renamed kit-update, on 2026-11-18; efficiency merged into audit in
 # kit 6.0.0): a project synced before then still
@@ -157,9 +155,16 @@ MOVED_FILES = [".claude/orchestration.md", ".claude/bloat-audit.md", ".claude/pr
                    "code_standard_ratchet", "code_standard_rules", "code_standard_strict", "code_standard_strict_test",
                    "code_standard_test_docs", "code_standard_test_gate", "fleet_harvest_parse", "log_check_plan",
                    "worker_guard_scan"))]
-# Kit-only scripts that a project must not keep (they run or test the sync tools, which a project does not have):
-# bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand (2026-11-30).
-KIT_ONLY_FILES = ["scripts/synced_hooks_test.py", "scripts/check_sh_test.sh"]
+# Kit-only scripts that a project must not keep (Kit v24.0.0 DEC 1a: kit self-tests and kit-only utilities stay in the kit):
+# bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand.
+KIT_ONLY_FILES = [
+    "scripts/synced_hooks_test.py", "scripts/check_sh_test.sh", "scripts/worker_guard_scan_samples.json",
+    "scripts/fleet_harvest_test.py", "scripts/check_content_test.py", "scripts/check_settings_test.py",
+    "scripts/bloat_check_test.py", "scripts/skill_slice_guard_test.py", "scripts/preview_guard_test.py",
+    "scripts/code_standard_test.py", "scripts/check_instructions_test.py",
+    "scripts/fleet_harvest.py", "scripts/timeline.py", "scripts/skill_use.py",
+    "scripts/build_site.py", "scripts/fulcrum_palette.py", "scripts/usaf_palette.py",
+]
 TIERS = ("starter", "full")
 NO_OWNER_RENAME = {"scripts/sync_baseline.py", "scripts/first_use_check.py", "docs/FIRST_USE.md"}
 OWNER_RE = r"[A-Za-z0-9 ._,()-]+"  # safe inside Python strings, JSON and Markdown
@@ -364,7 +369,7 @@ def write_files(base, root, new, changed, kit_files):
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(new[rel])
-        if rel.endswith((".sh", ".py")) or rel.startswith("scripts/git-hooks/"):
+        if rel.endswith((".sh", ".py")) or rel.startswith("scripts/git-hooks/") or rel == "scripts/kit":
             shutil.copymode(base / rel, path) if (base / rel).exists() else None
     version = write_lock(base, root, new, kit_files)
     print(f"Written, with the kit lock {check_lock.LOCK} (kit version {version}). Review with 'git diff', then commit and push.")
@@ -384,8 +389,23 @@ def write_lock(base, root, files, kit_files, commit=None):
         The kit version that the lock records.
     """
     version = (base / "KIT_VERSION").read_text().strip() if (base / "KIT_VERSION").exists() else "unknown"
-    check_lock.write(root, check_lock.build(root, [r for r in files if r in kit_files], version,
-                                            commit or baseline_sha(base).split()[0]))
+    try:
+        prev = check_lock.load(root) or {}
+    except ValueError:
+        prev = {}
+    mode = prev.get("mode")
+    skills_mode = prev.get("skills_mode")
+    kit_url = kit_config.value("kit_url") or prev.get("kit_url")
+    data = check_lock.build(root, [r for r in files if r in kit_files], version,
+                            commit or baseline_sha(base).split()[0],
+                            kit_url=kit_url, mode=mode, skills_mode=skills_mode)
+    if mode == "cached":
+        for rel in kit_files:
+            if rel.startswith("scripts/") and rel not in data["files"] and (base / rel).is_file():
+                h = check_lock.file_hash(base, rel)
+                if h:
+                    data["files"][rel] = h
+    check_lock.write(root, data)
     return version
 
 
@@ -488,10 +508,15 @@ def tier_files(tier):
     return [f for f in COPY_FILES if f not in skip], [f for f in COPY_IF_MISSING if f not in skip]
 
 
+def is_dod_repo(root):
+    """True when the project's .check enables dod-security or nipr-safe (including via preset: dod)."""
+    return dod_security(root) or nipr_safe(root)
+
+
 def set_tier(root, tier):
-    """Bootstrap step: apply the tier to this repo in place."""
+    """Bootstrap step: apply the tier and DoD markers to this repo in place."""
     agents = root / "AGENTS.md"
-    agents.write_text(apply_tier(agents.read_text(), tier).replace("{{TIER}}", tier))
+    agents.write_text(apply_dod(apply_tier(agents.read_text(), tier), is_dod_repo(root)).replace("{{TIER}}", tier))
     if tier == "starter":
         for rel in ADVANCED_FILES:
             (root / rel).unlink(missing_ok=True)
@@ -602,7 +627,7 @@ def plan_if_missing(base, root, rels, owner, src=None):
     return new, notes
 
 
-def build_agents(base_text, proj_text, args, owner, tier="full"):
+def build_agents(base_text, proj_text, args, owner, tier="full", is_dod=True):
     """The new AGENTS.md: baseline text with this project's header values, Commands section and Project rules.
 
     Args:
@@ -611,6 +636,7 @@ def build_agents(base_text, proj_text, args, owner, tier="full"):
         args: the parsed command line (--name, --repo, --purpose, --timezone, --short-name).
         owner: the Administrator word to apply.
         tier: the kit tier to apply (default "full").
+        is_dod: True when the project enables dod-security or nipr-safe (default True).
     Returns:
         The text of the new AGENTS.md.
     """
@@ -631,7 +657,7 @@ def build_agents(base_text, proj_text, args, owner, tier="full"):
     for key, val in (("PROJECT_NAME", name), ("REPO", repo), ("PURPOSE", purpose), ("TIMEZONE", timezone), ("TIER", tier),
                      ("SHORT_NAME", short)):
         head = head.replace("{{" + key + "}}", val)
-    head = apply_tier(head, tier)
+    head = apply_dod(apply_tier(head, tier), is_dod)
     if "{{OWNER}}" in head:
         head = head.replace("{{OWNER}}", BASELINE_OWNER)
 
@@ -748,13 +774,26 @@ def planned_files(base, root, args):
     owner = project_owner(root, args)
     tier = args.tier or header_tier(proj_text or "")
     copy_files, copy_if_missing = tier_files(tier)
+    try:
+        prev_lock = check_lock.load(root) or {}
+    except ValueError:
+        prev_lock = {}
+    if prev_lock.get("skills_mode") == "plugin":
+        copy_files = [f for f in copy_files if not f.startswith(".claude/skills/")]
+    cached_mode = prev_lock.get("mode") == "cached"
+    tracked_scripts = set()
+    if cached_mode:
+        tracked_scripts = set(git("ls-files", "-z", "--", "scripts/", cwd=root).split("\0"))
+        tracked_scripts.update({"scripts/kit", "scripts/check.sh"})
     new = {}
-    new["AGENTS.md"] = build_agents((base / "AGENTS.md").read_text(), proj_text, args, owner, tier)
+    new["AGENTS.md"] = build_agents((base / "AGENTS.md").read_text(), proj_text, args, owner, tier, is_dod=is_dod_repo(root))
     claude = root / "CLAUDE.md"
     old_claude = claude.read_text() if claude.exists() else ""
     if not any(ln.strip() == "@AGENTS.md" for ln in old_claude.splitlines()):
         new["CLAUDE.md"] = "@AGENTS.md\n" + ("\n" + old_claude if old_claude.strip() else "")
     for rel in copy_files:
+        if cached_mode and rel.startswith("scripts/") and rel not in tracked_scripts:
+            continue
         if (base / rel).exists():
             text = (base / rel).read_text()
             new[rel] = text if rel in NO_OWNER_RENAME else apply_owner(text, owner)

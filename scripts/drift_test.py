@@ -183,7 +183,7 @@ def tier_cases(proj, base, results):
     expect(results, "starter: last section same", get(("AGENTS.md", last_section(base))), "same")
     expect(results, "starter: advanced file not expected", get(("file", ".claude/skills/delegate/SKILL.md")), "absent")
     expect(results, "starter: no log row", get(("log", "docs/LOG.md")), "absent")
-    full = sb.apply_tier(text.replace("- Tier: starter", "- Tier: full"), "full")
+    full = sb.apply_dod(sb.apply_tier(text.replace("- Tier: starter", "- Tier: full"), "full"), is_dod=True)
     good = "<!--" not in full.replace("<!-- Fill in", "").replace("<!-- This project", "") and ("## Project log" in full or "**Project log.**" in full)
     print(("ok   " if good else "FAIL ") + "apply_tier full: markers gone, Project log kept")
     results.append(good)

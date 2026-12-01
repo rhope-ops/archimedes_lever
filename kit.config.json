@@ -4,12 +4,14 @@
  "token_log_repo": "https://github.com/rhope-ops/logs",
  "fleet_page": "docs/fleet.md",
  "fleet": {
-  "last_audit": "2026-11-29"
+  "last_audit": "2026-12-01"
  },
  "token_log_sources": [
-  "https://github.com/rhope-ops/90-161.Z",
-  "https://github.com/rhope-ops/RADE",
-  "https://github.com/rhope-ops/33-332.Z",
+  "https://github.com/rhope-ops/kanon",
+  "https://github.com/rhope-ops/anax",
+  "https://github.com/rhope-ops/ion",
+  "https://github.com/rhope-ops/schima",
+  "https://github.com/rhope-ops/archon",
   "https://github.com/rhope-ops/SPAR",
   "https://github.com/rhope-ops/65-601.Z",
   "https://github.com/rhope-ops/36-3003.Z",

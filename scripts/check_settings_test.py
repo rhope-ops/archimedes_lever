@@ -386,25 +386,27 @@ def run():
     Returns:
         The exit code 0.
     """
-    for case in (case_settings, case_paste, case_migrate, case_migrate_dropped, case_migrate_header, case_validate, case_preset):
+    for case in (case_settings, case_paste, case_migrate, case_migrate_dropped, case_migrate_header, case_validate,
+                 case_preset, case_preset_v23):
         in_repo(case)
     print("SETTINGS TEST PASS")
     return 0
 
 
 def case_preset(root, _run):
-    """Self-test of `preset: dod`: it expands to the 4 settings in every reader, an explicit line wins, an unknown
+    """Self-test of `preset: dod`: it expands to the DoD settings in every reader, an explicit line wins, an unknown
     preset fails closed, and a `.check` with no preset reads as before.
     Args:
         root: a temporary repo folder.
         _run: unused (the case signature of in_repo).
     """
     host = "usaf.dps.mil"
-    four = ["profile: dod", "dod-security: on", "nipr-safe: on", host]
-    assert expand_preset(["# c", "preset: dod", "x"]) == ["# c"] + four + ["x"], "the preset expands in its place"
+    dod_lines = ["profile: dod", "dod-security: on", "nipr-safe: on", host,
+                 "code-c1-safety: on", "code-strict-gate: on", "code-c2: full", "code-max-line-chars: 200"]
+    assert expand_preset(["# c", "preset: dod", "x"]) == ["# c"] + dod_lines + ["x"], "the preset expands in its place"
     zw = "\u200b"  # an invisible character must not hide the preset from the readers (the content check drops it too)
-    assert expand_preset([zw + "preset: dod"]) == four, "a zero-width space before the preset still expands"
-    assert expand_preset(["pre\u00adset: dod"]) == four, "a soft hyphen inside the key still expands"
+    assert expand_preset([zw + "preset: dod"]) == dod_lines, "a zero-width space before the preset still expands"
+    assert expand_preset(["pre\u00adset: dod"]) == dod_lines, "a soft hyphen inside the key still expands"
     assert expand_preset([zw + "nipr-safe: on"]) == ["nipr-safe: on"], "an explicit line comes back without the invisible character"
     plain = ["profile: dod", "dod-security: off", "skip: a"]
     assert expand_preset(plain) == plain, "no preset: the lines come back unchanged"
@@ -432,6 +434,31 @@ def case_preset(root, _run):
     assert dod_security(root) and not nipr_safe(root) and profile_of(load_allow(root)) == "dod", "no preset: as before"
     write("")
     assert not dod_security(root) and not nipr_safe(root) and profile_of(load_allow(root)) == "minimum", "empty: defaults"
+
+
+def case_preset_v23(root, git):
+    """Kit v24.0.0 presets (dod/web/kit) expand code settings and consumer repos reject leaked kit-only paths.
+
+    Args:
+        root: a temporary git repo folder.
+        git: helper to run git commands in root (unused).
+    """
+    (root / CHECK).write_text("preset: dod\n")
+    cfg = code_config(root)
+    assert cfg["c1_safety"] is True and cfg["strict_gate"] is True and cfg["c2"] == "full" and cfg["caps"]["max_line_chars"] == 200
+    (root / CHECK).write_text("preset: dod\ncode-c2: lean\n")
+    assert code_config(root)["c2"] == "lean", "explicit code-c2 overrides preset"
+    (root / CHECK).write_text("preset: web\n")
+    assert not dod_security(root) and code_config(root)["c2"] == "lean"
+    (root / CHECK).write_text("preset: kit\n")
+    assert not dod_security(root) and code_config(root)["c2"] == "full"
+    # Kit-path leak guard: allowed in kit repo (no .check.lock), rejected in consumer repo (.check.lock present).
+    (root / CHECK).write_text("audit-start-read: docs/KIT_HANDOFF.md\n")
+    assert "docs/KIT_HANDOFF.md" in audit_config(root)["start_read"]
+    (root / ".check.lock").write_text('{"files": {}}\n')
+    assert "leaked kit-only path" in fails(audit_config, root)
+    (root / CHECK).write_text("audit-instructions: docs/MAINTAINER_RUNBOOK.md\n")
+    assert "leaked kit-only path" in fails(audit_config, root)
 
 
 def in_repo(case):
@@ -474,6 +501,10 @@ class CheckSettingsTest(unittest.TestCase):
     def test_preset(self):
         """`preset: dod` expands to the four settings; an explicit line wins; an unknown preset fails."""
         in_repo(case_preset)
+
+    def test_preset_v23(self):
+        """Kit v24.0.0 presets (dod/web/kit) and consumer kit-path leak guard."""
+        in_repo(case_preset_v23)
 
     def test_migrate_header(self):
         """--migrate renews the kit header block of `.check`."""
