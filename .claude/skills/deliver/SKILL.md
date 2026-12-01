@@ -36,7 +36,7 @@ Every project has: (1) a social preview card, uploaded in Settings › Social pr
 
 A change to a project's product name (the README title) or its AGENTS.md Purpose line also updates, in the same delivery, its social preview card, its GitHub About text and its board in Project Studies (see `kit.config.json`). README.md is the source; the card, the About text and the board are copies, never the reverse (the Administrator, 2026-11-21). The Drive writes and the board republish are writes to data and a live page: ask the Administrator first unless their request names them (AGENTS.md "The Administrator's approval"). A new card design is a UI change (lane C: preview first).
 
-1. Card. A project: Google Drive, folder `<Project>` › Brand: edit `<project>-social-preview.html` (title: the product name in capitals; subtitle: the README title, then the line under it) and render it at 1280 × 640, scale 1, in Chromium, with the `*-fulcrum.svg` mark beside it. The card title is the product name in capitals, as on every card (KANON, SOFOS). First move the old PNG and `<project>-description.txt` to Logos › Superseded, with "(superseded, <reason>)" in each name. The kit: `docs/assets/` (docs/FILES.md), in the same pull request.
+1. Card. A project: Google Drive, folder `<Project>` › Brand: edit `<project>-social-preview.html` (title: the product name in capitals; subtitle: the README title, then the line under it) and render it at 1280 × 640, scale 1, in Chromium, with the `*-fulcrum.svg` mark beside it. The card title is the product name in capitals, as on every card (KANON, SOFOS). First move the old PNG and `<project>-description.txt` to `<Project>` › Brand › Superseded, with "(superseded, <reason>)" in each name. The kit: `docs/assets/` (docs/FILES.md), in the same pull request.
 2. About text: the new text in `<project>-description.txt` (the kit: in the pull request text). GitHub has no API for the card: report its upload (Settings › Social preview) as an Administrator step, with a link. Set the About text with `gh repo edit --description` when the Administrator's request names it; else report it as an Administrator step (About ⚙ on the repository page).
 3. Board: republish the project's board with the new card and texts, then prove the live copy as in step 7.
 
@@ -74,7 +74,7 @@ While `scripts/check.local.sh` does not exist (check.sh says SKIP project checks
 
 ## Blocked steps
 
-- If permissions or the host block a step (no pull request tool, a push that is refused, a merge that needs the Administrator), do each step that is allowed, then give the exact commands to paste, one code block for each command.
+- If permissions or the host block a step (no pull request tool, a push that is refused, a merge that needs the Administrator), do each step that is allowed, then give a deep link to the page that does the step in one click (for example a prefilled GitHub release, settings or file page); a command block only when no such page exists.
 - When the stop check reports uncommitted or unpushed work: start at step 0. Do not discard, stash or reset the work to get past it (AGENTS.md "Git history").
 - When the content check blocks a push: `.claude/skills/personal-data/SKILL.md`.
 
