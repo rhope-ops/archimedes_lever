@@ -8,6 +8,14 @@ Tile names (kit): `app-element-blue` = blue tile, yellow element (#00308F, #FFCD
 `app-blue` = blue tile, white letter: 16 and 24 px icons and the dark-mode band. `app-white` = white tile, blue letter:
 the light-mode band. `app-element-white`, `app-hc-black`, `app-hc-white` complete the set. `app-cream` is retired.
 
+## Correction: header tiles (2026-12-01, ~11:15 America/Chicago)
+
+The Administrator: "APP-ELEMENT-BLUE: DARK MODE / APP-ELEMENT-WHITE: LIGHT MODE". The dark-mode and light-mode band or
+header tile is the ELEMENT tile (the letter with its element), not the plain letter tile. The prompts and briefs below
+that name `app-blue` for dark mode or `app-white` for light mode are wrong on that point and superseded. The roles are
+in `docs/brand/marks/marks.json` "tiles": icon and dark = app-element-blue; light = app-element-white; icon_small (16 and
+24 px) = app-blue; contrast theme = app-hc-black / app-hc-white.
+
 ## Drive Brand zips (downloaded and opened)
 
 | Folder | Zips (date) | Tiles inside | Matches kit |

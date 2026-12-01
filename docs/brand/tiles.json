@@ -10,12 +10,12 @@
    "use": "the app icon at 16 and 24 px"
   },
   "dark": {
-   "tile": "app-blue",
-   "use": "the band or header tile on a dark background"
+   "tile": "app-element-blue",
+   "use": "dark mode: the band or header tile on a dark background"
   },
   "light": {
-   "tile": "app-white",
-   "use": "the band or header tile on a light background"
+   "tile": "app-element-white",
+   "use": "light mode: the band or header tile on a light background"
   },
   "contrast": {
    "tile": "app-hc-black",
