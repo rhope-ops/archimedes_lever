@@ -171,13 +171,13 @@ def self_test():
             return check(root)
 
         checks = [run() == []]
-        (root / "a.html").write_text('<img src="t-app-cream.svg"> x-app-cream.png', encoding="utf-8")
+        (root / "a.html").write_text('<img src="t-app-cream.svg"> x-app-cream.png x-t-app-cream.svg', encoding="utf-8")
         (root / "t-app-white.svg").write_text("<svg>old</svg>", encoding="utf-8")
         (root / "screenshot-app-cream.png").write_bytes(b"not a kit mark")
         (root / "copy").mkdir()
         (root / "copy" / "t-app-element-blue.svg").write_bytes(b"<svg>\r\nelement-blue</svg>")
         found = run()
-        checks += [len(found) == 2, any(f.startswith("a.html: names a retired tile: t-app-cream.svg") for f in found),
+        checks += [len(found) == 2, "a.html: names a retired tile: t-app-cream.svg" in found,
                    any("t-app-white.svg: differs" in f for f in found)]
         (root / "t-app-white.svg").unlink()
         checks.append(len(check(root)) == 1)
