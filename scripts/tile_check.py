@@ -171,7 +171,8 @@ def self_test():
             return check(root)
 
         checks = [run() == []]
-        (root / "a.html").write_text('<img src="t-app-cream.svg"> x-app-cream.png x-t-app-cream.svg', encoding="utf-8")
+        (root / "a.html").write_text('<img src="t-app-cream.svg"> x-app-cream.png', encoding="utf-8")
+        (root / "b.html").write_text("x-t-app-cream.svg", encoding="utf-8")  # not a kit tile: the lookbehind keeps it out
         (root / "t-app-white.svg").write_text("<svg>old</svg>", encoding="utf-8")
         (root / "screenshot-app-cream.png").write_bytes(b"not a kit mark")
         (root / "copy").mkdir()
