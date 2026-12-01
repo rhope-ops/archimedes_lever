@@ -62,6 +62,10 @@ def case_theirs_edits_ours_adds():
     base = HEAD + ROW_X + ROW_Y
     code, out, _ = run_driver(base, HEAD + "| A |\n" + ROW_X + ROW_Y, HEAD + "| X2 |\n" + ROW_Y)
     check("edit and add", code == 0 and out == HEAD + "| X2 |\n| A |\n" + ROW_Y, repr(out))
+    # an insert inside a run of rows that theirs edited is not a conflict (replay of merge f798bde)
+    rows = "| 1 |\n| 2 |\n| 3 |\n"
+    code, out, _ = run_driver(HEAD + rows, HEAD + "| 1 |\n| A |\n| 2 |\n| 3 |\n", HEAD + "| 1b |\n| 2b |\n| 3b |\n")
+    check("insert inside an edited run", code == 0 and "| A |\n" in out and "| 2b |\n" in out and "| 2 |\n" not in out, repr(out))
 
 
 def case_theirs_removes():

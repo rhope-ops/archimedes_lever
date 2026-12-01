@@ -59,7 +59,8 @@ def find_conflicts(base, ours, theirs):
     found = []
     for o1, o2, o_new in changed_hunks(base, ours):
         for t1, t2, t_new in changed_hunks(base, theirs):
-            overlap = o1 < t2 and t1 < o2  # a pure insert (start == end) never overlaps
+            # A pure insert (start == end) changes no base row, so it never conflicts.
+            overlap = o1 < o2 and t1 < t2 and o1 < t2 and t1 < o2
             if overlap and o_new != t_new:
                 found.append((o_new, t_new, min(o1, t1)))
     return found
