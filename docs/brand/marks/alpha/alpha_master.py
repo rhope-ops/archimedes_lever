@@ -9,8 +9,12 @@ The master follows the Rho family standard v2.14 (Logo Studies canvas, project/s
 r 248, ring r 230, alpha 25u (200 px) tall from the FreeSerif outline, 0.5u outline and 1u clear space, phrase in gold on
 the bottom arc with its lowest ink on r 218. Chosen by the Administrator, 2026-12-01 (tentative): Logo Experiments,
 round 2, G1 with the ember stars removed. scripts/marks.py derives every other version from the file this writes.
+Accepted exceptions to the standard (open until the standard records them; docs/DECISIONS.md, 2026-12-01): the arms swell
+to 2.75u and taper to 0.4u (the standard: 1.5u-1.75u, a taper only at a working point); the stars are free slate dots, not
+on a line that ends on r 186; the phrase ends are Core's radials (130 / 50 degrees), not a line of this mark.
 Inputs: the FreeSerif font (GNU FreeFont, FONT below). Outputs: alpha-fulcrum.svg (--write only).
-Needs: fontTools and numpy (pip install fonttools==4.55.3 numpy).
+Needs: fontTools and numpy (pip install fonttools==4.55.3 numpy==2.5.3) and FreeSerif; a different FreeSerif version can
+change the outlines, so --check then fails.
 Network: none. Writes: docs/brand/marks/alpha/alpha-fulcrum.svg, only with --write. Credentials: none.
 """
 import argparse
@@ -38,8 +42,14 @@ PHRASE_ZONE = (45.0, 135.0, 166.0)  # no part beyond r 166 between these angles:
 STAR_SEED, STAR_DRAWS = 7, 36  # the star field of the approved drawing (the first draw was an ember star, removed)
 STAR_RADII = [1.5, 2, 2, 2.5, 3, 3.5]  # px; drawn with numpy's RandomState so the seed gives the approved positions
 STAR_BAND = (118.0, 204.0)  # stars between these radii
+RING_R = 230.0  # the ring's centre line: the phrase's end radials are drawn to it (standard text.size_rule)
+INSIDE_R = 229.0  # a point due south just inside the ring: the side of each end radial where the phrase lies
+TAPER_START, TAPER_SPAN, TAPER_POWER, TAPER_CORE = 0.04, 0.92, 0.7, 0.55  # arm width: sin(pi*(start+span*t))**power, then
+# narrowed by up to 55 % toward the core; values of the approved drawing (Logo Experiments, round 2, G1)
 KEYLINE = 8  # 0.5u each side: accent parts sit on a disc-colour copy 4 px wider each side (standard accent_parts.keyline)
 
+if not pathlib.Path(FONT).is_file():
+    sys.exit("ALPHA needs the FreeSerif font at %s (Debian: apt-get install fonts-freefont-ttf)" % FONT)
 FONT_FILE = TTFont(FONT)
 CMAP, GLYPHS, HMTX = FONT_FILE.getBestCmap(), FONT_FILE.getGlyphSet(), FONT_FILE["hmtx"]
 
@@ -131,10 +141,10 @@ def layout(em, radius, centre_deg):
 
 def past_radial(ink, deg):
     """Return how far the ink reaches past the radial at deg, toward the outside of the phrase, in px (max)."""
-    x2, y2 = C + 230 * math.cos(math.radians(deg)), C + 230 * math.sin(math.radians(deg))
+    x2, y2 = C + RING_R * math.cos(math.radians(deg)), C + RING_R * math.sin(math.radians(deg))
     nx, ny = y2 - C, -(x2 - C)
     norm = math.hypot(nx, ny)
-    sign = -1 if (229 * ny) / norm > 0 else 1  # the south point (C, C + 229) is inside
+    sign = -1 if (INSIDE_R * ny) / norm > 0 else 1  # the south point (C, C + INSIDE_R) is inside
     return float((sign * ((ink[:, 0] - C) * nx + (ink[:, 1] - C) * ny) / norm).max())
 
 
@@ -238,7 +248,8 @@ def arm_svg(spine):
         The ember ribbon on its keyline, as SVG.
     """
     pts = [polar(r, d) for d, r, _ in spine]
-    widths = [max(1.0, ARM_WIDTH * math.sin(math.pi * (0.04 + 0.92 * t)) ** 0.7 * (1 - 0.55 * t)) for _, _, t in spine]
+    widths = [max(1.0, ARM_WIDTH * math.sin(math.pi * (TAPER_START + TAPER_SPAN * t)) ** TAPER_POWER * (1 - TAPER_CORE * t))
+              for _, _, t in spine]
     left, right = [], []
     for i, (p, w) in enumerate(zip(pts, widths, strict=True)):
         nxt, prv = pts[min(i + 1, len(pts) - 1)], pts[max(i - 1, 0)]
