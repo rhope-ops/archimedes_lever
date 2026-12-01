@@ -30,7 +30,7 @@ Worktrees and branch claims do not fix these conflicts: each cloud session alrea
 
 Of the 10 commits that changed it since 2026-11-24, 6 changed the `COPY_FILES` list (one hand-wrapped Python list, about 45 paths, several paths on each line). Each new kit file adds a path to the same lines, so two sessions that each add a file conflict. `ADVANCED_FILES`, `MOVED_FILES` and `KIT_ONLY_FILES` have the same form.
 
-Built (the Administrator's own message, 2026-12-01: "also do the sync_baseline one-path-per-line fix + the gap finding"): one path on each line, sorted, so that two additions touch different lines; or move the lists to a data file with one path on each line (merged by the row driver). Cost: about 30 minutes plus tests; this changes a guard script (lane B, needs the Administrator's request).
+Built (the Administrator's own message, 2026-12-01: "also do the sync_baseline one-path-per-line fix + the gap finding"): one path on each line, sorted, so that two additions touch different lines. The lists hold the same paths as before.
 
 ## Decisions
 

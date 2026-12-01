@@ -37,10 +37,10 @@ def run_driver(base, ours, theirs):
         paths = []
         for name, text in (("base", base), ("ours", ours), ("theirs", theirs)):
             paths.append(os.path.join(tmp, name))
-            with open(paths[-1], "w", encoding="utf-8", newline="") as handle:
+            with open(paths[-1], "w", encoding="utf-8", errors="surrogateescape", newline="") as handle:
                 handle.write(text)
         done = subprocess.run([sys.executable, DRIVER, *paths], capture_output=True, text=True, check=False)
-        with open(paths[1], encoding="utf-8", newline="") as handle:
+        with open(paths[1], encoding="utf-8", errors="surrogateescape", newline="") as handle:
             return done.returncode, handle.read(), done.stderr
 
 
@@ -120,12 +120,17 @@ def case_review_crashes():
     theirs = HEAD + rows[0] + "| r1T |\n| r3T |\n| new |\n" + rows[4]
     code, out, err = run_driver(base, ours, theirs)
     check("unplaced hunk", code == 1 and "<<<<<<<" in out and "| r1T |" in out and "Traceback" not in err, repr(err))
-    code, out, err = run_driver("A\nB\nC\n", "A1\nB1\nC1\n", "A2\nB\nC2\n")
-    check("one hunk, two theirs hunks", code == 1 and out.count("<<<<<<<") == 1 and "A2" in out, repr(out))
+    for name, ours_t, theirs_t in (("one hunk, two theirs hunks", "A1\nB1\nC1\n", "A2\nB\nC2\n"),
+                                   ("two hunks, one theirs hunk", "A1\nB\nC1\n", "A2\nB2\nC2\n"),
+                                   ("nested search", "X\nB\nY\n", "Y2\nY\nZ\n")):
+        code, out, err = run_driver("A\nB\nC\n", ours_t, theirs_t)
+        check(name, code == 1 and out.count("<<<<<<<") == 1 and out.count(">>>>>>>") == 1, repr(out))
+    code, out, err = run_driver("A\n", b"A\n\xff\n".decode("utf-8", "surrogateescape"), "B\n")
+    check("non-UTF-8 byte", "Traceback" not in err, repr(err))
 
 
 def case_fuzz():
-    """Random edits: a clean exit keeps each new row once and no removed or edited base row; else the file has markers."""
+    """Random edits: a clean exit keeps each new row once, every unchanged base row, no removed or edited row; else balanced markers."""
     rng = random.Random(20261201)
     for n in range(300):
         base = ["| b%d |" % i for i in range(rng.randint(0, 6))]
@@ -147,8 +152,11 @@ def case_fuzz():
         lines = out.splitlines()
         new = [row for row in ours + theirs if row not in base]
         stale = [row for row in base if (row not in ours or row not in theirs) and row in lines]   # a removed or edited row came back
-        ok = (code == 0 and all(lines.count(row) == 1 for row in new) and not stale and "<<<<<<<" not in out) \
-            or (code == 1 and "<<<<<<<" in out)
+        lost = [row for row in base if row in ours and row in theirs and row not in lines and "<<<<<<<" not in out]
+        marks = [row[:7] for row in lines if row[:7] in ("<<<<<<<", "=======", ">>>>>>>")]
+        balanced = marks == ["<<<<<<<", "=======", ">>>>>>>"] * (len(marks) // 3) and len(marks) % 3 == 0
+        ok = (code == 0 and all(lines.count(row) == 1 for row in new) and not stale and not lost and not marks) \
+            or (code == 1 and marks and balanced)
         check("fuzz %d" % n, ok and "Traceback" not in err, repr((base, ours, theirs, out, err[-200:])))
 
 

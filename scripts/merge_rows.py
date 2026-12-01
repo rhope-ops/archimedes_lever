@@ -38,7 +38,7 @@ def read_lines(path):
         (lines, ends_with_newline).
     """
     try:
-        with open(path, encoding="utf-8", newline="") as handle:
+        with open(path, encoding="utf-8", errors="surrogateescape", newline="") as handle:
             text = handle.read()
     except FileNotFoundError:
         return [], True
@@ -140,11 +140,15 @@ def merge_rows(base, ours, theirs):
     """
     base_set, ours_set, theirs_set = set(base), set(ours), set(theirs)
     conflicts = find_conflicts(base, ours, theirs)
-    if len({tuple(o) for o, _, _ in conflicts}) < len(conflicts):  # one ours hunk against 2+ theirs hunks: nested blocks
-        raise UnplacedConflict(conflicts[0][0][0] if conflicts[0][0] else "")
+    for k in (0, 1):   # a hunk of one side in 2+ conflicts: its blocks would repeat or nest
+        if len({tuple(c[k]) for c in conflicts}) < len(conflicts):
+            raise UnplacedConflict("a hunk in 2+ conflicts")
     removed = base_set - theirs_set  # theirs removed or edited these rows
     out = [line for line in ours if line not in removed or line in theirs_set]
     in_blocks = place_blocks(out, base, conflicts)
+    marks = [line for line in out if line in (MARK_OURS, MARK_SPLIT, MARK_THEIRS)]
+    if marks != [MARK_OURS, MARK_SPLIT, MARK_THEIRS] * len(conflicts):   # nested or broken blocks
+        raise UnplacedConflict("marker blocks do not balance")
     wanted = {line for line in theirs if line not in base_set and line not in ours_set and line not in in_blocks}
     pos = anchors_for_new(theirs, wanted, set(out))
     result, seen = [], set()
@@ -179,15 +183,15 @@ def main(argv):
         return 2
     base, _ = read_lines(argv[1])
     ours, ours_nl = read_lines(argv[2])
-    theirs, theirs_nl = read_lines(argv[3])
+    theirs, theirs_nl = read_lines(argv[3])   # surrogateescape: any bytes read and write back unchanged
     try:
         result, conflicts = merge_rows(base, ours, theirs)
     except Exception as err:  # pylint: disable=broad-except  # any failure: one whole-file conflict, never a silent ours-only file
         print(f"merge_rows: no row-level merge ({type(err).__name__}: {err}); the whole file is one conflict", file=sys.stderr)
         result, conflicts = [MARK_OURS, *ours, MARK_SPLIT, *theirs, MARK_THEIRS], 1
     ends = ours_nl if ours else theirs_nl
-    with open(argv[2], "w", encoding="utf-8", newline="") as handle:
-        handle.write("\n".join(result) + ("\n" if ends and result else ""))
+    with open(argv[2], "w", encoding="utf-8", errors="surrogateescape", newline="") as handle:
+        handle.write("\n".join(result) + ("\n" if (ends or conflicts) and result else ""))
     if conflicts:
         print("merge_rows: %d conflict(s) in %s: both sides changed the same row; keep one version and delete the markers"
               % (conflicts, argv[2]), file=sys.stderr)
