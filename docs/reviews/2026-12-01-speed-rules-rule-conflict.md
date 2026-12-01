@@ -23,3 +23,16 @@ Also: the plan put text 3 "after the first sentence"; AGENTS.md has it after the
 Result: MAJOR 3, MINOR 6. The MAJOR findings went to the Administrator (question dialog, 2026-12-01). The Administrator approved fix 1 and 2 ("Approve (a) and (b)") and fix 3 ("Drop 'only'"); they are in AGENTS.md "Delivery" and "Decisions" and the deliver lane C row. MINOR 4-9 are recorded only.
 
 rule-conflict-check: 16a453e46db0
+
+## Second check, after the approved fixes (2026-12-01)
+
+Reviewer: `reviewer` subagent, strong tier (opus), fresh context; the changed lines against origin/main, AGENTS.md, docs/DECISIONS.md and the deliver lane table. Result: MAJOR 0, MINOR 7 (recorded only):
+1. The deliver lane B row does not name a speed-only check change (AGENTS.md "Delivery" and the lane C row do).
+2. "The same checks" does not say "at each trigger": a split could move a push-time check to the merge-time lane.
+3. A slow step in a kit-locked file is fixed in the kit ("Kit files"), not in the project.
+4. "Ask every foreseeable question in the first round" sits under the "more than one pull request" clause.
+5. Decision row of 2026-11-16 (audit: speed-ups wait for approval) is not in the "Replaces" column.
+6. The complaint sentence has two homes (AGENTS.md "Decisions", PREFERENCES.md Scope).
+7. First check MINOR 9 is still open.
+
+rule-conflict-check: 05a3981f6d80
