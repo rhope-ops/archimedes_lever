@@ -36,8 +36,9 @@ USAF = {DISC: "#00308F", RING: "#FFFFFF", ACCENT: "#FFCD00", GOLD: "#FFCD00", DO
 TILES = {"blue": ("#00308F", "#FFFFFF", None, "#FFCD00"), "white": ("#FFFFFF", "#00308F", "#C9D2DD", "#00539F")}
 TILE_SCALE = 1.92274 * 0.84  # Core's family scale (0.96137 of the 256 grid), 16 % smaller so the symbol has clear space
 ELEMENT_SCALE = 1.13  # the element tile: the mark without disc, ring, dots and phrase, scaled about the centre
-# High-contrast tiles (the Administrator, 2026-11-30, every app; 2026-12-01: the plain letter tile, no element, and the
-# only logo in a contrast theme): the plain tile in one colour, the system text colour, for a Windows contrast theme; (ground, mark and edge). hc-black = black on a light theme; hc-white = white on a dark one.
+# High-contrast tiles (the Administrator, 2026-11-30, every app; later the same day: the plain letter tile, no element,
+# and the only logo in a contrast theme): the plain tile in one colour, the system text colour; (ground, letter and edge).
+# hc-black = black on a light contrast theme; hc-white = white on a dark one.
 HC_TILES = {"hc-black": ("#FFFFFF", "#000000"), "hc-white": ("#000000", "#FFFFFF")}
 HC_EDGE_WIDTH = 20  # a heavier edge: in a contrast theme the outline is the tile
 TILE_CORNER = 96
