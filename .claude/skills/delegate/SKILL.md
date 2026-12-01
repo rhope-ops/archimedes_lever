@@ -56,7 +56,7 @@ Branch per worker: the branch the host requires (Claude cloud sessions: `claude/
 
 - Size rule: AGENTS.md "Delegation". Where the host has no subagents, do it yourself. Do other small tasks yourself.
 - Keep for the orchestrator: merges, conflict choices, design and open decisions, artifacts, deploys, release versions.
-- One worker at a time by default. Two only when their allowed files do not overlap. Start each worker in its own worktree (`isolation: "worktree"`; elsewhere `git worktree add ../<repo>-<topic> -b <branch>`).
+- Start every independent worker at the same time, each in its own worktree (`isolation: "worktree"`; elsewhere `git worktree add ../<repo>-<topic> -b <branch>`), with files that do not overlap another worker's.
 
 ## Brief (put it in the Agent prompt)
 

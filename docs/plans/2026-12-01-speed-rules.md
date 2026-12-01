@@ -1,6 +1,6 @@
 # Speed and batch rules: proposal (2026-12-01)
 
-Status: waiting for the Administrator's approval of the exact texts below. Scope: the kit, then every kit-synced repo by kit update.
+Status: texts 1-6 and 8 approved by the Administrator (question dialog, 2026-12-01: "Approve all but 7"); text 7 declined. Scope: the kit, then every kit-synced repo by kit update.
 
 ## Why
 

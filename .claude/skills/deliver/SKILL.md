@@ -53,7 +53,7 @@ Take the highest lane that any file or effect of the pull request falls in.
 - A pull request that changes rule text (lane B or C) shows each changed rule in full in its text; in lane C the Administrator's merge approves the exact text.
 - An approved plan can state the lane of each of its steps. A plan cannot move a lane C change to a lower lane.
 - In doubt between two lanes, take the higher one.
-- A script that `scripts/check.sh`, `scripts/check.local.sh` or a hook runs, and a workflow file, is a guard file: lane B when the Administrator asked for it and it weakens no guard and widens no access, else lane C.
+- A script that `scripts/check.sh`, `scripts/check.local.sh` or a hook runs, and a workflow file, is a guard file: lane B when the Administrator asked for it, or when it only makes checks faster with the same checks at no new cost, and it weakens no guard and widens no access; else lane C.
 
 ## Check lanes
 
