@@ -24,6 +24,7 @@ Standard library only.
 import argparse
 import importlib.metadata
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -32,6 +33,32 @@ import tempfile
 PKG = pathlib.Path(__file__).resolve().parent  # the installed package folder: the kit's scripts/ folder as it was built
 DIST = "archimedes-kit"
 BEGIN, END = "# kit package: scripts/kit_package.py --install", "# end kit package"
+
+
+def cache_dir(commit):
+    """The isolated per-SHA cache directory: ~/.cache/archimedes-kit/<commit> (or $ARCHIMEDES_KIT_CACHE/<commit>)."""
+    base = pathlib.Path(os.environ.get("ARCHIMEDES_KIT_CACHE") or (pathlib.Path.home() / ".cache" / "archimedes-kit"))
+    return base / commit
+
+
+def cached_installed(commit):
+    """(commit, url, pkg_path) from the isolated per-SHA cache directory, or (None, None, None) when absent."""
+    if not commit:
+        return None, None, None
+    cdir = cache_dir(commit)
+    pkg = cdir / "archimedes_kit"
+    if not pkg.is_dir():
+        return None, None, None
+    for du in sorted(cdir.glob("archimedes_kit-*.dist-info/direct_url.json")):
+        try:
+            info = json.loads(du.read_text(encoding="utf-8") or "{}")
+        except (OSError, ValueError):
+            continue
+        return info.get("vcs_info", {}).get("commit_id"), info.get("url"), pkg
+    stamp = cdir / ".commit"
+    if stamp.is_file():
+        return stamp.read_text(encoding="utf-8").strip(), None, pkg
+    return None, None, None
 
 
 def git(root, *args):
@@ -152,6 +179,24 @@ def self_test():
         ok("an edited copy fails", bad and "differs from the package: scripts/a.py" in lines[0])
         git(root, "add", "-f", "scripts/a.py")
         ok("with every kit script tracked the package is not used", run(root, pkg, None, None, write=False)[1] is False)
+        # Per-SHA cache isolation (Kit v23.0.0 DEC 1a): ARCHIMEDES_KIT_CACHE/<sha> resolves without global pip.
+        old_cache = os.environ.get("ARCHIMEDES_KIT_CACHE")
+        try:
+            os.environ["ARCHIMEDES_KIT_CACHE"] = str(pathlib.Path(d, "cache"))
+            cdir = cache_dir("deadbeef")
+            (cdir / "archimedes_kit").mkdir(parents=True)
+            (cdir / "archimedes_kit-23.0.0.dist-info").mkdir(parents=True)
+            (cdir / "archimedes_kit-23.0.0.dist-info/direct_url.json").write_text(
+                json.dumps({"url": "https://example.invalid/kit", "vcs_info": {"commit_id": "deadbeef"}}))
+            ch, cu, cp = cached_installed("deadbeef")
+            ok("per-SHA cache resolves commit, url and pkg path",
+               ch == "deadbeef" and cu == "https://example.invalid/kit" and cp == cdir / "archimedes_kit")
+            ok("absent SHA returns None tuple", cached_installed("00000000") == (None, None, None))
+        finally:
+            if old_cache is None:
+                os.environ.pop("ARCHIMEDES_KIT_CACHE", None)
+            else:
+                os.environ["ARCHIMEDES_KIT_CACHE"] = old_cache
     print("KIT PACKAGE TEST " + ("FAIL: " + "; ".join(fails) if fails else "PASS"))
     return 1 if fails else 0
 
@@ -171,7 +216,12 @@ def main():
     if a.test:
         return self_test()
     root = pathlib.Path(git(pathlib.Path(a.project), "rev-parse", "--show-toplevel").strip())
-    lines, bad = run(root, PKG, *installed(), write=a.install)
+    commit, _ = package_files(root)
+    c_have, c_url, c_pkg = cached_installed(commit)
+    if c_pkg is not None:
+        lines, bad = run(root, c_pkg, c_have, c_url, write=a.install)
+    else:
+        lines, bad = run(root, PKG, *installed(), write=a.install)
     print("\n".join(lines))
     return 1 if bad else 0
 

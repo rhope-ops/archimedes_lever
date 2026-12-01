@@ -95,10 +95,25 @@ try: f = [k for k in json.load(open(".check.lock"))["files"] if k.startswith("sc
 except Exception: sys.exit(0)
 sys.exit(0 if set(f) - set(subprocess.run(["git", "ls-files", "-z", "--"] + f, capture_output=True, text=True).stdout.split("\0")) else 1)'
 }
-# The kit package's command: archimedes-kit, else its module (a user install can put the command off PATH).
-kit() { if command -v archimedes-kit >/dev/null; then archimedes-kit "$@"; else python3 -m archimedes_kit.kit_package "$@"; fi; }
-# --kit-install: in package mode, install the kit package at the lock commit and write the kit scripts (the CI step, the
-# SessionStart hook at startup, kit-update and a setup script that calls it use it: one home for the install command); else nothing.
+# Per-SHA cache directory (~/.cache/archimedes-kit/<sha>/): zero global pip collisions across multi-repo workspaces.
+kit_cache_dir() {
+  local sha
+  sha="$(python3 -c 'import json; print(json.load(open(".check.lock")).get("commit",""))' 2>/dev/null)" || return 1
+  [ -n "$sha" ] || return 1
+  printf '%s/%s' "${ARCHIMEDES_KIT_CACHE:-$HOME/.cache/archimedes-kit}" "$sha"
+}
+# The kit package's command: per-SHA cache first, else archimedes-kit on PATH, else its module.
+kit() {
+  local cdir; cdir="$(kit_cache_dir 2>/dev/null)" || cdir=""
+  if [ -n "$cdir" ] && [ -d "$cdir/archimedes_kit" ]; then
+    PYTHONPATH="$cdir" python3 -m archimedes_kit.kit_package "$@"
+  elif command -v archimedes-kit >/dev/null; then
+    archimedes-kit "$@"
+  else
+    python3 -m archimedes_kit.kit_package "$@"
+  fi
+}
+# --kit-install: in package/cached mode, install archimedes-kit into the isolated per-SHA cache and write the kit scripts.
 if [ "$kitinstall" = 1 ]; then
   pkg_mode || { echo "KIT PACKAGE: not used (each kit script in .check.lock is tracked)"; exit 0; }
   read -r c kit_url < <(python3 -c 'import json, os
@@ -107,16 +122,24 @@ url = lock.get("kit_url") or (json.load(open("kit.config.json")).get("kit_url") 
 if not url: raise SystemExit("missing kit_url in .check.lock or kit.config.json")
 print(lock["commit"], url)') || exit 1
   u="git+${kit_url}@$c"
-  if ! o="$(python3 -m pip install -q --force-reinstall "$u" 2>&1)"; then
-    # PEP 668: a system Python that refuses pip outside a venv gets a user install (many such systems have no venv module).
-    grep -q 'externally-managed-environment' <<<"$o" || { printf '%s\n' "$o"; exit 1; }
-    echo "KIT PACKAGE: pip refuses the system Python (PEP 668); it makes a user install"
-    python3 -m pip install -q --user --break-system-packages --force-reinstall "$u" || exit 1
+  cdir="${ARCHIMEDES_KIT_CACHE:-$HOME/.cache/archimedes-kit}/$c"
+  if [ ! -d "$cdir/archimedes_kit" ]; then
+    mkdir -p "$(dirname "$cdir")"
+    ctmp="$(mktemp -d "${cdir}.tmp.XXXXXX")"
+    if ! o="$(python3 -m pip install -q --no-deps --target "$ctmp" "$u" 2>&1)"; then
+      if grep -q 'externally-managed-environment' <<<"$o"; then
+        echo "KIT PACKAGE: pip refuses the system Python (PEP 668); retrying with --break-system-packages"
+        python3 -m pip install -q --no-deps --break-system-packages --target "$ctmp" "$u" || { rm -rf "$ctmp"; exit 1; }
+      else
+        rm -rf "$ctmp"; printf '%s\n' "$o"; exit 1
+      fi
+    fi
+    mv -T "$ctmp" "$cdir" 2>/dev/null || rm -rf "$ctmp"
   fi
   kit --install
   exit $?
 fi
-if [ "$cached" = 1 ] && [ -f "$stamp" ] && clean && ! pkg_mode; then
+if [ "$cached" = 1 ] && [ -f "$stamp" ] && clean && { ! pkg_mode || kit --verify >/dev/null 2>&1; }; then
   read -r s_lane s_head <"$stamp" || true
   if [ "${s_head:-}" = "$head" ] && { [ "${s_lane:-}" = full ] || [ "$lane" = fast ]; }; then
     echo "CHECK PASS (cached: the $s_lane lane passed on ${head:0:7}, clean tree)"
