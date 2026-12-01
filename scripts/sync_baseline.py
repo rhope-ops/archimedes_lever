@@ -107,6 +107,7 @@ COPY_FILES = ["scripts/kit", "scripts/session_checkin.sh", "scripts/stop_check.p
               "docs/brand/fulcrum.json", "docs/brand/fulcrum.css",
               "docs/brand/usaf.json", "docs/brand/usaf.css",
               ".claude/skills/delegate/SKILL.md", ".claude/skills/audit/SKILL.md", ".claude/skills/project-log/SKILL.md",
+              ".claude/skills/cleanroom/SKILL.md",
               ".claude/rule-tests.md", ".github/workflows/check.yml", ".github/workflows/branch-cleanup.yml",
               ".github/workflows/review-record.yml", "GEMINI.md", "scripts/ag_setup.sh",
               ".claude/skills/deliver/SKILL.md", ".claude/skills/personal-data/SKILL.md", ".claude/skills/rule-change/SKILL.md",
@@ -133,7 +134,7 @@ BASELINE_OWNER = "the Administrator"  # role word in baseline text; no real name
 ADVANCED_FILES = [".claude/skills/delegate/SKILL.md", ".claude/skills/round/SKILL.md", ".claude/agents/scout.md", ".claude/agents/worker.md",
                   ".claude/skills/project-log/SKILL.md", "docs/LOG.md", "scripts/log_check.py",
                   ".claude/skills/audit/SKILL.md", "scripts/bloat_check.py",
-                  ".claude/rule-tests.md"]
+                  ".claude/rule-tests.md", ".claude/skills/cleanroom/SKILL.md"]
 # Moved or renamed in the kit (to .claude/skills/ on 2026-11-16; the guard to check_content on 2026-11-18; run-verify
 # and ui-verify merged into verify, and port renamed kit-update, on 2026-11-18; efficiency merged into audit in
 # kit 6.0.0): a project synced before then still
