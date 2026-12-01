@@ -90,6 +90,17 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertIn("No changes", p.stdout)
         self.assertEqual((self.path / ".check.lock").read_text(), before)
 
+    def test_kit_only_leftover_is_named_for_deletion(self):
+        """Prove: a sync never copies a kit-only file and names a leftover copy for deletion by hand."""
+        self.assertEqual(sync(self.path).returncode, 0)
+        self.assertFalse((self.path / "scripts/synced_hooks_test.py").exists())
+        (self.path / "scripts/check_sh_test.sh").write_text("# an old copy\n")
+        commit_all(self.path)
+        p = sync(self.path)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("kit-only (they need the sync tools); delete them by hand: scripts/check_sh_test.sh", p.stdout)
+        self.assertEqual((self.path / "scripts/check_sh_test.sh").read_text(), "# an old copy\n")
+
     def tree_hashes(self):
         """Map each file of the project (not .git) to its hash."""
         return {str(f.relative_to(self.path)): hashlib.sha256(f.read_bytes()).hexdigest()
