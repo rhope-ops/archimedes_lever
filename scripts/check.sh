@@ -352,7 +352,7 @@ fi
 # T6 (plan 2026-11-23): a DECISIONS row By the Administrator quotes the approval. The kit (no .check.lock) always runs it: with no
 # approval-quote-exempt-from marker every row is checked. A project runs it where docs/DECISIONS.md has the marker (its sync adds
 # it) and prints a SKIP line otherwise. T7: each plan coverage list is complete.
-if [ -f scripts/log_check_plan.py ]; then
+if [ -f scripts/log_check.py ]; then
   if [ ! -f .check.lock ] || grep -qs 'approval-quote-exempt-from' docs/DECISIONS.md; then
     run "decisions approval quote" python3 scripts/log_check.py --decisions
   else

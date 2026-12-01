@@ -207,5 +207,17 @@ g add -f .check.lock; printf 'x\n' > "$t/r/scripts/gone.py"; g add -f scripts/go
 ok "with each locked script tracked there is no package step" "$(c | grep -c 'kit package')" 0
 ok "with each locked script tracked --kit-install does nothing" "$(c --kit-install; echo "rc=$?")" "KIT PACKAGE: not used (each kit script in .check.lock is tracked)
 rc=0"
+# T6 gate regression (F01): check.sh must run log_check.py --decisions and fail on an unquoted DECISIONS.md row.
+rm -f "$t/r/scripts/check_content_local.py" "$t/r/.check.lock"
+cp "$here/log_check.py" "$t/r/scripts/log_check.py"
+mkdir -p "$t/r/docs"
+printf '%s\n' '# Decisions' '' '## Decisions' '' '| Date | Decision | By | Replaces |' '|---|---|---|---|' \
+  '| 2026-12-01 | Sample unquoted decision | the Administrator | - |' > "$t/r/docs/DECISIONS.md"
+out="$(c)"; rc=$?
+ok "T6 gate runs decisions approval quote and fails on unquoted row" "$rc:$(printf '%s\n' "$out" | grep -c '^FAIL  decisions approval quote')" "1:1"
+printf '%s\n' '# Decisions' '' '## Decisions' '' '| Date | Decision | By | Replaces |' '|---|---|---|---|' \
+  '| 2026-12-01 | Sample quoted decision | the Administrator: "I approve" (2026-12-01) | - |' > "$t/r/docs/DECISIONS.md"
+out="$(c)"; rc=$?
+ok "T6 gate passes on quoted DECISIONS.md row" "$rc:$(printf '%s\n' "$out" | grep -c '^PASS  decisions approval quote')" "0:1"
 [ "$fails" = 0 ] && echo "CHECK SELF-TEST PASS" || { echo "CHECK SELF-TEST FAIL"; exit 1; }
 exit 0
