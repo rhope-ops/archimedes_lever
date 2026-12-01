@@ -78,11 +78,15 @@ While `scripts/check.local.sh` does not exist (check.sh says SKIP project checks
 - When the stop check reports uncommitted or unpushed work: start at step 0. Do not discard, stash or reset the work to get past it (AGENTS.md "Git history").
 - When the content check blocks a push: `.claude/skills/personal-data/SKILL.md`.
 
+## Change notes (the Administrator, 2026-12-01)
+
+A kit pull request that is not a release does not change `KIT_VERSION` or `docs/CHANGELOG.md` (two sessions in parallel then pick the same number). It adds one file, `docs/changes/<branch>.md`: line 1 is `MAJOR`, `MINOR` or `PATCH`; the next lines say what changed and what a project must do.
+
 ## Release (the Administrator, 2026-11-30)
 
 A release tag makes a kit version that the token-log hook installs in every session, so it goes only on tested code.
 
-1. Bump `KIT_VERSION` and add the `docs/CHANGELOG.md` row in a pull request (MAJOR when kit rule text changed), and merge it by its lane.
+1. Make a release only when the Administrator asks for one (the Administrator, 2026-12-01). In one pull request: collect every note in `docs/changes/` into one `docs/CHANGELOG.md` row, set `KIT_VERSION` to the next version at the highest level of the notes (MAJOR when kit rule text changed), delete the notes, and merge it by its lane.
 2. Tag the merge commit of that pull request on origin/main, after its full lane and CI passed: `git tag -a v<version> <merge sha> -m "kit <version>"`.
 3. Push that one tag: `git push origin refs/tags/v<version>`. Never move, force or delete a tag: `scripts/git-hooks/pre-push` blocks a push that changes a tag on the remote; a wrong tag gets a new, higher version.
 4. Report the tag and its commit. Where the host refuses the push, report it as blocked with the exact command.
