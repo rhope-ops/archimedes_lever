@@ -10,6 +10,7 @@ Newest first. "By" = the owner for a decision; "Agent" for a recommendation the 
 
 | Date | Decision | By | Replaces |
 |---|---|---|---|
+| 2026-11-30 | Published web pages (scope: the fleet): only ICF and Sofos are published, both on Cloudflare; every other repo is a README on GitHub and has no web page or page preview. The Administrator's own words: "icf and sofos are still published, they're the exceptions. they're both on cloudflare" (relayed by the fleet milestones session; "record it" in the theme session). | the Administrator | none |
 | 2026-11-30 | Durable plans rule (AGENTS.md "Handoff", GEMINI.md): the approved 2026-11-29 text plus "(in a repo with `dod-security: on` or `nipr-safe: on`, the repo only)", so it does not conflict with the hard rule "Data boundary" (kit PR #269, fresh rule-conflict check MAJOR 1). | the Administrator | The 2026-11-29 text without the DoD exception |
 | 2026-11-30 | The kit content check allows the DoD SharePoint host in every DoD repo (kit 20.0.1), like the GenAI host; no split strings in kit code. Scope: the kit and every DoD project. | the Administrator | split host strings in the 20.0.1 draft |
 | 2026-11-30 | AGENTS.md header: "The Administrator decides and approves content changes; an agent makes a release tag only by `.claude/skills/deliver/SKILL.md` \"Release\"." (a find-and-replace had left two clauses for one role). Scope: the kit and every project by its sync. | the Administrator | the earlier header sentence |
