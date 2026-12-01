@@ -5,7 +5,7 @@ Usage:
     python3 docs/brand/marks/alpha/alpha_master.py --write   # write alpha-fulcrum.svg beside this file
     python3 docs/brand/marks/alpha/alpha_master.py --check   # fail when alpha-fulcrum.svg differs from the drawing
 
-The master follows the Rho family standard v2.14 (Logo Studies canvas, project/standard/rho-family-standard.json): disc
+The master follows the Rho family standard v2.15 (Logo Studies canvas, project/standard/rho-family-standard.json): disc
 r 248, ring r 230, alpha 25u (200 px) tall from the FreeSerif outline, 0.5u outline and 1u clear space, phrase in gold on
 the bottom arc with its lowest ink on r 218. Chosen by the Administrator, 2026-12-01 (tentative): Logo Experiments,
 round 2, G1 with the ember stars removed. scripts/marks.py derives every other version from the file this writes.
