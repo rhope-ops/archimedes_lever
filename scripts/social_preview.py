@@ -10,7 +10,7 @@ Usage:
 
 Inputs: docs/brand/social-cards.json (one entry per card: name, source, label, purpose, motto, mark file name).
 Without --marks the HTML names its mark by file name only: put the mark SVG next to the HTML before you render (the
-kit's mark: docs/assets/core-mark.svg; a project's mark: Google Drive, Logos > <project>). With --marks, a mark file
+kit's mark: docs/assets/core-mark.svg; a project's mark: Google Drive, <Project> > Brand). With --marks, a mark file
 found in that folder is embedded in the HTML as a data URI, so the card renders on its own.
 Outputs: <file>.html (and <file>.png with --png) in DIR; one line per file written.
 Fonts: FreeSerif and Inter must be installed for the render.
