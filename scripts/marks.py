@@ -14,7 +14,7 @@ phrase), <mark>-small-fulcrum.svg and <mark>-small-usaf.svg (disc, ring and symb
 <mark>-app-blue.svg and <mark>-app-white.svg (plain letter tiles: blue = 16 and 24 px icons and the dark-mode band, white
 = the light-mode band), and <mark>-app-element-blue.svg and <mark>-app-element-white.svg (the symbol with the mark's own
 element and no dots: blue = the default icon at 32 px and up; white = the same on a light ground), and
-<mark>-app-hc-black.svg and <mark>-app-hc-white.svg (the element tile in one colour, for a Windows contrast theme).
+<mark>-app-hc-black.svg and <mark>-app-hc-white.svg (the plain letter tile in one colour, for a Windows contrast theme).
 PNG (--png): the full marks at 512 and 1024 px, the small marks at 16, 24, 32 and 48 px, the tiles at 16 to 512 px.
 Network: none. Writes: docs/brand/marks/ (--write) and DIR (--png) only. Credentials: none.
 """
@@ -36,8 +36,9 @@ USAF = {DISC: "#00308F", RING: "#FFFFFF", ACCENT: "#FFCD00", GOLD: "#FFCD00", DO
 TILES = {"blue": ("#00308F", "#FFFFFF", None, "#FFCD00"), "white": ("#FFFFFF", "#00308F", "#C9D2DD", "#00539F")}
 TILE_SCALE = 1.92274 * 0.84  # Core's family scale (0.96137 of the 256 grid), 16 % smaller so the symbol has clear space
 ELEMENT_SCALE = 1.13  # the element tile: the mark without disc, ring, dots and phrase, scaled about the centre
-# High-contrast tiles (the Administrator, 2026-11-30, every app): the element tile in one colour, the system text colour,
-# for a Windows contrast theme; (ground, mark and edge). hc-black = black on a light theme; hc-white = white on a dark one.
+# High-contrast tiles (the Administrator, 2026-11-30, every app; later the same day: the plain letter tile, no element,
+# and the only logo in a contrast theme): the plain tile in one colour, the system text colour; (ground, letter and edge).
+# hc-black = black on a light contrast theme; hc-white = white on a dark one.
 HC_TILES = {"hc-black": ("#FFFFFF", "#000000"), "hc-white": ("#000000", "#FFFFFF")}
 HC_EDGE_WIDTH = 20  # a heavier edge: in a contrast theme the outline is the tile
 TILE_CORNER = 96
@@ -196,16 +197,21 @@ def tile(name, inner, centre, palette):
         name: the mark's display name.
         inner: the master's content without the outer <svg> and <title>.
         centre: the [x, y] centre of the symbol on the 512 px mark grid (Sigma: the centre of its bowl).
-        palette: "blue" or "white" (TILES).
+        palette: "blue" or "white" (TILES), or "hc-black" or "hc-white" (HC_TILES: ground, letter and edge in one colour).
 
     Returns:
         The complete SVG text.
     """
-    bg, letter, edge, _ = TILES[palette]
+    if palette in HC_TILES:
+        bg, letter = HC_TILES[palette]
+        edge, width = letter, HC_EDGE_WIDTH
+    else:
+        bg, letter, edge, _ = TILES[palette]
+        width = 12
     _, sym = symbol_pair(inner)
     sym = swap(sym, {RING: letter})
     out = ('%s%s<g transform="translate(256.0 256.0) scale(%s) translate(-%.2f -%.2f)">%s</g>'
-           % (defs_of(inner, sym), tile_square(bg, edge), round(TILE_SCALE, 5), centre[0], centre[1], sym))
+           % (defs_of(inner, sym), tile_square(bg, edge, width), round(TILE_SCALE, 5), centre[0], centre[1], sym))
     return page("%s app logo, %s tile" % (name, palette), out)
 
 
@@ -223,18 +229,13 @@ def element_tile(name, inner, palette, scale):
     Args:
         name: the mark's display name.
         inner: the master's content without the outer <svg> and <title>.
-        palette: "blue" or "white" (TILES), or "hc-black" or "hc-white" (HC_TILES: every part in one colour).
+        palette: "blue" or "white" (TILES).
         scale: the size of the mark on the tile, about the centre (marks.json element_scale, else ELEMENT_SCALE).
 
     Returns:
         The complete SVG text.
     """
-    if palette in HC_TILES:
-        bg, letter = HC_TILES[palette]
-        edge, accent, width = letter, letter, HC_EDGE_WIDTH
-    else:
-        bg, letter, edge, accent = TILES[palette]
-        width = 12
+    bg, letter, edge, accent = TILES[palette]
     rest, _ = text_group(inner)
     rest = strip_dots(rest.replace(disc_and_ring(inner), ""))
     rest = re.sub(r'<g [^>]*>\s*</g>', "", rest)  # groups left empty by the dots cut
@@ -249,7 +250,7 @@ def element_tile(name, inner, palette, scale):
     defs = defs_of(rest)
     body = swap(rest.replace(defs, "") if defs else rest, {DISC: bg, RING: letter, ACCENT: accent, GOLD: accent})
     out = ('%s%s<g transform="translate(256 256) scale(%s) translate(-256 -256)">%s</g>'
-           % (defs, tile_square(bg, edge, width), scale, body))
+           % (defs, tile_square(bg, edge), scale, body))
     return page("%s app logo, %s element tile" % (name, palette), out)
 
 
@@ -279,7 +280,7 @@ def derive(key, entry, master):
         files["app-" + palette] = tile(name, inner, entry["tile_centre"], palette)
         files["app-element-" + palette] = element_tile(name, inner, palette, entry.get("element_scale", ELEMENT_SCALE))
     for palette in HC_TILES:
-        files["app-" + palette] = element_tile(name, inner, palette, entry.get("element_scale", ELEMENT_SCALE))
+        files["app-" + palette] = tile(name, inner, entry["tile_centre"], palette)
     return {"%s-%s.svg" % (key, k): v for k, v in files.items()}
 
 
@@ -384,6 +385,7 @@ def self_test():
         'd="M1 1" fill="#00539F"' in element_white and 'stroke="#C9D2DD"' in element_white,
         'id="c-t-el-blue"' in element and 'id="c"' not in element,
         hc_colours == {"#FFFFFF", "#000000"} and 'stroke-width="20"' in hc_black and 'r="3.0"' not in hc_black,
+        'd="M1 1"' not in hc_black and hc_black.count('d="M2 2"') == 1 and "element" not in hc_black,
         len(files) == 11,
         "clipPath" not in small and "clipPath" not in light and "clipPath" in black,
         defs_of("<defs><clipPath id='c'></clipPath></defs>", "<path clip-path=\"url( '#c' )\"/>") != "",
