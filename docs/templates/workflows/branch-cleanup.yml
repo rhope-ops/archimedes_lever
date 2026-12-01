@@ -1,0 +1,8 @@
+name: branch-cleanup
+on: { schedule: [{ cron: "17 9 * * *" }], workflow_dispatch: { inputs: { dry_run: { type: boolean, default: true } } } }
+permissions: { contents: write, pull-requests: read }
+concurrency: { group: branch-cleanup, cancel-in-progress: false }
+jobs:
+  cleanup:
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-branch-cleanup.yml@<KIT_COMMIT>
+    with: { dry_run: "${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}" }

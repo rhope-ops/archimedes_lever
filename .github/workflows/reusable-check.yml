@@ -1,0 +1,50 @@
+name: reusable-check
+# Reusable repo checks + content check workflow (Kit v23.0.0, DEC 1a).
+# Consumer repos call this via an 8-line caller with `secrets: inherit` pinned to @<sha>.
+on:
+  workflow_call:
+    inputs:
+      base_sha:
+        description: "PR base SHA for range and .check lookup (optional)"
+        type: string
+        default: ""
+    secrets:
+      PII_GUARD_DENYLIST:
+        required: false
+      CHECK_TERMS:
+        required: false
+
+jobs:
+  checks:
+    name: checks
+    if: github.event_name != 'pull_request' || github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install linters
+        run: pip install -q ruff==0.17.6 pylint==4.1.4 shellcheck-py==0.9.0.6
+      - name: Kit package (cached/package mode)
+        run: scripts/check.sh --kit-install
+      - name: Repo checks
+        run: scripts/check.sh
+      - name: Content check of files and commits
+        env:
+          PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
+          CHECK_TERMS: ${{ secrets.CHECK_TERMS }}
+          BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha }}
+        run: |
+          ref="${BASE_SHA:-HEAD}"
+          if ! git cat-file -e "$ref:.check" 2>/dev/null && ! git cat-file -e "$ref:.pii-guard" 2>/dev/null; then
+            echo "no .check file on $ref: content check not enabled"; exit 0
+          fi
+          if [ -n "$BASE_SHA" ]; then
+            python3 scripts/check_content.py --require-denylist --all --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
+          else
+            python3 scripts/check_content.py --require-denylist --all
+          fi
