@@ -13,8 +13,10 @@ Credentials: none.
 """
 import ast
 import json
+import os
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -44,9 +46,10 @@ def needs_deleted(project, gone):
     """Each place where the project's full check needs a deleted kit-only script: "file: what".
 
     Two kinds: a self-test that check.sh runs (its file is present, scripts/check.sh "selftest": an absent file is
-    skipped) and that names a deleted script among its dependencies or in its command; and a remaining Python script
-    that imports a deleted module. Limit: it trusts the dependency lists of check.sh; the run of check.sh itself in a
-    bootstrapped project is the full proof.
+    skipped, as is a call behind a same-line `[ -f PATH ] &&` for a deleted PATH) and that names a deleted script
+    among its dependencies or in its command; and a remaining Python script that imports a deleted module.
+    Limit: it trusts the dependency lists of check.sh; the run of check.sh itself in a bootstrapped project is the
+    full proof.
 
     Args:
         project: the bootstrapped project (a Path).
@@ -62,6 +65,8 @@ def needs_deleted(project, gone):
         m = re.search(r"\bselftest\s+(\S+)\s+(\S+)(.*?)\s--\s(.*)", line.split(" # ")[0])
         if not m or line.lstrip().startswith("#") or "$" in m.group(2) or not (project / m.group(2)).exists():
             continue
+        if any(g in gone for g in re.findall(r"\[ -f (\S+) \] &&", line)):
+            continue  # a same-line guard skips the call where that file is absent
         for word in (m.group(3) + " " + m.group(4)).split():
             if word in gone:
                 found.append(f"scripts/check.sh: self-test {m.group(1)} needs {word}")
@@ -128,7 +133,8 @@ class BootstrapCli(unittest.TestCase):
         """Prove: a starter run deletes the kit-only files and the script itself."""
         self.assertEqual(self.starter().returncode, 0)
         for gone in ("scripts/bootstrap.sh", "scripts/sync_baseline.py", "scripts/drift.py", "KIT_VERSION", "docs/FILES.md", "docs/tools.md",
-                     "scripts/sync_test.py", "scripts/synced_hooks_test.py", "scripts/bootstrap_cli_test.py", "docs/threat-model.md",
+                     "scripts/sync_test.py", "scripts/synced_hooks_test.py", "scripts/check_sh_test.sh",
+                     "scripts/bootstrap_cli_test.py", "docs/threat-model.md",
                      "scripts/kit_package.py", "pyproject.toml", ".github/workflows/release.yml", "docs/reviews/archive-index.md",
                      "docs/fleet.md", "docs/account-skills", "docs/assets",
                      "SECURITY.md", ".github/dependabot.yml", ".github/workflows/security.yml"):  # DoD group: key off
@@ -147,6 +153,43 @@ class BootstrapCli(unittest.TestCase):
                 gone = deleted_scripts(project)
                 self.assertIn("scripts/sync_baseline.py", gone)  # the scan has kit-only scripts to look for
                 self.assertEqual(needs_deleted(project, gone), [])
+
+    def lock_commit(self):
+        """The "commit" that .check.lock of the project records."""
+        return json.loads((self.path / ".check.lock").read_text())["commit"]
+
+    def test_lock_records_kit_main_in_a_clone_start(self):
+        """Prove: in the clone start (docs/FIRST_USE.md step 2: kit-main, then an orphan main), the lock records kit-main."""
+        kit_sha = run(["git", "rev-parse", "HEAD"], self.path).stdout.strip()
+        run(["git", "branch", "-m", "main", "kit-main"], self.path)
+        run(["git", "checkout", "-q", "--orphan", "main"], self.path)
+        self.assertEqual(self.starter().returncode, 0)
+        self.assertEqual(self.lock_commit(), kit_sha)
+
+    def test_lock_records_unknown_without_kit_history(self):
+        """Prove: with no kit-main (a "Use this template" repo), the lock records unknown, not the project's own commit."""
+        self.assertEqual(self.starter().returncode, 0)
+        self.assertEqual(self.lock_commit(), "unknown")
+
+    def boot_with_kit_commit(self, value):
+        """Run a starter bootstrap with KIT_COMMIT set to value; return the finished process."""
+        args = ["bash", "scripts/bootstrap.sh", "Demo App", "org/demo", "A demo.", "the administrator", "UTC", "starter"]
+        return subprocess.run(args, cwd=self.path, env={**os.environ, "KIT_COMMIT": value}, capture_output=True,
+                              text=True, check=False)
+
+    def test_lock_records_a_given_kit_commit(self):
+        """Prove: KIT_COMMIT names the kit commit that the lock records (in full)."""
+        sha = run(["git", "rev-parse", "HEAD"], self.path).stdout.strip()
+        p = self.boot_with_kit_commit(sha[:12])
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.lock_commit(), sha)
+
+    def test_bad_kit_commit_stops_before_a_write(self):
+        """Prove: a KIT_COMMIT that is not a commit stops bootstrap with a message, and the tree is unchanged."""
+        p = self.boot_with_kit_commit("f" * 40)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("is not a commit", p.stderr)
+        self.assertEqual(run(["git", "status", "--porcelain"], self.path).stdout, "")
 
     def set_dod(self, value):
         """Add a `dod-security:` line to the template's .check and commit it (bootstrap reads the committed tree)."""
