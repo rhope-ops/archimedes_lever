@@ -76,7 +76,14 @@ def findings(root, base_ref="origin/main"):
 
 
 def main(argv=None):
-    """Run the check on a folder and print the result; return the exit code."""
+    """Run the check on a folder and print the result.
+
+    Args:
+        argv: the command-line words (None: sys.argv).
+
+    Returns:
+        The exit code: 0 for a pass or a skip, 1 for findings.
+    """
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("folder", nargs="?", default=str(ROOT))
     ap.add_argument("--test", action="store_true", help="run the self-test")
@@ -93,61 +100,88 @@ def main(argv=None):
     return 1 if found else 0
 
 
+def _test_repo(tmp):
+    """Make a git repo in tmp with a note folder, KIT_VERSION and CHANGELOG, and origin/main at its first commit.
+
+    Args:
+        tmp: an empty temporary folder.
+
+    Returns:
+        The repo folder (a Path).
+    """
+    root = pathlib.Path(tmp)
+    for a in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.invalid"], ["config", "user.name", "t"]):
+        git(root, *a)
+    (root / NOTES).mkdir(parents=True)
+    (root / NOTES / "README.md").write_text("format\n")
+    (root / "KIT_VERSION").write_text("1.0.0\n")
+    (root / "docs/CHANGELOG.md").write_text("| 1.0.0 | first |\n")
+    _test_commit(root)
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return root
+
+
+def _test_commit(root, write=(), delete=()):
+    """Write and delete files in root, then commit all changes.
+
+    Args:
+        root: the repo folder.
+        write: (path, text) pairs to write.
+        delete: paths to delete.
+    """
+    for rel, text in write:
+        (root / rel).write_text(text)
+    for rel in delete:
+        (root / rel).unlink()
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "change")
+
+
+def _test_case(steps):
+    """Run steps on a new temporary repo and return the check result.
+
+    Args:
+        steps: a function that changes the repo (it gets the repo folder).
+
+    Returns:
+        None when the check skips, else the number of findings.
+    """
+    with tempfile.TemporaryDirectory() as t:
+        r = _test_repo(t)
+        steps(r)
+        skip, found = findings(r)
+        return None if skip else len(found)
+
+
+def _two_notes_on_main(r):
+    """Commit two notes and move origin/main to them (the state before a release)."""
+    _test_commit(r, write=[(f"{NOTES}/a.md", "MINOR\nx\n"), (f"{NOTES}/b.md", "PATCH\ny\n")])
+    git(r, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+def _no_notes_folder(r):
+    """Remove the note folder (a project, not the kit)."""
+    (r / NOTES / "README.md").unlink()
+    (r / NOTES).rmdir()
+
+
 def selftest():
-    """Build temporary repos for each case and check the result; print RELEASE GUARD TEST PASS."""
-    def repo(tmp):
-        root = pathlib.Path(tmp)
-        for a in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.invalid"], ["config", "user.name", "t"]):
-            git(root, *a)
-        (root / NOTES).mkdir(parents=True)
-        (root / NOTES / "README.md").write_text("format\n")
-        (root / "KIT_VERSION").write_text("1.0.0\n")
-        (root / "docs/CHANGELOG.md").write_text("| 1.0.0 | first |\n")
-        git(root, "add", "-A")
-        git(root, "commit", "-q", "-m", "base")
-        git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
-        return root
+    """Build a temporary repo for each case and check the result.
 
-    def commit(root, write=(), delete=()):
-        for rel, text in write:
-            (root / rel).write_text(text)
-        for rel in delete:
-            (root / rel).unlink()
-        git(root, "add", "-A")
-        git(root, "commit", "-q", "-m", "change")
-
-    cases = []
-    with tempfile.TemporaryDirectory() as t:   # a branch that adds a note only: pass
-        r = repo(t)
-        commit(r, write=[(f"{NOTES}/a.md", "MINOR\nx\n")])
-        cases.append(("note only", findings(r), 0))
-    with tempfile.TemporaryDirectory() as t:   # a branch that bumps the version itself: fail
-        r = repo(t)
-        commit(r, write=[("KIT_VERSION", "2.0.0\n"), (f"{NOTES}/a.md", "MINOR\nx\n")])
-        cases.append(("bump with no release", findings(r), 1))
-    with tempfile.TemporaryDirectory() as t:   # a release that collects every note: pass
-        r = repo(t)
-        commit(r, write=[(f"{NOTES}/a.md", "MINOR\nx\n"), (f"{NOTES}/b.md", "PATCH\ny\n")])
-        git(r, "update-ref", "refs/remotes/origin/main", "HEAD")
-        commit(r, write=[("KIT_VERSION", "1.1.0\n"), ("docs/CHANGELOG.md", "| 1.1.0 | x, y |\n| 1.0.0 | first |\n")],
-               delete=[f"{NOTES}/a.md", f"{NOTES}/b.md"])
-        cases.append(("full release", findings(r), 0))
-    with tempfile.TemporaryDirectory() as t:   # a release that leaves a note: fail
-        r = repo(t)
-        commit(r, write=[(f"{NOTES}/a.md", "MINOR\nx\n"), (f"{NOTES}/b.md", "PATCH\ny\n")])
-        git(r, "update-ref", "refs/remotes/origin/main", "HEAD")
-        commit(r, write=[("docs/CHANGELOG.md", "| 1.1.0 | x |\n")], delete=[f"{NOTES}/a.md"])
-        cases.append(("release leaves a note", findings(r), 1))
-    with tempfile.TemporaryDirectory() as t:   # a project (no docs/changes/): skip
-        r = repo(t)
-        (r / NOTES / "README.md").unlink()
-        (r / NOTES).rmdir()
-        cases.append(("no notes folder", findings(r), None))
-    bad = []
-    for name, (skip, found), want in cases:
-        got = None if skip else len(found)
-        if got != want:
-            bad.append(f"{name}: want {want} findings, got {got} ({skip or found})")
+    Returns:
+        0 and the line RELEASE GUARD TEST PASS when every case gives the expected result, else 1.
+    """
+    release = [("KIT_VERSION", "1.1.0\n"), ("docs/CHANGELOG.md", "| 1.1.0 | x, y |\n| 1.0.0 | first |\n")]
+    cases = [
+        ("note only", lambda r: _test_commit(r, write=[(f"{NOTES}/a.md", "MINOR\nx\n")]), 0),
+        ("bump with no release", lambda r: _test_commit(r, write=[("KIT_VERSION", "2.0.0\n"), (f"{NOTES}/a.md", "MINOR\nx\n")]), 1),
+        ("full release", lambda r: (_two_notes_on_main(r),
+                                    _test_commit(r, write=release, delete=[f"{NOTES}/a.md", f"{NOTES}/b.md"])), 0),
+        ("release leaves a note", lambda r: (_two_notes_on_main(r),
+                                             _test_commit(r, write=release[1:], delete=[f"{NOTES}/a.md"])), 1),
+        ("no notes folder", _no_notes_folder, None),
+    ]
+    bad = [f"{name}: want {want} findings, got {got}" for name, steps, want in cases if (got := _test_case(steps)) != want]
     for b in bad:
         print(f"FAIL  {b}")
     print("RELEASE GUARD TEST FAIL" if bad else "RELEASE GUARD TEST PASS")
