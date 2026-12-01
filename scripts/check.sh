@@ -34,7 +34,7 @@
 #   5d. the app tiles (scripts/tile_check.py: each tile file is the kit's, the repo of a mark holds every tile a role
 #      names, no retired tile), when docs/brand/tiles.json exists,
 #   5e. the README script links (scripts/readme_script_check.py: N raw .txt links on README.md, none other in go.md and the
-#      step files), both lanes, when .check has the line `readme-scripts: <N>`,
+#      step files; with N = 1 the standard script block), both lanes, when .check has the line `readme-scripts: <N>`,
 #   5f. only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), both lanes, when docs/changes/
 #      exists (the kit),
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in

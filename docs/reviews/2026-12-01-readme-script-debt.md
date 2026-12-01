@@ -15,4 +15,8 @@ Facts as of 2026-12-01. A run of the new check on temporary copies of the ion cl
 
 Order: each `.check` line is added in the repo's own pull request, after that repo's fix merges (ion after its round session; schima after schima#43). Until then the repo has no line and passes by skip.
 
+## Addendum, 2026-12-01: the standard block (check 4)
+
+With N = 1 the check now also needs the standard script block: `[**Open the script**](<raw link>)`, one empty line, then "The steps to run it are at the top of the script. For the step-by-step test round, open [go.md](go.md)." (the Administrator, 2026-12-01, from Kanon). A run on copies of the clones with `readme-scripts: 1` added, after rhope-ops/ion#193, rhope-ops/schima#46, rhope-ops/archon#15 and rhope-ops/anax#267 merged: kanon, ion, schima and archon PASS; anax FAIL (no script, as intended: a project not in test gets no line). Fix plan: the kit-update pull request of kanon, ion, schima and archon adds `readme-scripts: 1` to `.check`; anax, 36-3003.Z, 65-601.Z, SPAR and the kit get no line.
+
 debt-check: 0adbd7e7e97b

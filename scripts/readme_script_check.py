@@ -14,10 +14,13 @@ script (a version in testing counts). A repo has N such links (1 unless its proj
 step files never link a raw .txt script that the README does not link.
 Checks: (1) README.md holds N distinct raw .txt paths; (2) each raw .txt link in go.md and in the `audit-instructions:` files
 (Markdown and HTML only; not README.md) is a path of the README; (3) each path of the README that names this repo (the
-`origin` remote; all of them when there is no remote) exists in the working tree.
+`origin` remote; all of them when there is no remote) exists in the working tree; (4) with N = 1, the README holds the
+standard block (the Administrator, 2026-12-01, from Kanon): the line `[**Open the script**](<raw link>)`, one empty line, then
+the line in BLOCK_TEXT.
 Outputs: one line per finding as `file:line: text`, then `README SCRIPTS PASS` (exit 0) or `README SCRIPTS FAIL: <n> findings` (exit 1).
 Prevents: a README that lists old scripts, or a current round that only go.md links (2026-12-01: ion README had 4 .txt links
-and the current round was linked only from go.md; schima had 3).
+and the current round was linked only from go.md; schima had 3); a script block in other words than Kanon's (2026-12-01: ion,
+schima and archon each had their own wording, and the Administrator asked for the same block more than once).
 Network: none.
 Writes: nothing (the self-test: temporary folders).
 Credentials: none.
@@ -36,6 +39,8 @@ INSTRUCTIONS = re.compile(r"^\s*audit-instructions\s*:\s*(\S+)\s*$")
 RAW = re.compile(r"https://raw\.githubusercontent\.com/([^/\s\"'<>()\[\]]+)/([^/\s\"'<>()\[\]]+)/([^/\s\"'<>()\[\]]+)/"
                  r"([^\s\"'<>()\[\]?#]+?\.txt)", re.IGNORECASE)
 STEP_SUFFIXES = (".md", ".markdown", ".html", ".htm")
+BLOCK_LINK = re.compile(r"^\[\*\*Open the script\*\*\]\((https://raw\.githubusercontent\.com/\S+?\.txt)\)$")
+BLOCK_TEXT = "The steps to run it are at the top of the script. For the step-by-step test round, open [go.md](go.md)."
 
 
 def read_settings(root):
@@ -93,6 +98,25 @@ def step_files(root, globs):
     return sorted(p for p in found if p != readme and p.suffix.lower() in STEP_SUFFIXES)
 
 
+def block_findings(readme):
+    """Return findings when the README does not hold the standard script block (check 4).
+
+    Args:
+        readme: the path of README.md.
+
+    Returns:
+        A list of `README.md:line: text` findings; empty when the block is there.
+    """
+    lines = readme.read_text(encoding="utf-8", errors="replace").splitlines()
+    for n, line in enumerate(lines):
+        if BLOCK_LINK.match(line.strip()):
+            if lines[n + 1:n + 3] == ["", BLOCK_TEXT]:
+                return []
+            return ["README.md:%d: after the Open the script line, put one empty line, then exactly: %s" % (n + 1, BLOCK_TEXT)]
+    return ["README.md:1: no standard script block: put the line [**Open the script**](<raw .txt link>), one empty line, "
+            "then: %s" % BLOCK_TEXT]
+
+
 def check(root):
     """Run every check on the repo.
 
@@ -114,6 +138,8 @@ def check(root):
     if len(allowed) != count:
         out.append("README.md:%d: %d distinct raw .txt links, the rule is %d: link only the latest working script of each paste"
                    % (links[0][0] if links else 1, len(allowed), count))
+    if count == 1:
+        out += block_findings(readme)
     repo = this_repo(root)
     for n, link in links:
         owner, name, rel = link.split("/", 2)
@@ -147,6 +173,7 @@ def self_test():
     """
     base = "https://raw.githubusercontent.com/example-org/sample/main/"
     one = "Paste [the script](%sSample-script.txt)\n" % base
+    block = "[**Open the script**](%sSample-script.txt)\n\n%s\n" % (base, BLOCK_TEXT)
     cases = []
     with tempfile.TemporaryDirectory() as tmp:
         def run(name, check_text, files):
@@ -158,17 +185,22 @@ def self_test():
 
         cases.append(run("off", "", {"README.md": one * 3})[0] is None)
         count, found = run("pass", "readme-scripts: 1\naudit-instructions: docs/*.md\n",
-                           {"README.md": one + one, "Sample-script.txt": "x", "go.md": one, "docs/a.md": "1. Open it.\n"})
+                           {"README.md": block + one, "Sample-script.txt": "x", "go.md": one, "docs/a.md": "1. Open it.\n"})
         cases.append(count == 1 and found == [])
-        found = run("many", "readme-scripts: 1\n", {"README.md": one + one.replace("Sample", "Old"), "Sample-script.txt": "x",
+        found = run("wording", "readme-scripts: 1\n", {"README.md": one, "Sample-script.txt": "x"})[1]
+        cases.append(len(found) == 1 and "no standard script block" in found[0])
+        found = run("line2", "readme-scripts: 1\n", {"README.md": block.replace("For the step", "For a step"),
+                                                      "Sample-script.txt": "x"})[1]
+        cases.append(len(found) == 1 and found[0].startswith("README.md:1: after the Open the script line"))
+        found = run("many", "readme-scripts: 1\n", {"README.md": block + one.replace("Sample", "Old"), "Sample-script.txt": "x",
                                                     "Old-script.txt": "x"})[1]
         cases.append(len(found) == 1 and "2 distinct" in found[0])
         found = run("step", "readme-scripts: 1\naudit-instructions: docs/*.md\naudit-instructions: docs/*.png\n",
-                    {"README.md": one, "Sample-script.txt": "x", "Round-r2.txt": "x",
+                    {"README.md": block, "Sample-script.txt": "x", "Round-r2.txt": "x",
                      "go.md": '<a href="%sRound-r2.txt?x=1">r2</a>' % base, "docs/a.md": "see %sRound-r2.txt\n" % base,
                      "docs/b.png": "%sRound-r2.txt" % base})[1]
         cases.append(len(found) == 2 and found[0].startswith("docs/a.md:1:") and found[1].startswith("go.md:1:"))
-        found = run("missing", "readme-scripts: 1\n", {"README.md": one})[1]
+        found = run("missing", "readme-scripts: 1\n", {"README.md": block})[1]
         cases.append(len(found) == 1 and "not in the repo" in found[0])
         cases.append(run("count2", "readme-scripts: 2\n", {"README.md": one + one.replace("Sample", "Two"),
                                                           "Sample-script.txt": "x", "Two-script.txt": "x"})[1] == [])
