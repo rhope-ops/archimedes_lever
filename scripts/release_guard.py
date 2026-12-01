@@ -55,10 +55,14 @@ def findings(root, base_ref="origin/main"):
     if not (root / NOTES).is_dir():
         return f"no {NOTES}/ folder (the check is for the kit)", []
     base = git(root, "merge-base", "HEAD", base_ref)
-    if not base:
-        return f"no merge base with {base_ref}", []
+    if not base:   # fail closed: with no base the check cannot see a version change
+        return None, [f"no merge base with {base_ref}: run `git fetch origin main`, then run the check again"]
+    diff = subprocess.run(["git", "diff", "--name-status", "--no-renames", base, "--"], cwd=root, capture_output=True,
+                          text=True, check=False)
+    if diff.returncode != 0:
+        return None, [f"git diff failed: {diff.stderr.strip()}"]
     changed = {}
-    for line in git(root, "diff", "--name-status", "--no-renames", base, "--").splitlines():
+    for line in diff.stdout.splitlines():
         status, _, rel = line.partition("\t")
         changed[rel] = status[:1]
     touched = [g for g in GUARDED if g in changed]
@@ -180,6 +184,7 @@ def selftest():
         ("release leaves a note", lambda r: (_two_notes_on_main(r),
                                              _test_commit(r, write=release[1:], delete=[f"{NOTES}/a.md"])), 1),
         ("no notes folder", _no_notes_folder, None),
+        ("no merge base", lambda r: git(r, "update-ref", "-d", "refs/remotes/origin/main"), 1),
     ]
     bad = [f"{name}: want {want} findings, got {got}" for name, steps, want in cases if (got := _test_case(steps)) != want]
     for b in bad:

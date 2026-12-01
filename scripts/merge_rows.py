@@ -66,6 +66,18 @@ def find_conflicts(base, ours, theirs):
     return found
 
 
+class UnplacedConflict(Exception):
+    """A conflict block has no safe place in the result; main() then writes the whole file as one conflict."""
+
+
+def find_run(lines, run):
+    """Return the index where `run` starts as a contiguous run in `lines`, or None (also for an empty run)."""
+    for i in range(len(lines) - len(run) + 1) if run else ():
+        if lines[i:i + len(run)] == run:
+            return i
+    return None
+
+
 def place_blocks(out, base, conflicts):
     """Replace each conflicting ours-hunk in `out` with a marker block.
 
@@ -80,8 +92,10 @@ def place_blocks(out, base, conflicts):
     in_blocks = set()
     for o_new, t_new, start in conflicts:
         block = [MARK_OURS, *o_new, MARK_SPLIT, *t_new, MARK_THEIRS]
-        if o_new and out[out.index(o_new[0]):][:len(o_new)] == o_new:
-            idx = out.index(o_new[0])
+        idx = find_run(out, o_new)
+        if o_new and idx is None:  # ours' hunk is no longer one run in the result: no safe place for a block
+            raise UnplacedConflict(o_new[0])
+        if o_new:
             out[idx:idx + len(o_new)] = block
         else:  # ours removed the rows: the block goes after the nearest base row before the hunk that is still in the result
             before = [i for i, line in enumerate(out) if line in set(base[:start])]
@@ -126,6 +140,8 @@ def merge_rows(base, ours, theirs):
     """
     base_set, ours_set, theirs_set = set(base), set(ours), set(theirs)
     conflicts = find_conflicts(base, ours, theirs)
+    if len({tuple(o) for o, _, _ in conflicts}) < len(conflicts):  # one ours hunk against 2+ theirs hunks: nested blocks
+        raise UnplacedConflict(conflicts[0][0][0] if conflicts[0][0] else "")
     removed = base_set - theirs_set  # theirs removed or edited these rows
     out = [line for line in ours if line not in removed or line in theirs_set]
     in_blocks = place_blocks(out, base, conflicts)
@@ -164,7 +180,11 @@ def main(argv):
     base, _ = read_lines(argv[1])
     ours, ours_nl = read_lines(argv[2])
     theirs, theirs_nl = read_lines(argv[3])
-    result, conflicts = merge_rows(base, ours, theirs)
+    try:
+        result, conflicts = merge_rows(base, ours, theirs)
+    except Exception as err:  # pylint: disable=broad-except  # any failure: one whole-file conflict, never a silent ours-only file
+        print(f"merge_rows: no row-level merge ({type(err).__name__}: {err}); the whole file is one conflict", file=sys.stderr)
+        result, conflicts = [MARK_OURS, *ours, MARK_SPLIT, *theirs, MARK_THEIRS], 1
     ends = ours_nl if ours else theirs_nl
     with open(argv[2], "w", encoding="utf-8", newline="") as handle:
         handle.write("\n".join(result) + ("\n" if ends and result else ""))

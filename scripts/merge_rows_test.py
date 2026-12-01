@@ -9,6 +9,7 @@ Writes: temporary files and one temporary git repo only.
 Credentials: none.
 """
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -111,6 +112,46 @@ def case_chain_and_edge():
     check("utf-8", code == 0 and "Ä" in out, repr(out))
 
 
+def case_review_crashes():
+    """(review 2026-12-01) A hunk with no safe place, and one ours hunk against two theirs hunks: one whole-file conflict."""
+    rows = ["| r%d |\n" % i for i in range(5)]
+    base = HEAD + "".join(rows)
+    ours = HEAD + rows[1] + rows[0] + rows[3] + rows[2] + rows[4]
+    theirs = HEAD + rows[0] + "| r1T |\n| r3T |\n| new |\n" + rows[4]
+    code, out, err = run_driver(base, ours, theirs)
+    check("unplaced hunk", code == 1 and "<<<<<<<" in out and "| r1T |" in out and "Traceback" not in err, repr(err))
+    code, out, err = run_driver("A\nB\nC\n", "A1\nB1\nC1\n", "A2\nB\nC2\n")
+    check("one hunk, two theirs hunks", code == 1 and out.count("<<<<<<<") == 1 and "A2" in out, repr(out))
+
+
+def case_fuzz():
+    """Random edits: a clean exit keeps each new row once and no removed or edited base row; else the file has markers."""
+    rng = random.Random(20261201)
+    for n in range(300):
+        base = ["| b%d |" % i for i in range(rng.randint(0, 6))]
+        sides = []
+        for tag in ("o", "t"):
+            side = list(base)
+            for k in range(rng.randint(0, 3)):
+                op, at = rng.choice("aer"), rng.randint(0, len(side))
+                if op == "a":
+                    side.insert(at, "| %s%d-%d |" % (tag, n, k))
+                elif side and at < len(side):
+                    side[at:at + 1] = ["| %s%d-%d |" % (tag, n, k)] if op == "e" else []
+            if rng.random() < 0.2:
+                rng.shuffle(side)
+            sides.append(side)
+        ours, theirs = sides
+        code, out, err = run_driver("".join(row + "\n" for row in base), "".join(row + "\n" for row in ours),
+                                    "".join(row + "\n" for row in theirs))
+        lines = out.splitlines()
+        new = [row for row in ours + theirs if row not in base]
+        stale = [row for row in base if (row not in ours or row not in theirs) and row in lines]   # a removed or edited row came back
+        ok = (code == 0 and all(lines.count(row) == 1 for row in new) and not stale and "<<<<<<<" not in out) \
+            or (code == 1 and "<<<<<<<" in out)
+        check("fuzz %d" % n, ok and "Traceback" not in err, repr((base, ours, theirs, out, err[-200:])))
+
+
 def git(repo, *args, env=None):
     """Run git in `repo` with the host config off; return the completed process."""
     full = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", **(env or {}))
@@ -162,7 +203,7 @@ def main():
         The exit code: 0 when all cases pass.
     """
     cases = [case_both_add_top_row, case_theirs_edits_ours_adds, case_theirs_removes, case_same_row_edited_differently,
-             case_identical_changes, case_chain_and_edge, case_real_git_merge]
+             case_identical_changes, case_chain_and_edge, case_real_git_merge, case_review_crashes, case_fuzz]
     for case in cases:
         case()
     if failures:

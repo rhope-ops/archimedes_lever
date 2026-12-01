@@ -254,7 +254,7 @@ selftest check_lock scripts/check_lock.py -- python3 scripts/check_lock.py --tes
 selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs/brand/fulcrum.css -- python3 scripts/fulcrum_palette.py --test
 selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scripts/tile_check.py --test
 selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
-selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
+[ -f scripts/release_guard.py ] && selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
 selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
 selftest build_site scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/build_site.py --test
 extension build_site_local scripts/build_site_local.py scripts/build_site.py

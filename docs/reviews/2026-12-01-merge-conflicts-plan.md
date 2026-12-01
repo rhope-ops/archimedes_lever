@@ -30,13 +30,13 @@ Worktrees and branch claims do not fix these conflicts: each cloud session alrea
 
 Of the 10 commits that changed it since 2026-11-24, 6 changed the `COPY_FILES` list (one hand-wrapped Python list, about 45 paths, several paths on each line). Each new kit file adds a path to the same lines, so two sessions that each add a file conflict. `ADVANCED_FILES`, `MOVED_FILES` and `KIT_ONLY_FILES` have the same form.
 
-Proposal (not built): one path on each line, sorted, so that two additions touch different lines; or move the lists to a data file with one path on each line (merged by the row driver). Cost: about 30 minutes plus tests; this changes a guard script (lane B, needs the Administrator's request).
+Built (the Administrator's own message, 2026-12-01: "also do the sync_baseline one-path-per-line fix + the gap finding"): one path on each line, sorted, so that two additions touch different lines; or move the lists to a data file with one path on each line (merged by the row driver). Cost: about 30 minutes plus tests; this changes a guard script (lane B, needs the Administrator's request).
 
 ## Decisions
 
 - Build fix 1 as a row-level merge script, not `union` (the Administrator, 2026-12-01, question dialog "Row-merge script (Recommended)"; replaces the earlier choice "1. union merge").
 - Fix 2: branches stop changing `KIT_VERSION` and `docs/CHANGELOG.md`; each adds a note in `docs/changes/`; a release happens only when the Administrator asks, in one session that collects the notes (the Administrator, 2026-12-01, question dialog "Any session, on ask (Recommended)").
-- Fix 3: report only (above).
+- Fix 3: built (one path on each line, sorted), on the Administrator's later request; the same request added `scripts/release_guard.py`, which fails a branch that changes `KIT_VERSION` or `docs/CHANGELOG.md` without releasing.
 
 ## Steps
 

@@ -2,7 +2,8 @@
 
 Rule S2 of the rule-change skill: before a new check, list what it would fail today in every fleet repo, with a fix plan. Plan and evidence: [2026-12-01-merge-conflicts-plan.md](2026-12-01-merge-conflicts-plan.md).
 
-New check entry points (`scripts/check.sh`):
+New check entry points (`scripts/check.sh`). The three new scripts are in `KIT_ONLY_FILES` of `scripts/sync_baseline.py`: bootstrap deletes them from a new project, and a sync never copies them.
+
 
 | Check | Where it runs | Fails today in the fleet |
 |---|---|---|
