@@ -106,7 +106,7 @@ COPY_FILES = ["scripts/kit", "scripts/session_checkin.sh", "scripts/stop_check.p
               "docs/code-standard.md", "scripts/git-hooks/pre-push",
               "docs/brand/fulcrum.json", "docs/brand/fulcrum.css",
               "docs/brand/usaf.json", "docs/brand/usaf.css",
-              "scripts/tile_check.py", "docs/brand/tiles.json",
+              "scripts/tile_check.py", "docs/brand/tiles.json", "scripts/readme_script_check.py",
               ".claude/skills/delegate/SKILL.md", ".claude/skills/audit/SKILL.md", ".claude/skills/project-log/SKILL.md",
               ".claude/skills/cleanroom/SKILL.md",
               ".claude/rule-tests.md", ".github/workflows/check.yml", ".github/workflows/branch-cleanup.yml",

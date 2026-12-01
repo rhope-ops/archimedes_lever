@@ -43,6 +43,7 @@ Notes:
 | Key | Values | Default | Read by | Example |
 |---|---|---|---|---|
 | `fleet: on` | `on` | off | `scripts/check.sh:369`; `scripts/fleet_harvest.py:56` | `fleet: on` |
+| `readme-scripts: <N>` | whole number, 1 or more | off (no line: the check skips) | `scripts/check.sh` (5e); `scripts/readme_script_check.py`, function `read_settings` | `readme-scripts: 1` |
 | `dod-security: on\|off` | `on` or `off` | `off` | `scripts/build_site.py`, function `dod_security` (see the note below) | `dod-security: on` |
 | `preset: dod` | `dod` only; any other value fails | none | `scripts/check_content_scan.py`, function `expand_preset` (see the note below) | `preset: dod` |
 

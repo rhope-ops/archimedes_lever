@@ -33,6 +33,8 @@
 #      lines (else on README.md); a project's own module: scripts/check_instructions_local.py,
 #   5d. the app tiles (scripts/tile_check.py: each tile file is the kit's, the repo of a mark holds every tile a role
 #      names, no retired tile), when docs/brand/tiles.json exists,
+#   5e. the README script links (scripts/readme_script_check.py: N raw .txt links on README.md, none other in go.md and the
+#      step files), both lanes, when .check has the line `readme-scripts: <N>`,
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in
 #      .claude/skills/deliver/SKILL.md then guards main).
 # The checks run in parallel: each one works on its own temporary files. CHECK_SERIAL=1 runs them one at a time.
@@ -248,6 +250,7 @@ selftest check_blocks scripts/check_blocks.py .claude/settings.json -- python3 s
 selftest check_lock scripts/check_lock.py -- python3 scripts/check_lock.py --test
 selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs/brand/fulcrum.css -- python3 scripts/fulcrum_palette.py --test
 selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scripts/tile_check.py --test
+selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
 selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
 selftest build_site scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/build_site.py --test
 extension build_site_local scripts/build_site_local.py scripts/build_site.py
@@ -376,6 +379,9 @@ pkg_mode && run "kit package" kit_package
 [ -f scripts/build_site.py ] && grep -qs -- '<!-- site:' README.md && run "site from README" python3 scripts/build_site.py --check
 # The app tiles are the kit's current ones (scripts/tile_check.py; docs/brand/tiles.json), when the sync has brought them.
 [ -f scripts/tile_check.py ] && [ -f docs/brand/tiles.json ] && run "app tiles" python3 scripts/tile_check.py
+# The README links each gov paste script as one raw .txt link (scripts/readme_script_check.py), where .check has `readme-scripts: <N>`.
+[ -f scripts/readme_script_check.py ] && grep -Eq '^[[:space:]]*readme-scripts[[:space:]]*:' .check 2>/dev/null \
+  && run "readme scripts" python3 scripts/readme_script_check.py
 
 if [ ! -f scripts/log_check.py ]; then
   :  # starter tier: no project log

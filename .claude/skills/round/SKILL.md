@@ -43,8 +43,9 @@ AGENTS.md "Data boundary", "IMMUTABLE NIPR code safety" and "Instructions people
 
 ## Release a round
 
-1. Push the branch and run the full lane once.
-2. Start a fresh review of the diff. Open one pull request for the round.
-3. Merge by its delivery lane.
-4. Verify that origin/main has the commit.
-5. Tell the Administrator the round is ready. Give the link that the project add-on of this skill names.
+1. Replace the old raw `.txt` link in `README.md` with a link to the new bundle. Link only `README.md` scripts in `go.md`.
+2. Push the branch and run the full lane once.
+3. Start a fresh review of the diff. Open one pull request for the round.
+4. Merge by its delivery lane.
+5. Verify that origin/main has the commit.
+6. Tell the Administrator the round is ready. Give the link that the project add-on of this skill names.
