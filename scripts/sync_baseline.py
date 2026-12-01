@@ -89,10 +89,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_site import dod_security  # noqa: E402 - scripts/build_site.py: the one reader of `dod-security:`
 import check_blocks  # noqa: E402,F401 - the deny rules and the placeholder pattern
 import check_lock  # noqa: E402 - the kit lock that a sync writes into the project
+from check_settings import nipr_safe  # noqa: E402 - scripts/check_settings.py: the one reader of `nipr-safe:`
 import kit_config  # noqa: E402 - scripts/kit_config.py: the one home of the kit addresses (kit.config.json)
 from sync_merge import REPLACED_HOOKS, changed_matchers, die, merge_lines, merge_settings, migrate_arcs  # noqa: E402,F401 - scripts/sync_merge.py
-from sync_merge import (apply_tier, find_heading, header_short_name, header_timezone, header_tier, header_values,  # noqa: E402,F401
-                        headings, section, valid_timezone)  # the AGENTS.md header helpers (drift.py reads them here)
+from sync_merge import (apply_dod, apply_tier, find_heading, header_short_name, header_timezone, header_tier,  # noqa: E402,F401
+                        header_values, headings, section, valid_timezone)  # the AGENTS.md header helpers (drift.py reads them here)
 
 DEFAULT_BASELINE = kit_config.value("kit_url")  # None when kit.config.json is missing: parse_args stops
 RULES_HEADING = "## Project rules"
@@ -486,10 +487,15 @@ def tier_files(tier):
     return [f for f in COPY_FILES if f not in skip], [f for f in COPY_IF_MISSING if f not in skip]
 
 
+def is_dod_repo(root):
+    """True when the project's .check enables dod-security or nipr-safe (including via preset: dod)."""
+    return dod_security(root) or nipr_safe(root)
+
+
 def set_tier(root, tier):
-    """Bootstrap step: apply the tier to this repo in place."""
+    """Bootstrap step: apply the tier and DoD markers to this repo in place."""
     agents = root / "AGENTS.md"
-    agents.write_text(apply_tier(agents.read_text(), tier).replace("{{TIER}}", tier))
+    agents.write_text(apply_dod(apply_tier(agents.read_text(), tier), is_dod_repo(root)).replace("{{TIER}}", tier))
     if tier == "starter":
         for rel in ADVANCED_FILES:
             (root / rel).unlink(missing_ok=True)
@@ -600,7 +606,7 @@ def plan_if_missing(base, root, rels, owner, src=None):
     return new, notes
 
 
-def build_agents(base_text, proj_text, args, owner, tier="full"):
+def build_agents(base_text, proj_text, args, owner, tier="full", is_dod=True):
     """The new AGENTS.md: baseline text with this project's header values, Commands section and Project rules.
 
     Args:
@@ -609,6 +615,7 @@ def build_agents(base_text, proj_text, args, owner, tier="full"):
         args: the parsed command line (--name, --repo, --purpose, --timezone, --short-name).
         owner: the Administrator word to apply.
         tier: the kit tier to apply (default "full").
+        is_dod: True when the project enables dod-security or nipr-safe (default True).
     Returns:
         The text of the new AGENTS.md.
     """
@@ -629,7 +636,7 @@ def build_agents(base_text, proj_text, args, owner, tier="full"):
     for key, val in (("PROJECT_NAME", name), ("REPO", repo), ("PURPOSE", purpose), ("TIMEZONE", timezone), ("TIER", tier),
                      ("SHORT_NAME", short)):
         head = head.replace("{{" + key + "}}", val)
-    head = apply_tier(head, tier)
+    head = apply_dod(apply_tier(head, tier), is_dod)
     if "{{OWNER}}" in head:
         head = head.replace("{{OWNER}}", BASELINE_OWNER)
 
@@ -747,7 +754,7 @@ def planned_files(base, root, args):
     tier = args.tier or header_tier(proj_text or "")
     copy_files, copy_if_missing = tier_files(tier)
     new = {}
-    new["AGENTS.md"] = build_agents((base / "AGENTS.md").read_text(), proj_text, args, owner, tier)
+    new["AGENTS.md"] = build_agents((base / "AGENTS.md").read_text(), proj_text, args, owner, tier, is_dod=is_dod_repo(root))
     claude = root / "CLAUDE.md"
     old_claude = claude.read_text() if claude.exists() else ""
     if not any(ln.strip() == "@AGENTS.md" for ln in old_claude.splitlines()):
