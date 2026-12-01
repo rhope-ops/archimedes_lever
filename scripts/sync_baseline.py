@@ -97,26 +97,61 @@ from sync_merge import (apply_dod, apply_tier, find_heading, header_short_name, 
 DEFAULT_BASELINE = kit_config.value("kit_url")  # None when kit.config.json is missing: parse_args stops
 RULES_HEADING = "## Project rules"
 COMMANDS_HEADING = "## Commands"
-COPY_FILES = ["scripts/kit", "scripts/session_checkin.sh", "scripts/stop_check.py", "scripts/check_blocks.py",
-              "scripts/check_lock.py", "scripts/worker_guard.py", "scripts/log_check.py",
-              "scripts/check_content.py", "scripts/first_use_check.py", "scripts/check_content_scan.py",
-              "scripts/check.sh", "scripts/check_settings.py", "scripts/bloat_check.py",
-              "scripts/skill_slice_guard.py", "scripts/preview_guard.py",
-              "ruff.toml", ".pylintrc", "scripts/code_standard.py",
-              "docs/code-standard.md", "scripts/git-hooks/pre-push",
-              "docs/brand/fulcrum.json", "docs/brand/fulcrum.css",
-              "docs/brand/usaf.json", "docs/brand/usaf.css",
-              "scripts/tile_check.py", "docs/brand/tiles.json", "scripts/readme_script_check.py",
-              ".claude/skills/delegate/SKILL.md", ".claude/skills/audit/SKILL.md", ".claude/skills/project-log/SKILL.md",
-              ".claude/skills/cleanroom/SKILL.md",
-              ".claude/rule-tests.md", ".github/workflows/check.yml", ".github/workflows/branch-cleanup.yml",
-              ".github/workflows/review-record.yml", "GEMINI.md", "scripts/ag_setup.sh",
-              ".claude/skills/deliver/SKILL.md", ".claude/skills/personal-data/SKILL.md", ".claude/skills/rule-change/SKILL.md",
-              ".claude/skills/data-change/SKILL.md", ".claude/skills/verify/SKILL.md", ".claude/skills/verify/measure.mjs",
-              ".claude/skills/handoff/SKILL.md",
-              ".claude/skills/kit-update/SKILL.md", ".claude/skills/instructions/SKILL.md", ".claude/skills/round/SKILL.md",
-              "scripts/check_instructions.py", "scripts/nipr_guard.py", "scripts/check_review_record.py",
-              ".claude/agents/worker.md", ".claude/agents/scout.md", ".claude/agents/reviewer.md"]
+COPY_FILES = [  # one path on each line, sorted: two branches that each add a path touch different lines
+    ".claude/agents/reviewer.md",
+    ".claude/agents/scout.md",
+    ".claude/agents/worker.md",
+    ".claude/rule-tests.md",
+    ".claude/skills/audit/SKILL.md",
+    ".claude/skills/cleanroom/SKILL.md",
+    ".claude/skills/data-change/SKILL.md",
+    ".claude/skills/delegate/SKILL.md",
+    ".claude/skills/deliver/SKILL.md",
+    ".claude/skills/handoff/SKILL.md",
+    ".claude/skills/instructions/SKILL.md",
+    ".claude/skills/kit-update/SKILL.md",
+    ".claude/skills/personal-data/SKILL.md",
+    ".claude/skills/project-log/SKILL.md",
+    ".claude/skills/round/SKILL.md",
+    ".claude/skills/rule-change/SKILL.md",
+    ".claude/skills/verify/SKILL.md",
+    ".claude/skills/verify/measure.mjs",
+    ".github/workflows/branch-cleanup.yml",
+    ".github/workflows/check.yml",
+    ".github/workflows/review-record.yml",
+    ".pylintrc",
+    "GEMINI.md",
+    "docs/brand/fulcrum.css",
+    "docs/brand/fulcrum.json",
+    "docs/brand/tiles.json",
+    "docs/brand/usaf.css",
+    "docs/brand/usaf.json",
+    "docs/code-standard.md",
+    "ruff.toml",
+    "scripts/ag_setup.sh",
+    "scripts/bloat_check.py",
+    "scripts/check.sh",
+    "scripts/check_blocks.py",
+    "scripts/check_content.py",
+    "scripts/check_content_scan.py",
+    "scripts/check_instructions.py",
+    "scripts/check_lock.py",
+    "scripts/check_review_record.py",
+    "scripts/check_settings.py",
+    "scripts/code_standard.py",
+    "scripts/first_use_check.py",
+    "scripts/git-hooks/pre-push",
+    "scripts/kit",
+    "scripts/log_check.py",
+    "scripts/nipr_guard.py",
+    "scripts/preview_guard.py",
+    "scripts/readme_script_check.py",
+    "scripts/session_checkin.sh",
+    "scripts/skill_slice_guard.py",
+    "scripts/stop_check.py",
+    "scripts/tile_check.py",
+    "scripts/worker_guard.py",
+]
 # A file a project may tune: added when missing, replaced when the project's copy is an earlier kit version, else kept
 # (copy_state). (The kit's agent files are kit files since 2026-11-18: an old copy can restate a rule; a project adds
 # an agent of its own under its own name.)
@@ -132,38 +167,71 @@ BASELINE_OWNER = "the Administrator"  # role word in baseline text; no real name
 
 
 # Advanced parts: a starter project has none of these (one list for bootstrap, sync and drift).
-ADVANCED_FILES = [".claude/skills/delegate/SKILL.md", ".claude/skills/round/SKILL.md", ".claude/agents/scout.md", ".claude/agents/worker.md",
-                  ".claude/skills/project-log/SKILL.md", "docs/LOG.md", "scripts/log_check.py",
-                  ".claude/skills/audit/SKILL.md", "scripts/bloat_check.py",
-                  ".claude/rule-tests.md", ".claude/skills/cleanroom/SKILL.md"]
+ADVANCED_FILES = [  # one path on each line, sorted (see COPY_FILES)
+    ".claude/agents/scout.md",
+    ".claude/agents/worker.md",
+    ".claude/rule-tests.md",
+    ".claude/skills/audit/SKILL.md",
+    ".claude/skills/cleanroom/SKILL.md",
+    ".claude/skills/delegate/SKILL.md",
+    ".claude/skills/project-log/SKILL.md",
+    ".claude/skills/round/SKILL.md",
+    "docs/LOG.md",
+    "scripts/bloat_check.py",
+    "scripts/log_check.py",
+]
 # Moved or renamed in the kit (to .claude/skills/ on 2026-11-16; the guard to check_content on 2026-11-18; run-verify
 # and ui-verify merged into verify, and port renamed kit-update, on 2026-11-18; efficiency merged into audit in
 # kit 6.0.0): a project synced before then still
 # has the old copies.
-MOVED_FILES = [".claude/orchestration.md", ".claude/bloat-audit.md", ".claude/project-log.md",
-               "scripts/pii_guard.py", "scripts/pii_guard_scan.py", "scripts/pii_guard_hook.py",
-               "scripts/pii_guard_test.py", ".github/workflows/pii-guard.yml",
-               ".claude/skills/run-verify/SKILL.md", ".claude/skills/ui-verify/SKILL.md",
-               ".claude/skills/ui-verify/measure.mjs", ".claude/skills/port/SKILL.md",
-               ".claude/skills/efficiency/SKILL.md", "scripts/fulcrum_tokens.py",  # renamed to fulcrum_palette.py in 11.0.0
-               # Kit 16.0.0 (DEC-LINES): merged into their parent module; a sync removes the old shards.
-               *(f"scripts/{n}.py" for n in (
+MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
+    ".claude/bloat-audit.md",
+    ".claude/orchestration.md",
+    ".claude/project-log.md",
+    ".claude/skills/efficiency/SKILL.md",
+    ".claude/skills/port/SKILL.md",
+    ".claude/skills/run-verify/SKILL.md",
+    ".claude/skills/ui-verify/SKILL.md",
+    ".claude/skills/ui-verify/measure.mjs",
+    ".github/workflows/pii-guard.yml",
+    "scripts/fulcrum_tokens.py",  # renamed to fulcrum_palette.py in 11.0.0
+    "scripts/pii_guard.py",
+    "scripts/pii_guard_hook.py",
+    "scripts/pii_guard_scan.py",
+    "scripts/pii_guard_test.py",
+    # Kit 16.0.0 (DEC-LINES): merged into their parent module; a sync removes the old shards.
+    *(f"scripts/{n}.py" for n in (
                    "bloat_check_files", "bloat_check_rules", "bloat_check_skills", "bloat_check_timing", "bloat_check_test_rules",
                    "build_site_html", "check_content_finders", "check_content_hook", "check_content_scan_settings",
                    "check_content_scan_words", "check_content_test_blocks", "check_content_test_cli", "check_content_test_local",
                    "check_instructions_steps", "check_settings_read", "code_standard_docs", "code_standard_parse",
                    "code_standard_ratchet", "code_standard_rules", "code_standard_strict", "code_standard_strict_test",
                    "code_standard_test_docs", "code_standard_test_gate", "fleet_harvest_parse", "log_check_plan",
-                   "worker_guard_scan"))]
+                   "worker_guard_scan")),
+]
 # Kit-only scripts that a project must not keep (Kit v24.0.0 DEC 1a: kit self-tests and kit-only utilities stay in the kit):
 # bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand.
-KIT_ONLY_FILES = [
-    "scripts/synced_hooks_test.py", "scripts/check_sh_test.sh", "scripts/worker_guard_scan_samples.json",
-    "scripts/fleet_harvest_test.py", "scripts/check_content_test.py", "scripts/check_settings_test.py",
-    "scripts/bloat_check_test.py", "scripts/skill_slice_guard_test.py", "scripts/preview_guard_test.py",
-    "scripts/code_standard_test.py", "scripts/check_instructions_test.py",
-    "scripts/fleet_harvest.py", "scripts/timeline.py", "scripts/skill_use.py",
-    "scripts/build_site.py", "scripts/fulcrum_palette.py", "scripts/usaf_palette.py",
+KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
+    "scripts/bloat_check_test.py",
+    "scripts/build_site.py",
+    "scripts/check_content_test.py",
+    "scripts/check_instructions_test.py",
+    "scripts/check_settings_test.py",
+    "scripts/check_sh_test.sh",
+    "scripts/code_standard_test.py",
+    "scripts/fleet_harvest.py",
+    "scripts/fleet_harvest_test.py",
+    "scripts/fulcrum_palette.py",
+    "scripts/merge_rows.py",
+    "scripts/merge_rows_test.py",
+    "scripts/preview_guard_test.py",
+    "scripts/release_guard.py",
+    "scripts/skill_slice_guard_test.py",
+    "scripts/skill_use.py",
+    "scripts/synced_hooks_test.py",
+    "scripts/timeline.py",
+    "scripts/usaf_palette.py",
+    "scripts/worker_guard_scan_samples.json",
 ]
 TIERS = ("starter", "full")
 NO_OWNER_RENAME = {"scripts/sync_baseline.py", "scripts/first_use_check.py", "docs/FIRST_USE.md"}
