@@ -12,6 +12,7 @@ requires-python = ">=3.9"
 
 [project.scripts]
 archimedes-kit = "archimedes_kit.kit_package:main"
+archimedes-token-log = "archimedes_kit.token_log:main"
 
 [tool.setuptools]
 package-dir = { "archimedes_kit" = "scripts" }

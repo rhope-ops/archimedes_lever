@@ -77,11 +77,31 @@ def kit_text_locked(root):
             and data["files"].get(KIT_PART) == file_hash(root, KIT_PART))
 
 
-def build(root, files, version, commit, overrides=()):
-    """The lock data for these kit files as they are in the project now."""
+def build(root, files, version, commit, overrides=(), kit_url=None, mode=None, skills_mode=None):
+    """The lock data for these kit files as they are in the project now.
+
+    Args:
+        root: the repo root folder.
+        files: the kit file paths to hash.
+        version: the kit version string.
+        commit: the kit commit hash.
+        overrides: optional sequence of overridden lock keys.
+        kit_url: optional kit repository URL.
+        mode: optional sync/runner mode (e.g. "cached").
+        skills_mode: optional skill distribution mode (e.g. "plugin").
+    Returns:
+        The lock dictionary ready for write().
+    """
     entries = {rel: file_hash(root, rel) for rel in [KIT_PART, *sorted(files)]}
-    return {"kit": "archimedes_lever", "version": version, "commit": commit,
+    data = {"kit": "archimedes_lever", "version": version, "commit": commit,
             "files": {k: v for k, v in entries.items() if v}, "overrides": sorted(overrides)}
+    if kit_url:
+        data["kit_url"] = kit_url
+    if mode:
+        data["mode"] = mode
+    if skills_mode:
+        data["skills_mode"] = skills_mode
+    return data
 
 
 def write(root, data):

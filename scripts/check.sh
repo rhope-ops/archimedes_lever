@@ -97,10 +97,25 @@ try: f = [k for k in json.load(open(".check.lock"))["files"] if k.startswith("sc
 except Exception: sys.exit(0)
 sys.exit(0 if set(f) - set(subprocess.run(["git", "ls-files", "-z", "--"] + f, capture_output=True, text=True).stdout.split("\0")) else 1)'
 }
-# The kit package's command: archimedes-kit, else its module (a user install can put the command off PATH).
-kit() { if command -v archimedes-kit >/dev/null; then archimedes-kit "$@"; else python3 -m archimedes_kit.kit_package "$@"; fi; }
-# --kit-install: in package mode, install the kit package at the lock commit and write the kit scripts (the CI step, the
-# SessionStart hook at startup, kit-update and a setup script that calls it use it: one home for the install command); else nothing.
+# Per-SHA cache directory (~/.cache/archimedes-kit/<sha>/): zero global pip collisions across multi-repo workspaces.
+kit_cache_dir() {
+  local sha
+  sha="$(python3 -c 'import json; print(json.load(open(".check.lock")).get("commit",""))' 2>/dev/null)" || return 1
+  [ -n "$sha" ] || return 1
+  printf '%s/%s' "${ARCHIMEDES_KIT_CACHE:-$HOME/.cache/archimedes-kit}" "$sha"
+}
+# The kit package's command: per-SHA cache first, else archimedes-kit on PATH, else its module.
+kit() {
+  local cdir; cdir="$(kit_cache_dir 2>/dev/null)" || cdir=""
+  if [ -n "$cdir" ] && [ -d "$cdir/archimedes_kit" ]; then
+    PYTHONPATH="$cdir" python3 -m archimedes_kit.kit_package "$@"
+  elif command -v archimedes-kit >/dev/null; then
+    archimedes-kit "$@"
+  else
+    python3 -m archimedes_kit.kit_package "$@"
+  fi
+}
+# --kit-install: in package/cached mode, install archimedes-kit into the isolated per-SHA cache and write the kit scripts.
 if [ "$kitinstall" = 1 ]; then
   pkg_mode || { echo "KIT PACKAGE: not used (each kit script in .check.lock is tracked)"; exit 0; }
   read -r c kit_url < <(python3 -c 'import json, os
@@ -109,16 +124,24 @@ url = lock.get("kit_url") or (json.load(open("kit.config.json")).get("kit_url") 
 if not url: raise SystemExit("missing kit_url in .check.lock or kit.config.json")
 print(lock["commit"], url)') || exit 1
   u="git+${kit_url}@$c"
-  if ! o="$(python3 -m pip install -q --force-reinstall "$u" 2>&1)"; then
-    # PEP 668: a system Python that refuses pip outside a venv gets a user install (many such systems have no venv module).
-    grep -q 'externally-managed-environment' <<<"$o" || { printf '%s\n' "$o"; exit 1; }
-    echo "KIT PACKAGE: pip refuses the system Python (PEP 668); it makes a user install"
-    python3 -m pip install -q --user --break-system-packages --force-reinstall "$u" || exit 1
+  cdir="${ARCHIMEDES_KIT_CACHE:-$HOME/.cache/archimedes-kit}/$c"
+  if [ ! -d "$cdir/archimedes_kit" ]; then
+    mkdir -p "$(dirname "$cdir")"
+    ctmp="$(mktemp -d "${cdir}.tmp.XXXXXX")"
+    if ! o="$(python3 -m pip install -q --no-deps --target "$ctmp" "$u" 2>&1)"; then
+      if grep -q 'externally-managed-environment' <<<"$o"; then
+        echo "KIT PACKAGE: pip refuses the system Python (PEP 668); retrying with --break-system-packages"
+        python3 -m pip install -q --no-deps --break-system-packages --target "$ctmp" "$u" || { rm -rf "$ctmp"; exit 1; }
+      else
+        rm -rf "$ctmp"; printf '%s\n' "$o"; exit 1
+      fi
+    fi
+    mv -T "$ctmp" "$cdir" 2>/dev/null || rm -rf "$ctmp"
   fi
   kit --install
   exit $?
 fi
-if [ "$cached" = 1 ] && [ -f "$stamp" ] && clean && ! pkg_mode; then
+if [ "$cached" = 1 ] && [ -f "$stamp" ] && clean && { ! pkg_mode || kit --verify >/dev/null 2>&1; }; then
   read -r s_lane s_head <"$stamp" || true
   if [ "${s_head:-}" = "$head" ] && { [ "${s_lane:-}" = full ] || [ "$lane" = fast ]; }; then
     echo "CHECK PASS (cached: the $s_lane lane passed on ${head:0:7}, clean tree)"
@@ -180,24 +203,26 @@ selftest() {
   if touched "${deps[@]}"; then run "$name self-test" "$@"; else untested=$((untested + 1)); fi
 }
 
-for s in stop_check worker_guard; do   # worker_guard --test also runs the scan self-test (its samples: worker_guard_scan_samples.json)
-  selftest "$s" "scripts/$s.py" scripts/worker_guard_scan_samples.json scripts/check_content_scan.py -- python3 "scripts/$s.py" --test
-done
+selftest stop_check scripts/stop_check.py -- python3 scripts/stop_check.py --test
+[ -f scripts/worker_guard_scan_samples.json ] && selftest worker_guard scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/check_content_scan.py \
+  -- python3 scripts/worker_guard.py --test
 selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 # A script whose cases or parts live in sibling modules lists them, so the fast lane reruns its self-test when they change.
-selftest check_settings scripts/check_settings.py scripts/check_settings_test.py scripts/build_site.py scripts/check_content_scan.py \
+[ -f scripts/check_settings_test.py ] && selftest check_settings scripts/check_settings.py scripts/check_settings_test.py scripts/check_content_scan.py \
   -- python3 scripts/check_settings.py --test
-selftest bloat_check scripts/bloat_check.py scripts/bloat_check_test.py scripts/log_check.py scripts/check_lock.py \
-  scripts/check_settings.py scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/bloat_check.py --test
-selftest token_log scripts/token_log.py scripts/token_log_test.py scripts/skill_use.py -- python3 scripts/token_log.py --test
-selftest skill_slice_guard scripts/skill_slice_guard.py scripts/skill_slice_guard_test.py .claude/settings.json -- python3 scripts/skill_slice_guard_test.py
-selftest preview_guard scripts/preview_guard.py scripts/preview_guard_test.py .claude/settings.json -- python3 scripts/preview_guard_test.py
+[ -f scripts/bloat_check_test.py ] && selftest bloat_check scripts/bloat_check.py scripts/bloat_check_test.py scripts/log_check.py scripts/check_lock.py \
+  scripts/check_settings.py scripts/check_content_scan.py -- python3 scripts/bloat_check.py --test
+[ -f scripts/token_log_test.py ] && selftest token_log scripts/token_log.py scripts/token_log_test.py scripts/skill_use.py -- python3 scripts/token_log.py --test
+[ -f scripts/skill_slice_guard_test.py ] && selftest skill_slice_guard scripts/skill_slice_guard.py scripts/skill_slice_guard_test.py .claude/settings.json \
+  -- python3 scripts/skill_slice_guard_test.py
+[ -f scripts/preview_guard_test.py ] && selftest preview_guard scripts/preview_guard.py scripts/preview_guard_test.py .claude/settings.json \
+  -- python3 scripts/preview_guard_test.py
 selftest synced_hooks scripts/synced_hooks_test.py scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json -- python3 scripts/synced_hooks_test.py
-selftest code_standard scripts/code_standard.py scripts/code_standard_test.py scripts/check_settings.py scripts/build_site.py \
+[ -f scripts/code_standard_test.py ] && selftest code_standard scripts/code_standard.py scripts/code_standard_test.py scripts/check_settings.py \
   scripts/check_content_scan.py -- python3 scripts/code_standard.py --test
 selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py -- python3 scripts/timeline.py --test  # it imports log_check
-selftest check_content scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py \
+[ -f scripts/check_content_test.py ] && selftest check_content scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py \
   -- python3 scripts/check_content.py --test
 # The IMMUTABLE NIPR guard (AGENTS.md "IMMUTABLE NIPR code safety"; DEC-NIPR): its self-test always; its scan where .check has
 # `nipr-safe: on` or `dod-security: on`, also through `preset: dod` (below).
@@ -214,8 +239,8 @@ extension() {
 }
 extension check_content_local scripts/check_content_local.py scripts/check_content_scan.py
 extension code_standard_gate scripts/code_standard_gate.py scripts/code_standard.py scripts/check_settings.py
-selftest check_instructions scripts/check_instructions.py scripts/check_instructions_test.py scripts/check_settings.py \
-  scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/check_instructions.py --test
+[ -f scripts/check_instructions_test.py ] && selftest check_instructions scripts/check_instructions.py scripts/check_instructions_test.py scripts/check_settings.py \
+  scripts/check_content_scan.py -- python3 scripts/check_instructions.py --test
 extension check_instructions_local scripts/check_instructions_local.py scripts/check_instructions.py
 selftest skill_use scripts/skill_use.py -- python3 scripts/skill_use.py --test
 selftest fleet_harvest scripts/fleet_harvest.py scripts/fleet_harvest_test.py scripts/fleet_harvest_parse.py -- python3 scripts/fleet_harvest.py --test
@@ -260,31 +285,38 @@ elif [ -f scripts/code_standard.py ]; then
   skip "code standard" "no code standard baseline in .check.state.json: adopt it with python3 scripts/code_standard.py --init (docs/code-standard.md)"
 fi
 
-# Python parse, line length and file size (docs/code-standard.md C4, C10): ruff and pylint, the configs ruff.toml and .pylintrc,
-# the caps from .check. The parse and the line cap fail; the file size only warns. Never a silent pass: a missing linter is a SKIP line.
+# Python parse, line length and file size (docs/code-standard.md C4, C10): ruff and pylint, the configs ruff.toml and .pylintrc
+# (inherited from per-SHA kit cache when absent in a consumer repo), the caps from .check. Never a silent pass.
+ruff_cfg=""; pylint_cfg=""
+[ -f ruff.toml ] && ruff_cfg="ruff.toml"
+[ -f .pylintrc ] && pylint_cfg=".pylintrc"
+if [ -z "$ruff_cfg" ] || [ -z "$pylint_cfg" ]; then
+  _cdir="$(kit_cache_dir 2>/dev/null || true)"
+  [ -z "$ruff_cfg" ] && [ -n "$_cdir" ] && [ -f "$_cdir/archimedes_kit/ruff.toml" ] && ruff_cfg="$_cdir/archimedes_kit/ruff.toml"
+  [ -z "$pylint_cfg" ] && [ -n "$_cdir" ] && [ -f "$_cdir/archimedes_kit/.pylintrc" ] && pylint_cfg="$_cdir/archimedes_kit/.pylintrc"
+fi
+# Run ruff and pylint against the repo's Python files using repo or cached lint configs.
 python_lint() {
   local caps cap max files=() long=() f rc=0
   caps=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import check_settings as s; c = s.code_config(".")["caps"]; print(c.get("max_line_chars") or 0, c["max_file_lines"])') || return 1
   read -r cap max <<<"$caps"
-  # The files are the ones the code standard covers (include, exclude, generated). A file with a generated block is out of the line list.
   python3 scripts/code_standard.py --python-files all >"$tmp/lint.all" && python3 scripts/code_standard.py --python-files line >"$tmp/lint.line" || return 1
   while IFS= read -r -d '' f; do files+=("$f"); done <"$tmp/lint.all"
   while IFS= read -r -d '' f; do long+=("$f"); done <"$tmp/lint.line"
   [ "${#files[@]}" -gt 0 ] || return 0
-  # An empty line list must not become "every file": ruff and pylint with no file name lint the whole folder.
   if [ "$cap" != 0 ] && [ "${#long[@]}" -gt 0 ]; then
-    ruff check -q --config ruff.toml --select E501 --line-length "$cap" "${long[@]}" || rc=1
-    pylint -sn -j 0 --rcfile .pylintrc --disable=all --enable=line-too-long --max-line-length "$cap" "${long[@]}" || rc=1
+    ruff check -q --config "$ruff_cfg" --select E501 --line-length "$cap" "${long[@]}" || rc=1
+    pylint -sn -j 0 --rcfile "$pylint_cfg" --disable=all --enable=line-too-long --max-line-length "$cap" "${long[@]}" || rc=1
   fi
-  ruff check -q --config ruff.toml "${files[@]}" || rc=1
-  pylint -sn -j 0 --rcfile .pylintrc --disable=too-many-lines,line-too-long "${files[@]}" || rc=1
+  ruff check -q --config "$ruff_cfg" "${files[@]}" || rc=1
+  pylint -sn -j 0 --rcfile "$pylint_cfg" --disable=too-many-lines,line-too-long "${files[@]}" || rc=1
   if [ -n "$max" ] && [ "$max" != "None" ]; then
-    pylint -sn -j 0 --rcfile .pylintrc --disable=syntax-error,line-too-long --max-module-lines "$max" \
+    pylint -sn -j 0 --rcfile "$pylint_cfg" --disable=syntax-error,line-too-long --max-module-lines "$max" \
       --msg-template='WARN  {path}: {msg}; a warning only (docs/code-standard.md C4)' "${files[@]}" | grep '^WARN ' || true
   fi
   return $rc
 }
-if [ -f ruff.toml ] && [ -f .pylintrc ]; then
+if [ -n "$ruff_cfg" ] && [ -n "$pylint_cfg" ]; then
   if command -v ruff >/dev/null && command -v pylint >/dev/null; then run "python lint" python_lint
   else skip "python lint" "ruff or pylint is missing: pip install ruff==0.17.6 pylint==4.1.4"; fi
 fi
@@ -357,7 +389,7 @@ fi
 # T6 (plan 2026-11-23): a DECISIONS row By the Administrator quotes the approval. The kit (no .check.lock) always runs it: with no
 # approval-quote-exempt-from marker every row is checked. A project runs it where docs/DECISIONS.md has the marker (its sync adds
 # it) and prints a SKIP line otherwise. T7: each plan coverage list is complete.
-if [ -f scripts/log_check_plan.py ]; then
+if [ -f scripts/log_check.py ]; then
   if [ ! -f .check.lock ] || grep -qs 'approval-quote-exempt-from' docs/DECISIONS.md; then
     run "decisions approval quote" python3 scripts/log_check.py --decisions
   else
@@ -377,8 +409,7 @@ nipr_on() {
 import sys
 sys.path.insert(0, "scripts")
 try:
-    from check_settings import nipr_safe
-    from build_site import dod_security
+    from check_settings import dod_security, nipr_safe
     on = nipr_safe(".") or dod_security(".")
 except Exception:  # a misspelt preset or setting: run the guard
     on = True

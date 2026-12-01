@@ -41,8 +41,6 @@ import tempfile
 import time
 from pathlib import Path
 
-from check_content_scan import expand_preset  # noqa: E402 - the one place that expands `preset:` in `.check`
-
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = 'scripts/build_site_local.py'
 COMMAND = 'scripts/build_site.py --write'
@@ -66,23 +64,7 @@ def theme_meta(light, dark):
             f'<meta name="theme-color" media="(prefers-color-scheme: dark)" content="{dark}">')
 
 
-def dod_security(root):
-    """True when `.check` of root has `dod-security: on` (or `preset: dod` and no `dod-security: off`); else False.
-
-    Args:
-        root: the repository folder that holds `.check`.
-    Returns:
-        True only for `dod-security: on`.
-    Raises:
-        ValueError: for any other value, a second line or an unknown `preset:` (a typo must not switch security off).
-    """
-    path = Path(root) / CHECK
-    text = path.read_text(encoding='utf-8-sig', errors='replace') if path.is_file() else ''
-    found = [re.match(r'(?i)^dod-security\s*:\s*(.*)$', line.strip()) for line in expand_preset(text.splitlines())]
-    values = [m.group(1) for m in found if m]
-    if len(values) > 1 or any(v not in ('on', 'off') for v in values):
-        raise ValueError(f'{CHECK}: `dod-security:` takes one line, `on` or `off`')
-    return values == ['on']
+from check_settings import dod_security  # noqa: E402,F401 - canonical reader of `dod-security:` in scripts/check_settings.py
 
 
 def sha256(text):

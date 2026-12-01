@@ -97,7 +97,8 @@ def merge_settings(base_path, proj_path):
 
 
 KIT_HOOK_COMMANDS = ("scripts/pii_guard.py", "scripts/check_content.py", "scripts/check.sh --hook",
-                     "scripts/stop_check.py", "scripts/first_use_check.py", "scripts/check.sh --kit-install")
+                     "scripts/stop_check.py", "scripts/first_use_check.py", "scripts/check.sh --kit-install",
+                     "scripts/check_instructions.py", "scripts/skill_slice_guard.py", "scripts/preview_guard.py")
 REPLACED_HOOKS = []  # matchers of older kit hook entries that a sync replaced (main() prints them)
 
 
@@ -278,3 +279,10 @@ def apply_tier(text, tier):
     other = "starter" if tier == "full" else "full"
     text = re.sub(rf"(?ms)^<!-- {other} -->\n.*?^<!-- /{other} -->\n", "", text)
     return re.sub(rf"(?m)^<!-- /?{tier} -->\n", "", text)
+
+
+def apply_dod(text, is_dod=True):
+    """Keep <!-- dod --> blocks when `is_dod` is True, drop them otherwise; always drop the marker lines."""
+    if not is_dod:
+        text = re.sub(r"(?ms)^<!-- dod -->\n.*?^<!-- /dod -->\n", "", text)
+    return re.sub(r"(?m)^<!-- /?dod -->\n", "", text)

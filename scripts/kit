@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Thin cached runner shim for archimedes-kit (Kit v24.0.0, DEC 1a).
+# Installs pinned archimedes-kit into ~/.cache/archimedes-kit/<sha>/ (isolated per-SHA cache; zero global pip collisions)
+# and dispatches kit tools (e.g., `scripts/kit token_log ...`, `scripts/kit --verify`, `scripts/kit --install`).
+set -euo pipefail
+root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+read -r sha url < <(python3 -c 'import json, os, sys
+r = sys.argv[1]
+lock = json.load(open(os.path.join(r, ".check.lock"))) if os.path.isfile(os.path.join(r, ".check.lock")) else {}
+cfg = json.load(open(os.path.join(r, "kit.config.json"))) if os.path.isfile(os.path.join(r, "kit.config.json")) else {}
+print(lock.get("commit", "local"), lock.get("kit_url") or cfg.get("kit_url") or "https://github.com/rhope-ops/archimedes_lever")' "$root")
+[ "$sha" = "local" ] && { tool="${1:-}"; shift || true; exec python3 "$root/scripts/${tool%.py}.py" "$@"; }
+cache="${ARCHIMEDES_KIT_CACHE:-${HOME}/.cache/archimedes-kit}/${sha}"
+if [ ! -d "$cache/archimedes_kit" ]; then
+  mkdir -p "$(dirname "$cache")"
+  tmp="$(mktemp -d "${cache}.tmp.XXXXXX")"
+  trap 'rm -rf "$tmp"' EXIT
+  python3 -m pip install -q --no-deps --target "$tmp" "git+${url}@${sha}" \
+    || python3 -m pip install -q --no-deps --break-system-packages --target "$tmp" "git+${url}@${sha}"
+  mv -T "$tmp" "$cache" 2>/dev/null || rm -rf "$tmp"
+  trap - EXIT
+fi
+cmd="${1:-}"
+case "$cmd" in
+  --install|--verify|--test) PYTHONPATH="$cache" exec python3 -m archimedes_kit.kit_package "$@" ;;
+  *.sh) shift; exec bash "$cache/archimedes_kit/$cmd" "$@" ;;
+  *) shift; PYTHONPATH="$cache" exec python3 "$cache/archimedes_kit/${cmd%.py}.py" "$@" ;;
+esac

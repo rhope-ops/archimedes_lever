@@ -60,13 +60,14 @@ def sections(text, stop=None):
     return out
 
 
-def baseline_head(base_text, proj_text, owner):
+def baseline_head(base_text, proj_text, owner, is_dod=True):
     """The baseline AGENTS.md above "## Project rules", with the project's header values, tier and owner applied.
 
     Args:
         base_text: the text of the baseline AGENTS.md.
         proj_text: the text of the project's AGENTS.md (may be empty).
         owner: the Administrator word to put in place of the baseline's.
+        is_dod: True when the project enables dod-security or nipr-safe (default True).
     Returns:
         The baseline text above "## Project rules" as a string.
     """
@@ -79,7 +80,7 @@ def baseline_head(base_text, proj_text, owner):
                      ("SHORT_NAME", sb.header_short_name(proj_text, name))):
         if val:
             head = head.replace("{{" + key + "}}", val)
-    return sb.apply_owner(sb.apply_tier(head, tier), owner)
+    return sb.apply_owner(sb.apply_dod(sb.apply_tier(head, tier), is_dod), owner)
 
 
 def agents_rows(proj_text, head):
@@ -259,7 +260,7 @@ def report(project, base, owner=None):
     proj_text = proj_agents.read_text() if proj_agents.exists() else ""
     owner = owner or sb.header_owner(proj_text) or sb.BASELINE_OWNER
     base_text = (base / "AGENTS.md").read_text()
-    rows = agents_rows(proj_text, baseline_head(base_text, proj_text, owner))
+    rows = agents_rows(proj_text, baseline_head(base_text, proj_text, owner, is_dod=sb.is_dod_repo(project)))
     tier = sb.header_tier(proj_text)
     rows += file_rows(project, base, tier, owner)
     rows += settings_rows(project, base)
