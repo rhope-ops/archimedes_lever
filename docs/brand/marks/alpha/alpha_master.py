@@ -10,7 +10,7 @@ r 248, ring r 230, alpha 25u (200 px) tall from the FreeSerif outline, 0.5u outl
 the bottom arc with its lowest ink on r 218. Chosen by the Administrator, 2026-12-01 (tentative): Logo Experiments,
 round 2, G1 with the ember stars removed. scripts/marks.py derives every other version from the file this writes.
 Accepted exceptions to the standard (open until the standard records them; docs/DECISIONS.md, 2026-12-01): the arms swell
-to 2.75u and taper to 0.4u (the standard: 1.5u-1.75u, a taper only at a working point); the stars are free slate dots, not
+to 2.08u (16.7 px) and taper to 0.29u (2.3 px) at the core (the standard: 1.5u-1.75u, a taper only at a working point); the stars are free slate dots, not
 on a line that ends on r 186; the phrase ends are Core's radials (130 / 50 degrees), not a line of this mark.
 Inputs: the FreeSerif font (GNU FreeFont, FONT below). Outputs: alpha-fulcrum.svg (--write only).
 Needs: fontTools and numpy (pip install fonttools==4.55.3 numpy==2.5.3) and FreeSerif; a different FreeSerif version can
@@ -46,6 +46,7 @@ RING_R = 230.0  # the ring's centre line: the phrase's end radials are drawn to 
 INSIDE_R = 229.0  # a point due south just inside the ring: the side of each end radial where the phrase lies
 TAPER_START, TAPER_SPAN, TAPER_POWER, TAPER_CORE = 0.04, 0.92, 0.7, 0.55  # arm width: sin(pi*(start+span*t))**power, then
 # narrowed by up to 55 % toward the core; values of the approved drawing (Logo Experiments, round 2, G1)
+MIN_WIDTH = 1.0  # px: the floor of the width formula, so no sample of an arm has zero width
 KEYLINE = 8  # 0.5u each side: accent parts sit on a disc-colour copy 4 px wider each side (standard accent_parts.keyline)
 
 if not pathlib.Path(FONT).is_file():
@@ -248,7 +249,7 @@ def arm_svg(spine):
         The ember ribbon on its keyline, as SVG.
     """
     pts = [polar(r, d) for d, r, _ in spine]
-    widths = [max(1.0, ARM_WIDTH * math.sin(math.pi * (TAPER_START + TAPER_SPAN * t)) ** TAPER_POWER * (1 - TAPER_CORE * t))
+    widths = [max(MIN_WIDTH, ARM_WIDTH * math.sin(math.pi * (TAPER_START + TAPER_SPAN * t)) ** TAPER_POWER * (1 - TAPER_CORE * t))
               for _, _, t in spine]
     left, right = [], []
     for i, (p, w) in enumerate(zip(pts, widths, strict=True)):
