@@ -8,7 +8,7 @@ Usage:
 Inputs: `.check` of the repo, README.md, go.md (when it exists) and the files that the `audit-instructions:` lines of
 `.check` name. The check is on only when `.check` has a line `readme-scripts: <N>` (N is 1 or more); with no such line it
 prints a SKIP line and exits 0.
-Rule (the Administrator, 2026-12-01): the README front page links each gov paste script as a raw
+Rule (2026-12-01, docs/DECISIONS.md): the README front page links each gov paste script as a raw
 `https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>.txt` link, and that link is the latest working version of the
 script (a version in testing counts). A repo has N such links (1 unless its project sets another count). go.md and the other
 step files never link a raw .txt script that the README does not link.
