@@ -23,9 +23,14 @@ Credentials: none.
 import difflib
 import sys
 
-MARK_OURS = "<<<<<<< ours"
-MARK_SPLIT = "======="
-MARK_THEIRS = ">>>>>>> theirs"
+
+class Mark(str):
+    """A conflict marker line that this driver inserted; a file row with the same text is a plain str, never a Mark."""
+
+
+MARK_OURS = Mark("<<<<<<< ours")
+MARK_SPLIT = Mark("=======")   # also a Markdown heading underline: only Mark instances count as markers
+MARK_THEIRS = Mark(">>>>>>> theirs")
 
 
 def read_lines(path):
@@ -146,7 +151,7 @@ def merge_rows(base, ours, theirs):
     removed = base_set - theirs_set  # theirs removed or edited these rows
     out = [line for line in ours if line not in removed or line in theirs_set]
     in_blocks = place_blocks(out, base, conflicts)
-    marks = [line for line in out if line in (MARK_OURS, MARK_SPLIT, MARK_THEIRS)]
+    marks = [line for line in out if isinstance(line, Mark)]
     if marks != [MARK_OURS, MARK_SPLIT, MARK_THEIRS] * len(conflicts):   # nested or broken blocks
         raise UnplacedConflict("marker blocks do not balance")
     wanted = {line for line in theirs if line not in base_set and line not in ours_set and line not in in_blocks}

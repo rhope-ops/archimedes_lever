@@ -126,7 +126,9 @@ def case_review_crashes():
         code, out, err = run_driver("A\nB\nC\n", ours_t, theirs_t)
         check(name, code == 1 and out.count("<<<<<<<") == 1 and out.count(">>>>>>>") == 1, repr(out))
     code, out, err = run_driver("A\n", b"A\n\xff\n".decode("utf-8", "surrogateescape"), "B\n")
-    check("non-UTF-8 byte", "Traceback" not in err, repr(err))
+    check("non-UTF-8 byte", code == 0 and "\udcff" in out and "Traceback" not in err, repr((code, out, err)))
+    code, out, err = run_driver("Title\n=======\n| r1 |\n", "Title\n=======\n| a |\n| r1 |\n", "Title\n=======\n| b |\n| r1 |\n")
+    check("a real ======= row is not a marker", code == 0 and "| a |" in out and "| b |" in out, repr((code, out, err)))
 
 
 def case_fuzz():
