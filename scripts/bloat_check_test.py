@@ -440,7 +440,7 @@ def readme_cases(bloat, ro, caps):
         ro: the sample repo of caps_and_paths_cases (a Path), with no README.md.
         caps: audit settings with the default budgets.
     """
-    (ro / "AGENTS.md").write_text("# P: agent instructions\n\n- Purpose: {{PURPOSE}}\n\n## A\n\n- Rule.\n")
+    (ro / "AGENTS.md").write_text("# P: agent instructions\n\n- Purpose: {" + "{PURPOSE}}\n\n## A\n\n- Rule.\n")
     assert bloat.rules_report(ro, caps)[1] == [], "a template Purpose skips the README check"
     (ro / "AGENTS.md").write_text("# P: agent instructions\n\n- Purpose: Track the widgets of a unit.\n\n## A\n\n- Rule.\n")
     assert any("no README.md" in p for p in bloat.rules_report(ro, caps)[1]), "a filled Purpose with no README.md fails"
