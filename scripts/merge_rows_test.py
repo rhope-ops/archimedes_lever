@@ -22,7 +22,16 @@ failures = []
 
 
 def run_driver(base, ours, theirs):
-    """Run the driver on three texts; return (exit code, merged text, stderr)."""
+    """Run the driver on three texts.
+
+    Args:
+        base: the base file text.
+        ours: our file text.
+        theirs: their file text.
+
+    Returns:
+        (exit code, merged text, stderr).
+    """
     with tempfile.TemporaryDirectory() as tmp:
         paths = []
         for name, text in (("base", base), ("ours", ours), ("theirs", theirs)):
@@ -143,7 +152,11 @@ def case_real_git_merge():
 
 
 def main():
-    """Run every case; print one PASS line or the FAIL lines; return the exit code."""
+    """Run every case and print one PASS line or the FAIL lines.
+
+    Returns:
+        The exit code: 0 when all cases pass.
+    """
     cases = [case_both_add_top_row, case_theirs_edits_ours_adds, case_theirs_removes, case_same_row_edited_differently,
              case_identical_changes, case_chain_and_edge, case_real_git_merge]
     for case in cases:

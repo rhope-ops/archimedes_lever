@@ -29,7 +29,14 @@ MARK_THEIRS = ">>>>>>> theirs"
 
 
 def read_lines(path):
-    """Return (lines, ends_with_newline) of a UTF-8 file; a missing file counts as empty."""
+    """Read a UTF-8 file as a list of lines; a missing file counts as empty.
+
+    Args:
+        path: the file to read.
+
+    Returns:
+        (lines, ends_with_newline).
+    """
     try:
         with open(path, encoding="utf-8", newline="") as handle:
             text = handle.read()
@@ -59,7 +66,16 @@ def find_conflicts(base, ours, theirs):
 
 
 def place_blocks(out, base, conflicts):
-    """Replace each conflicting ours-hunk in `out` with a marker block; return the lines that sit in a block."""
+    """Replace each conflicting ours-hunk in `out` with a marker block.
+
+    Args:
+        out: the merged lines so far; changed in place.
+        base: the lines of the base file.
+        conflicts: the tuples from find_conflicts.
+
+    Returns:
+        The set of theirs' lines that sit in a block.
+    """
     in_blocks = set()
     for o_new, t_new, start in conflicts:
         block = [MARK_OURS, *o_new, MARK_SPLIT, *t_new, MARK_THEIRS]
@@ -75,7 +91,16 @@ def place_blocks(out, base, conflicts):
 
 
 def anchors_for_new(theirs, wanted, kept):
-    """Map each anchor line (None = the top) to the new theirs lines that follow it, in order."""
+    """Map each anchor line (None = the top) to the new theirs lines that follow it, in order.
+
+    Args:
+        theirs: the lines of their file.
+        wanted: the set of their new lines to place.
+        kept: the set of lines already in the result.
+
+    Returns:
+        A dict from an anchor line (or None) to a list of new lines.
+    """
     pos = {}
     for i, line in enumerate(theirs):
         if line not in wanted:
@@ -88,7 +113,16 @@ def anchors_for_new(theirs, wanted, kept):
 
 
 def merge_rows(base, ours, theirs):
-    """Return (merged_lines, conflict_count) of the line-level 3-way merge of three lists of lines."""
+    """Merge three lists of lines, line by line.
+
+    Args:
+        base: the common ancestor's lines.
+        ours: our lines (all kept).
+        theirs: their lines (their removals and new lines apply).
+
+    Returns:
+        (merged_lines, conflict_count).
+    """
     base_set, ours_set, theirs_set = set(base), set(ours), set(theirs)
     conflicts = find_conflicts(base, ours, theirs)
     removed = base_set - theirs_set  # theirs removed or edited these rows
@@ -99,6 +133,7 @@ def merge_rows(base, ours, theirs):
     result, seen = [], set()
 
     def emit(line):
+        """Append a line, then the new theirs lines anchored on it."""
         result.append(line)
         for new in pos.get(line, []):
             if new not in seen:
@@ -114,7 +149,14 @@ def merge_rows(base, ours, theirs):
 
 
 def main(argv):
-    """Merge argv[1:4] (base, ours, theirs); write ours; return the exit code (0 clean, 1 conflict, 2 usage)."""
+    """Merge the three files named on the command line and write the result over ours.
+
+    Args:
+        argv: the program name, then the base, ours and theirs paths.
+
+    Returns:
+        The exit code: 0 clean, 1 conflict, 2 usage.
+    """
     if len(argv) != 4:
         print("usage: merge_rows.py BASE OURS THEIRS", file=sys.stderr)
         return 2
