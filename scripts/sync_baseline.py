@@ -464,9 +464,11 @@ def write_lock(base, root, files, kit_files, commit=None):
     mode = prev.get("mode")
     skills_mode = prev.get("skills_mode")
     kit_url = kit_config.value("kit_url") or prev.get("kit_url")
-    data = check_lock.build(root, [r for r in files if r in kit_files], version,
-                            commit or baseline_sha(base).split()[0],
+    kept = kept_overrides(root)
+    data = check_lock.build(root, [r for r in files if r in kit_files and r not in kept], version,
+                            commit or baseline_sha(base).split()[0], overrides=kept,
                             kit_url=kit_url, mode=mode, skills_mode=skills_mode)
+    data["files"].update(kept)
     if mode == "cached":
         for rel in kit_files:
             if rel.startswith("scripts/") and rel not in data["files"] and (base / rel).is_file():
@@ -532,6 +534,25 @@ def unlocked_kit_files(base, root, new, owner, kit_files, copy_state):
             found[rel] += "; the baseline has no git history, so an earlier kit copy cannot be told from a project change: " \
                           "if it is an old kit copy, delete the file and sync again"
     return found
+
+
+def kept_overrides(root):
+    """Return the lock overrides that a sync keeps: {path: hash} of each override (not the kit part of AGENTS.md) whose
+    file is in the project unchanged since its relock. A changed override, or a lock that cannot be read, gives none.
+
+    Args:
+        root: the project folder.
+
+    Returns:
+        A dict of lock key to its locked hash.
+    """
+    try:
+        data = check_lock.load(root) or {}
+    except ValueError:
+        return {}
+    files = data.get("files", {})
+    return {rel: files[rel] for rel in data.get("overrides", [])
+            if rel != check_lock.KIT_PART and rel in files and check_lock.file_hash(root, rel) == files[rel]}
 
 
 def stop_on_changed_kit_files(base, root, new, owner, kit_files, copy_state):
@@ -909,6 +930,11 @@ def main():
               "hash of each kit file); the project does not keep the sync tools.")
         check_placeholders(root)
         new, tier = planned_files(base, root, args)
+        kept = kept_overrides(root)
+        for rel in kept:
+            new.pop(rel, None)
+        if kept:
+            print(f"Kept {len(kept)} project override(s) unchanged since their relock: {', '.join(sorted(kept))}.")
         stop_on_changed_kit_files(base, root, new, project_owner(root, args), COPY_FILES, copy_state)
         changed = show_diff(root, new)
         report_leftovers(root, tier, ADVANCED_FILES, MOVED_FILES, KIT_ONLY_FILES)

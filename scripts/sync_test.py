@@ -129,14 +129,33 @@ class SyncBaselineCli(unittest.TestCase):
         run(["git", "add", "-A"], self.path)
         run(GIT + ["commit", "-q", "-m", msg], self.path)
 
-    def test_relocked_override_stops_the_sync(self):
-        """Prove: a file the Administrator relocked (an override) stops the sync (exit 2): nothing written, lock unchanged."""
+    def relocked(self):
+        """Sync, edit scripts/check.sh, relock it as an override and commit; return the edited text."""
         self.synced_and_committed()
         with (self.path / "scripts/check.sh").open("a") as f:
             f.write("# local\n")
         p = py("check_lock.py", "--relock", "scripts/check.sh", "--project", str(self.path), cwd=self.path)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.commit_all("relock")
+        return (self.path / "scripts/check.sh").read_text()
+
+    def test_relocked_override_is_kept_by_the_sync(self):
+        """Prove: an override unchanged since its relock is kept: the sync passes, leaves the file and keeps the override."""
+        text = self.relocked()
+        p = sync(self.path)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("Kept 1 project override(s) unchanged since their relock: scripts/check.sh", p.stdout)
+        self.assertEqual((self.path / "scripts/check.sh").read_text(), text)
+        lock = json.loads((self.path / ".check.lock").read_text())
+        self.assertEqual(lock["overrides"], ["scripts/check.sh"])
+        self.assertEqual(lock["files"]["scripts/check.sh"], hashlib.sha256((self.path / "scripts/check.sh").read_bytes()).hexdigest())
+
+    def test_override_edited_after_relock_stops_the_sync(self):
+        """Prove: an override edited after its relock stops the sync (exit 2): nothing written, lock unchanged."""
+        self.relocked()
+        with (self.path / "scripts/check.sh").open("a") as f:
+            f.write("# later edit\n")
+        self.commit_all("later edit")
         before = self.tree_hashes()
         p = sync(self.path)
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)

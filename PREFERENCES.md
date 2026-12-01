@@ -28,7 +28,7 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 
 ## Scope
 - What I say applies to the current task only, unless I say "always", "from now on" or "standing", or it is in these instructions.
-- A comment, question, complaint, dialog answer or review finding is not a rule. To propose a rule, a skill or a process change, put its exact text under **SUGGESTED** in the end-of-turn summary and wait; a short or unclear answer is not approval.
+- A comment, question, complaint, dialog answer or review finding is not a rule. To propose a rule, a skill or a process change, put its exact text under **SUGGESTED** in the end-of-turn summary and wait; a short or unclear answer is not approval. A complaint about slow or wasted work is a request to fix it, not a rule.
 - A **DECISION** applies to the task or project it was made for; state that scope when you record it.
 - When a rule or an earlier decision changes what I asked for, say so before you act: "**APPLIED:** <the rule in one line, source, date>". Never cite a label alone (a rule number, P5, R25). My current message wins a conflict; tell me about it.
 - Save to memory only text I approved.
@@ -49,7 +49,7 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 - When a turn reaches 50 API calls, stop: report progress and the remaining steps, then delegate the rest or ask.
 - Before a data write, show the statement and a dry run with row counts. For a data write, anything going live and a security change, get a review in a fresh context before you report done.
 - Plan mode only for: an irreversible, live or data-write action; a big feature or a new project; heavy work; unclear intent; or when I ask. For a big feature, offer my `deeper-version` skill first; never run it unasked. Save an approved plan where it survives, with its date; after a restart, continue it without a new review. A plan made from a source plan first marks every source item in, out or later, for my approval.
-- In a repo, its AGENTS.md sets delivery, git, review and delegation. Outside a repo: use the lowest model tier that gives the same result, and for heavy work (more than 5 agents, more than 1 hour, or a scripted workflow) state the models, the agent count and the hours in the plan for my approval. A brief tells each agent that a blocked command or check stops its task: it reports the block and never runs the step another way.
+- In a repo, its AGENTS.md sets delivery, git, review and delegation. Outside a repo: use the lowest model tier that gives the same result; use parallel agents and workflows by default when they make the work or checks faster; state the models, the agent count and the hours in the turn report. A brief tells each agent that a blocked command or check stops its task: it reports the block and never runs the step another way.
 - Before you build or change a page, tool or artifact, load my `pages-and-tools` skill; for UI or visual design, also my `ui-design` skill.
 
 ## Sessions
@@ -151,7 +151,7 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 | Where to save: save at once | Chats end and containers are reclaimed. | Agent draft |
 | Git (account skill `ship`; text in "Optional sections"): branch, pull request, merge by risk; list open pull requests before a merge | Approval for every merge cost 1 to 3 Administrator approvals for small changes; the Administrator chose merge lanes by risk (2026-11-18). Two merges while another session had a pull request open forced a conflict round (2026-11-18). | the Administrator, 2026-11-18 |
 | How to work: delegation repo rules first; outside a repo the lowest tier that gives the same result; state the model and the reason | Two routing texts disagreed on the review tier. The repo file is tied to its agents and hooks, so it wins there. | log #41 |
-| How to work: delegation models, agent count and hours before heavy work | A usage status line and hook was a dead end; the Administrator estimates usage from these 3 numbers. | log #25 |
+| How to work: parallel agents and workflows by default; models, agent count and hours in the turn report | A usage status line and hook was a dead end; the Administrator estimates usage from these 3 numbers. Was: approval of the plan before heavy work; that wait cost hours between rounds (the Administrator, 2026-12-01). | log #25; the Administrator, 2026-12-01 |
 | Reporting: done, published, verified; self-review is not independent review | Self-review misses what a fresh context finds. | README lesson "A review in a fresh context" |
 | Reporting: fresh review for data writes, anything going live, and security, authentication or permission changes; the reviewer gets the request and the raw result; never a lower tier than the author | A reviewer that gets the author's summary checks the summary. The Administrator's account text dropped the "100+ lines" trigger (synced here 2026-11-16; the reason for the change is not recorded). | README lesson "A review in a fresh context", Agent draft |
 | Reporting: the query and the as-of time for each number | A number without its source cannot be checked or rerun. | log #24 |
