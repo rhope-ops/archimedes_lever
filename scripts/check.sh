@@ -46,7 +46,8 @@
 # Credentials: none; the content check reads the word lists from an environment variable or a file (scripts/check_content.py).
 # Stamp: a lane that passes on a clean tree writes "<lane> <commit>" to .git/check-pass. With --cached, a run on the
 # same commit and a clean tree passes at once (the full stamp covers both lanes). Never write the stamp by hand.
-# Self-test (temporary repos, no network): scripts/check.sh --test (runs scripts/check_sh_test.sh)
+# Self-test (temporary repos, no network): scripts/check.sh --test (runs scripts/check_sh_test.sh; kit only: a project
+# has no such file, and --test then says so and exits 0)
 set -uo pipefail
 self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 # The content check's own modes: before any "cd", so they work from any folder (the hook also runs outside a repo).
@@ -55,8 +56,11 @@ case "${1:-}" in
   --status) exec python3 "$(dirname "$self")/check_content.py" --status ;;
   --content) shift; exec python3 "$(dirname "$self")/check_content.py" "$@" ;;
 esac
-# The self-test lives in scripts/check_sh_test.sh (kit 16.0.0).
-[ "${1:-}" = "--test" ] && exec bash "$(dirname "$self")/check_sh_test.sh"
+# The self-test lives in scripts/check_sh_test.sh (kit 16.0.0), a kit-only file (sync_baseline.KIT_ONLY_FILES).
+if [ "${1:-}" = "--test" ]; then
+  [ -f "$(dirname "$self")/check_sh_test.sh" ] && exec bash "$(dirname "$self")/check_sh_test.sh"
+  echo "SKIP  check.sh self-test: kit only (scripts/check_sh_test.sh is not in a project)"; exit 0
+fi
 # Git gives a hook GIT_DIR and friends (in a linked worktree they point at the real repo). The self-tests make
 # temporary repos with "git init" and "git commit": with those variables set they would write into that repo.
 # Unset them first, so the top folder is found from the current folder (a hook starts at the top of its worktree).
