@@ -15,6 +15,7 @@ The rule: write each instruction a person reads and acts on in ASD-STE100 Simpli
 2. Write each step in the step form (below), in STE (below).
 3. If the repo has `scripts/check_instructions.py`, run `python3 scripts/check_instructions.py <file>` on each file you changed, and fix each finding in the text. Without it, check each step against the lists below by hand.
 4. Before a release, or before you send steps that someone will follow, run the fresh-reader test (below).
+5. For text that no script can read (a chat message, a card that code makes at run time), do steps 1, 2 and 4 by hand, and say so in the report.
 
 ## STE (ASD-STE100)
 
@@ -39,8 +40,8 @@ A step holds one action, or up to three short actions on one screen. It names th
 3. What the person sees, only when the screen changes in a way they must check (a new window, a code, an error): "The card **Restore code** opens."
 4. A cue, only when one is needed:
    - "Wait until <what the person sees>." for a run or a download. Add "Do not <action> until then." when that helps.
-   - "Write down <the value>." Then show the value again in the step that uses it.
-   - In every other case, the next step is the cue. No filler cues such as "Go on.".
+   - "Write down <the value>." Then show the value again in the step that uses it: the page or card shows it there, or the step names the value and where it is on the screen at that time. Never make the person remember a value.
+   - In every other case, the next step is the cue. No filler cues such as "Go on.", and no reminders the person does not need.
 
 A lead-in step ("On the screen **Sign in**, do these actions:") with up to three numbered actions below it is one step. More actions go in more steps.
 
@@ -67,7 +68,7 @@ Before you write, and again before a release, answer these for each step:
 
 1. Start a fresh agent that has not seen your work: a subagent where the host has one, else a new session. Give it only the steps, as the person sees them, with the screen names, and this brief: "For each step, say back the screen or window, the actions, the exact text to type, and any value you must note (and where you use it). Mark each step where you cannot say one of these, where you would act before you should, or where a sentence tells you nothing you need."
 2. Rewrite each marked step. Give the rewritten steps to a new fresh agent with the same brief.
-3. Report the result: the reader and its model tier, the marked steps, and what you changed. In a repo that keeps reviews, save it there (for example `docs/reviews/YYYY-MM-DD-fresh-reader.md`).
+3. Record the result: the date, the files, the reader and its model tier, the marked steps, and what you changed. In a repo that keeps reviews, save it there (for example `docs/reviews/YYYY-MM-DD-fresh-reader.md`); else give it in the report. Fix each marked step before the release.
 
 ## What a script cannot see
 
