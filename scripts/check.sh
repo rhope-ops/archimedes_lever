@@ -201,24 +201,26 @@ selftest() {
   if touched "${deps[@]}"; then run "$name self-test" "$@"; else untested=$((untested + 1)); fi
 }
 
-for s in stop_check worker_guard; do   # worker_guard --test also runs the scan self-test (its samples: worker_guard_scan_samples.json)
-  selftest "$s" "scripts/$s.py" scripts/worker_guard_scan_samples.json scripts/check_content_scan.py -- python3 "scripts/$s.py" --test
-done
+selftest stop_check scripts/stop_check.py -- python3 scripts/stop_check.py --test
+[ -f scripts/worker_guard_scan_samples.json ] && selftest worker_guard scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/check_content_scan.py \
+  -- python3 scripts/worker_guard.py --test
 selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 # A script whose cases or parts live in sibling modules lists them, so the fast lane reruns its self-test when they change.
-selftest check_settings scripts/check_settings.py scripts/check_settings_test.py scripts/build_site.py scripts/check_content_scan.py \
+[ -f scripts/check_settings_test.py ] && selftest check_settings scripts/check_settings.py scripts/check_settings_test.py scripts/check_content_scan.py \
   -- python3 scripts/check_settings.py --test
-selftest bloat_check scripts/bloat_check.py scripts/bloat_check_test.py scripts/log_check.py scripts/check_lock.py \
-  scripts/check_settings.py scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/bloat_check.py --test
-selftest token_log scripts/token_log.py scripts/token_log_test.py scripts/skill_use.py -- python3 scripts/token_log.py --test
-selftest skill_slice_guard scripts/skill_slice_guard.py scripts/skill_slice_guard_test.py .claude/settings.json -- python3 scripts/skill_slice_guard_test.py
-selftest preview_guard scripts/preview_guard.py scripts/preview_guard_test.py .claude/settings.json -- python3 scripts/preview_guard_test.py
+[ -f scripts/bloat_check_test.py ] && selftest bloat_check scripts/bloat_check.py scripts/bloat_check_test.py scripts/log_check.py scripts/check_lock.py \
+  scripts/check_settings.py scripts/check_content_scan.py -- python3 scripts/bloat_check.py --test
+[ -f scripts/token_log_test.py ] && selftest token_log scripts/token_log.py scripts/token_log_test.py scripts/skill_use.py -- python3 scripts/token_log.py --test
+[ -f scripts/skill_slice_guard_test.py ] && selftest skill_slice_guard scripts/skill_slice_guard.py scripts/skill_slice_guard_test.py .claude/settings.json \
+  -- python3 scripts/skill_slice_guard_test.py
+[ -f scripts/preview_guard_test.py ] && selftest preview_guard scripts/preview_guard.py scripts/preview_guard_test.py .claude/settings.json \
+  -- python3 scripts/preview_guard_test.py
 selftest synced_hooks scripts/synced_hooks_test.py scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json -- python3 scripts/synced_hooks_test.py
-selftest code_standard scripts/code_standard.py scripts/code_standard_test.py scripts/check_settings.py scripts/build_site.py \
+[ -f scripts/code_standard_test.py ] && selftest code_standard scripts/code_standard.py scripts/code_standard_test.py scripts/check_settings.py \
   scripts/check_content_scan.py -- python3 scripts/code_standard.py --test
 selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py -- python3 scripts/timeline.py --test  # it imports log_check
-selftest check_content scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py \
+[ -f scripts/check_content_test.py ] && selftest check_content scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py \
   -- python3 scripts/check_content.py --test
 # The IMMUTABLE NIPR guard (AGENTS.md "IMMUTABLE NIPR code safety"; DEC-NIPR): its self-test always; its scan where .check has
 # `nipr-safe: on` or `dod-security: on`, also through `preset: dod` (below).
@@ -235,8 +237,8 @@ extension() {
 }
 extension check_content_local scripts/check_content_local.py scripts/check_content_scan.py
 extension code_standard_gate scripts/code_standard_gate.py scripts/code_standard.py scripts/check_settings.py
-selftest check_instructions scripts/check_instructions.py scripts/check_instructions_test.py scripts/check_settings.py \
-  scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/check_instructions.py --test
+[ -f scripts/check_instructions_test.py ] && selftest check_instructions scripts/check_instructions.py scripts/check_instructions_test.py scripts/check_settings.py \
+  scripts/check_content_scan.py -- python3 scripts/check_instructions.py --test
 extension check_instructions_local scripts/check_instructions_local.py scripts/check_instructions.py
 selftest skill_use scripts/skill_use.py -- python3 scripts/skill_use.py --test
 selftest fleet_harvest scripts/fleet_harvest.py scripts/fleet_harvest_test.py scripts/fleet_harvest_parse.py -- python3 scripts/fleet_harvest.py --test
@@ -290,6 +292,7 @@ if [ -z "$ruff_cfg" ] || [ -z "$pylint_cfg" ]; then
   [ -z "$ruff_cfg" ] && [ -n "$_cdir" ] && [ -f "$_cdir/archimedes_kit/ruff.toml" ] && ruff_cfg="$_cdir/archimedes_kit/ruff.toml"
   [ -z "$pylint_cfg" ] && [ -n "$_cdir" ] && [ -f "$_cdir/archimedes_kit/.pylintrc" ] && pylint_cfg="$_cdir/archimedes_kit/.pylintrc"
 fi
+# Run ruff and pylint against the repo's Python files using repo or cached lint configs.
 python_lint() {
   local caps cap max files=() long=() f rc=0
   caps=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import check_settings as s; c = s.code_config(".")["caps"]; print(c.get("max_line_chars") or 0, c["max_file_lines"])') || return 1
@@ -401,8 +404,7 @@ nipr_on() {
 import sys
 sys.path.insert(0, "scripts")
 try:
-    from check_settings import nipr_safe
-    from build_site import dod_security
+    from check_settings import dod_security, nipr_safe
     on = nipr_safe(".") or dod_security(".")
 except Exception:  # a misspelt preset or setting: run the guard
     on = True

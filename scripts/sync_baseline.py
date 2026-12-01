@@ -86,10 +86,9 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_site import dod_security  # noqa: E402 - scripts/build_site.py: the one reader of `dod-security:`
 import check_blocks  # noqa: E402,F401 - the deny rules and the placeholder pattern
 import check_lock  # noqa: E402 - the kit lock that a sync writes into the project
-from check_settings import nipr_safe  # noqa: E402 - scripts/check_settings.py: the one reader of `nipr-safe:`
+from check_settings import dod_security, nipr_safe  # noqa: E402 - scripts/check_settings.py: the one reader of `dod-security:` and `nipr-safe:`
 import kit_config  # noqa: E402 - scripts/kit_config.py: the one home of the kit addresses (kit.config.json)
 from sync_merge import REPLACED_HOOKS, changed_matchers, die, merge_lines, merge_settings, migrate_arcs  # noqa: E402,F401 - scripts/sync_merge.py
 from sync_merge import (apply_dod, apply_tier, find_heading, header_short_name, header_timezone, header_tier,  # noqa: E402,F401

@@ -70,7 +70,6 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from build_site import dod_security  # noqa: E402 - scripts/build_site.py: the reader of `dod-security:`
 from check_content_scan import UNKNOWN_PROFILE, expand_preset, load_allow, profile_of  # noqa: E402 - the content-check tier
 
 CHECK = ".check"
@@ -205,6 +204,26 @@ def not_migrated(root, name):
                          f"state into {STATE})")
 
 
+def dod_security(root, ref=None):
+    """True when `.check` of root has `dod-security: on` (or `preset: dod` and no `dod-security: off`); else False.
+
+    Args:
+        root: the repository folder that holds `.check`.
+        ref: optional git ref to read `.check` from.
+    Returns:
+        True only for `dod-security: on`.
+    Raises:
+        ValueError: for any other value, a second line or an unknown `preset:` (fail closed).
+    """
+    data = read(root, CHECK, ref)
+    text = data.decode("utf-8-sig", "replace") if data is not None else ""
+    found = [re.match(r"(?i)^dod-security\s*:\s*(.*)$", line.strip()) for line in expand_preset(text.splitlines())]
+    values = [m.group(1) for m in found if m]
+    if len(values) > 1 or any(v not in ("on", "off") for v in values):
+        raise ValueError(f"{CHECK}: `dod-security:` takes one line, `on` or `off`")
+    return values == ["on"]
+
+
 def nipr_safe(root, ref=None):
     """Return True when the `.check` of root has `nipr-safe: on`; False with no such line or with `off`.
 
@@ -337,7 +356,15 @@ def audit_settings(found):
 
 def audit_config(root):
     """What scripts/bloat_check.py works with: the audit settings of `.check`, plus "last_audit" and "timings" from
-    `.check.state.json`. ValueError when a file cannot be read, a line is not valid, or a consumer repo leaks kit paths."""
+    `.check.state.json`.
+
+    Args:
+        root: the repository root folder.
+    Returns:
+        The merged audit settings dictionary.
+    Raises:
+        ValueError: when a file cannot be read, a line is not valid, or a consumer repo leaks kit-only paths.
+    """
     not_migrated(root, OLD_AUDIT)
     cfg = audit_settings(pairs(read(root, CHECK)))
     if (Path(root) / ".check.lock").is_file():

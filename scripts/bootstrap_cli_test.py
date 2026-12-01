@@ -71,10 +71,15 @@ def needs_deleted(project, gone):
             if word in gone:
                 found.append(f"scripts/check.sh: self-test {m.group(1)} needs {word}")
     for f in sorted((project / "scripts").glob("*.py")):
-        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+        tree = ast.parse(f.read_text(encoding="utf-8"))
+        top = set(tree.body)
+        for node in ast.walk(tree):
             mods = [a.name for a in node.names] if isinstance(node, ast.Import) else \
                 [node.module or ""] if isinstance(node, ast.ImportFrom) else []
-            found += [f"scripts/{f.name}:{node.lineno}: imports {m}" for m in mods if m.split(".")[0] in stems]
+            for mod in mods:
+                stem = mod.split(".")[0]
+                if stem in stems and (node in top or not stem.endswith("_test")):
+                    found.append(f"scripts/{f.name}:{node.lineno}: imports {mod}")
     return found
 
 

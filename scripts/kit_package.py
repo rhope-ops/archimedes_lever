@@ -42,7 +42,13 @@ def cache_dir(commit):
 
 
 def cached_installed(commit):
-    """(commit, url, pkg_path) from the isolated per-SHA cache directory, or (None, None, None) when absent."""
+    """Resolve the installed package from the isolated per-SHA cache directory.
+
+    Args:
+        commit: the pinned kit commit SHA from .check.lock.
+    Returns:
+        (commit, url, pkg_path) when found in the per-SHA cache, else (None, None, None).
+    """
     if not commit:
         return None, None, None
     cdir = cache_dir(commit)
@@ -179,26 +185,35 @@ def self_test():
         ok("an edited copy fails", bad and "differs from the package: scripts/a.py" in lines[0])
         git(root, "add", "-f", "scripts/a.py")
         ok("with every kit script tracked the package is not used", run(root, pkg, None, None, write=False)[1] is False)
-        # Per-SHA cache isolation (Kit v23.0.0 DEC 1a): ARCHIMEDES_KIT_CACHE/<sha> resolves without global pip.
-        old_cache = os.environ.get("ARCHIMEDES_KIT_CACHE")
-        try:
-            os.environ["ARCHIMEDES_KIT_CACHE"] = str(pathlib.Path(d, "cache"))
-            cdir = cache_dir("deadbeef")
-            (cdir / "archimedes_kit").mkdir(parents=True)
-            (cdir / "archimedes_kit-23.0.0.dist-info").mkdir(parents=True)
-            (cdir / "archimedes_kit-23.0.0.dist-info/direct_url.json").write_text(
-                json.dumps({"url": "https://example.invalid/kit", "vcs_info": {"commit_id": "deadbeef"}}))
-            ch, cu, cp = cached_installed("deadbeef")
-            ok("per-SHA cache resolves commit, url and pkg path",
-               ch == "deadbeef" and cu == "https://example.invalid/kit" and cp == cdir / "archimedes_kit")
-            ok("absent SHA returns None tuple", cached_installed("00000000") == (None, None, None))
-        finally:
-            if old_cache is None:
-                os.environ.pop("ARCHIMEDES_KIT_CACHE", None)
-            else:
-                os.environ["ARCHIMEDES_KIT_CACHE"] = old_cache
+        self_test_cache(d, ok)
     print("KIT PACKAGE TEST " + ("FAIL: " + "; ".join(fails) if fails else "PASS"))
     return 1 if fails else 0
+
+
+def self_test_cache(tmp_dir, ok):
+    """Verify isolated per-SHA cache resolution under ARCHIMEDES_KIT_CACHE without global pip.
+
+    Args:
+        tmp_dir: temporary directory path string.
+        ok: assertion recorder callable(label, passed).
+    """
+    old_cache = os.environ.get("ARCHIMEDES_KIT_CACHE")
+    try:
+        os.environ["ARCHIMEDES_KIT_CACHE"] = str(pathlib.Path(tmp_dir, "cache"))
+        cdir = cache_dir("deadbeef")
+        (cdir / "archimedes_kit").mkdir(parents=True)
+        (cdir / "archimedes_kit-23.0.0.dist-info").mkdir(parents=True)
+        (cdir / "archimedes_kit-23.0.0.dist-info/direct_url.json").write_text(
+            json.dumps({"url": "https://example.invalid/kit", "vcs_info": {"commit_id": "deadbeef"}}))
+        ch, cu, cp = cached_installed("deadbeef")
+        ok("per-SHA cache resolves commit, url and pkg path",
+           ch == "deadbeef" and cu == "https://example.invalid/kit" and cp == cdir / "archimedes_kit")
+        ok("absent SHA returns None tuple", cached_installed("00000000") == (None, None, None))
+    finally:
+        if old_cache is None:
+            os.environ.pop("ARCHIMEDES_KIT_CACHE", None)
+        else:
+            os.environ["ARCHIMEDES_KIT_CACHE"] = old_cache
 
 
 def main():

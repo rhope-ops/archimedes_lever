@@ -38,7 +38,7 @@ fi
 cd "$(git rev-parse --show-toplevel)"
 
 # The dod-security line of .check, read before the first write: a typo must stop the run while the tree is unchanged.
-if ! python3 -c 'import sys; sys.path.insert(0, "scripts"); from build_site import dod_security; dod_security(".")' 2>/dev/null; then
+if ! python3 -c 'import sys; sys.path.insert(0, "scripts"); from check_settings import dod_security; dod_security(".")' 2>/dev/null; then
   echo "error: the dod-security line of .check is not 'on' or 'off'; correct it and run bootstrap again" >&2
   exit 1
 fi
@@ -176,7 +176,7 @@ rm -f -- "${kit_only[@]}" scripts/sync_baseline.py scripts/sync_merge.py scripts
 # in .check (fleet v2 DEC 4: opt-in); a project writes its own threat model.
 rm -f -- docs/threat-model.md
 dod=0
-python3 -c 'import sys; sys.path.insert(0, "scripts"); from build_site import dod_security
+python3 -c 'import sys; sys.path.insert(0, "scripts"); from check_settings import dod_security
 try:
     sys.exit(0 if dod_security(".") else 1)
 except ValueError as e:

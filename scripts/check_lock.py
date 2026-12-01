@@ -78,7 +78,20 @@ def kit_text_locked(root):
 
 
 def build(root, files, version, commit, overrides=(), kit_url=None, mode=None, skills_mode=None):
-    """The lock data for these kit files as they are in the project now."""
+    """The lock data for these kit files as they are in the project now.
+
+    Args:
+        root: the repo root folder.
+        files: the kit file paths to hash.
+        version: the kit version string.
+        commit: the kit commit hash.
+        overrides: optional sequence of overridden lock keys.
+        kit_url: optional kit repository URL.
+        mode: optional sync/runner mode (e.g. "cached").
+        skills_mode: optional skill distribution mode (e.g. "plugin").
+    Returns:
+        The lock dictionary ready for write().
+    """
     entries = {rel: file_hash(root, rel) for rel in [KIT_PART, *sorted(files)]}
     data = {"kit": "archimedes_lever", "version": version, "commit": commit,
             "files": {k: v for k, v in entries.items() if v}, "overrides": sorted(overrides)}

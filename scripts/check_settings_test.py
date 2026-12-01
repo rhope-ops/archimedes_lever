@@ -437,7 +437,12 @@ def case_preset(root, _run):
 
 
 def case_preset_v23(root, git):
-    """Kit v23.0.0 presets (dod/web/kit) expand code settings and consumer repos reject leaked kit-only paths."""
+    """Kit v23.0.0 presets (dod/web/kit) expand code settings and consumer repos reject leaked kit-only paths.
+
+    Args:
+        root: a temporary git repo folder.
+        git: helper to run git commands in root (unused).
+    """
     (root / CHECK).write_text("preset: dod\n")
     cfg = code_config(root)
     assert cfg["c1_safety"] is True and cfg["strict_gate"] is True and cfg["c2"] == "full" and cfg["caps"]["max_line_chars"] == 200
