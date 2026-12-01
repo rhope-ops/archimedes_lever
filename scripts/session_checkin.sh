@@ -4,7 +4,7 @@
 # Self-test of the hooks-path setup (temporary repos, no network): bash scripts/session_checkin.sh --test
 # Network: the git remote "origin" (one fetch of origin/main) and, with the token log hook installed, one ls-remote of
 # its private log repo; none in the self-test.
-# Writes: the git config key core.hooksPath of this clone (the kit's hooks folder); the self-test: temporary repos.
+# Writes: the git config keys core.hooksPath (the kit's hooks folder) and merge.rows.driver of this clone; the self-test: temporary repos.
 # Credentials: none itself; the fetch uses the credentials git already has for origin.
 set -uo pipefail
 t0=$(date +%s%N 2>/dev/null)  # nanoseconds where date has %N (GNU); the run's time is compared with its baseline below
@@ -59,6 +59,13 @@ title_lines() {
   tag="project:$(printf '%s' "$short" | tr '[:upper:]' '[:lower:]')"
   echo "TITLE:       $short · <task, 2-6 words> · $day (tag $tag); keep a title that already has this form; steps: .claude/skills/handoff/SKILL.md \"Session names\""
   echo "SESSIONS:    where the session tools exist, list the sessions tagged $tag that wait on the Administrator"
+}
+
+# merge_driver_line: set the git merge driver "rows" (scripts/merge_rows.py, used by .gitattributes for docs/DECISIONS.md) when
+# the script exists; the same value each time, so a repeat run changes nothing. Prints one line, or nothing without the script.
+merge_driver_line() {
+  [ -f scripts/merge_rows.py ] || return 0
+  git config merge.rows.driver 'python3 scripts/merge_rows.py %O %A %B' && echo "merge:       rows driver set (docs/DECISIONS.md merges by row)"
 }
 
 # kit_line: in package mode a fresh clone lacks the kit scripts that .check.lock lists (scripts/check.sh --kit-install
@@ -215,6 +222,7 @@ top=$(git rev-parse --show-toplevel) && cd "$top" || exit 1  # paths below are r
 git fetch --quiet origin main 2>/dev/null || echo "warning: fetch of origin/main failed"
 
 echo "hooks:       $(fix_hooks)"
+merge_driver_line
 hooks=$(git config --get core.hooksPath || true)
 want=$(want_hooks)
 if [ "$hooks" = "$want" ]; then
