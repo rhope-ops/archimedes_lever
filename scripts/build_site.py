@@ -667,36 +667,36 @@ def hostile_test():
     """
     slow = 0
     for label, text in HOSTILE_TABLES:
-        start = time.monotonic()
+        start = time.process_time()
         try:
             fact_rows(text, False)
         except ValueError:
             pass  # refused: the expected result for every hostile table
-        seconds = time.monotonic() - start
+        seconds = time.process_time() - start
         slow += seconds >= HOSTILE_SECONDS
         print(('ok   ' if seconds < HOSTILE_SECONDS else 'FAIL ')
               + f'a hostile key-facts table is read in under {HOSTILE_SECONDS} s: {label} ({seconds:.2f} s)')
     for label, text in HOSTILE_TEXT:
-        start = time.monotonic()
+        start = time.process_time()
         refuse_marks(text)   # plain letters: no finding
-        seconds = time.monotonic() - start
+        seconds = time.process_time() - start
         slow += seconds >= HOSTILE_SECONDS
         print(('ok   ' if seconds < HOSTILE_SECONDS else 'FAIL ') + f'hostile plain text is checked in under {HOSTILE_SECONDS} s: {label} ({seconds:.2f} s)')
     for pattern, text in HOSTILE_MARKS:
-        start = time.monotonic()
+        start = time.process_time()
         list(pattern.finditer(text))
-        seconds = time.monotonic() - start
+        seconds = time.process_time() - start
         slow += seconds >= HOSTILE_SECONDS
         print(('ok   ' if seconds < HOSTILE_SECONDS else 'FAIL ')
               + f'50,000 open marks, no end mark, are scanned in under {HOSTILE_SECONDS} s: {pattern.pattern[:24]} ({seconds:.2f} s)')
     with tempfile.TemporaryDirectory() as d:   # a .check line with a long run of inner spaces (a lazy group took quadratic time)
         Path(d, CHECK).write_text('dod-security: a' + ' ' * 100000 + 'a\n', encoding='utf-8')
-        start = time.monotonic()
+        start = time.process_time()
         try:
             dod_security(d)
         except ValueError:
             pass  # refused: not on or off
-        seconds = time.monotonic() - start
+        seconds = time.process_time() - start
     slow += seconds >= HOSTILE_SECONDS
     print(('ok   ' if seconds < HOSTILE_SECONDS else 'FAIL ') + f'a hostile dod-security line is read in under {HOSTILE_SECONDS} s ({seconds:.2f} s)')
     return slow
