@@ -14,7 +14,7 @@ concurrency:
 jobs:
   analyze:
     name: codeql (python)
-    if: github.event_name != 'pull_request' || github.event.repository.private == false
+    if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
