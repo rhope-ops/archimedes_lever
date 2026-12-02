@@ -15,9 +15,11 @@ on:
         required: false
 
 jobs:
-  checks:
-    name: checks
-    if: github.event_name != 'pull_request' || github.event.repository.private == false
+  repo-checks:
+    name: repo-checks
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -33,6 +35,21 @@ jobs:
         run: scripts/check.sh --kit-install
       - name: Repo checks
         run: scripts/check.sh
+
+  content-check:
+    name: content-check
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Prepare trusted kit (from base .check.lock)
         env:
           BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha }}
@@ -40,20 +57,58 @@ jobs:
           set -euo pipefail
           ref="${BASE_SHA:-HEAD}"
           if ! git cat-file -e "$ref:.check.lock" 2>/dev/null; then
-            echo "ERROR: $ref has no .check.lock; cannot resolve trusted kit commit" >&2
+            echo "ERROR: $ref has no .check.lock" >&2
             exit 1
           fi
-          commit="$(git show "$ref:.check.lock" | python3 -c 'import json, re, sys; c = json.load(sys.stdin).get("commit", ""); assert re.fullmatch(r"[0-9a-f]{40}", c), f"invalid lock commit: {c!r}"; print(c)')"
+          kit_url="https://github.com/rhope-ops/archimedes_lever.git"
+          commit="$(git show "$ref:.check.lock" | python3 -I -c '
+          import json, re, sys
+          d = json.load(sys.stdin)
+          c = d.get("commit", "") if isinstance(d, dict) else ""
+          assert re.fullmatch(r"[0-9a-f]{40}", c), f"invalid lock commit: {c!r}"
+          print(c)')"
           kitdir="$RUNNER_TEMP/trusted-kit"
           rm -rf "$kitdir" && mkdir -p "$kitdir"
           git -C "$kitdir" init -q
-          git -C "$kitdir" fetch -q --depth 1 https://github.com/rhope-ops/archimedes_lever.git "$commit"
+          git -C "$kitdir" fetch -q --depth 1 "$kit_url" "$commit"
           git -C "$kitdir" checkout -q FETCH_HEAD
           if git cat-file -e "$ref:scripts/check_content_local.py" 2>/dev/null; then
-            git show "$ref:scripts/check_content_local.py" > "$kitdir/scripts/check_content_local.py"
+            git show "$ref:scripts/check_content_local.py" \
+              > "$kitdir/scripts/check_content_local.py"
+          fi
+          head_info="$(python3 -I -c '
+          import json, pathlib, re
+          p = pathlib.Path(".check.lock")
+          d = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+          if isinstance(d, dict) and d.get("mode") == "cached":
+              c = d.get("commit", "")
+              assert re.fullmatch(r"[0-9a-f]{40}", c), f"invalid head commit: {c!r}"
+              print(c)')"
+          if [ -n "$head_info" ]; then
+            src="$kitdir"
+            if [ "$head_info" != "$commit" ]; then
+              src="$RUNNER_TEMP/head-kit"
+              rm -rf "$src" && mkdir -p "$src"
+              git -C "$src" init -q
+              git -C "$src" fetch -q --depth 1 "$kit_url" "$head_info"
+              git -C "$src" checkout -q FETCH_HEAD
+            fi
+            python3 -I - "$src" <<'PYEOF'
+          import json, pathlib, shutil, subprocess, sys
+          src = pathlib.Path(sys.argv[1])
+          d = json.loads(pathlib.Path(".check.lock").read_text(encoding="utf-8"))
+          want = sorted(k for k in d.get("files", {}) if k.startswith("scripts/"))
+          out = subprocess.check_output(["git", "ls-files", "-z", "--", *want], text=True)
+          tracked = set(out.split("\0"))
+          for rel in want:
+              if rel not in tracked and (src / rel).is_file():
+                  dst = pathlib.Path(rel)
+                  dst.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(src / rel, dst)
+          PYEOF
           fi
       - name: Verify kit lock (trusted kit)
-        run: python3 "$RUNNER_TEMP/trusted-kit/scripts/check_lock.py" --verify
+        run: python3 -I "$RUNNER_TEMP/trusted-kit/scripts/check_lock.py" --verify
       - name: Content check of files and commits
         env:
           PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
@@ -61,11 +116,14 @@ jobs:
           BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha }}
         run: |
           ref="${BASE_SHA:-HEAD}"
-          if ! git cat-file -e "$ref:.check" 2>/dev/null && ! git cat-file -e "$ref:.pii-guard" 2>/dev/null; then
+          if ! git cat-file -e "$ref:.check" 2>/dev/null \
+            && ! git cat-file -e "$ref:.pii-guard" 2>/dev/null; then
             echo "no .check file on $ref: content check not enabled"; exit 0
           fi
+          cc="$RUNNER_TEMP/trusted-kit/scripts/check_content.py"
           if [ -n "$BASE_SHA" ]; then
-            python3 "$RUNNER_TEMP/trusted-kit/scripts/check_content.py" --require-denylist --all --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
+            python3 -I "$cc" --require-denylist --all \
+              --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
           else
-            python3 "$RUNNER_TEMP/trusted-kit/scripts/check_content.py" --require-denylist --all
+            python3 -I "$cc" --require-denylist --all
           fi

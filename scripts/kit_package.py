@@ -74,11 +74,19 @@ def git(root, *args):
 
 def package_files(root):
     """(lock commit, the lock's scripts/ files that git does not track): the files the package provides here."""
-    lock = json.loads((root / ".check.lock").read_text(encoding="utf-8"))
+    try:
+        lock = json.loads((root / ".check.lock").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "", []
+    if not isinstance(lock, dict):
+        return "", []
     commit = str(lock.get("commit", ""))
     if lock.get("mode") != "cached":
         return commit, []
-    want = sorted(k for k in lock["files"] if k.startswith("scripts/"))
+    files = lock.get("files")
+    if not isinstance(files, dict):
+        return commit, []
+    want = sorted(k for k in files if k.startswith("scripts/"))
     tracked = set(git(root, "ls-files", "-z", "--", *want).split("\0")) if want else set()
     return commit, [k for k in want if k not in tracked]
 
@@ -194,6 +202,12 @@ def self_test():
         ok("an edited copy fails", bad and "differs from the package: scripts/a.py" in lines[0])
         git(root, "add", "-f", "scripts/a.py")
         ok("with every kit script tracked the package is not used", run(root, pkg, None, None, write=False)[1] is False)
+        (root / ".check.lock").write_text("{not valid json", encoding="utf-8")
+        ok("malformed .check.lock returns empty without crashing",
+           package_files(root) == ("", []) and run(root, pkg, None, None, write=False)[1] is False)
+        (root / ".check.lock").write_text("[]", encoding="utf-8")
+        ok("non-dict .check.lock returns empty without crashing",
+           package_files(root) == ("", []) and run(root, pkg, None, None, write=False)[1] is False)
         self_test_cache(d, ok)
     print("KIT PACKAGE TEST " + ("FAIL: " + "; ".join(fails) if fails else "PASS"))
     return 1 if fails else 0

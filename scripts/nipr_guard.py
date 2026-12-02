@@ -118,7 +118,7 @@ RE_TLS_DOWNGRADE = re.compile(
     r"(?i)(?:-bor\s*3072\b|SecurityProtocolType\]::(?:Ssl3|Tls11)\b)"
 )
 RE_ENCODED_CMD = re.compile(
-    r"(?i)(?:(?<![A-Za-z0-9_-])-(?:Encoded(?:Command|Comman|Comma|Comm|Com|Co|C)?|Encode|Enc|EC)\b"
+    r"(?i)(?:(?<![A-Za-z0-9_-])-(?:Encoded(?:Command|Comman|Comma|Comm|Com|Co|C)?|Encode|Encod|Enco|Enc|EC)\b"
     r"|\b(?:powershell|pwsh)(?:\.exe)?\b[^\r\n]*\s-e\s+[A-Za-z0-9+/=]{16,})"
 )
 RE_BASE64_PS_EMBED = re.compile(
@@ -377,6 +377,8 @@ def _encoded_code_test_cases() -> list[tuple[str, str, str, str]]:
         List of (label, relative_path, content, expected_code) tuples.
     """
     enc_full = "powershell.exe -Encoded" + "Command JABhAD0AMQA="
+    enc_encod = "powershell.exe -Enc" + "od JABhAD0AMQA="
+    enc_enco = "pwsh -En" + "co JABhAD0AMQA="
     enc_short = "powershell.exe -E" + "nc JABhAD0AMQA="
     enc_ec = "pwsh -E" + "C JABhAD0AMQA="
     enc_e = "powershell.exe -NoProfile -" + "e JABhAD0AMQAwADAAMAAwAA=="
@@ -388,6 +390,8 @@ def _encoded_code_test_cases() -> list[tuple[str, str, str, str]]:
     area52_ok = "$url = 'https://org.area52.afnoapps.usaf.mil/sites/example'"
     return [
         ("NIPR-5 catches -EncodedCommand in ps1", "engine/run.ps1", enc_full, "NIPR-5"),
+        ("NIPR-5 catches -Encod prefix in ps1", "engine/run.ps1", enc_encod, "NIPR-5"),
+        ("NIPR-5 catches -Enco prefix in ps1", "engine/run.ps1", enc_enco, "NIPR-5"),
         ("NIPR-5 catches -Enc alias in txt paste", "dist/paste.txt", enc_short, "NIPR-5"),
         ("NIPR-5 catches -EC alias in workflow", ".github/workflows/ci.yml", enc_ec, "NIPR-5"),
         ("NIPR-5 catches powershell -e <base64>", "engine/run.ps1", enc_e, "NIPR-5"),

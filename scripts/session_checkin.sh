@@ -197,6 +197,17 @@ if [ "${1:-}" = "--test" ]; then
   eq "KIT: cached missing script names package mode" "$(cd "$t/k" && kit_line | grep -c '^KIT:         1 kit scripts that .check.lock lists are missing (a fresh clone in package mode)')" "1"
   touch "$t/k/scripts/b.py"
   eq "KIT: all kit scripts present: no line" "$(cd "$t/k" && kit_line)" ""
+  printf '[]\n' > "$t/k/.check.lock"
+  eq "KIT: non-dict .check.lock reports unreadable" "$(cd "$t/k" && kit_line)" "KIT:         .check.lock cannot be read"
+  git init -q -b main "$t/k"
+  printf '# Demo: agent instructions\n\n- Time zone: UTC\n- Short name: Demo\n' > "$t/k/AGENTS.md"
+  git -C "$t/k" add -A; git -C "$t/k" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q -m init
+  printf 'TIME  2026-01-01 pass\n' > "$t/k/.git/check-last"
+  self_script="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
+  live_out=$(cd "$t/k" && TOKEN_LOG=off AG_VM_MARKER="$t/no-ag" bash "$self_script" 2>&1)
+  eq "live checkin: non-dict .check.lock prints unreadable without traceback" "$(printf '%s\n' "$live_out" | grep -c '^KIT:         \.check\.lock cannot be read$')" "1"
+  eq "live checkin: non-dict .check.lock preserves subsequent lines" "$(printf '%s\n' "$live_out" | grep -c '^check:       2026-01-01 pass$')" "1"
+  eq "live checkin: non-dict .check.lock has no AttributeError" "$(printf '%s\n' "$live_out" | grep -c 'AttributeError')" "0"
   rm "$t/k/.check.lock"; eq "KIT: no lock: no line" "$(cd "$t/k" && kit_line)" ""
   # TOKEN LOG: an installed hook whose private log repo cannot be reached, then can; an ALARM line in push.log
   unset TOKEN_LOG TOKEN_LOG_REPO  # the host's settings must not change the cases
@@ -275,7 +286,12 @@ lock_path = root / ".check.lock"
 if lock_path.is_file():
     try:
         d = json.loads(lock_path.read_text(encoding="utf-8"))
-        f = [p for p in d.get("files", {}) if p.startswith("scripts/") and not (root / p).exists()]
+        if not isinstance(d, dict):
+            raise ValueError("not a dict")
+        files = d.get("files", {})
+        if not isinstance(files, dict):
+            raise ValueError("files is not a dict")
+        f = [p for p in files if p.startswith("scripts/") and not (root / p).exists()]
         if f:
             if d.get("mode") == "cached":
                 print("KIT:         %d kit scripts that .check.lock lists are missing (a fresh clone in package mode): "
