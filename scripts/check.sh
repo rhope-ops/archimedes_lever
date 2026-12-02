@@ -33,6 +33,9 @@
 #      lines (else on README.md); a project's own module: scripts/check_instructions_local.py,
 #   5d. the app tiles (scripts/tile_check.py: each tile file is the kit's, the repo of a mark holds every tile a role
 #      names, no retired tile), when docs/brand/tiles.json exists,
+#   5d2. the generated marks (scripts/marks.py --check: each derived mark is what the maker writes from its master), both
+#      lanes, when docs/brand/marks/marks.json exists (the kit). Prevents: a generated mark that the maker would overwrite,
+#      e.g. the delta ring reverting to 90 arcs,
 #   5e. the README script links (scripts/readme_script_check.py: N raw .txt links on README.md, none other in go.md and the
 #      step files; with N = 1 the standard script block), both lanes, when .check has the line `readme-scripts: <N>`,
 #   5f. only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), both lanes, when docs/changes/
@@ -383,6 +386,8 @@ pkg_mode && run "kit package" kit_package
 [ -f scripts/build_site.py ] && grep -qs -- '<!-- site:' README.md && run "site from README" python3 scripts/build_site.py --check
 # The app tiles are the kit's current ones (scripts/tile_check.py; docs/brand/tiles.json), when the sync has brought them.
 [ -f scripts/tile_check.py ] && [ -f docs/brand/tiles.json ] && run "app tiles" python3 scripts/tile_check.py
+# Each generated mark is what scripts/marks.py writes from its master, so the next --write changes nothing (the kit holds the masters).
+[ -f scripts/marks.py ] && [ -f docs/brand/marks/marks.json ] && run "generated marks" python3 scripts/marks.py --check
 # The README links each gov paste script as one raw .txt link (scripts/readme_script_check.py), where .check has `readme-scripts: <N>`.
 [ -f scripts/readme_script_check.py ] && grep -Eq '^[[:space:]]*readme-scripts[[:space:]]*:' .check 2>/dev/null \
   && run "readme scripts" python3 scripts/readme_script_check.py

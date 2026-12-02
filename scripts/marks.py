@@ -15,11 +15,15 @@ phrase), <mark>-small-fulcrum.svg and <mark>-small-usaf.svg (disc, ring and symb
 ground; which tile each place uses: marks.json "tiles"), and <mark>-app-element-blue.svg and <mark>-app-element-white.svg (the symbol with the mark's own
 element and no dots: blue = the default icon at 32 px and up; white = the same on a light ground), and
 <mark>-app-hc-black.svg and <mark>-app-hc-white.svg (the plain letter tile in one colour, for a Windows contrast theme).
+The element tiles fill a run of round-capped arc strokes (a tapering ring, as in Delta) as one path of their outlines.
 PNG (--png): the full marks at 512 and 1024 px, the small marks at 16, 24, 32 and 48 px, the tiles at 16 to 512 px.
+Prevents (--check, scripts/check.sh "generated marks"): a generated mark that the maker would overwrite, e.g. the delta ring
+reverting to 90 arcs.
 Network: none. Writes: docs/brand/marks/ (--write) and DIR (--png) only. Credentials: none.
 """
 import argparse
 import json
+import math
 import pathlib
 import re
 import subprocess
@@ -222,6 +226,71 @@ def strip_dots(inner):
     return re.sub(r'<path\b[^>]*%s[^>]*?(?:/>|>(?:</path>)?)' % DOT_PATH.pattern, "", inner)
 
 
+# A tapering ring is drawn in the master as many short round-capped arc strokes. Small icons show those as a grainy ring, so the
+# element tile fills their outlines as one path (the Administrator, 2026-12-02, Delta: "use them--these look so good in comparison").
+ARC_STROKE = re.compile(r'<path d="M(-?[\d.]+) (-?[\d.]+) A([\d.]+) [\d.]+ 0 ([01]) ([01]) (-?[\d.]+) (-?[\d.]+)" fill="none" '
+                        r'stroke="(#[0-9A-Fa-f]{6})" stroke-width="([\d.]+)" stroke-linecap="round"></path>')
+ARC_RUN = re.compile(r"(?:%s){2,}" % re.sub(r"\((?!\?)", "(?:", ARC_STROKE.pattern))  # two or more strokes in a row
+RING_TOL = 0.01  # the largest distance, in the 512 grid, between an outline step and the true circle
+
+
+def arc_centre(p0, p1, r, large, sweep):
+    """Return the centre, radius, start angle and sweep angle of a circular SVG arc (the SVG endpoint-to-centre rule).
+
+    Args:
+        p0: the start point (x, y).
+        p1: the end point (x, y).
+        r: the radius (grows to fit the two points, as SVG says).
+        large: True for the large-arc flag.
+        sweep: True for the sweep flag (the way of rising angles).
+
+    Returns:
+        ((cx, cy), r, a0, da); da is positive the way of rising angles.
+    """
+    mx, my = (p0[0] - p1[0]) / 2, (p0[1] - p1[1]) / 2
+    d2 = mx * mx + my * my
+    r = max(r, math.sqrt(d2))
+    f = math.sqrt(max(0.0, r * r / d2 - 1)) * (-1 if large == sweep else 1)
+    cx, cy = (p0[0] + p1[0]) / 2 + f * my, (p0[1] + p1[1]) / 2 - f * mx
+    a0 = math.atan2(p0[1] - cy, p0[0] - cx)
+    da = (math.atan2(p1[1] - cy, p1[0] - cx) - a0) % (2 * math.pi)
+    return (cx, cy), r, a0, da if sweep else da - 2 * math.pi
+
+
+def circle_points(c, r, a0, da):
+    """Return points on a circle from angle a0 over da (both ends), each step within RING_TOL of the circle."""
+    step = 2 * math.acos(max(0.0, 1 - RING_TOL / r)) if r > RING_TOL else math.pi / 2
+    n = max(1, math.ceil(abs(da) / step))
+    return [(c[0] + r * math.cos(a0 + da * i / n), c[1] + r * math.sin(a0 + da * i / n)) for i in range(n + 1)]
+
+
+def arc_outline(m):
+    """Return the outline of one round-capped arc stroke as a closed sub-path text ("M x y L ... Z").
+
+    Args:
+        m: an ARC_STROKE match.
+
+    Returns:
+        The outer edge forward, the end cap, the inner edge back and the start cap, every number to 0.01.
+    """
+    p0, p1 = (float(m.group(1)), float(m.group(2))), (float(m.group(6)), float(m.group(7)))
+    c, r, a0, da = arc_centre(p0, p1, float(m.group(3)), m.group(4) == "1", m.group(5) == "1")
+    hw, a1, turn = float(m.group(9)) / 2, a0 + da, math.copysign(math.pi, da)
+    pts = (circle_points(c, r + hw, a0, da) + circle_points(p1, hw, a1, turn)[1:-1]
+           + circle_points(c, r - hw, a1, -da) + circle_points(p0, hw, a0 + math.pi, turn)[1:-1])
+    return "M" + " L".join("%.2f %.2f" % p for p in pts) + " Z"
+
+
+def fill_arc_strokes(text):
+    """Return text with each run of round-capped arc strokes of one colour replaced by one filled path of their outlines."""
+    def run(group):
+        found = list(ARC_STROKE.finditer(group.group(0)))
+        if len({m.group(8) for m in found}) != 1:
+            return group.group(0)
+        return '<path d="%s" fill="%s"></path>' % (" ".join(arc_outline(m) for m in found), found[0].group(8))
+    return ARC_RUN.sub(run, text)
+
+
 def element_tile(name, inner, palette, scale):
     """Return the element tile: the mark without its disc, ring, dots and phrase (the symbol and the mark's own
     element), on a rounded square. The Administrator, 2026-11-30: the default app icon at 32 px and up.
@@ -248,7 +317,7 @@ def element_tile(name, inner, palette, scale):
         rest = rest.replace("url(#%s)" % ident, "url(#%s%s)" % (ident, suffix))
         rest = rest.replace('href="#%s"' % ident, 'href="#%s%s"' % (ident, suffix))
     defs = defs_of(rest)
-    body = swap(rest.replace(defs, "") if defs else rest, {DISC: bg, RING: letter, ACCENT: accent, GOLD: accent})
+    body = fill_arc_strokes(swap(rest.replace(defs, "") if defs else rest, {DISC: bg, RING: letter, ACCENT: accent, GOLD: accent}))
     out = ('%s%s<g transform="translate(256 256) scale(%s) translate(-256 -256)">%s</g>'
            % (defs, tile_square(bg, edge), scale, body))
     return page("%s app logo, %s element tile" % (name, palette), out)
@@ -391,6 +460,12 @@ def self_test():
         defs_of("<defs><clipPath id='c'></clipPath></defs>", "<path clip-path=\"url( '#c' )\"/>") != "",
         defs_of('<defs><g id = "c"></g></defs>', '<use href="#c"/>') != "",
     ]
+    arc = '<path d="M%s A100 100 0 0 1 %s" fill="none" stroke="#FFCD00" stroke-width="%s" stroke-linecap="round"></path>'
+    two = arc % ("356 256", "326.71 326.71", "8") + arc % ("326.71 326.71", "256 356", "6")
+    filled = fill_arc_strokes(two)
+    checks += [filled.count("<path") == 1 and filled.count("M") == 2 and filled.count(" Z") == 2 and "stroke" not in filled,
+               'fill="#FFCD00"' in filled and filled.startswith('<path d="M360.00 256.00 L'),
+               fill_arc_strokes(arc % ("356 256", "326.71 326.71", "8")).count("stroke-linecap") == 1]
     with tempfile.TemporaryDirectory() as tmp:
         d = pathlib.Path(tmp)
         (d / "t").mkdir()
