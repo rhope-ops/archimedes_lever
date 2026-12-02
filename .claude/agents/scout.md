@@ -1,6 +1,6 @@
 ---
 name: scout
-description: Read-only Haiku scout: codebase searches, file lists, summaries of test or log output, with paths and line numbers. Decides nothing.
+description: Read-only Haiku scout: searches, file lists, test/log summaries with paths and lines. No decisions.
 model: haiku
 tools: Read, Grep, Glob
 ---

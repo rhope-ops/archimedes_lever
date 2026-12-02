@@ -2,7 +2,7 @@
 """Self-test of scripts/skill_slice_guard.py: run the hook as Claude Code does (JSON on stdin) on sample commands.
 
 Run: python3 scripts/skill_slice_guard_test.py
-Input: none. Output: the unittest result; the exit code is 0 when every case passes.
+Input: none. Output: unittest results (exit 0 when every case passes).
 Prevents: a guard that blocks a command it should allow, or allows a slice of a SKILL.md it should block
 Network: none.
 Writes: none.
@@ -19,9 +19,11 @@ GUARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skill_slice_gu
 
 
 def run_hook(payload):
-    """Run the guard with a payload (a dict, dumped as JSON, or raw text); return (exit code, stderr)."""
+    """Run the skill-slice guard with a JSON/text payload; return (exit code, stderr)."""
     text = payload if isinstance(payload, str) else json.dumps(payload)
-    r = subprocess.run([sys.executable, GUARD], input=text, capture_output=True, text=True)
+    r = subprocess.run(
+        [sys.executable, GUARD], input=text, capture_output=True, text=True
+    )
     return r.returncode, r.stderr
 
 

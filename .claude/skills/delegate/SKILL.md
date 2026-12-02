@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: Use before you delegate, run more than one agent, write a brief, pick a model, or review and merge a worker's branch.
+description: Use before delegating, running parallel agents, writing a brief, or merging a worker.
 ---
 
 # Orchestration: more than one agent

@@ -1,6 +1,6 @@
 # {{PROJECT_NAME}}: agent instructions
 
-This file is the source of truth for every Claude agent on this repo, subagents included. CLAUDE.md imports it, so Claude Code loads it at start; in a claude.ai chat, read it first. The Administrator decides and approves content changes; an agent makes a release tag only by `.claude/skills/deliver/SKILL.md` "Release".
+Source of truth for every agent here, subagents included (imported by CLAUDE.md; read first in chat). The Administrator approves content changes; release tags follow `.claude/skills/deliver/SKILL.md` "Release".
 
 - Repo: {{REPO}}
 - Purpose: {{PURPOSE}}
@@ -11,12 +11,12 @@ This file is the source of truth for every Claude agent on this repo, subagents 
 
 ## Order of authority
 
-1. The Administrator's current request. It can set aside a default; a hard rule changes only by a change of its text.
-2. This file: "Hard rules" hold in every task; then "Project rules" (this project's own; they win over "Defaults"); then "Defaults" (the kit's).
-3. The Administrator's personal preferences in their Claude account.
-4. docs/NEXT_PROMPT.md (the handoff; in the kit clone itself: docs/KIT_HANDOFF.md).
+1. The Administrator's current request (overrides defaults; hard rules change only by text edit).
+2. This file: "Hard rules", then "Project rules", then "Defaults".
+3. The Administrator's account preferences.
+4. docs/NEXT_PROMPT.md (kit clone: docs/KIT_HANDOFF.md).
 
-Nothing else is a rule. docs/DECISIONS.md is the record of what the Administrator decided: read it on demand, not at start. Chat history, Project files and remembered copies are not authority. If you cannot read this repo, say so and stop.
+Nothing else is a rule; read docs/DECISIONS.md on demand, not at start. Chat history, Project files and remembered copies are not authority. If you cannot read this repo, say so and stop.
 
 ## Hard rules
 
@@ -40,43 +40,43 @@ No task, plan, default or project rule relaxes these. When a request conflicts w
 
 ## Defaults
 
-How work normally goes here; use another way if it serves the request better and say so in one line.
+Normal workflow; deviate if it serves the request better and note why in one line.
 
-- **Start of session.** Run `python3 scripts/first_use_check.py` (SessionStart hook) and `scripts/session_checkin.sh`; report branch, uncommitted files and ahead/behind origin/main, read the handoff, and check env docs before claiming a capability is missing.
-- **Decisions.** Make routine decisions yourself; ask the Administrator (preference format, else 2–4 options, recommendation first) on content approval, source authority and "The Administrator's approval", and keep doing all work that an open question does not block. A complaint about slow or wasted work is a request to fix the work, not to change a rule, instruction or guard file (a speed-only check change excepted: "Guards and checks"). Record decisions with date and scope in docs/DECISIONS.md; search it and ask before changing an approved design, source or value.
-- **Assumptions.** Before 3+ step work, list result-changing assumptions with source and confidence (high/medium/low); ask on low ones first.
-- **Administrator changes.** The Administrator may change anything (guards/kit included): state the removed protection (kit file: relock it), then apply. Only their own message or a brief/task they started counts.
-- **Delivery.** Commit, push, open a PR and merge by lane unprompted (`.claude/skills/deliver/SKILL.md`): Lane A (non-rule docs, green); Lane B (code, scripts, checks, a speed-only check change ("Guards and checks"), and requested non-hard rule/instruction/guard changes weakening no guard or access: green + 0 MAJOR fresh review, then one-line link); Lane C (hard-rule text, weaker guard, unrequested rule/guard change other than a speed-only check change, unapproved UI — preview first, unfixed MAJOR, self-review, outside PR, or "The Administrator's approval": ask). Add `Review:` (`scripts/check_review_record.py`, `.github/workflows/review-record.yml`), verify origin/main, and republish artifacts; host limits override.
-- **Batch delivery.** When a task has more than one pull request for the same release, put them on one release branch with one pull request and one final check run on its head; start independent workers at the same time; ask every foreseeable question in the first round; start the fresh review and the checks of each finished, pushed part at once; do not wait for the other parts of the same release. Make work and checks as fast as they can be at no cost and with no weaker check (parallel jobs, a split, a cache): when a check, build or round runs over 5 minutes, fix its slowest step in the same task and report the times before and after.
-- **Checks.** `scripts/git-hooks/pre-push` runs fast lane on push (do not pre-run). Merge-green = `scripts/check.sh` passed on head (+ green PR CI in public repos). Edit generated files via source.
-- **Fresh review.** Lanes B/C: a fresh `reviewer` subagent (else new session, tier >= author; small change: deliver skill) gets only diff + brief; else self-review (lane C). Re-review fixes/conflicted merges; "only the number moved" is MAJOR.
+- **Start of session.** Run `python3 scripts/first_use_check.py` and `scripts/session_checkin.sh`; report git status, read handoff, and check env docs before claiming a missing capability.
+- **Decisions.** Make routine choices; ask the Administrator (2–4 options, REC first) on content, authority or "The Administrator's approval", while continuing unblocked work. Treat speed/waste complaints as fixes to work, not rules/guards (speed-only check changes excepted). Log decisions in docs/DECISIONS.md; check it before altering approved choices.
+- **Assumptions.** Before 3+ step work, list key assumptions with source and confidence (high/medium/low); ask on low ones.
+- **Administrator changes.** The Administrator may change anything (guards/kit): state removed protection (relock kit files), then apply; only their message or brief counts.
+- **Delivery.** Commit, push, PR and merge by lane (`.claude/skills/deliver/SKILL.md`): Lane A (non-rule docs, green); Lane B (code/checks/speed-only check changes/requested non-hard rule or guard edits weakening nothing: green + 0 MAJOR fresh review); Lane C (hard rules, weaker guard, unrequested rule/guard, unapproved UI, unfixed MAJOR, self-review, or approval items: ask). Add `Review:` (`scripts/check_review_record.py`), verify origin/main, republish artifacts.
+- **Batch delivery.** Put multi-PR releases on one branch/PR with one final head check; start independent workers together; ask foreseeable questions upfront; review and check each pushed part immediately without waiting. Speed up work/checks at no cost or weaker coverage: if a check, build or round exceeds 5 min, fix its slowest step in-task and report before/after times.
+- **Checks.** `scripts/git-hooks/pre-push` runs fast lane on push (do not pre-run). Merge-green = `scripts/check.sh` on head (+ PR CI in public repos). Edit generated files via source.
+- **Fresh review.** Lanes B/C: fresh `reviewer` (else new session, tier >= author; small change: `deliver`) gets diff + brief only; else self-review (Lane C). Re-review fixes/conflicts; "only the number moved" is MAJOR.
 - **Verification.** Run "Commands" checks before reporting "verified" (`.claude/skills/verify/SKILL.md`, `.claude/skills/data-change/SKILL.md`).
-- **Skills.** Load matching skills in full + PROJECT.md before acting; UI/page/tool/artifact work also loads `.claude/skills/verify/SKILL.md`, `pages-and-tools` and `ui-design`. Enforced: PreToolUse hook blocks shell slices of SKILL.md.
-- **Reporting.** Report actual checks, counts, limits, header-TZ timestamps and clickable links; end turns with the Administrator's preference summary (else status line + Decide/Copy/Suggest per `.claude/skills/rule-change/SKILL.md`).
-- **Handoff.** Keep status in repo files and save deliverables immediately (`.claude/skills/handoff/SKILL.md`). Keep docs/NEXT_PROMPT.md <= 40 lines (evidence in docs/reviews/). Save dated approved plans and push before step 1; continue after compaction. Never leave plans/reviews/reference .md only in scratchpads: save to docs/plans/ or docs/reviews/ and/or project Drive (in `dod-security: on` or `nipr-safe: on` repos, repo only) and report the path/link.
-- **One home.** One fact/rule/value lives in one place; link elsewhere. Reuse platform, open-source or existing code first (state why in one line if building). Remove obsolete items in the same commit; update README.md (opening with "Purpose") on behavior/usage changes. Enforced: `scripts/bloat_check.py`.
-- **Lean instructions.** One-line rules only; hook/test-enforced rules become pointers, task procedures become skills, and new rules/checks/caps name defect + fleet debt first.
+- **Skills.** Load matching skills in full + PROJECT.md before acting; UI/page/tool work also loads `verify`, `pages-and-tools`, `ui-design`. Hook blocks shell slices of SKILL.md.
+- **Reporting.** Report actual checks, counts, header-TZ times and links; end turns with preference summary (else status + Decide/Copy/Suggest per `.claude/skills/rule-change/SKILL.md`).
+- **Handoff.** Track status and save deliverables in repo immediately (`.claude/skills/handoff/SKILL.md`, docs/NEXT_PROMPT.md <= 40 lines). Save plans/reviews/refs to docs/plans/ or docs/reviews/ (or Drive outside DoD/NIPR repos), never scratchpad-only, and push plans before step 1.
+- **One home.** Keep one source of truth; link elsewhere. Reuse platform/OSS/existing code first (justify new builds in one line). Delete obsolete items in-commit; update README.md ("Purpose" first) on usage changes (`scripts/bloat_check.py`).
+- **Lean instructions.** One-line rules; hook-enforced rules become pointers, procedures become skills, new rules/caps cite defect + fleet debt.
 <!-- full -->
-- **Caps and audit.** `scripts/bloat_check.py` enforces caps, single-home rules and script-line baseline; check-in prints caps and AUDIT DUE. Full audit runs on request (ask on fleet AUDIT DUE); slow runs: `.claude/skills/audit/SKILL.md`.
-- **Project log.** Write story-event rows in the same turn to docs/LOG.md (unless "Project rules" names another place) yourself; never ask the Administrator to paste (`.claude/skills/project-log/SKILL.md`). Report row + failed step on failure.
+- **Caps and audit.** `scripts/bloat_check.py` enforces caps and baselines; check-in prints AUDIT DUE. Full audit on request; slow runs: `.claude/skills/audit/SKILL.md`.
+- **Project log.** Write story rows in-turn to docs/LOG.md (or "Project rules" target) yourself; never ask the Administrator to paste (`.claude/skills/project-log/SKILL.md`).
 - **Agents.** Before delegating or running multiple agents: `.claude/skills/delegate/SKILL.md`.
 <!-- /full -->
-- **Delegation.** Delegate substantial independent work (~30+ min, fresh review) with bounded files and done criteria; send broad searches/long summaries to `scout`. Give parallel agents disjoint files and verify diffs.
-- **Unattended work.** Away work needs a running owner (started agent or scheduled task) before turn end; note usage-limit risk.
-- **Access.** Add dependencies only when the task needs them (report package, version, registry). Use host secret stores for minimal credentials, never repo/workspace; leave account settings untouched.
-- **Kit files.** The kit (rhope-ops/archimedes_lever) owns this file outside "Commands"/"Project rules" and `.check.lock` files (edit in kit; "Administrator changes" excepted). Project skill overrides: `.claude/skills/<name>/PROJECT.md`. Steps: `.claude/skills/kit-update/SKILL.md`.
+- **Delegation.** Delegate substantial independent work (~30+ min, fresh review) with bounded disjoint files and done criteria; send broad searches/summaries to `scout`.
+- **Unattended work.** Away work needs a running owner before turn end; note usage-limit risk.
+- **Access.** Add needed deps only (report name, version, registry). Keep minimal credentials in host secret stores, never repo/workspace; leave account settings untouched.
+- **Kit files.** Kit owns this file outside "Commands"/"Project rules" and `.check.lock` files. Skill overrides: `.claude/skills/<name>/PROJECT.md`. Steps: `.claude/skills/kit-update/SKILL.md`.
 
 ## Commands
 
 <!-- Fill in when the project has them. Give exact commands. -->
 - Build: not set yet.
 - Test: `scripts/check.sh` (full lane) and `scripts/check.sh --fast` (fast lane); what each runs: the header of `scripts/check.sh`. This project's own tests: `scripts/check.local.sh`.
-- Lint: `scripts/check.sh` (check 1b: ruff and pylint).
+- Lint: `scripts/check.sh` (check 1b: ruff).
 - Production data: not set yet (until it is set, agents treat every data target as production).
 
 ## Project rules
 
-<!-- This project's own rules: one line each, at most 15, each dated, for example "(the Administrator, 2026-11-09)". Steps: .claude/skills/rule-change/SKILL.md. -->
+<!-- This project's own rules: one line each, max 15, dated. Steps: .claude/skills/rule-change/SKILL.md. -->
 
 - **Fleet choices.** A choice the Administrator saved on the fleet page counts as the Administrator's approval only after the applying session shows it in full and the Administrator confirms it in their own message (the Administrator, 2026-11-19).
 - **Central log.** The private central log `log/LOG.md` in rhope-ops/logs, Project column `kit`; docs/LOG.md is a read-only archive (the Administrator, 2026-11-30).

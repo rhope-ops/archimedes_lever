@@ -262,8 +262,8 @@ class SyncBaselineCli(unittest.TestCase):
     def test_unchanged_older_kit_copy_is_no_stop(self):
         """Prove: a file that is an earlier kit version, with no project change, is replaced and does not stop the sync."""
         old = {".claude/skills/audit/SKILL.md": "8ad5448", "scripts/bloat_check.py": "239cdfd"}
-        for rel, sha in old.items():
-            if run(["git", "cat-file", "-e", f"{sha}:{rel}"], KIT).returncode != 0:
+        for sha in old.values():
+            if run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], KIT).returncode != 0:
                 self.skipTest("the kit history has no " + sha)
         self.synced_and_committed("--tier", "full")
         self.synced_and_committed("--tier", "starter")
@@ -404,6 +404,26 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertEqual(dod_files(base, root, ["a.yml"]), ({}, []), "the kit's own text: no change, no note")
         (root / ".check").write_text("dod-security: off\n")
         self.assertEqual(dod_files(base, root, ["a.yml", "c.yml"]), ({}, []), "the key off: nothing")
+
+    def test_mode_cached_writes_mode_and_skips_untracked_scripts(self):
+        """Prove: --mode cached writes mode=cached in .check.lock, skips untracked scripts, and hashes them from base."""
+        p = sync(self.path, "--mode", "cached")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        lock = json.loads((self.path / ".check.lock").read_text())
+        self.assertEqual(lock.get("mode"), "cached")
+        self.assertTrue((self.path / "scripts/kit").is_file())
+        self.assertTrue((self.path / "scripts/check.sh").is_file())
+        self.assertFalse((self.path / "scripts/check_lock.py").exists())
+        self.assertIn("scripts/check_lock.py", lock["files"])
+
+    def test_pylintrc_reported_as_leftover_moved_file(self):
+        """Prove: .pylintrc is no longer copied and an existing .pylintrc is reported as a leftover moved file."""
+        self.commit_file(".pylintrc", "[MAIN]\n")
+        p = sync(self.path)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn(".pylintrc", p.stdout)
+        lock = json.loads((self.path / ".check.lock").read_text())
+        self.assertNotIn(".pylintrc", lock["files"])
 
 
 class ApplyOwner(unittest.TestCase):

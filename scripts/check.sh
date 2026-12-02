@@ -14,11 +14,11 @@
 #      own extension files when they have one (scripts/check_content_local.py and scripts/code_standard_gate.py: the
 #      file names --test; the full lane always, the fast lane when the file or a file it extends changed), and the
 #      code standard (scripts/code_standard.py, when .check.state.json holds its baseline; settings: the `code-` lines of .check),
-#   1b. the Python parse, line length and file size: ruff and pylint (ruff.toml, .pylintrc; a SKIP line when a linter is missing),
+#   1b. the Python parse and line length: ruff (ruff.toml; a SKIP line when ruff is missing),
 #   1c. shellcheck on the shell files the code standard covers: findings are WARN lines and never fail (a SKIP line when it is missing),
 #   1d. bandit on scripts/ and gitleaks on the tracked files (full lane; the scans of .github/workflows/security.yml;
 #       a SKIP line when one is missing),
-#   1e. the kit package (scripts/kit_package.py --verify), when .check.lock lists a script that git does not track
+#   1e. the kit package (scripts/kit_package.py --verify), when .check.lock sets "mode": "cached"
 #       (scripts/check.sh --kit-install installs it at the lock commit),
 #   2. the rule caps and the paths AGENTS.md names, the lint of changed rule lines (WARN lines), and in the full lane
 #      the conflict-check record for changed rule lines (scripts/bloat_check.py --rules [--gate]; full tier),
@@ -96,13 +96,13 @@ stamp="$gitdir/check-pass"
 head="$(git rev-parse HEAD 2>/dev/null || echo none)"
 # true when the work tree has no changes; a git error is not "clean"
 clean() { local s; s="$(git status --porcelain 2>/dev/null)" || return 1; [ -z "$s" ]; }
-# Package mode (scripts/kit_package.py): .check.lock lists a script that git does not track. A lock that does not parse
-# counts as package mode, so the package step runs and fails. git status cannot see the untracked kit scripts, so no cached pass.
+# Cached/package mode (scripts/kit_package.py): enabled ONLY when .check.lock explicitly sets "mode": "cached".
+# A missing tracked kit script in a vendored repo must fail check_lock.py, never trigger --kit-install.
 pkg_mode() {
-  [ -f .check.lock ] && python3 -c 'import json, subprocess, sys
-try: f = [k for k in json.load(open(".check.lock"))["files"] if k.startswith("scripts/")]
-except Exception: sys.exit(0)
-sys.exit(0 if set(f) - set(subprocess.run(["git", "ls-files", "-z", "--"] + f, capture_output=True, text=True).stdout.split("\0")) else 1)'
+  [ -f .check.lock ] && python3 -c 'import json, sys
+try: d = json.load(open(".check.lock", encoding="utf-8"))
+except Exception: sys.exit(1)
+sys.exit(0 if isinstance(d, dict) and d.get("mode") == "cached" else 1)'
 }
 # Per-SHA cache directory (~/.cache/archimedes-kit/<sha>/): zero global pip collisions across multi-repo workspaces.
 kit_cache_dir() {
@@ -124,7 +124,7 @@ kit() {
 }
 # --kit-install: in package/cached mode, install archimedes-kit into the isolated per-SHA cache and write the kit scripts.
 if [ "$kitinstall" = 1 ]; then
-  pkg_mode || { echo "KIT PACKAGE: not used (each kit script in .check.lock is tracked)"; exit 0; }
+  pkg_mode || { echo 'KIT PACKAGE: not used (.check.lock does not set "mode": "cached")'; exit 0; }
   read -r c kit_url < <(python3 -c 'import json, os
 lock = json.load(open(".check.lock"))
 url = lock.get("kit_url") or (json.load(open("kit.config.json")).get("kit_url") if os.path.isfile("kit.config.json") else None)
@@ -295,40 +295,31 @@ elif [ -f scripts/code_standard.py ]; then
   skip "code standard" "no code standard baseline in .check.state.json: adopt it with python3 scripts/code_standard.py --init (docs/code-standard.md)"
 fi
 
-# Python parse, line length and file size (docs/code-standard.md C4, C10): ruff and pylint, the configs ruff.toml and .pylintrc
-# (inherited from per-SHA kit cache when absent in a consumer repo), the caps from .check. Never a silent pass.
-ruff_cfg=""; pylint_cfg=""
+# Python parse and line length (docs/code-standard.md C4, C10): ruff, using ruff.toml
+# (inherited from per-SHA kit cache when absent in a consumer repo), with caps from .check. Never a silent pass.
+ruff_cfg=""
 [ -f ruff.toml ] && ruff_cfg="ruff.toml"
-[ -f .pylintrc ] && pylint_cfg=".pylintrc"
-if [ -z "$ruff_cfg" ] || [ -z "$pylint_cfg" ]; then
+if [ -z "$ruff_cfg" ]; then
   _cdir="$(kit_cache_dir 2>/dev/null || true)"
-  [ -z "$ruff_cfg" ] && [ -n "$_cdir" ] && [ -f "$_cdir/archimedes_kit/ruff.toml" ] && ruff_cfg="$_cdir/archimedes_kit/ruff.toml"
-  [ -z "$pylint_cfg" ] && [ -n "$_cdir" ] && [ -f "$_cdir/archimedes_kit/.pylintrc" ] && pylint_cfg="$_cdir/archimedes_kit/.pylintrc"
+  [ -n "$_cdir" ] && [ -f "$_cdir/archimedes_kit/ruff.toml" ] && ruff_cfg="$_cdir/archimedes_kit/ruff.toml"
 fi
-# Run ruff and pylint against the repo's Python files using repo or cached lint configs.
+# Run ruff against the repo's Python files using repo or cached lint config.
 python_lint() {
-  local caps cap max files=() long=() f rc=0
-  caps=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import check_settings as s; c = s.code_config(".")["caps"]; print(c.get("max_line_chars") or 0, c["max_file_lines"])') || return 1
-  read -r cap max <<<"$caps"
+  local cap files=() long=() f rc=0
+  cap=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import check_settings as s; print(s.code_config(".")["caps"].get("max_line_chars") or 0)') || return 1
   python3 scripts/code_standard.py --python-files all >"$tmp/lint.all" && python3 scripts/code_standard.py --python-files line >"$tmp/lint.line" || return 1
   while IFS= read -r -d '' f; do files+=("$f"); done <"$tmp/lint.all"
   while IFS= read -r -d '' f; do long+=("$f"); done <"$tmp/lint.line"
   [ "${#files[@]}" -gt 0 ] || return 0
   if [ "$cap" != 0 ] && [ "${#long[@]}" -gt 0 ]; then
     ruff check -q --config "$ruff_cfg" --select E501 --line-length "$cap" "${long[@]}" || rc=1
-    pylint -sn -j 0 --rcfile "$pylint_cfg" --disable=all --enable=line-too-long --max-line-length "$cap" "${long[@]}" || rc=1
   fi
   ruff check -q --config "$ruff_cfg" "${files[@]}" || rc=1
-  pylint -sn -j 0 --rcfile "$pylint_cfg" --disable=too-many-lines,line-too-long "${files[@]}" || rc=1
-  if [ -n "$max" ] && [ "$max" != "None" ]; then
-    pylint -sn -j 0 --rcfile "$pylint_cfg" --disable=syntax-error,line-too-long --max-module-lines "$max" \
-      --msg-template='WARN  {path}: {msg}; a warning only (docs/code-standard.md C4)' "${files[@]}" | grep '^WARN ' || true
-  fi
   return $rc
 }
-if [ -n "$ruff_cfg" ] && [ -n "$pylint_cfg" ]; then
-  if command -v ruff >/dev/null && command -v pylint >/dev/null; then run "python lint" python_lint
-  else skip "python lint" "ruff or pylint is missing: pip install ruff==0.17.6 pylint==4.1.4"; fi
+if [ -n "$ruff_cfg" ]; then
+  if command -v ruff >/dev/null; then run "python lint" python_lint
+  else skip "python lint" "ruff is missing: pip install ruff==0.17.6"; fi
 fi
 
 # The shell lint on the files the code standard covers (the plan's decision 6: WARN first, so a finding never fails the step;

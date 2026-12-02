@@ -1,6 +1,6 @@
 ---
 name: round
-description: Use when you build, revise or release a gov-device test round bundle, write the steps a person follows in a round (go.md or window cards), or record the results of a round from the Administrator's e-mail.
+description: Use when building/revising a gov-device round bundle, writing round steps (go.md/cards), or logging round e-mail results.
 ---
 
 # Gov-device test round

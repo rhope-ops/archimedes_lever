@@ -73,11 +73,29 @@ def git(root, *args):
 
 
 def package_files(root):
-    """(lock commit, the lock's scripts/ files that git does not track): the files the package provides here."""
-    lock = json.loads((root / ".check.lock").read_text(encoding="utf-8"))
-    want = sorted(k for k in lock["files"] if k.startswith("scripts/"))
+    """Return (lock commit, untracked locked scripts/ paths) for package mode.
+
+    Args:
+        root: the project's top folder (a Path).
+
+    Returns:
+        (commit_sha, list_of_untracked_script_paths); ("", []) if the lock is unreadable or non-dict.
+    """
+    try:
+        lock = json.loads((root / ".check.lock").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "", []
+    if not isinstance(lock, dict):
+        return "", []
+    commit = str(lock.get("commit", ""))
+    if lock.get("mode") != "cached":
+        return commit, []
+    files = lock.get("files")
+    if not isinstance(files, dict):
+        return commit, []
+    want = sorted(k for k in files if k.startswith("scripts/"))
     tracked = set(git(root, "ls-files", "-z", "--", *want).split("\0")) if want else set()
-    return str(lock.get("commit", "")), [k for k in want if k not in tracked]
+    return commit, [k for k in want if k not in tracked]
 
 
 def installed():
@@ -162,6 +180,12 @@ def self_test():
         subprocess.run(["git", "init", "-q", str(root)], check=True)
         git(root, "add", "scripts/hook.sh", ".check.lock")
         lines, bad = run(root, pkg, "c0ffee", None, write=False)
+        ok("a vendored lock without mode=cached returns not-used even when a locked script is absent",
+           not bad and "not used" in lines[0])
+        lock["mode"] = "cached"
+        (root / ".check.lock").write_text(json.dumps(lock))
+        git(root, "add", ".check.lock")
+        lines, bad = run(root, pkg, "c0ffee", None, write=False)
         ok("a missing untracked file fails and names the install", bad and "missing: scripts/a.py (run: archimedes-kit --install)" in lines[0])
         lines, bad = run(root, pkg, "beef", "https://example.invalid/kit", write=True)
         ok("a package at another commit fails and writes nothing", bad and not (root / "scripts/a.py").exists()
@@ -185,9 +209,26 @@ def self_test():
         ok("an edited copy fails", bad and "differs from the package: scripts/a.py" in lines[0])
         git(root, "add", "-f", "scripts/a.py")
         ok("with every kit script tracked the package is not used", run(root, pkg, None, None, write=False)[1] is False)
+        self_test_bad_lock(root, pkg, ok)
         self_test_cache(d, ok)
     print("KIT PACKAGE TEST " + ("FAIL: " + "; ".join(fails) if fails else "PASS"))
     return 1 if fails else 0
+
+
+def self_test_bad_lock(root, pkg, ok):
+    """Verify malformed and non-dict .check.lock inputs fail closed without crashing.
+
+    Args:
+        root: temporary project Path.
+        pkg: temporary package Path.
+        ok: assertion recorder callable(label, passed).
+    """
+    (root / ".check.lock").write_text("{not valid json", encoding="utf-8")
+    ok("malformed .check.lock returns empty without crashing",
+       package_files(root) == ("", []) and run(root, pkg, None, None, write=False)[1] is False)
+    (root / ".check.lock").write_text("[]", encoding="utf-8")
+    ok("non-dict .check.lock returns empty without crashing",
+       package_files(root) == ("", []) and run(root, pkg, None, None, write=False)[1] is False)
 
 
 def self_test_cache(tmp_dir, ok):

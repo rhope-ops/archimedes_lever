@@ -72,10 +72,16 @@ merge_driver_line() {
 # writes them); without them the check-in lines below skip with no word. Prints one KIT line with the count, or nothing.
 kit_line() {
   [ -f .check.lock ] || return 0
-  python3 -c 'import json, os, sys
-f = [p for p in json.load(open(".check.lock")).get("files", {}) if p.startswith("scripts/") and not os.path.exists(p)]
-f and print("KIT:         %d kit scripts that .check.lock lists are missing (a fresh clone in package mode): run "
-            "scripts/check.sh --kit-install, then this check-in again" % len(f))' 2>/dev/null || echo "KIT:         .check.lock cannot be read"
+  python3 -c 'import json, os
+d = json.load(open(".check.lock"))
+f = [p for p in d.get("files", {}) if p.startswith("scripts/") and not os.path.exists(p)]
+if f:
+    if d.get("mode") == "cached":
+        print("KIT:         %d kit scripts that .check.lock lists are missing (a fresh clone in package mode): run "
+              "scripts/check.sh --kit-install, then this check-in again" % len(f))
+    else:
+        print("KIT:         %d tracked kit scripts that .check.lock lists are missing: restore them or run "
+              "scripts/sync_baseline.py" % len(f))' 2>/dev/null || echo "KIT:         .check.lock cannot be read"
 }
 
 # token_log_line HOOKS_DIR: the TOKEN LOG lines of the installed token log hook (scripts/token_log.py) in HOOKS_DIR:
@@ -85,20 +91,26 @@ f and print("KIT:         %d kit scripts that .check.lock lists are missing (a f
 # (read from the current folder; no line when this repo has no such file or key): the installed copy is old.
 # Nothing when no hook is installed or TOKEN_LOG=off.
 token_log_line() {
-  local d="$1" url name alarm drift
+  local d="$1" url name alarm drift info
   [ -f "$d/token_log.py" ] && [ "${TOKEN_LOG:-}" != off ] || return 0
-  drift=$(python3 -c 'import json, sys
-def name(p):  # owner/name of a repo address: no .git, no end slash
-    v = (json.load(open(p)).get("token_log_repo") or "").strip().rstrip("/")
+  info=$(python3 -c 'import json, sys
+def cfg(p):
+    try:
+        return (json.load(open(p)).get("token_log_repo") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        return ""
+def norm(v):
+    v = v.rstrip("/")
     return "/".join(v[:-4].split("/")[-2:] if v.endswith(".git") else v.split("/")[-2:])
-try:
-    a, k = name(sys.argv[1]), name("kit.config.json")
-    a and k and a != k and print("TOKEN LOG DRIFT: installed %s, kit %s; publish a kit release tag so new sessions install the new target." % (a, k))
-except (OSError, ValueError, AttributeError):
-    pass' "$d/kit.config.json" 2>/dev/null)
+u, k = cfg(sys.argv[1]), cfg("kit.config.json")
+a, b = norm(u), norm(k)
+print(u)
+if a and b and a != b:
+    print("TOKEN LOG DRIFT: installed %s, kit %s; publish a kit release tag so new sessions install the new target." % (a, b))' \
+    "$d/kit.config.json" 2>/dev/null)
+  url=${TOKEN_LOG_REPO:-$(printf '%s\n' "$info" | head -n 1)}
+  drift=$(printf '%s\n' "$info" | tail -n +2)
   [ -n "$drift" ] && echo "$drift"
-  url=${TOKEN_LOG_REPO:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("token_log_repo") or "")' \
-    "$d/kit.config.json" 2>/dev/null)}
   case "$url" in -*) url="" ;; esac
   local tmo=""; command -v timeout >/dev/null && tmo="timeout 30"  # macOS has no timeout
   if [ -n "$url" ] && ! GIT_TERMINAL_PROMPT=0 $tmo git ls-remote --heads "$url" >/dev/null 2>&1; then
@@ -124,13 +136,12 @@ ag_vm_wait() {
 # ag_vm_line: in an Antigravity VM (/opt/antigravity), check each preinstalled check tool truthfully and print status.
 ag_vm_line() {
   [ -d "${AG_VM_MARKER:-/opt/antigravity}" ] || return 0
-  local check_path="$HOME/go/bin:$HOME/.local/bin:$PATH" missing=() tool pv
-  for tool in pwsh ruff pylint shellcheck bandit gitleaks; do
+  local check_path="$HOME/go/bin:$HOME/.local/bin:$PATH" missing=() tool
+  for tool in pwsh ruff shellcheck bandit gitleaks; do
     PATH="$check_path" command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
   done
   if [ "${#missing[@]}" -eq 0 ]; then
-    pv=$(PATH="$check_path" pwsh -v 2>/dev/null || echo "pwsh")
-    echo "ag-tools:    $pv, PSScriptAnalyzer, ruff, pylint, shellcheck, bandit, gitleaks ready (do not ask to install check tools)"
+    echo "ag-tools:    pwsh, PSScriptAnalyzer, ruff, shellcheck, bandit, gitleaks ready (do not ask to install check tools)"
   else
     echo "ag-tools:    missing: ${missing[*]} (run bash ~/env-setup.sh; do not ask the Administrator to install check tools)"
   fi
@@ -178,11 +189,25 @@ if [ "${1:-}" = "--test" ]; then
   printf '# {{PROJECT_NAME}}: agent instructions\n\n- Time zone: {{TIMEZONE}}\n- Short name: {{SHORT_NAME}}\n' > "$t/a3.md"
   eq "TITLE: the kit clone is Kit" "$(title_lines "$t/a3.md" | tail -n 1 | grep -o 'project:kit')" "project:kit"
   # The KIT line: a lock-listed kit script missing on disk is named; all present, or no lock: no line
-  mkdir -p "$t/k/scripts"; printf '{"commit": "x", "files": {"scripts/a.py": "1", "scripts/b.py": "2", "AGENTS.md": "3"}}' > "$t/k/.check.lock"
+  mkdir -p "$t/k/scripts"
+  printf '{"commit": "x", "files": {"scripts/a.py": "1", "scripts/b.py": "2", "AGENTS.md": "3"}}' > "$t/k/.check.lock"
   touch "$t/k/scripts/a.py"
-  eq "KIT: a missing kit script is counted" "$(cd "$t/k" && kit_line | grep -c '^KIT:         1 kit scripts that .check.lock lists are missing')" "1"
+  eq "KIT: vendored missing script names tracked scripts" "$(cd "$t/k" && kit_line | grep -c '^KIT:         1 tracked kit scripts that .check.lock lists are missing')" "1"
+  printf '{"commit": "x", "mode": "cached", "files": {"scripts/a.py": "1", "scripts/b.py": "2", "AGENTS.md": "3"}}' > "$t/k/.check.lock"
+  eq "KIT: cached missing script names package mode" "$(cd "$t/k" && kit_line | grep -c '^KIT:         1 kit scripts that .check.lock lists are missing (a fresh clone in package mode)')" "1"
   touch "$t/k/scripts/b.py"
   eq "KIT: all kit scripts present: no line" "$(cd "$t/k" && kit_line)" ""
+  printf '[]\n' > "$t/k/.check.lock"
+  eq "KIT: non-dict .check.lock reports unreadable" "$(cd "$t/k" && kit_line)" "KIT:         .check.lock cannot be read"
+  git init -q -b main "$t/k"
+  printf '# Demo: agent instructions\n\n- Time zone: UTC\n- Short name: Demo\n' > "$t/k/AGENTS.md"
+  git -C "$t/k" add -A; git -C "$t/k" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q -m init
+  printf 'TIME  2026-01-01 pass\n' > "$t/k/.git/check-last"
+  self_script="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
+  live_out=$(cd "$t/k" && TOKEN_LOG=off AG_VM_MARKER="$t/no-ag" bash "$self_script" 2>&1)
+  eq "live checkin: non-dict .check.lock prints unreadable without traceback" "$(printf '%s\n' "$live_out" | grep -c '^KIT:         \.check\.lock cannot be read$')" "1"
+  eq "live checkin: non-dict .check.lock preserves subsequent lines" "$(printf '%s\n' "$live_out" | grep -c '^check:       2026-01-01 pass$')" "1"
+  eq "live checkin: non-dict .check.lock has no AttributeError" "$(printf '%s\n' "$live_out" | grep -c 'AttributeError')" "0"
   rm "$t/k/.check.lock"; eq "KIT: no lock: no line" "$(cd "$t/k" && kit_line)" ""
   # TOKEN LOG: an installed hook whose private log repo cannot be reached, then can; an ALARM line in push.log
   unset TOKEN_LOG TOKEN_LOG_REPO  # the host's settings must not change the cases
@@ -218,21 +243,128 @@ fi
 ag_vm_wait
 t0=$(date +%s%N 2>/dev/null)  # reset after cold-boot wait so VM setup time does not inflate checkin baseline
 top=$(git rev-parse --show-toplevel) && cd "$top" || exit 1  # paths below are repo-relative; a run from a subfolder must still find them
+git_dir=$(git rev-parse --git-dir)
+py_tmp="$git_dir/checkin-py.$$"
+trap 'rm -f "$py_tmp"' EXIT
 
-git fetch --quiet origin main 2>/dev/null || echo "warning: fetch of origin/main failed"
+# Overlap git fetch, consolidated Python checks, and bash hooks/status checks.
+git fetch --quiet origin main >/dev/null 2>&1 &
+fetch_pid=$!
 
-echo "hooks:       $(fix_hooks)"
+origin=$(git remote get-url origin 2>/dev/null || true); origin=${origin%/}; origin=${origin%.git}; origin=${origin##*/}
+is_kit=0; [ "${origin,,}" = "archimedes_lever" ] && is_kit=1
+python3 - "$top" "$git_dir" "$is_kit" "$t0" >"$py_tmp" <<'PYEOF' &
+import argparse, contextlib, datetime, io, json, pathlib, re, sys, time, zoneinfo
+root = pathlib.Path(sys.argv[1])
+git_dir = pathlib.Path(sys.argv[2])
+is_kit = sys.argv[3] == "1"
+t0_str = sys.argv[4]
+sys.path.insert(0, str(root / "scripts"))
+
+agents = root / "AGENTS.md"
+if agents.is_file():
+    txt = agents.read_text(encoding="utf-8", errors="replace").replace("\r", "")
+    def hval(k):
+        m = re.search(rf"(?m)^- {re.escape(k)}: *(.+?)[ \t]*$", txt)
+        return "" if not m or m.group(1).startswith("{{") else m.group(1)
+    short = hval("Short name")
+    if not short:
+        m = re.search(r"(?m)^# (.+): agent instructions$", txt)
+        name = "" if not m or m.group(1).startswith("{{") else m.group(1)
+        short = name.split()[0] if name else "Kit"
+    tz_name = hval("Time zone") or "UTC"
+    try:
+        tz = zoneinfo.ZoneInfo(tz_name)
+    except Exception:
+        tz = datetime.timezone.utc
+    day = datetime.datetime.now(tz).strftime("%Y-%m-%d")
+    tag = "project:" + short.lower()
+    print(f"TITLE:       {short} · <task, 2-6 words> · {day} (tag {tag}); keep a title that already has this form; steps: .claude/skills/handoff/SKILL.md \"Session names\"")
+    print(f"SESSIONS:    where the session tools exist, list the sessions tagged {tag} that wait on the Administrator")
+
+lock_path = root / ".check.lock"
+if lock_path.is_file():
+    try:
+        d = json.loads(lock_path.read_text(encoding="utf-8"))
+        if not isinstance(d, dict):
+            raise ValueError("not a dict")
+        files = d.get("files", {})
+        if not isinstance(files, dict):
+            raise ValueError("files is not a dict")
+        f = [p for p in files if p.startswith("scripts/") and not (root / p).exists()]
+        if f:
+            if d.get("mode") == "cached":
+                print("KIT:         %d kit scripts that .check.lock lists are missing (a fresh clone in package mode): "
+                      "run scripts/check.sh --kit-install, then this check-in again" % len(f))
+            else:
+                print("KIT:         %d tracked kit scripts that .check.lock lists are missing: restore them or run "
+                      "scripts/sync_baseline.py" % len(f))
+    except (OSError, ValueError):
+        print("KIT:         .check.lock cannot be read")
+
+bc = None
+if (root / "scripts/bloat_check.py").is_file():
+    import bloat_check as bc
+    bc.report(root, argparse.Namespace(brief=True, time=False, record=False, strict=False))
+
+last = (root / git_dir / "check-last") if not git_dir.is_absolute() else (git_dir / "check-last")
+if last.is_file():
+    txt = last.read_text(encoding="utf-8", errors="replace").strip()
+    if txt.startswith("TIME  "):
+        txt = txt[6:]
+    print("check:       " + txt)
+
+if (root / "scripts/check_lock.py").is_file() and lock_path.is_file():
+    import check_lock
+    sys.argv = ["check_lock.py", "--status"]
+    try:
+        check_lock.main()
+    except SystemExit:
+        pass
+
+if ((root / ".check").is_file() or (root / ".pii-guard").is_file()) and (root / "scripts/check_content.py").is_file():
+    import check_content
+    sys.argv = ["check_content.py", "--status"]
+    try:
+        check_content.main()
+    except SystemExit:
+        pass
+
+if not is_kit and (root / "scripts/check_blocks.py").is_file():
+    import check_blocks
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        rc = check_blocks.main(["--placeholders"])
+    if rc != 0:
+        print("warning: template placeholders remain; run scripts/bootstrap.sh")
+
+if bc is not None and t0_str.isdigit():
+    elapsed = max(0.0, (time.time_ns() - int(t0_str)) / 1e9)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        bc.main_compare(root, [f"checkin={elapsed:.1f}"], False)
+    lines = buf.getvalue().splitlines()
+    if lines:
+        print(lines[-1])
+PYEOF
+py_pid=$!
+
+hooks_out=$(fix_hooks)
+echo "hooks:       $hooks_out"
 merge_driver_line
-hooks=$(git config --get core.hooksPath || true)
-want=$(want_hooks)
-if [ "$hooks" = "$want" ]; then
-  for h in "$(git rev-parse --git-common-dir)"/hooks/*; do
-    case "$h" in *.sample|*/pre-push) continue ;; esac
-    [ -x "$h" ] && echo "warning: $(basename "$h") in .git/hooks is not run while core.hooksPath is set; copy it to scripts/git-hooks or unset core.hooksPath"
-  done
-fi
+common_dir=$(git rev-parse --git-common-dir 2>/dev/null || echo .git)
+case "$hooks_out" in
+  */scripts/git-hooks|*/scripts/git-hooks" (installed now)")
+    for h in "$common_dir"/hooks/*; do
+      case "$h" in *.sample|*/pre-push) continue ;; esac
+      [ -x "$h" ] && echo "warning: $(basename "$h") in .git/hooks is not run while core.hooksPath is set; copy it to scripts/git-hooks or unset core.hooksPath"
+    done ;;
+esac
 echo "branch:      $(git rev-parse --abbrev-ref HEAD)"
 echo "head:        $(git rev-parse --short HEAD)"
+status_out=$(git status --short)
+
+wait "$fetch_pid" || echo "warning: fetch of origin/main failed"
 echo "origin/main: $(git rev-parse --short origin/main 2>/dev/null || echo unknown)"
 
 if counts=$(git rev-list --left-right --count HEAD...origin/main 2>/dev/null); then
@@ -243,28 +375,15 @@ else
   echo "ahead/behind: unknown (shallow clone or no origin/main)"
 fi
 
-uncommitted=$(git status --porcelain | wc -l | tr -d ' ')
-echo "uncommitted: $uncommitted"
-[ "$uncommitted" -gt 0 ] && git status --short
-[ -f AGENTS.md ] && title_lines AGENTS.md
-
-kit_line
+if [ -n "$status_out" ]; then
+  mapfile -t st_lines <<<"$status_out"
+  echo "uncommitted: ${#st_lines[@]}"
+  printf '%s\n' "$status_out"
+else
+  echo "uncommitted: 0"
+fi
 ag_vm_line
 token_log_line "$HOME/.claude/hooks"
-[ -f scripts/bloat_check.py ] && python3 scripts/bloat_check.py --brief
-# The last check run in this clone: lane, wall time and the 3 slowest checks (scripts/check.sh writes it).
-last="$(git rev-parse --git-dir)/check-last"
-[ -f "$last" ] && echo "check:       $(sed 's/^TIME  //' "$last")"
-[ -f scripts/check_lock.py ] && [ -f .check.lock ] && python3 scripts/check_lock.py --status
-# Content check: list source, entry count, fingerprint (compare it between places) and tier; never the names.
-if { [ -f .check ] || [ -f .pii-guard ]; } && [ -f scripts/check_content.py ]; then python3 scripts/check_content.py --status || true; fi
-
-# The kit itself keeps its placeholders on purpose (same origin rule as TEMPLATE_NAME in scripts/first_use_check.py).
-origin=$(git remote get-url origin 2>/dev/null); origin=${origin%/}; origin=${origin%.git}; origin=${origin##*/}
-if [ "$(printf '%s' "$origin" | tr '[:upper:]' '[:lower:]')" != "archimedes_lever" ] && [ -f scripts/check_blocks.py ] && ! python3 scripts/check_blocks.py --placeholders >/dev/null 2>&1; then
-  echo "warning: template placeholders remain; run scripts/bootstrap.sh"
-fi
-# This run's time against the "checkin" baseline in .check.state.json (warn only; .claude/skills/audit/SKILL.md "A slow run").
-case "$t0" in *N|'') ;; *) [ -f scripts/bloat_check.py ] && python3 scripts/bloat_check.py \
-  --compare "checkin=$(awk -v a="$t0" -v b="$(date +%s%N)" 'BEGIN {printf "%.1f", (b - a) / 1e9}')" 2>&1 | tail -n 1 ;; esac
+wait "$py_pid" 2>/dev/null || true
+[ -s "$py_tmp" ] && cat "$py_tmp"
 exit 0

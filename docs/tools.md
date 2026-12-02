@@ -19,7 +19,7 @@ How measured (re-run to update):
 
 | Family | Files | Lines | Commits 30 d | Lines changed 30 d | Sync churn | Standard candidates | Trial |
 |---|---|---|---|---|---|---|---|
-| Code standard | 10 | 2,415 | 48 | 4,479 | 77 | ruff, pylint (max-module-lines), radon | W-A |
+| Code standard | 10 | 2,415 | 48 | 4,479 | 77 | ruff, flake8, radon | W-A |
 | Content check | 9 | 2,677 | 64 | 4,531 | 101 | gitleaks (custom rules), detect-secrets, trufflehog | W-B |
 | Instructions check | 3 | 861 | 14 | 1,509 | 20 | Vale (custom style), proselint, textlint | W-B |
 | Sync, drift, lock, settings | 17 | 3,757 | 212 | 7,316 | 94 | copier, cruft, pre-commit autoupdate / Renovate | W-C |
@@ -36,8 +36,8 @@ Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's basel
 
 | File | Job | Lines | Callers | Self-test | Commits 30 d | Lines changed | Sync churn | Candidates |
 |---|---|---|---|---|---|---|---|---|
-| `scripts/code_standard.py` | Code standard check: measures every source file of this repo against docs/code-standard.md and fails on new de | 439 | check.sh +17 scripts | yes | 15 | 1621 | 18 | ruff, pylint (max-module-lines), radon |
-| `scripts/code_standard_test.py` | Self-test of scripts/code_standard.py (run by `python3 scripts/code_standard.py --test`; kept in its own file  | 325 | check.sh +6 scripts | yes | 12 | 1039 | 19 | ruff, pylint (max-module-lines), radon |
+| `scripts/code_standard.py` | Code standard check: measures every source file of this repo against docs/code-standard.md and fails on new de | 439 | check.sh +17 scripts | yes | 15 | 1621 | 18 | ruff, flake8, radon |
+| `scripts/code_standard_test.py` | Self-test of scripts/code_standard.py (run by `python3 scripts/code_standard.py --test`; kept in its own file  | 325 | check.sh +6 scripts | yes | 12 | 1039 | 19 | ruff, flake8, radon |
 
 ## Content check
 
@@ -145,14 +145,14 @@ decision; the Administrator decides each retire or shrink. Evidence and method: 
 
 | Check (check.sh step) | REC | Evidence |
 |---|---|---|
-| code standard (`code_standard*.py`) | keep, shrink done | P2 (a) moved Python parse, line and size to ruff + pylint; C1 safety, C6, the ratchet have no standard rule (W-A); 0 dead functions, 0 same-body duplicates |
+| code standard (`code_standard*.py`) | keep, shrink done | P2 (a) moved Python parse, line and size to ruff; C1 safety, C6, the ratchet have no standard rule (W-A); 0 dead functions, 0 same-body duplicates |
 | content check (`check_content*.py`) | keep (decided 9A) | gitleaks with custom rules covers 10 of 11 checks, not `unscanned`, commit metadata, `.check` or the hook (W-B) |
 | instructions (`check_instructions*.py`) | keep (decided 10); WARN when no file is listed | Vale 8 of 9 seeded, 54 false positives on 225 real steps (W-B); reads 0 files in RADE and 33-332.Z (no `audit-instructions:` line; audit-the-audit A15) |
 | rule caps and pointers, skills well-formed (`bloat_check*.py`) | keep; change the T2 measure | 17 of 25 failed CI runs (2026-11-13 to 11-24): a changed rule line with no conflict-check record; in the kit the session load counts the template NEXT_PROMPT.md, not KIT_HANDOFF.md (~6,100 real tokens, about 600 over the 5,500 cap; A10); no standard tool for a rule census; T2 counts tests and only `scripts/` (audit-the-audit A1, A2) |
 | deny rules (`check_blocks.py`) | keep | the one list of blocked git forms for the hook and settings |
 | project log, decisions approval quote, plan coverage (`log_check*.py`) | keep | the T6 and T7 checks stop a DECISIONS row with no approval quote |
 | fleet format (`fleet_harvest*.py`) | keep | the fleet page reads it; no standard reader |
-| python lint (ruff, pylint) | keep | the standard tools that replaced custom Python checks (P2 (a)) |
+| python lint (ruff) | keep | the standard tool that replaced custom Python checks (P2 (a)) |
 | shellcheck (WARN) | keep | standard tool (P2 (g)) |
 | bandit, gitleaks (full lane; a SKIP line when one is missing) | keep | standard tools; the local run of the scans of `.github/workflows/security.yml`, which skips pull requests in a private repo (2026-11-25) |
 | self-tests (each `--test`, `*_cli_test.py`) | keep; shrink done | #158 (merged, 00a0102) merged 4 copies of the CLI test helpers (-105 lines) |

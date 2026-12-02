@@ -97,6 +97,7 @@ FIELDS = ["message_id", "timestamp", "turn", "session_id", "repo", "model", "sou
 USAGE_KEYS = FIELDS[9:13]  # the four token counts that the report sums
 NOT_PROMPTS = ("[Request interrupted",)
 
+# >>> sliced_skills_consts: generated from scripts/skill_slice_guard.py
 # A skill's name is the folder after skills/; skills/ must start a path part (not "myskills/").
 SKILL_PATH = re.compile(r"(?:^|(?<=[/\s\"']))skills/([A-Za-z0-9_.-]+)/SKILL\.md")
 SLICE_COMMANDS = ("grep", "sed", "head", "tail", "cat", "awk")  # shell commands that read part of a file
@@ -106,6 +107,7 @@ SHELL_WORDS = ("do", "then", "else", "if", "while", "!", "(", "{", "time", "sudo
 REDIRECT = re.compile(r"(?<![0-9&])>>?(?!&)|<<")  # an output redirect or a here-document: the command writes
 IN_PLACE = re.compile(r"(?:^|\s)(?:-i\S*|--in-place\S*)(?:\s|$)")  # sed -i: a write only when the command word is sed
 HEREDOC = re.compile(r"(?<!<)<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")  # <<WORD, <<'WORD', <<"WORD", <<-WORD
+# <<< sliced_skills_consts
 # The five rules above, REDIRECT, IN_PLACE, HEREDOC, command_word(), without_heredocs(), is_write() and sliced_skills()
 # are equal to scripts/skill_slice_guard.py (which a project gets by sync and which imports nothing); a case of the
 # self-test compares them.
@@ -207,6 +209,7 @@ def agent_types(tpath):
     return types
 
 
+# >>> sliced_skills: generated from scripts/skill_slice_guard.py
 def command_word(part):
     """The command word of a simple command: the first word after env assignments and shell words, or "".
 
@@ -260,6 +263,7 @@ def sliced_skills(command):
     parts = SIMPLE_COMMANDS.split(without_heredocs(command))
     reads = [p for p in parts if command_word(p) in SLICE_COMMANDS and not is_write(p)]
     return sorted({name for p in reads for name in SKILL_PATH.findall(p)})
+# <<< sliced_skills
 
 
 def _block_skills(block, seen):

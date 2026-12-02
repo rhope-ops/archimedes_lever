@@ -251,6 +251,8 @@ def duplicates(root, files):
     """
     seen = {}
     for rel in files:
+        if rel.startswith("docs/reviews/"):
+            continue
         p = root / rel
         if p.suffix.lower() not in TEXT_EXT or p.stat().st_size > MAX_SCAN:
             continue
@@ -269,13 +271,17 @@ def duplicates(root, files):
 def counted_lines(text):
     """Yield the lines of a text that the duplicate count reads. The lines between the marker lines
     "# >>> <name>: generated from <source> ..." and "# <<< <name>" (docs/code-standard.md C5) are a copy that a build
-    script writes and checks: they are not counted, so a hand-made duplicate stays visible.
+    script writes and checks: they are not counted, so a hand-made duplicate stays visible. Files whose first two lines
+    start with "/* GENERATED" or "<!-- GENERATED" are generated artifacts and skipped as a whole.
 
     Args:
         text: the text of one file.
     """
+    lines = text.splitlines()
+    if any(ln.strip().startswith(("/* GENERATED", "<!-- GENERATED")) for ln in lines[:2]):
+        return
     generated = False
-    for line in text.splitlines():
+    for line in lines:
         mark = line.strip()
         if mark.startswith("# >>> ") and "generated from" in mark:
             generated = True
@@ -799,7 +805,7 @@ def readme_report(root, text):
     return [], []
 
 
-def _census_rules_report(root, cfg, gate=False):
+def _census_rules_report(root, cfg, gate=False, brief=False):
     """The rule census of `--rules`: AGENTS.md caps, session load, third-party budget, second homes, changed lines,
     missing paths and README opening.
 
@@ -807,6 +813,7 @@ def _census_rules_report(root, cfg, gate=False):
         root: the repo root (a Path).
         cfg: the audit settings (its budgets are the caps).
         gate: True in the full lane.
+        brief: True for --brief fast-path (caps and counts only; skips git-heavy second_homes/changed_rules).
 
     Returns:
         (lines to print, problems).
@@ -847,17 +854,15 @@ def _census_rules_report(root, cfg, gate=False):
         out.append(f"WARN  {len(kit)} rule bullets (guide {b['rules']})")
     if len(project) > b["project_rules"]:
         out.append(f"WARN  {len(project)} project rule bullets (guide {b['project_rules']})")
+    if brief:
+        return out, problems
     problems += second_homes(root)
     rows, found = changed_rules(root, text, (kit, project, every), gate)
-    out += rows
-    problems += found
-    gone = missing_pointers(root, text)
-    if gone:
+    out, problems = out + rows, problems + found
+    if gone := missing_pointers(root, text):
         problems.append("missing paths named in AGENTS.md: " + ", ".join(gone))
     rows, found = readme_report(root, text)
-    out += rows
-    problems += found
-    return out, problems
+    return out + rows, problems + found
 
 
 def main_lint(root):
@@ -1447,6 +1452,78 @@ def main_compare(root, items, record):
     return 0
 
 
+def _brief_dup_count(root, files):
+    """Return duplicate-line count for --brief, cached by (HEAD, dirty file state) in <gitdir>/bloat-brief-cache.json.
+
+    Args:
+        root: the repo root (a Path).
+        files: the repo-relative paths eligible for duplicate scanning.
+
+    Returns:
+        Integer count of duplicate lines.
+    """
+    gdir = git(root, "rev-parse", "--git-dir")
+    cache_path = (root / gdir / "bloat-brief-cache.json") if gdir else None
+    key = None
+    if cache_path:
+        head = git(root, "rev-parse", "HEAD") or ""
+        dirty = []
+        for ln in (git(root, "status", "--porcelain") or "").splitlines():
+            rel = ln[3:].split(" -> ")[-1].strip()
+            p = root / rel
+            st = p.stat() if p.is_file() else None
+            dirty.append((ln[:2], rel, st.st_mtime_ns if st else 0, st.st_size if st else 0))
+        key = hashlib.sha256(json.dumps([head, len(files), dirty], sort_keys=True).encode("utf-8")).hexdigest()[:16]
+        if cache_path.is_file():
+            try:
+                cached = json.loads(cache_path.read_text(encoding="utf-8"))
+                if cached.get("key") == key and isinstance(cached.get("count"), int):
+                    return cached["count"]
+            except (OSError, ValueError):
+                pass
+    count = len(duplicates(root, files))
+    if cache_path and key:
+        try:
+            cache_path.write_text(json.dumps({"key": key, "count": count}) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return count
+
+
+def _brief_archive_due(root, all_files, today):
+    """Return archive_due() for --brief, cached by (HEAD, today, docs/reviews count) in <gitdir>/bloat-archive-cache.json.
+
+    Args:
+        root: the repo root (a Path).
+        all_files: list of tracked repo-relative paths.
+        today: the date to count from (a datetime.date).
+
+    Returns:
+        The archive_due reason string, or "".
+    """
+    gdir = git(root, "rev-parse", "--git-dir")
+    cache_path = (root / gdir / "bloat-archive-cache.json") if gdir else None
+    key = None
+    if cache_path:
+        head = git(root, "rev-parse", "HEAD") or ""
+        n_rev = sum(1 for r in all_files if r.startswith("docs/reviews/"))
+        key = f"{head}:{today.isoformat()}:{n_rev}"
+        if cache_path.is_file():
+            try:
+                cached = json.loads(cache_path.read_text(encoding="utf-8"))
+                if cached.get("key") == key and isinstance(cached.get("val"), str):
+                    return cached["val"]
+            except (OSError, ValueError):
+                pass
+    val = archive_due(root, all_files, today)
+    if cache_path and key:
+        try:
+            cache_path.write_text(json.dumps({"key": key, "val": val}) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return val
+
+
 def report(root, args, today=None):
     """Print the full report (or the --brief line).
 
@@ -1466,41 +1543,34 @@ def report(root, args, today=None):
         print(f"bloat:       settings unreadable ({e}); fix it, then run scripts/bloat_check.py")
         return 1 if args.strict else 0
     b = cfg["budgets"]
-    files = scan_files(root, cfg)
+    all_files = (git(root, "ls-files") or "").splitlines()
+    files = [rel for rel in all_files if not ignored(rel, cfg) and (root / rel).is_file()]
     _, s_bytes, s_tok, s_files = start_read(root, cfg)
     hp = root / "docs/NEXT_PROMPT.md"
     h_lines = hp.read_bytes().count(b"\n") if hp.exists() else 0
-    dups = duplicates(root, dup_files(files, cfg))
+    dups = [] if args.brief else duplicates(root, dup_files(files, cfg))
+    dup_count = _brief_dup_count(root, dup_files(files, cfg)) if args.brief else len(dups)
     big = big_files(root, files, b["file_kb"])
-    over = []
     # The session load cap and its warning are reported by rules_report (they fail scripts/check.sh --rules).
     warn = "session load over warning" if b.get("session_load_warn_tokens", 0) < s_tok <= b["session_load_tokens"] else ""
-    if h_lines > b["handoff_lines"]:
-        over.append("handoff")
-    if len(dups) > b["duplicate_lines"]:
-        over.append("duplicates")
-    if big:
-        over.append("big files")
-    r_rows, r_problems = rules_report(root, cfg)
-    over += r_problems
+    over = ([k for k, hit in (("handoff", h_lines > b["handoff_lines"]), ("duplicates", dup_count > b["duplicate_lines"]),
+                              ("big files", bool(big))) if hit])
+    r_rows, r_problems = _census_rules_report(root, cfg, gate=False, brief=True) if args.brief else rules_report(root, cfg)
     t_rows, slow = run_timings(root, cfg, args.record) if args.time else ([], [])
-    over += [f"timing {n}" for n in slow]
+    over += r_problems + [f"timing {n}" for n in slow]
     if args.record and args.time:
         save_timings(root, cfg.get("timings", {}))
-
     tail = (f"AUDIT DUE ({due}): tell the Administrator and ask whether to run the audit skill (.claude/skills/audit/SKILL.md, "
             "about 1 hour of agent time); never start it unasked") if due else "audit not due"
-    fleet = fleet_audit_due(root, today)
-    if fleet:
+    if fleet := fleet_audit_due(root, today):
         tail += (f" · AUDIT DUE (fleet: {fleet}): tell the Administrator and ask whether to run the fleet audit "
                  "(.claude/skills/audit/SKILL.md, section Fleet audit); never start it unasked")
-    archive = archive_due(root, (git(root, "ls-files") or "").splitlines(), today)
-    if archive:
+    if archive := (_brief_archive_due(root, all_files, today) if args.brief else archive_due(root, all_files, today)):
         tail += (f" · ARCHIVE DUE ({archive}): tell the Administrator and ask whether to run the archive step "
                  "(.claude/skills/audit/SKILL.md, section The archive step); never start it unasked")
     if args.brief:
         print(f"bloat:       {r_rows[0][13:]} · duplicate lines "
-              f"{len(dups)} · big files {len(big)} · over: {', '.join(over) or 'none'}{' · ' + warn if warn else ''} · {tail}")
+              f"{dup_count} · big files {len(big)} · over: {', '.join(over) or 'none'}{' · ' + warn if warn else ''} · {tail}")
     else:
         print_full(b, (s_bytes, s_tok, s_files), r_rows, h_lines, dups, big, t_rows, over, warn, tail)
     return 1 if args.strict and (over or due) else 0

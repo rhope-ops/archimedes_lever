@@ -17,7 +17,7 @@ What it measures (the rule numbers are those of docs/code-standard.md; DEC-LINES
   C3 length      each function is at most `max_function_lines` lines long
   C5 duplicate   no two functions in hand-written files have the same body (a copy must be generated, with a banner)
   C6 generated   each generated file says GENERATED near its top and names its source
-  C10 parse      each PowerShell file parses; each Python file too, when ruff or pylint is not installed
+  C10 parse      each PowerShell file parses; each Python file too, when ruff is not installed
   Python style, complexity (C90), unused/bugbear checks, and line length: ruff (ruff.toml; check.sh) on `--python-files`
   Shell lint: shellcheck (check.sh) on `--shell-files`; PowerShell lint: PSScriptAnalyzer.
 A comment that is the file header, or a divider line ("# ----", "# ===="), does not count as a function's comment.
@@ -93,7 +93,7 @@ GATE_FILE = Path(__file__).resolve().parent / 'code_standard_gate.py'
 GATE_NAMES = ('RULES', 'OPT_IN', 'file_rules', 'decided', 'new_debt_refusal')
 GATE = None
 
-LINTERS = all(shutil.which(t) for t in ('ruff', 'pylint'))   # C10 for Python: external linters when installed, else here
+LINTERS = bool(shutil.which('ruff'))   # C10 for Python: external linter when installed, else here
 
 LANGS = {'.py': 'python', '.ps1': 'powershell', '.psm1': 'powershell', '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.sh': 'shell'}
 MIN_HEADER_CHARS = 60      # a header shorter than this does not say what the file is for
@@ -200,7 +200,7 @@ $out | ConvertTo-Json -Depth 5 -Compress
 
 
 def is_kit(root):
-    """True in the kit itself: it has kit.config.json and no `.check.lock` (a synced project has the lock)."""
+    """True in the kit itself (has kit.config.json and no `.check.lock`)."""
     return (root / 'kit.config.json').is_file() and not (root / '.check.lock').exists()
 
 
@@ -888,7 +888,7 @@ class StrictGate:
         if config.get('c1_safety') and not safety_ok(head):
             v['safety'][p] = 1
         cap = config['caps'].get('max_line_chars')
-        py = p.endswith('.py') and not skip   # without ruff and pylint, measured here as ruff's E501 would
+        py = p.endswith('.py') and not skip   # without ruff, measured here as ruff's E501 would
         longest = longest_line(lines, skip, cap if py else 0) if cap else 0
         if cap and longest > cap and not (py and LINTERS):
             v['line'][p] = longest
@@ -1031,7 +1031,7 @@ def file_functions(p, text, lang, ps):
     if lang == 'python':
         try:
             return python_functions(text), [], []
-        except SyntaxError as err:   # C10 for Python: ruff and pylint in scripts/check.sh; this check only without them
+        except SyntaxError as err:   # C10 for Python: ruff in scripts/check.sh; this check only without it
             return [], [], [] if LINTERS else ['line %s: %s' % (err.lineno, err.msg)]
     pattern, mark = (JS_FUNC, '//') if lang == 'js' else (SH_FUNC, '#')
     return brace_functions(text, pattern, mark), [], []
@@ -1157,7 +1157,7 @@ def measure_file(v, p, config, ps, bodies, entries=()):
     if full and lang == 'python':
         try:
             py = python_docs(text)
-        except SyntaxError:   # the parse error is C10 (here, or ruff and pylint); no docs check on a file that does not parse
+        except SyntaxError:   # the parse error is C10 (here, or ruff); no docs check on a file that does not parse
             full = False
     ctx = {'lang': lang, 'head_last': head_last, 'seen': {}, 'full': full, 'bodies': bodies, 'py': py,
            'cap': config['caps']['max_function_lines']}
@@ -1175,7 +1175,7 @@ def measure_file(v, p, config, ps, bodies, entries=()):
 
 
 def python_files(config, kind):
-    """The Python files that scripts/check.sh gives to ruff and pylint: the hand-written files this check covers
+    """The Python files that scripts/check.sh gives to ruff: the hand-written files this check covers
     (include, exclude and generated as for every rule). A file with a generated block is left out of the `line` list,
     because linters cannot skip the lines of a block (the strict gate measures its hand-written lines); its parse
     and other checks stay in the `all` list.
@@ -1451,7 +1451,7 @@ def parse_args():
     ap.add_argument('--update', action='store_true', help='lower the baseline to the debt that is left')
     ap.add_argument('--init', action='store_true', help='write the first baseline (only when the repo has none)')
     ap.add_argument('--adopt', action='store_true', help='add the debt of a rule the baseline does not list yet')
-    ap.add_argument('--python-files', choices=('all', 'line'), help='list the Python files that ruff and pylint check, NUL-separated '
+    ap.add_argument('--python-files', choices=('all', 'line'), help='list the Python files that ruff checks, NUL-separated '
                     '(all: parse and lint; line: also the line cap, so no file with a generated block)')
     ap.add_argument('--shell-files', action='store_true', help='list the shell files that shellcheck checks, NUL-separated')
     ap.add_argument('--test', action='store_true', help='prove the check on small sample repos')
@@ -1467,7 +1467,13 @@ def main():
     args = parse_args()
     if args.test:
         sys.modules.setdefault('code_standard', sys.modules[__name__])
-        import code_standard_test
+        try:
+            import code_standard_test
+        except ModuleNotFoundError as err:
+            if err.name != 'code_standard_test':
+                raise
+            print('SKIP  code standard self-test: kit-only (scripts/code_standard_test.py lives in the kit)')
+            return 0
         return code_standard_test.run(sys.modules[__name__])
     try:
         config, debt = load()

@@ -22,41 +22,6 @@ concurrency:
 
 jobs:
   cleanup:
-    name: branch-cleanup
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-      OWNER: ${{ github.repository_owner }}
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
-      KEEP: "claude/token-usage"
-    steps:
-      - name: Delete stale branches
-        run: |
-          set -euo pipefail
-          now=$(date -u +%s)
-          # On a schedule run the event has no repository object, so ask the API (review finding, 2026-11-30).
-          DEFAULT=$(gh api "repos/$REPO" --jq .default_branch)
-          gh api "repos/$REPO/branches?per_page=100" --paginate --jq '.[] | "\(.name)\t\(.commit.sha)"' | while IFS=$'\t' read -r b sha; do
-            [ "$b" = "$DEFAULT" ] && continue
-            case " $KEEP " in *" $b "*) echo "keep  $b (always kept)"; continue;; esac
-            q=$(printf '%s:%s' "$OWNER" "$b" | jq -sRr @uri)
-            # One failed call skips that branch only; the run goes on.
-            open=$(gh api "repos/$REPO/pulls?state=open&head=$q" --jq length) || { echo "::warning::skip $b (API error)"; continue; }
-            [ "$open" != 0 ] && { echo "keep  $b (open pull request)"; continue; }
-            # A closed pull request counts only for the branch's current head: a reused name with new work is not stale.
-            closed=$(gh api "repos/$REPO/pulls?state=closed&head=$q&per_page=100" --jq "[.[] | select(.head.sha == \"$sha\")] | length") \
-              || { echo "::warning::skip $b (API error)"; continue; }
-            ahead=$(gh api "repos/$REPO/compare/$DEFAULT...$sha" --jq .ahead_by) || { echo "::warning::skip $b (API error)"; continue; }
-            last=$(gh api "repos/$REPO/commits/$sha" --jq .commit.committer.date) || { echo "::warning::skip $b (API error)"; continue; }
-            days=$(( (now - $(date -u -d "$last" +%s)) / 86400 ))
-            why=""
-            if [ "$ahead" = 0 ]; then why="work is on $DEFAULT"
-            elif [ "$closed" != 0 ]; then why="pull request closed"
-            elif [ "$days" -ge 7 ]; then why="no pull request, last commit $days days ago"; fi
-            [ -z "$why" ] && { echo "keep  $b (no pull request yet, last commit $days days ago)"; continue; }
-            if [ "$DRY_RUN" = true ]; then echo "would delete  $b ($why)"; continue; fi
-            if gh api -X DELETE "repos/$REPO/git/refs/heads/$b" >/dev/null; then echo "deleted  $b ($why)"
-            else echo "::warning::could not delete $b ($why)"; fi
-          done
+    uses: ./.github/workflows/reusable-branch-cleanup.yml
+    with:
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}

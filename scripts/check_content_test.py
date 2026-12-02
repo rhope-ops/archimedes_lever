@@ -1191,7 +1191,7 @@ def run():
     Returns:
         The exit code: 0 pass, 1 fail.
     """
-    # The host's git config (forced signing, -c on the command line) must not change the cases.
+    # Isolate tests from host git config (e.g., forced signing or -c flags).
     for k in ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"):
         os.environ.pop(k, None)
     os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")

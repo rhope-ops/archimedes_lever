@@ -191,7 +191,7 @@ def main(argv):
     theirs, theirs_nl = read_lines(argv[3])   # surrogateescape: any bytes read and write back unchanged
     try:
         result, conflicts = merge_rows(base, ours, theirs)
-    except Exception as err:  # pylint: disable=broad-except  # any failure: one whole-file conflict, never a silent ours-only file
+    except Exception as err:  # any failure: one whole-file conflict, never a silent ours-only file
         print(f"merge_rows: no row-level merge ({type(err).__name__}: {err}); the whole file is one conflict", file=sys.stderr)
         result, conflicts = [MARK_OURS, *ours, MARK_SPLIT, *theirs, MARK_THEIRS], 1
     ends = ours_nl if ours else theirs_nl

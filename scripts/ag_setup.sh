@@ -38,15 +38,15 @@ else
   fi
 fi
 
-# 2. Check tools the full lane runs (pins from toolchain.json when present, else Kit v24.0.0 defaults).
-read -r ruff_v pylint_v sc_v bandit_v gl_v < <(python3 -c 'import json, os
+# 2. Check tools the full lane runs (pins from toolchain.json when present, else Kit v25.0.0 defaults).
+read -r ruff_v sc_v bandit_v gl_v < <(python3 -c 'import json, os
 p = "toolchain.json"
 d = json.load(open(p)) if os.path.isfile(p) else {}
 pt = d.get("python_tools", {})
 gl = d.get("go_tools", {}).get("gitleaks", {})
-print(pt.get("ruff","0.17.6"), pt.get("pylint","4.1.4"), pt.get("shellcheck-py","0.9.0.6"), pt.get("bandit","1.9.4"), gl.get("version","8.30.1"))')
-command -v bandit >/dev/null && command -v pylint >/dev/null && command -v shellcheck >/dev/null && command -v ruff >/dev/null \
-  || pip install -q "bandit==$bandit_v" "ruff==$ruff_v" "pylint==$pylint_v" "shellcheck-py==$sc_v" || echo "ag_setup: WARN pip install failed"
+print(pt.get("ruff","0.17.6"), pt.get("shellcheck-py","0.9.0.6"), pt.get("bandit","1.9.4"), gl.get("version","8.30.1"))')
+command -v bandit >/dev/null && command -v shellcheck >/dev/null && command -v ruff >/dev/null \
+  || pip install -q "bandit==$bandit_v" "ruff==$ruff_v" "shellcheck-py==$sc_v" || echo "ag_setup: WARN pip install failed"
 command -v gitleaks >/dev/null || GOBIN="${HOME}/.local/bin" go install "github.com/zricethezav/gitleaks/v8@v$gl_v" \
   || echo "ag_setup: WARN gitleaks install failed"
 

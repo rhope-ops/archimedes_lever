@@ -1,7 +1,8 @@
 """The command line of scripts/drift.py, tested as a process.
 
 What it proves: after a sync drift.py reports no drift; after one synced file changes it names that file; --strict exits 1.
-Inputs:  none (each case builds a temporary git repo and runs the script by its command line, never by import).
+Inputs:  none (each case builds a temporary git repo and runs the script
+         by its command line, never by import).
 Outputs: unittest results.
 Run:     python3 -m unittest discover -s scripts -p 'drift_cli_test.py'
 Network: none (the baseline is this checkout, a local folder).

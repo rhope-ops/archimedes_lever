@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Use when asked to run, start, open or screenshot the app, and before you report that a change works, is verified, or a UI change is done.
+description: Use when running, opening, or screenshotting an app, or before reporting a change/UI verified.
 ---
 
 # Run, prove and measure

@@ -1,5 +1,5 @@
 name: checks
-# Repo checks and the content check (personal data, secrets, the Administrator's terms, blocked files) in one job (one runner start).
+# Repo checks and content check run in separate isolated jobs (B2 secret isolation), gated by `checks`.
 # The full lane of scripts/check.sh. Pull requests and manual runs only, never on push (.claude/skills/deliver/SKILL.md: Actions minutes).
 # A private repo skips the pull-request run (Actions minutes; its merge gate is the local full lane, AGENTS.md "Checks"); a manual run still works.
 on:
@@ -14,10 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  scan:
-    # Shown on GitHub as "checks" (without a name, GitHub shows the job id "scan"). A repo that made "scan" a
-    # required status check must change it to "checks" (Settings > Branches), or its pull requests wait for ever.
-    name: checks
+  repo-checks:
+    name: repo-checks
     if: github.event_name != 'pull_request' || github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -27,27 +25,61 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install the linters
-        run: pip install ruff==0.17.6 pylint==4.1.4 shellcheck-py==0.9.0.6
+        run: pip install -q ruff==0.17.6 shellcheck-py==0.9.0.6
       - name: Kit package (package mode only; else it prints "not used")
         run: scripts/check.sh --kit-install
       - name: Repo checks (self-tests, project log in the full tier, project tests)
         run: scripts/check.sh
+
+  content-check:
+    name: content-check
+    if: github.event_name != 'pull_request' || github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare trusted content-check scripts (from PR base)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          ref="${BASE_SHA:-HEAD}"
+          kitdir="$RUNNER_TEMP/trusted-kit"
+          rm -rf "$kitdir" && mkdir -p "$kitdir"
+          git archive "$ref" scripts/check_content.py \
+            scripts/check_content_scan.py scripts/check_settings.py \
+            | tar -xf - -C "$kitdir"
       - name: Content check of files and commits
         env:
           # Word lists, one entry per line. Set them in Settings > Secrets and variables > Actions.
-          PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}  # names (personal data); needed
-          CHECK_TERMS: ${{ secrets.CHECK_TERMS }}                # the Administrator's own blocked terms; optional
+          PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
+          CHECK_TERMS: ${{ secrets.CHECK_TERMS }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          # The settings file (.check) comes from the PR base, so a PR cannot switch the check off or widen its allow list.
-          # The scripts run from the PR head: a PR that edits scripts/check_content*.py or scripts/check.sh needs a review by hand.
+          # Settings and content-check scripts come from PR base on an isolated runner.
           ref="${BASE_SHA:-HEAD}"
-          if ! git cat-file -e "$ref:.check" 2>/dev/null && ! git cat-file -e "$ref:.pii-guard" 2>/dev/null; then echo "no .check file on $ref: content check not enabled"; exit 0; fi
-          # No secret (not added, or a fork or Dependabot PR) = the check fails: names must be checked (kit default, 2026-11-11), unless the base .check has "denylist: warn" (starter tier): then check_content.py only warns.
-          # A private repo never gets here on a pull request (the job's "if"; the Administrator, 2026-11-18): its gate is the
-          # local full lane and the pre-push hook. A manual run scans everything.
-          if [ -n "$BASE_SHA" ]; then
-            python3 scripts/check_content.py --require-denylist --all --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
-          else
-            python3 scripts/check_content.py --require-denylist --all
+          if ! git cat-file -e "$ref:.check" 2>/dev/null && ! git cat-file -e "$ref:.pii-guard" 2>/dev/null; then
+            echo "no .check file on $ref: content check not enabled"; exit 0
           fi
+          script="$RUNNER_TEMP/trusted-kit/scripts/check_content.py"
+          if [ -n "$BASE_SHA" ]; then
+            python3 -Es "$script" --require-denylist --all --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
+          else
+            python3 -Es "$script" --require-denylist --all
+          fi
+
+  checks:
+    # Branch protection requires "checks"; this gate enforces both repo-checks and content-check.
+    name: checks
+    needs: [repo-checks, content-check]
+    if: ${{ always() && !(needs.repo-checks.result == 'skipped' && needs.content-check.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify repo-checks and content-check passed
+        run: >-
+          test "${{ needs.repo-checks.result }}" = "success" &&
+          test "${{ needs.content-check.result }}" = "success"

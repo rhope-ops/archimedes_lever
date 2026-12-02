@@ -1,6 +1,6 @@
 ---
 name: kit-update
-description: Use when a project takes a kit release or kit-update pull request, when drift.py or the kit lock differs, to change a kit file or rule from a project, and for a first sync.
+description: Use when syncing a kit release, fixing drift.py or lock mismatches, changing kit files from a project, or first sync.
 ---
 
 # Take a kit update
