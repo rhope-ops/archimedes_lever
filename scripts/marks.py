@@ -17,8 +17,8 @@ element and no dots: blue = the default icon at 32 px and up; white = the same o
 <mark>-app-hc-black.svg and <mark>-app-hc-white.svg (the plain letter tile in one colour, for a Windows contrast theme).
 The element tiles fill a run of round-capped arc strokes (a tapering ring, as in Delta) as one path of their outlines.
 PNG (--png): the full marks at 512 and 1024 px, the small marks at 16, 24, 32 and 48 px, the tiles at 16 to 512 px.
-Prevents (--check, scripts/check.sh "generated marks"): a generated mark that the maker would overwrite, e.g. the delta ring
-reverting to 90 arcs.
+Prevents: a generated mark that the maker would overwrite, e.g. the delta ring reverting to 90 arcs (--check, run by
+scripts/check.sh "generated marks").
 Network: none. Writes: docs/brand/marks/ (--write) and DIR (--png) only. Credentials: none.
 """
 import argparse
@@ -284,6 +284,7 @@ def arc_outline(m):
 def fill_arc_strokes(text):
     """Return text with each run of round-capped arc strokes of one colour replaced by one filled path of their outlines."""
     def run(group):
+        """Return one filled path for a run of arc strokes of one colour, or the run as it is when its colours differ."""
         found = list(ARC_STROKE.finditer(group.group(0)))
         if len({m.group(8) for m in found}) != 1:
             return group.group(0)
