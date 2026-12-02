@@ -19,4 +19,9 @@ Open `https://github.com/<owner>/<repo>/settings/security_analysis`, then under 
 
 ## Private repos
 
-On a personal account with GitHub Free, rulesets on a private repo are not enforced and secret scanning is not offered ([Managing rulesets for a repository](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository), [About GitHub Advanced Security](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security)). There the pre-push hook and the content check are the only guards.
+On a personal account with GitHub Free, rulesets on a private repo are not enforced, secret scanning is not offered, and GitHub Advanced Security (CodeQL) and `actions/attest` are unavailable ([Managing rulesets for a repository](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository), [About GitHub Advanced Security](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security)). There the pre-push hook, local `scripts/check.sh`, and active repo scans (`check_content`, `pii-guard`, `bandit`, `gitleaks`, `ruff`, `ps51`) enforce the guards.
+
+- **CodeQL:** `reusable-codeql.yml` and `codeql.yml` use `if: github.event.repository.private == false` so both `pull_request` and `workflow_dispatch` skip cleanly on private repos.
+- **Artifact attestations:** Release workflows guard `actions/attest` with `if: github.event.repository.private == false` on private repos.
+- **Caller `check.yml`:** Consumer repos use `if: ${{ always() && needs.run-checks.result != 'skipped' }}` on the `checks` aggregator job (see `docs/templates/workflows/check.yml`) so pull requests stay green when `reusable-check.yml` skips pull-request runs on private repos.
+- **NIPR hygiene:** See [docs/nipr-hygiene.md](../nipr-hygiene.md) for AF Form 4394 zero-posture-export, zero-standalone-probes, and authenticated private-repo fetch rules.
