@@ -95,16 +95,32 @@ jobs:
             fi
             python3 -I - "$src" <<'PYEOF'
           import json, pathlib, shutil, subprocess, sys
-          src = pathlib.Path(sys.argv[1])
+          kit_root = pathlib.Path(sys.argv[1]).resolve()
+          repo_root = pathlib.Path(".").resolve()
           d = json.loads(pathlib.Path(".check.lock").read_text(encoding="utf-8"))
-          want = sorted(k for k in d.get("files", {}) if k.startswith("scripts/"))
+          files = d.get("files") if isinstance(d, dict) else None
+          if not isinstance(files, dict):
+              sys.exit(0)
+          want = sorted(
+              k for k in files
+              if isinstance(k, str)
+              and k.startswith("scripts/")
+              and ".." not in pathlib.PurePosixPath(k).parts
+          )
+          if not want:
+              sys.exit(0)
           out = subprocess.check_output(["git", "ls-files", "-z", "--", *want], text=True)
           tracked = set(out.split("\0"))
           for rel in want:
-              if rel not in tracked and (src / rel).is_file():
-                  dst = pathlib.Path(rel)
+              if rel in tracked:
+                  continue
+              src_file = (kit_root / rel).resolve()
+              dst = (repo_root / rel).resolve()
+              if not src_file.is_relative_to(kit_root) or not dst.is_relative_to(repo_root):
+                  continue
+              if src_file.is_file():
                   dst.parent.mkdir(parents=True, exist_ok=True)
-                  shutil.copy2(src / rel, dst)
+                  shutil.copy2(src_file, dst)
           PYEOF
           fi
       - name: Verify kit lock (trusted kit)
@@ -122,8 +138,8 @@ jobs:
           fi
           cc="$RUNNER_TEMP/trusted-kit/scripts/check_content.py"
           if [ -n "$BASE_SHA" ]; then
-            python3 -I "$cc" --require-denylist --all \
+            python3 -Es "$cc" --require-denylist --all \
               --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
           else
-            python3 -I "$cc" --require-denylist --all
+            python3 -Es "$cc" --require-denylist --all
           fi

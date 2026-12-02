@@ -66,9 +66,9 @@ jobs:
           fi
           script="$RUNNER_TEMP/trusted-kit/scripts/check_content.py"
           if [ -n "$BASE_SHA" ]; then
-            python3 -I "$script" --require-denylist --all --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
+            python3 -Es "$script" --require-denylist --all --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
           else
-            python3 -I "$script" --require-denylist --all
+            python3 -Es "$script" --require-denylist --all
           fi
 
   checks:
