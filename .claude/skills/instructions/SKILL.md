@@ -1,6 +1,6 @@
 ---
 name: instructions
-description: Use before you write or change text a person acts on: steps, pages, READMEs, go.md, window cards, hand steps or messages.
+description: Use before writing/editing human instructions: steps, pages, READMEs, go.md, cards, messages.
 ---
 
 # Write instructions that people follow

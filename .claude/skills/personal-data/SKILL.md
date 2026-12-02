@@ -1,6 +1,6 @@
 ---
 name: personal-data
-description: Use when the content check blocks a push, pull request or tool call, before you send content the hook does not cover, on DENYLIST, and before a `.check` change.
+description: Use when content checks block a push/PR/tool call, before sending unhooked content, on DENYLIST, or .check edits.
 ---
 
 # The content check (personal data, secrets, blocked terms and files)

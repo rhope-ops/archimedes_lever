@@ -1,6 +1,6 @@
 ---
 name: cleanroom
-description: Use when asked for a clean-room check of a module, or to find gaps in a module whose tests are thin, by rebuilding it from a frozen spec and comparing outputs. Read-only; the output is a report.
+description: Use when asked for a clean-room check or to find gaps in thin-tested modules via frozen-spec rebuilds and output comparison.
 ---
 
 # Clean-room check

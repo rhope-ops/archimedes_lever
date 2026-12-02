@@ -1,7 +1,0 @@
-MAJOR
-Kit rule text changed: the default "Batch delivery" of AGENTS.md now says to start the fresh review and the checks of each finished, pushed part at once, without waiting for the other parts of the same release. The release branch keeps one final check run on its head (the Administrator, 2026-12-02). This is MAJOR because docs/CHANGELOG.md makes every changed kit rule text MAJOR.
-USAF palette 1.3.0: docs/brand/usaf.json and usaf.css get three new colors, BandEdge, Gold and Chip, for the Anax band B (the Administrator, 2026-12-02).
-Delta marks: delta-app-element-blue.svg and delta-app-element-white.svg have a new gold ring, drawn as one filled path instead of 90 stroked arcs. The tiles look the same, and the ring is not grainy at 128 px. scripts/marks.py makes this ring for every element tile with a tapering ring. docs/brand/tiles.json has the new hashes.
-New check: scripts/check.sh step "generated marks" (scripts/marks.py --check). It runs only where docs/brand/marks/marks.json exists, so only in the kit.
-USAF palette rules text: Gold (#FFCD00) is the 3 px line under the stage only. Chip (#FFD95A) is the YOUR TURN chip fill only. Yellow stays for the Anax page's "your turn" color.
-A project must take the kit update. The kit-update pull request lists the changed "Batch delivery" line. A project that holds a Delta element tile (Kanon) copies the two new files unchanged from the kit (the sync does not copy marks); until then, the "app tiles" step of scripts/check.sh fails.

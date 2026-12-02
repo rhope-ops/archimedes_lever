@@ -2,7 +2,8 @@
 
 What it proves: --verify passes after a sync and fails after a synced file changes, and --status names the pinned version
 and the file count; --relock records an override.
-Inputs:  none (each case builds a temporary git repo and runs the script by its command line, never by import).
+Inputs:  none (each case builds a temporary git repo and runs the script
+         by its command line, never by import).
 Outputs: unittest results.
 Run:     python3 -m unittest discover -s scripts -p 'check_lock_cli_test.py'
 Network: none (the baseline is this checkout, a local folder).

@@ -191,7 +191,7 @@ def no_file_size_gate(cs, root, g, good_py):
 
 
 def python_for_the_linters(cs, root, g, good_py):
-    """Ruff and pylint get covered Python files: no excluded/generated files; generated-block files skipped for line.
+    """Ruff gets covered Python files: no excluded/generated files; generated-block files skipped for line.
 
     Args:
         cs: the check module.
@@ -398,7 +398,7 @@ def self_test_forms(cs, root, g, config):
     assert 'j.py::lead' not in v['comment'], 'a Python lead comment counts: %s' % v['comment']
     assert {'j.py::p', 'j.py::q'} <= set(v['duplicate']), 'docstring-only difference is a duplicate: %s' % v['duplicate']
     assert not any(k.startswith('k.js::') for k in v['comment'].keys() | v['length'].keys()), 'arrow: %s' % v['length']
-    assert bool(v['parse'].get('l.py')) != cs.LINTERS, 'a Python parse error: ruff and pylint, or here without them: %s' % v['parse']
+    assert bool(v['parse'].get('l.py')) != cs.LINTERS, 'a Python parse error: ruff, or here without it: %s' % v['parse']
     self_test_edges(cs, root, g, config)
     for f in ('h.sh', 'i.ps1', 'j.py', 'k.js', 'l.py'):
         (root / f).unlink(missing_ok=True)
@@ -848,7 +848,7 @@ def check_lines(cs, root, g):
         cs.LINTERS = False
         now = cs.measure(config)['violations']['line']
         assert now == {'long.py': 256, 'long.sh': 256, 'blk2.py': 256}, \
-            'without ruff and pylint a long .py line is measured here: %s' % now
+            'without ruff a long .py line is measured here: %s' % now
         ok = [('x = "%s"  # noqa: E501' % ('a b ' * 70), True), ('x = "%s"  # noqa: F401' % ('a b ' * 70), False),
               ('# see https://x.org/' + 'a' * 240, True), ('# ' + 'word ' * 45 + 'https://x.org/' + 'a' * 30, False),
               ('#' + 'a' * 250, True), ('x = "%s"' % ('a b ' * 85), False),
@@ -1024,6 +1024,17 @@ class CodeStandardTest(unittest.TestCase):
         root = cs_mod.ROOT
         self.addCleanup(setattr, cs_mod, 'ROOT', root)
         self.assertEqual(run(cs_mod), 0)
+
+    def test_missing_test_module_skips(self):
+        """When kit-only code_standard_test.py is absent, code_standard.py --test prints SKIP and exits 0."""
+        src = Path(cs_mod.__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as d:
+            for name in ('code_standard.py', 'check_settings.py', 'check_content_scan.py'):
+                (Path(d) / name).write_text((src / name).read_text(encoding='utf-8'), encoding='utf-8')
+            p = subprocess.run([sys.executable, str(Path(d) / 'code_standard.py'), '--test'],
+                               capture_output=True, text=True, check=False)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertIn('SKIP', p.stdout)
 
 
 if __name__ == '__main__':

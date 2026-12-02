@@ -119,7 +119,6 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".github/workflows/branch-cleanup.yml",
     ".github/workflows/check.yml",
     ".github/workflows/review-record.yml",
-    ".pylintrc",
     "GEMINI.md",
     "docs/brand/fulcrum.css",
     "docs/brand/fulcrum.json",
@@ -194,6 +193,7 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
     ".claude/skills/ui-verify/SKILL.md",
     ".claude/skills/ui-verify/measure.mjs",
     ".github/workflows/pii-guard.yml",
+    ".pylintrc",
     "scripts/fulcrum_tokens.py",  # renamed to fulcrum_palette.py in 11.0.0
     "scripts/pii_guard.py",
     "scripts/pii_guard_hook.py",
@@ -421,7 +421,7 @@ def report_leftovers(root, tier, advanced, moved, kit_only=()):
               "them into .check and .check.state.json; the lines of .check stay as they are).")
 
 
-def write_files(base, root, new, changed, kit_files):
+def write_files(base, root, new, changed, kit_files, mode=None):
     """Write the changed files (with the baseline's file mode for scripts); stop when the project is not committed.
 
     Args:
@@ -430,6 +430,7 @@ def write_files(base, root, new, changed, kit_files):
         new: a dict of project path to the synced text.
         changed: the paths to write.
         kit_files: the paths the kit lock covers (sync_baseline.COPY_FILES).
+        mode: optional delivery mode override ("cached" or "vendored").
     """
     if git("status", "--porcelain", cwd=root):
         die("the project has uncommitted changes; commit them first")
@@ -439,11 +440,11 @@ def write_files(base, root, new, changed, kit_files):
         path.write_text(new[rel])
         if rel.endswith((".sh", ".py")) or rel.startswith("scripts/git-hooks/") or rel == "scripts/kit":
             shutil.copymode(base / rel, path) if (base / rel).exists() else None
-    version = write_lock(base, root, new, kit_files)
+    version = write_lock(base, root, new, kit_files, mode=mode)
     print(f"Written, with the kit lock {check_lock.LOCK} (kit version {version}). Review with 'git diff', then commit and push.")
 
 
-def write_lock(base, root, files, kit_files, commit=None):
+def write_lock(base, root, files, kit_files, commit=None, mode=None):
     """Write the kit lock of the project for the kit files among `files`; return the kit version.
 
     Args:
@@ -452,6 +453,7 @@ def write_lock(base, root, files, kit_files, commit=None):
         files: the paths a sync wrote or planned.
         kit_files: the paths the kit lock covers (sync_baseline.COPY_FILES).
         commit: the kit commit to record; None: the baseline's HEAD (a sync).
+        mode: optional delivery mode override ("cached" or "vendored").
 
     Returns:
         The kit version that the lock records.
@@ -461,15 +463,15 @@ def write_lock(base, root, files, kit_files, commit=None):
         prev = check_lock.load(root) or {}
     except ValueError:
         prev = {}
-    mode = prev.get("mode")
+    eff_mode = None if mode == "vendored" else (mode or prev.get("mode"))
     skills_mode = prev.get("skills_mode")
     kit_url = kit_config.value("kit_url") or prev.get("kit_url")
     kept = kept_overrides(root)
     data = check_lock.build(root, [r for r in files if r in kit_files and r not in kept], version,
                             commit or baseline_sha(base).split()[0], overrides=kept,
-                            kit_url=kit_url, mode=mode, skills_mode=skills_mode)
+                            kit_url=kit_url, mode=eff_mode, skills_mode=skills_mode)
     data["files"].update(kept)
-    if mode == "cached":
+    if eff_mode == "cached":
         for rel in kit_files:
             if rel.startswith("scripts/") and rel not in data["files"] and (base / rel).is_file():
                 h = check_lock.file_hash(base, rel)
@@ -787,6 +789,8 @@ def parse_args():
     ap.add_argument("--short-name", help="the first part of each session title, for example RADE (default: the project's "
                     "- Short name: line, else the first word of the project name)")
     ap.add_argument("--tier", choices=TIERS, help="kit tier (default: the project's - Tier: line, else full)")
+    ap.add_argument("--mode", choices=("vendored", "cached"),
+                    help="kit script delivery mode (default: keep existing .check.lock mode)")
     ap.add_argument("--set-tier", choices=TIERS, help="bootstrap only: apply the tier to this repo in place")
     ap.add_argument("--lock-here", action="store_true", help="bootstrap only: write the kit lock for this repo as it is")
     ap.add_argument("--kit-commit", help="with --lock-here: the kit commit these files came from (default: the branch "
@@ -869,11 +873,12 @@ def planned_files(base, root, args):
         prev_lock = {}
     if prev_lock.get("skills_mode") == "plugin":
         copy_files = [f for f in copy_files if not f.startswith(".claude/skills/")]
-    cached_mode = prev_lock.get("mode") == "cached"
+    eff_mode = None if args.mode == "vendored" else (args.mode or prev_lock.get("mode"))
+    cached_mode = eff_mode == "cached"
     tracked_scripts = set()
     if cached_mode:
         tracked_scripts = set(git("ls-files", "-z", "--", "scripts/", cwd=root).split("\0"))
-        tracked_scripts.update({"scripts/kit", "scripts/check.sh"})
+        tracked_scripts.update({"scripts/kit", "scripts/check.sh", "scripts/git-hooks/pre-push"})
     new = {}
     new["AGENTS.md"] = build_agents((base / "AGENTS.md").read_text(), proj_text, args, owner, tier, is_dod=is_dod_repo(root))
     claude = root / "CLAUDE.md"
@@ -919,7 +924,7 @@ def main():
         set_tier(root, args.set_tier)
         return
     if args.lock_here:  # bootstrap: this clone of the kit becomes a project; lock its kit files as they are now
-        write_lock(root, root, COPY_FILES, COPY_FILES, kit_commit_here(root, args.kit_commit))
+        write_lock(root, root, COPY_FILES, COPY_FILES, kit_commit_here(root, args.kit_commit), mode=args.mode)
         return
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -946,13 +951,13 @@ def main():
         if not changed:
             print("No changes: the project already matches the baseline.")
             if args.apply:
-                write_lock(base, root, new, COPY_FILES)
+                write_lock(base, root, new, COPY_FILES, mode=args.mode)
             return
         print(f"\n{len(changed)} file(s) to change: {', '.join(changed)}")
         if not args.apply:
             print("Dry run: nothing written. Run again with --apply to write.")
             return
-        write_files(base, root, new, changed, COPY_FILES)
+        write_files(base, root, new, changed, COPY_FILES, mode=args.mode)
 
 
 if __name__ == "__main__":

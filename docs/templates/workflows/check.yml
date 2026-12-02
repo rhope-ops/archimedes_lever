@@ -3,6 +3,16 @@ on: [pull_request, workflow_dispatch]
 permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  checks:
+  run-checks:
     uses: rhope-ops/archimedes_lever/.github/workflows/reusable-check.yml@<KIT_COMMIT>
-    secrets: inherit
+    secrets:
+      PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
+      CHECK_TERMS: ${{ secrets.CHECK_TERMS }}
+  checks:
+    needs: run-checks
+    if: ${{ always() && needs.run-checks.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify reusable checks passed
+        run: test "${{ needs.run-checks.result }}" = "success"

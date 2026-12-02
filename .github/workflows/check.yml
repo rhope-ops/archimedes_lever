@@ -27,11 +27,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install the linters
-        run: pip install ruff==0.17.6 pylint==4.1.4 shellcheck-py==0.9.0.6
+        run: pip install ruff==0.17.6 shellcheck-py==0.9.0.6
       - name: Kit package (package mode only; else it prints "not used")
         run: scripts/check.sh --kit-install
       - name: Repo checks (self-tests, project log in the full tier, project tests)
         run: scripts/check.sh
+      - name: Prepare trusted content-check scripts (from PR base)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          ref="${BASE_SHA:-HEAD}"
+          kitdir="$RUNNER_TEMP/trusted-kit"
+          rm -rf "$kitdir" && mkdir -p "$kitdir"
+          git archive "$ref" scripts/check_content.py scripts/check_content_scan.py scripts/check_settings.py | tar -xf - -C "$kitdir"
       - name: Content check of files and commits
         env:
           # Word lists, one entry per line. Set them in Settings > Secrets and variables > Actions.
@@ -39,15 +48,14 @@ jobs:
           CHECK_TERMS: ${{ secrets.CHECK_TERMS }}                # the Administrator's own blocked terms; optional
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          # The settings file (.check) comes from the PR base, so a PR cannot switch the check off or widen its allow list.
-          # The scripts run from the PR head: a PR that edits scripts/check_content*.py or scripts/check.sh needs a review by hand.
+          # Both .check settings and the content-check scripts come from the PR base, so a PR cannot tamper with them while secrets are in env.
           ref="${BASE_SHA:-HEAD}"
           if ! git cat-file -e "$ref:.check" 2>/dev/null && ! git cat-file -e "$ref:.pii-guard" 2>/dev/null; then echo "no .check file on $ref: content check not enabled"; exit 0; fi
           # No secret (not added, or a fork or Dependabot PR) = the check fails: names must be checked (kit default, 2026-11-11), unless the base .check has "denylist: warn" (starter tier): then check_content.py only warns.
           # A private repo never gets here on a pull request (the job's "if"; the Administrator, 2026-11-18): its gate is the
           # local full lane and the pre-push hook. A manual run scans everything.
           if [ -n "$BASE_SHA" ]; then
-            python3 scripts/check_content.py --require-denylist --all --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
+            python3 "$RUNNER_TEMP/trusted-kit/scripts/check_content.py" --require-denylist --all --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
           else
-            python3 scripts/check_content.py --require-denylist --all
+            python3 "$RUNNER_TEMP/trusted-kit/scripts/check_content.py" --require-denylist --all
           fi

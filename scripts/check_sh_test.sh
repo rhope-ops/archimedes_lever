@@ -94,23 +94,23 @@ g add -A; g commit -q -m "a large baseline"; g update-ref refs/remotes/origin/ma
 rm "$t/r/.check.state.json"
 ok "a large baseline on the default branch, state file deleted: the code standard runs" "$(c | grep -c '^PASS  code standard$')" 1
 g checkout -q .check.state.json; g update-ref -d refs/remotes/origin/main
-# The Python lint (ruff and pylint): no config files, no step; with them and a linter missing, a SKIP line that names the install, never a silent pass.
-# The PATH of the case puts, in place of each folder that holds ruff, pylint, shellcheck, bandit or gitleaks, a folder of links to its
+# The Python lint (ruff): no config file, no step; with it and ruff missing, a SKIP line that names the install, never a silent pass.
+# The PATH of the case puts, in place of each folder that holds ruff, shellcheck, bandit or gitleaks, a folder of links to its
 # other programs (a runner can have shellcheck in /usr/bin, next to bash and git).
 nolint=""; i=0
 while IFS= read -r d; do
-  if [ -x "$d/ruff" ] || [ -x "$d/pylint" ] || [ -x "$d/shellcheck" ] || [ -x "$d/bandit" ] || [ -x "$d/gitleaks" ]; then
+  if [ -x "$d/ruff" ] || [ -x "$d/shellcheck" ] || [ -x "$d/bandit" ] || [ -x "$d/gitleaks" ]; then
     i=$((i+1)); mkdir -p "$t/nolint/$i"
-    for f in "$d"/*; do case "${f##*/}" in ruff|pylint|shellcheck|bandit|gitleaks) ;; *) [ -x "$f" ] && ln -s "$f" "$t/nolint/$i/";; esac; done
+    for f in "$d"/*; do case "${f##*/}" in ruff|shellcheck|bandit|gitleaks) ;; *) [ -x "$f" ] && ln -s "$f" "$t/nolint/$i/";; esac; done
     d="$t/nolint/$i"
   fi
   nolint+="${nolint:+:}$d"
 done < <(tr ':' '\n' <<<"$PATH")
-ok "no ruff.toml and .pylintrc: no Python lint step" "$(c | grep -c 'python lint')" 0
-touch "$t/r/ruff.toml" "$t/r/.pylintrc"
+ok "no ruff.toml: no Python lint step" "$(c | grep -c 'python lint')" 0
+touch "$t/r/ruff.toml"
 ok "a missing linter is a SKIP line that names the install" \
-  "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  python lint (ruff or pylint is missing: pip install ruff==0.17.6 pylint==4.1.4)$')" 1
-rm "$t/r/ruff.toml" "$t/r/.pylintrc"
+  "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  python lint (ruff is missing: pip install ruff==0.17.6)$')" 1
+rm "$t/r/ruff.toml"
 # The shell lint: a missing tool is a SKIP line that names the install; findings are WARN lines and the step passes.
 ok "a missing shellcheck is a SKIP line that names the install" \
   "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  shellcheck (shellcheck is missing: pip install shellcheck-py==0.9.0.6)$')" 1
@@ -173,14 +173,14 @@ echo "# changed" >> "$t/r/scripts/check_content_scan.py"
 ok "fast lane: a change to the kit file it extends runs it" "$(c --fast | grep -c '^PASS  check_content_local self-test')" 1
 printf '%s\n' 'import sys' 'if "--test" in sys.argv:' '    raise SystemExit(1)' > "$t/r/scripts/check_content_local.py"
 c >/dev/null; ok "a failing self-test of an extension file fails the run" "$?" 1
-# Package mode (scripts/kit_package.py): a lock-listed script that git does not track needs the installed package.
-printf '%s\n' '{"commit": "c0ffee", "kit_url": "https://example.invalid/kit", "files": {"scripts/gone.py": "x"}}' > "$t/r/.check.lock"
+# Package mode (scripts/kit_package.py): enabled only when .check.lock explicitly sets "mode": "cached".
+printf '%s\n' '{"mode": "cached", "commit": "c0ffee", "kit_url": "https://example.invalid/kit", "files": {"scripts/gone.py": "x"}}' > "$t/r/.check.lock"
 nopkg="$t/nopkg:$(dirname "$(command -v python3)"):$(dirname "$(command -v git)"):/usr/bin:/bin"  # a PATH with no archimedes-kit
 out="$(cd "$t/r" && PATH="$nopkg" bash scripts/check.sh 2>&1)"
 ok "package mode with no package fails and names the install" "$(printf '%s\n' "$out" | grep -c -e '^FAIL  kit package' -e 'install: scripts/check.sh --kit-install')" 2
-printf '%s\n' '{"commit": "c0ffee"}' > "$t/r/.check.lock"
-ok "a lock with no file list fails the package step, never skips it" "$(cd "$t/r" && PATH="$nopkg" bash scripts/check.sh 2>&1 | grep -c '^FAIL  kit package')" 1
-printf '%s\n' '{"commit": "c0ffee", "kit_url": "https://example.invalid/kit", "files": {"scripts/gone.py": "x"}}' > "$t/r/.check.lock"
+printf '%s\n' '{"mode": "cached", "commit": "c0ffee"}' > "$t/r/.check.lock"
+ok "a cached lock with no file list fails the package step, never skips it" "$(cd "$t/r" && PATH="$nopkg" bash scripts/check.sh 2>&1 | grep -c '^FAIL  kit package')" 1
+printf '%s\n' '{"mode": "cached", "commit": "c0ffee", "kit_url": "https://example.invalid/kit", "files": {"scripts/gone.py": "x"}}' > "$t/r/.check.lock"
 mkdir -p "$t/pkgbin"; printf '#!/bin/sh\necho "KIT PACKAGE PASS: $*"\n' > "$t/pkgbin/archimedes-kit"; chmod +x "$t/pkgbin/archimedes-kit"
 ok "package mode runs the package's verify" "$(cd "$t/r" && PATH="$t/pkgbin:$PATH" bash scripts/check.sh 2>&1 | grep -c '^PASS  kit package')" 1
 # --kit-install under PEP 668: a fake python3 whose pip refuses the system Python (or fails with $PIPERR).
@@ -204,10 +204,17 @@ ok "the package step finds the package module with no archimedes-kit command" \
 rm -rf "$t/pip.log" "$t/kitcache/c0ffee"
 out="$(cd "$t/r" && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" bash scripts/check.sh --kit-install 2>&1; echo "rc=$?")"
 ok "--kit-install: another pip error fails, shows it and makes no retry" "$(printf '%s\n' "$out" | grep -c -e '^error: no network$' -e '^rc=1$')$(grep -c -- '--break-system-packages' "$t/pip.log")" 20
+# B1 regression: vendored .check.lock (no "mode": "cached") with missing tracked script must NOT trigger kit package or --kit-install.
+printf '%s\n' '{"commit": "c0ffee", "kit_url": "https://example.invalid/kit", "files": {"scripts/gone.py": "x"}}' > "$t/r/.check.lock"
+ok "vendored lock with missing script does not trigger kit package" "$(c | grep -c 'kit package')" 0
+ok "vendored lock with missing script: --kit-install does nothing and creates no file" \
+  "$(c --kit-install; echo "rc=$?"; [ ! -e "$t/r/scripts/gone.py" ] && echo missing)" 'KIT PACKAGE: not used (.check.lock does not set "mode": "cached")
+rc=0
+missing'
 g add -f .check.lock; printf 'x\n' > "$t/r/scripts/gone.py"; g add -f scripts/gone.py
-ok "with each locked script tracked there is no package step" "$(c | grep -c 'kit package')" 0
-ok "with each locked script tracked --kit-install does nothing" "$(c --kit-install; echo "rc=$?")" "KIT PACKAGE: not used (each kit script in .check.lock is tracked)
-rc=0"
+ok "with vendored lock and tracked script there is no package step" "$(c | grep -c 'kit package')" 0
+ok "with vendored lock and tracked script --kit-install does nothing" "$(c --kit-install; echo "rc=$?")" 'KIT PACKAGE: not used (.check.lock does not set "mode": "cached")
+rc=0'
 # T6 gate regression (F01): check.sh must run log_check.py --decisions and fail on an unquoted DECISIONS.md row.
 rm -f "$t/r/scripts/check_content_local.py" "$t/r/.check.lock"
 cp "$here/log_check.py" "$t/r/scripts/log_check.py"

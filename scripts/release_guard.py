@@ -20,7 +20,9 @@ Writes: nothing (the self-test: temporary folders).
 Credentials: none.
 """
 import argparse
+import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -28,6 +30,9 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NOTES = "docs/changes"
 GUARDED = ("KIT_VERSION", "docs/CHANGELOG.md")
+LEVEL_RANK = {"PATCH": 1, "MINOR": 2, "MAJOR": 3}
+SYNCED_PREFIXES = ("scripts/", "docs/brand/", ".claude/")
+SYNCED_EXACT = frozenset({"AGENTS.md", "GEMINI.md"})
 
 
 def git(root, *args):
@@ -40,6 +45,98 @@ def is_note(rel):
     """True for a change note path: docs/changes/<name>.md, not the folder's README.md."""
     p = pathlib.PurePosixPath(rel)
     return str(p.parent) == NOTES and p.suffix == ".md" and p.name != "README.md"
+
+
+def _semver(text):
+    """Parse a strict MAJOR.MINOR.PATCH version string into a 3-tuple, or None."""
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", (text or "").strip())
+    return tuple(int(g) for g in m.groups()) if m else None
+
+
+def _is_synced_kit(rel):
+    """True when rel is a synced kit file whose non-release edits require a docs/changes/ note."""
+    if rel in SYNCED_EXACT or rel.startswith(SYNCED_PREFIXES):
+        return True
+    return rel.startswith(".github/workflows/reusable-") and rel.endswith(".yml")
+
+
+def _highest_note_level(root, base, deleted):
+    """Return the highest semver bump level (MAJOR > MINOR > PATCH) declared in deleted notes.
+
+    Args:
+        root: the repo folder (a Path).
+        base: the merge-base commit hash.
+        deleted: list of deleted note paths relative to root.
+
+    Returns:
+        One of "MAJOR", "MINOR", or "PATCH".
+    """
+    best = "PATCH"
+    for rel in deleted:
+        body = git(root, "show", f"{base}:{rel}")
+        m = re.search(r"\b(MAJOR|MINOR|PATCH)\b", body)
+        if m and LEVEL_RANK[m.group(1)] > LEVEL_RANK[best]:
+            best = m.group(1)
+    return best
+
+
+def _bump_ok(old_v, new_v, level):
+    """True when new_v is strictly greater than old_v and satisfies the required semver level."""
+    if new_v <= old_v:
+        return False
+    if level == "MAJOR":
+        return new_v[0] > old_v[0]
+    if level == "MINOR":
+        return new_v[0] > old_v[0] or (new_v[0] == old_v[0] and new_v[1] > old_v[1])
+    return True
+
+
+def _check_release(root, base, changed, touched):
+    """Validate a release diff touching KIT_VERSION and/or docs/CHANGELOG.md.
+
+    Args:
+        root: the repo folder (a Path).
+        base: the merge-base commit hash.
+        changed: dict mapping changed repo-relative path to git status letter.
+        touched: list of GUARDED paths present in changed.
+
+    Returns:
+        A list of finding strings (empty on pass).
+    """
+    deleted = [r for r, s in changed.items() if s == "D" and is_note(r)]
+    left = sorted(str(p.relative_to(root).as_posix()) for p in (root / NOTES).glob("*.md")
+                  if is_note(p.relative_to(root).as_posix()))
+    out = []
+    if not deleted:
+        out.append(f"{', '.join(touched)} changed, but no note in {NOTES}/ is deleted: only a release changes them; add a note "
+                   f"in {NOTES}/ instead (deliver skill \"Change notes\")")
+        return out
+    if left:
+        out.append(f"release: {len(left)} note(s) left in {NOTES}/ ({', '.join(left)}): a release collects and deletes every note")
+    missing = [g for g in GUARDED if g not in touched]
+    if missing:
+        out.append(f"release: {', '.join(missing)} must be updated together with {', '.join(touched)}")
+    new_text = (root / "KIT_VERSION").read_text(encoding="utf-8").strip() if (root / "KIT_VERSION").is_file() else ""
+    old_text = git(root, "show", f"{base}:KIT_VERSION")
+    old_v, new_v = _semver(old_text), _semver(new_text)
+    if not old_v or not new_v:
+        out.append(f"release: invalid semver in KIT_VERSION (base={old_text!r}, new={new_text!r})")
+    else:
+        need = _highest_note_level(root, base, deleted)
+        if not _bump_ok(old_v, new_v, need):
+            out.append(f"release: KIT_VERSION {old_text} -> {new_text} does not satisfy highest deleted note level {need}")
+    cl = (root / "docs/CHANGELOG.md").read_text(encoding="utf-8") if (root / "docs/CHANGELOG.md").is_file() else ""
+    if new_text and not re.search(rf"(?m)^\|\s*{re.escape(new_text)}\s*\|", cl):
+        out.append(f"release: docs/CHANGELOG.md has no `| {new_text} |` row")
+    tc_path = root / "toolchain.json"
+    if tc_path.is_file() and new_text:
+        try:
+            tc_ver = json.loads(tc_path.read_text(encoding="utf-8")).get("kit_version")
+        except (OSError, ValueError):
+            tc_ver = None
+        if tc_ver != new_text:
+            out.append(f"release: toolchain.json kit_version ({tc_ver!r}) does not match KIT_VERSION ({new_text!r})")
+    return out
 
 
 def findings(root, base_ref="origin/main"):
@@ -66,17 +163,17 @@ def findings(root, base_ref="origin/main"):
         status, _, rel = line.partition("\t")
         changed[rel] = status[:1]
     touched = [g for g in GUARDED if g in changed]
-    if not touched:
+    if touched:
+        return None, _check_release(root, base, changed, touched)
+    synced = [r for r in changed if _is_synced_kit(r)]
+    if not synced:
         return None, []
-    deleted = [r for r, s in changed.items() if s == "D" and is_note(r)]
-    left = sorted(str(p.relative_to(root).as_posix()) for p in (root / NOTES).glob("*.md") if is_note(p.relative_to(root).as_posix()))
-    out = []
-    if not deleted:
-        out.append(f"{', '.join(touched)} changed, but no note in {NOTES}/ is deleted: only a release changes them; add a note "
-                   f"in {NOTES}/ instead (deliver skill \"Change notes\")")
-    elif left:
-        out.append(f"release: {len(left)} note(s) left in {NOTES}/ ({', '.join(left)}): a release collects and deletes every note")
-    return None, out
+    note_changed = any(s in ("A", "M") and is_note(r) for r, s in changed.items())
+    untracked = git(root, "ls-files", "--others", "--exclude-standard", "--", NOTES).splitlines()
+    if note_changed or any(is_note(u) for u in untracked):
+        return None, []
+    return None, [f"synced kit file(s) changed without a note in {NOTES}/ ({', '.join(sorted(synced)[:3])}): "
+                  f"add a note in {NOTES}/ (deliver skill \"Change notes\")"]
 
 
 def main(argv=None):
@@ -105,7 +202,7 @@ def main(argv=None):
 
 
 def _test_repo(tmp):
-    """Make a git repo in tmp with a note folder, KIT_VERSION and CHANGELOG, and origin/main at its first commit.
+    """Make a git repo in tmp with a note folder, KIT_VERSION, CHANGELOG, toolchain.json, and origin/main.
 
     Args:
         tmp: an empty temporary folder.
@@ -120,6 +217,7 @@ def _test_repo(tmp):
     (root / NOTES / "README.md").write_text("format\n")
     (root / "KIT_VERSION").write_text("1.0.0\n")
     (root / "docs/CHANGELOG.md").write_text("| 1.0.0 | first |\n")
+    (root / "toolchain.json").write_text(json.dumps({"kit_version": "1.0.0"}) + "\n")
     _test_commit(root)
     git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
     return root
@@ -134,7 +232,9 @@ def _test_commit(root, write=(), delete=()):
         delete: paths to delete.
     """
     for rel, text in write:
-        (root / rel).write_text(text)
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
     for rel in delete:
         (root / rel).unlink()
     git(root, "add", "-A")
@@ -157,9 +257,9 @@ def _test_case(steps):
         return None if skip else len(found)
 
 
-def _two_notes_on_main(r):
+def _two_notes_on_main(r, first_level="MINOR"):
     """Commit two notes and move origin/main to them (the state before a release)."""
-    _test_commit(r, write=[(f"{NOTES}/a.md", "MINOR\nx\n"), (f"{NOTES}/b.md", "PATCH\ny\n")])
+    _test_commit(r, write=[(f"{NOTES}/a.md", f"{first_level}\nx\n"), (f"{NOTES}/b.md", "PATCH\ny\n")])
     git(r, "update-ref", "refs/remotes/origin/main", "HEAD")
 
 
@@ -175,14 +275,27 @@ def selftest():
     Returns:
         0 and the line RELEASE GUARD TEST PASS when every case gives the expected result, else 1.
     """
-    release = [("KIT_VERSION", "1.1.0\n"), ("docs/CHANGELOG.md", "| 1.1.0 | x, y |\n| 1.0.0 | first |\n")]
+    rel_ok = [("KIT_VERSION", "1.1.0\n"), ("docs/CHANGELOG.md", "| 1.1.0 | x, y |\n| 1.0.0 | first |\n"),
+              ("toolchain.json", json.dumps({"kit_version": "1.1.0"}) + "\n")]
+    rel_major = [("KIT_VERSION", "2.0.0\n"), ("docs/CHANGELOG.md", "| 2.0.0 | x, y |\n| 1.0.0 | first |\n"),
+                 ("toolchain.json", json.dumps({"kit_version": "2.0.0"}) + "\n")]
     cases = [
         ("note only", lambda r: _test_commit(r, write=[(f"{NOTES}/a.md", "MINOR\nx\n")]), 0),
+        ("synced kit edit with note", lambda r: _test_commit(r, write=[("scripts/x.py", "# ok\n"), (f"{NOTES}/a.md", "PATCH\nx\n")]), 0),
+        ("synced kit edit without note", lambda r: _test_commit(r, write=[("scripts/x.py", "# ok\n")]), 1),
         ("bump with no release", lambda r: _test_commit(r, write=[("KIT_VERSION", "2.0.0\n"), (f"{NOTES}/a.md", "MINOR\nx\n")]), 1),
         ("full release", lambda r: (_two_notes_on_main(r),
-                                    _test_commit(r, write=release, delete=[f"{NOTES}/a.md", f"{NOTES}/b.md"])), 0),
+                                    _test_commit(r, write=rel_ok, delete=[f"{NOTES}/a.md", f"{NOTES}/b.md"])), 0),
         ("release leaves a note", lambda r: (_two_notes_on_main(r),
-                                             _test_commit(r, write=release[1:], delete=[f"{NOTES}/a.md"])), 1),
+                                             _test_commit(r, write=rel_ok, delete=[f"{NOTES}/a.md"])), 1),
+        ("release misses CHANGELOG", lambda r: (_two_notes_on_main(r),
+                                                _test_commit(r, write=[rel_ok[0], rel_ok[2]], delete=[f"{NOTES}/a.md", f"{NOTES}/b.md"])), 2),
+        ("release wrong semver for MAJOR", lambda r: (_two_notes_on_main(r, "MAJOR"),
+                                                      _test_commit(r, write=rel_ok, delete=[f"{NOTES}/a.md", f"{NOTES}/b.md"])), 1),
+        ("release valid MAJOR", lambda r: (_two_notes_on_main(r, "MAJOR"),
+                                           _test_commit(r, write=rel_major, delete=[f"{NOTES}/a.md", f"{NOTES}/b.md"])), 0),
+        ("release stale toolchain.json", lambda r: (_two_notes_on_main(r),
+                                                    _test_commit(r, write=rel_ok[:2], delete=[f"{NOTES}/a.md", f"{NOTES}/b.md"])), 1),
         ("no notes folder", _no_notes_folder, None),
         ("no merge base", lambda r: git(r, "update-ref", "-d", "refs/remotes/origin/main"), 1),
     ]

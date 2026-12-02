@@ -75,9 +75,12 @@ def git(root, *args):
 def package_files(root):
     """(lock commit, the lock's scripts/ files that git does not track): the files the package provides here."""
     lock = json.loads((root / ".check.lock").read_text(encoding="utf-8"))
+    commit = str(lock.get("commit", ""))
+    if lock.get("mode") != "cached":
+        return commit, []
     want = sorted(k for k in lock["files"] if k.startswith("scripts/"))
     tracked = set(git(root, "ls-files", "-z", "--", *want).split("\0")) if want else set()
-    return str(lock.get("commit", "")), [k for k in want if k not in tracked]
+    return commit, [k for k in want if k not in tracked]
 
 
 def installed():
@@ -161,6 +164,12 @@ def self_test():
         (root / ".check.lock").write_text(json.dumps(lock))
         subprocess.run(["git", "init", "-q", str(root)], check=True)
         git(root, "add", "scripts/hook.sh", ".check.lock")
+        lines, bad = run(root, pkg, "c0ffee", None, write=False)
+        ok("a vendored lock without mode=cached returns not-used even when a locked script is absent",
+           not bad and "not used" in lines[0])
+        lock["mode"] = "cached"
+        (root / ".check.lock").write_text(json.dumps(lock))
+        git(root, "add", ".check.lock")
         lines, bad = run(root, pkg, "c0ffee", None, write=False)
         ok("a missing untracked file fails and names the install", bad and "missing: scripts/a.py (run: archimedes-kit --install)" in lines[0])
         lines, bad = run(root, pkg, "beef", "https://example.invalid/kit", write=True)

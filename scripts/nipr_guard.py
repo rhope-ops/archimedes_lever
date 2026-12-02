@@ -10,7 +10,8 @@ shell scripts, workflows, and generated paste bundles:
   3. Zero .ps1 script execution or staging under %TEMP% (GetTempPath / $env:TEMP).
   4. Zero hardcoded tenant/OneDrive paths ('OneDrive - United States Air Force',
      or non-placeholder https://<tenant>.example/sites/<name> in code).
-  5. Zero Invoke-Expression (iex), [ScriptBlock]::Create, or TLS downgrade
+  5. Zero Invoke-Expression (iex), [ScriptBlock]::Create, -EncodedCommand,
+     base64-encoded .ps1/.psm1 paste embeds, or TLS downgrade
      (-bor 3072, Ssl3, Tls11).
   6. Mandatory security-reviewer comment block directly above any
      -WindowStyle Hidden or WScript.Shell .lnk creation explaining its benign
@@ -110,11 +111,19 @@ RE_HARDCODED_ONEDRIVE = re.compile(r"(?i)OneDrive\s*-\s*United\s+States\s+Air\s+
 RE_HARDCODED_SITE = re.compile(r"(?i)https://usaf\.dps\.mil/(?:sites|teams)/([A-Za-z0-9._-]+)")
 PLACEHOLDER_SITE_SLUGS = {"example", "sample", "test-site", "your-site", "team-site", "demo"}
 
-# Invariant 5: Dynamic code execution & TLS downgrade
+# Invariant 5: Dynamic code execution, encoded commands, base64 PS paste embeds & TLS downgrade
 RE_IEX = re.compile(r"(?i)(?:\bInvoke-Expression\b|(?<![\w$-])iex(?:\s+|\())")
 RE_SB_CREATE = re.compile(r"(?i)\[ScriptBlock\]::Create\s*\(")
 RE_TLS_DOWNGRADE = re.compile(
     r"(?i)(?:-bor\s*3072\b|SecurityProtocolType\]::(?:Ssl3|Tls11)\b)"
+)
+RE_ENCODED_CMD = re.compile(
+    r"(?i)(?:(?<![A-Za-z0-9_-])-(?:Encoded(?:Command|Comman|Comma|Comm|Com|Co|C)?|Encode|Enc|EC)\b"
+    r"|\b(?:powershell|pwsh)(?:\.exe)?\b[^\r\n]*\s-e\s+[A-Za-z0-9+/=]{16,})"
+)
+RE_BASE64_PS_EMBED = re.compile(
+    r"(?i)(?:Name\s*=\s*['\"][^'\"]*\.(?:ps1|psm1)['\"][^\r\n]*Kind\s*=\s*['\"]base64['\"]"
+    r"|Kind\s*=\s*['\"]base64['\"][^\r\n]*Name\s*=\s*['\"][^'\"]*\.(?:ps1|psm1)['\"])"
 )
 
 # Invariant 6: -WindowStyle Hidden & WScript.Shell .lnk creation
@@ -205,6 +214,10 @@ def _check_ps_invariants(
         findings.append(f"{rel_path}:{lineno}: NIPR-5 Invoke-Expression / [ScriptBlock]::Create forbidden")
     if RE_TLS_DOWNGRADE.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-5 TLS 1.0/1.1 downgrade (-bor 3072 / Ssl3 / Tls11) forbidden")
+    if RE_BASE64_PS_EMBED.search(line):
+        findings.append(
+            f"{rel_path}:{lineno}: NIPR-5 base64-encoded .ps1/.psm1 paste embed forbidden (use Kind = 'text')"
+        )
     if suffix in {".ps1", ".psm1"} and RE_HIDDEN_OR_LNK.search(line):
         if not has_reviewer_comment_above(lines, idx):
             findings.append(
@@ -242,6 +255,8 @@ def scan_text(rel_path: str, text: str) -> list[str]:
             findings.append(f"{rel_path}:{lineno}: NIPR-1 -ExecutionPolicy Bypass/Unrestricted forbidden")
         if is_test:
             continue
+        if RE_ENCODED_CMD.search(line):
+            findings.append(f"{rel_path}:{lineno}: NIPR-5 -EncodedCommand forbidden")
         if suffix in {".ps1", ".psm1", ".txt"} and RE_UNBLOCK.search(line):
             findings.append(f"{rel_path}:{lineno}: NIPR-1 Unblock-File / Zone.Identifier removal forbidden")
         # Invariant 4: hardcoded OneDrive / tenant paths
@@ -352,6 +367,40 @@ def _pinvoke_test_cases() -> list[tuple[str, str, str, str]]:
     ]
 
 
+def _encoded_code_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build NIPR-5 encoded-command and base64 PowerShell paste-embed test cases.
+
+    Args:
+        None.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    enc_full = "powershell.exe -Encoded" + "Command JABhAD0AMQA="
+    enc_short = "powershell.exe -E" + "nc JABhAD0AMQA="
+    enc_ec = "pwsh -E" + "C JABhAD0AMQA="
+    enc_e = "powershell.exe -NoProfile -" + "e JABhAD0AMQAwADAAMAAwAA=="
+    b64_kind = "Kind = 'ba" + "se64'"
+    psm1_b64 = "$files += @{ Dir = 'src'; Name = 'Foo.psm1'; " + b64_kind + "; Sha = '0123456789ab' }"
+    ps1_b64 = "$files += @{ " + b64_kind + "; Dir = 'src'; Name = 'Run.ps1'; Sha = '0123456789ab' }"
+    zip_b64 = "$files += @{ Dir = 'flow'; Name = '90161Z-T24-full-flows-r6.zip'; " + b64_kind + " }"
+    psm1_txt = "$files += @{ Dir = 'src'; Name = 'Foo.psm1'; Kind = 'text'; Sha = '0123456789ab' }"
+    area52_ok = "$url = 'https://org.area52.afnoapps.usaf.mil/sites/example'"
+    return [
+        ("NIPR-5 catches -EncodedCommand in ps1", "engine/run.ps1", enc_full, "NIPR-5"),
+        ("NIPR-5 catches -Enc alias in txt paste", "dist/paste.txt", enc_short, "NIPR-5"),
+        ("NIPR-5 catches -EC alias in workflow", ".github/workflows/ci.yml", enc_ec, "NIPR-5"),
+        ("NIPR-5 catches powershell -e <base64>", "engine/run.ps1", enc_e, "NIPR-5"),
+        ("NIPR-5 allows -Encoding UTF8", "engine/run.ps1", "Get-Content $p -Encoding UTF8", ""),
+        ("NIPR-5 allows grep -e in shell", "scripts/check.sh", "grep -e foo -e bar file.txt", ""),
+        ("NIPR-5 catches Kind='base64' on .psm1 in txt paste", "dist/paste.txt", psm1_b64, "NIPR-5"),
+        ("NIPR-5 catches Kind='base64' on .ps1 in txt paste", "dist/paste.txt", ps1_b64, "NIPR-5"),
+        ("NIPR-5 allows Kind='base64' on .zip flow embed in txt paste", "dist/paste.txt", zip_b64, ""),
+        ("NIPR-5 allows Kind='text' on .psm1 in txt paste", "dist/paste.txt", psm1_txt, ""),
+        ("NIPR-5 allows .area52. untouched", "engine/net.ps1", area52_ok, ""),
+    ]
+
+
 def _test_cases() -> list[tuple[str, str, str, str]]:
     """Build unit test cases for all 7 DEC-NIPR invariants.
 
@@ -379,7 +428,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     zone_bad = "Remove-Item -Path ($scriptPath + ':Zone." + "Identifier') -Force"
     zone_read_ok = "Get-Item -Path $scriptPath -Stream 'Zone." + "Identifier' -ErrorAction SilentlyContinue"
 
-    return _pinvoke_test_cases() + [
+    return _pinvoke_test_cases() + _encoded_code_test_cases() + [
         ("NIPR-1 catches Bypass in workflow", ".github/workflows/ci.yml", ep_bad, "NIPR-1"),
         ("NIPR-1 allows defensive env clear", "engine/run.ps1", "Remove-Item Env:PSExecutionPolicyPreference", ""),
         ("NIPR-1 catches Unblock-File in ps1", "engine/run.ps1", unblock_bad, "NIPR-1"),

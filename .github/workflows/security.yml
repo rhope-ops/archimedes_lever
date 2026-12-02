@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 
-# A new push to the same pull request stops the run of the old head (faster-fixes plan, 2026-11-26).
+# Cancel superseded PR runs on new pushes (faster-fixes plan, 2026-11-26).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

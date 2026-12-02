@@ -1,6 +1,6 @@
 ---
 name: rule-change
-description: Use when the Administrator asks to add, change or remove a rule, when a rule or skill change would help, for Suggest in a turn summary, and on a check.sh rule line.
+description: Use when adding/editing/removing a rule or skill, for turn-summary Suggest, or on a check.sh rule finding.
 ---
 
 # Change a rule
