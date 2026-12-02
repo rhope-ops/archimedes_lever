@@ -73,7 +73,14 @@ def git(root, *args):
 
 
 def package_files(root):
-    """(lock commit, the lock's scripts/ files that git does not track): the files the package provides here."""
+    """Return (lock commit, untracked locked scripts/ paths) for package mode.
+
+    Args:
+        root: the project's top folder (a Path).
+
+    Returns:
+        (commit_sha, list_of_untracked_script_paths); ("", []) if the lock is unreadable or non-dict.
+    """
     try:
         lock = json.loads((root / ".check.lock").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -202,15 +209,26 @@ def self_test():
         ok("an edited copy fails", bad and "differs from the package: scripts/a.py" in lines[0])
         git(root, "add", "-f", "scripts/a.py")
         ok("with every kit script tracked the package is not used", run(root, pkg, None, None, write=False)[1] is False)
-        (root / ".check.lock").write_text("{not valid json", encoding="utf-8")
-        ok("malformed .check.lock returns empty without crashing",
-           package_files(root) == ("", []) and run(root, pkg, None, None, write=False)[1] is False)
-        (root / ".check.lock").write_text("[]", encoding="utf-8")
-        ok("non-dict .check.lock returns empty without crashing",
-           package_files(root) == ("", []) and run(root, pkg, None, None, write=False)[1] is False)
+        self_test_bad_lock(root, pkg, ok)
         self_test_cache(d, ok)
     print("KIT PACKAGE TEST " + ("FAIL: " + "; ".join(fails) if fails else "PASS"))
     return 1 if fails else 0
+
+
+def self_test_bad_lock(root, pkg, ok):
+    """Verify malformed and non-dict .check.lock inputs fail closed without crashing.
+
+    Args:
+        root: temporary project Path.
+        pkg: temporary package Path.
+        ok: assertion recorder callable(label, passed).
+    """
+    (root / ".check.lock").write_text("{not valid json", encoding="utf-8")
+    ok("malformed .check.lock returns empty without crashing",
+       package_files(root) == ("", []) and run(root, pkg, None, None, write=False)[1] is False)
+    (root / ".check.lock").write_text("[]", encoding="utf-8")
+    ok("non-dict .check.lock returns empty without crashing",
+       package_files(root) == ("", []) and run(root, pkg, None, None, write=False)[1] is False)
 
 
 def self_test_cache(tmp_dir, ok):
