@@ -544,6 +544,28 @@ def _sweep_test_cases() -> list[tuple[str, str, str, str]]:
          "$p = @{ Type" + "Definition = $src }\n" + at + " @p", "NIPR-2"),
         ("NIPR-2 allows Add-Type -AssemblyName continued by a backtick", "engine/ui.ps1",
          at + " `\n    -AssemblyName System.Drawing", ""),
+        ("NIPR-5 catches iex on a continued line", "engine/run.ps1", "Write-Output `\n    ($c | " + iex + ")", "NIPR-5"),
+        ("test scope: test_*.ps1 outside tests/ is scanned", "scripts/gov/test_x.ps1", iex + " $a", "NIPR-5"),
+        ("test scope: *.tests.ps1 outside tests/ is scanned", "scripts/gov/Run.tests.ps1", iex + " $a", "NIPR-5"),
+        ("test scope: a fixture under tests/ is skipped", "tests/Run-Tests.ps1", iex + " $a", ""),
+        ("NIPR-6 catches a comment that only names a common word", "engine/run.ps1",
+         "# show console text\n" + hidden, "NIPR-6"),
+        ("NIPR-6 catches a marker with no reason", "engine/run.ps1", "# SECURITY-" + "REVIEWER:\n" + hidden, "NIPR-6"),
+        ("NIPR-6 allows the NIPR-6 reviewer marker with a reason", "engine/run.ps1",
+         "# NIPR-6 " + "reviewer: hides only the console behind the visible GUI\n" + hidden, ""),
+    ]
+
+
+def _review_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build the test cases from the review of the 2026-12-03 sweep (a comment ending in a backtick, TLS forms).
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    iex = "i" + "ex"
+    spt = "[Net.SecurityProtocol" + "Type]"
+    sp = "[Net.ServicePointManager]::SecurityProtocol = "
+    return [
         ("NIPR-5 catches iex after a comment ending in a backtick", "engine/run.ps1", "# x `\n" + iex + " $a", "NIPR-5"),
         ("NIPR-5 catches iex after a code line whose comment ends in a backtick", "engine/run.ps1",
          "$b = 1 # c `\n" + iex + " $a", "NIPR-5"),
@@ -554,15 +576,6 @@ def _sweep_test_cases() -> list[tuple[str, str, str, str]]:
         ("NIPR-5 catches TLS 1.0 as a quoted string", "engine/net.ps1", sp + "'T" + "ls'", "NIPR-5"),
         ("NIPR-5 catches TLS 1.1 as a quoted cast", "engine/net.ps1", sp + spt + "'Tls" + "11'", "NIPR-5"),
         ("NIPR-5 allows a quoted Tls12", "engine/net.ps1", sp + "'Tls12'", ""),
-        ("NIPR-5 catches iex on a continued line", "engine/run.ps1", "Write-Output `\n    ($c | " + iex + ")", "NIPR-5"),
-        ("test scope: test_*.ps1 outside tests/ is scanned", "scripts/gov/test_x.ps1", iex + " $a", "NIPR-5"),
-        ("test scope: *.tests.ps1 outside tests/ is scanned", "scripts/gov/Run.tests.ps1", iex + " $a", "NIPR-5"),
-        ("test scope: a fixture under tests/ is skipped", "tests/Run-Tests.ps1", iex + " $a", ""),
-        ("NIPR-6 catches a comment that only names a common word", "engine/run.ps1",
-         "# show console text\n" + hidden, "NIPR-6"),
-        ("NIPR-6 catches a marker with no reason", "engine/run.ps1", "# SECURITY-" + "REVIEWER:\n" + hidden, "NIPR-6"),
-        ("NIPR-6 allows the NIPR-6 reviewer marker with a reason", "engine/run.ps1",
-         "# NIPR-6 " + "reviewer: hides only the console behind the visible GUI\n" + hidden, ""),
     ]
 
 
@@ -593,7 +606,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     zone_bad = "Remove-Item -Path ($scriptPath + ':Zone." + "Identifier') -Force"
     zone_read_ok = "Get-Item -Path $scriptPath -Stream 'Zone." + "Identifier' -ErrorAction SilentlyContinue"
 
-    return _pinvoke_test_cases() + _encoded_code_test_cases() + _sweep_test_cases() + [
+    return _pinvoke_test_cases() + _encoded_code_test_cases() + _sweep_test_cases() + _review_test_cases() + [
         ("NIPR-1 catches Bypass in workflow", ".github/workflows/ci.yml", ep_bad, "NIPR-1"),
         ("NIPR-1 allows defensive env clear", "engine/run.ps1", "Remove-Item Env:PSExecutionPolicyPreference", ""),
         ("NIPR-1 catches Unblock-File in ps1", "engine/run.ps1", unblock_bad, "NIPR-1"),
