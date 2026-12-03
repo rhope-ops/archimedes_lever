@@ -10,7 +10,8 @@
       "Bash(git branch --show-current)",
       "Bash(scripts/check.sh*)",
       "Bash(bash scripts/check.sh*)",
-      "Bash(bash scripts/session_checkin.sh*)",
+      "Bash(bash scripts/session_checkin.sh)",
+      "Bash(bash scripts/session_checkin.sh *)",
       "Bash(python3 scripts/check_content.py*)",
       "Bash(python3 scripts/bloat_check.py*)",
       "Bash(python3 scripts/drift.py*)",
@@ -70,7 +71,8 @@
       "Read(./**/*.pem)",
       "Read(./**/*.key)",
       "Read(./**/id_rsa*)",
-      "Read(./**/id_ed25519*)"
+      "Read(./**/id_ed25519*)",
+      "Bash(git *--no-index*)"
     ]
   },
   "hooks": {
