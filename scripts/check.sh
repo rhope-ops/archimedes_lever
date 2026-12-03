@@ -232,7 +232,7 @@ selftest synced_hooks scripts/synced_hooks_test.py scripts/sync_baseline.py scri
 selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py -- python3 scripts/timeline.py --test  # it imports log_check
 [ -f scripts/check_content_test.py ] && selftest check_content scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py \
   -- python3 scripts/check_content.py --test
-# The IMMUTABLE NIPR guard (AGENTS.md "IMMUTABLE NIPR code safety"; DEC-NIPR): its self-test always; its scan where .check has
+# The NIPR guard (AGENTS.md "NIPR code safety"; DEC-NIPR): its self-test always; its scan where .check has
 # `nipr-safe: on` or `dod-security: on`, also through `preset: dod` (below).
 selftest nipr_guard scripts/nipr_guard.py -- python3 scripts/nipr_guard.py --test
 selftest review_record scripts/check_review_record.py -- python3 scripts/check_review_record.py --test
@@ -408,7 +408,7 @@ if [ -f scripts/log_check.py ]; then
   done
 fi
 
-# The IMMUTABLE NIPR guard scan (DEC-NIPR), both lanes, where .check has `nipr-safe: on` or `dod-security: on` (also
+# The NIPR guard scan (DEC-NIPR), both lanes, where .check has `nipr-safe: on` or `dod-security: on` (also
 # through `preset: dod`). The Python readers are the one home of the .check settings; a .check they cannot read runs
 # the guard (fail closed).
 nipr_on() {

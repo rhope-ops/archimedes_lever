@@ -1,12 +1,11 @@
 # Fleet debt: sweep follow-ups 2026-12-03
 
-- Scope: "Rule text" gains the IMMUTABLE clause; `.claude/settings.json` gains 12 Bash deny rules and 2 narrower script allow rules.
+- Scope: the hard rule "NIPR code safety" loses its "IMMUTABLE"/"(cannot be changed)" label; `.claude/settings.json` loses 4 read allow rules and narrows 2 script allow rules.
 - Measured: 2026-12-03, with this branch's scripts.
 
 | Change | Fails today | Fix plan |
 |---|---|---|
-| AGENTS.md hard rule "Rule text": "(an IMMUTABLE line changes only in its scope, with the Administrator's approved text)" | Nothing: text only, no check reads it | Projects take the text at the next kit-update. |
-| `.claude/settings.json` deny rules for secret paths and environment dumps | Nothing: `scripts/check_blocks.py` checks only its own `DENY` list, which does not change; `python3 scripts/check_blocks.py --settings` gives BLOCKS PASS. A wildcard test of the rules blocks 11 of 11 secret-reading commands and lets 9 of 10 normal commands through (the one blocked: `jq -r .env_name`, which fails safe). | Projects take the rules at the next kit-update (`scripts/sync_merge.py`). |
-| `.claude/settings.json` script allow rules with a space before `*` | Nothing: an allow rule fails no check | Same kit-update. |
+| AGENTS.md hard rule "NIPR code safety" (label only; the 7 invariants and `scripts/nipr_guard.py` checks do not change) | Nothing: no check reads the label; `python3 scripts/nipr_guard.py --root <repo>` gives NIPR GUARD PASS in the 9 DoD repos (2026-12-03) | Projects take the text at the next kit-update. |
+| `.claude/settings.json`: 4 read allow rules removed, 2 script allow rules narrowed | Nothing: an allow rule fails no check; `python3 scripts/check_blocks.py --settings` gives BLOCKS PASS. Those reads ask again, as before rhope-ops/archimedes_lever#324. | None. Allow lists are not synced to projects. |
 
-debt-check: 31fd97f9da16
+debt-check: ccdf8a952cec

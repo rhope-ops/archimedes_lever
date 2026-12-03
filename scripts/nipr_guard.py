@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IMMUTABLE NIPR code-safety guard (DEC-NIPR).
+"""NIPR code-safety guard (DEC-NIPR).
 
 Enforces the 7 non-overridable NIPR invariants across PowerShell, Python,
 shell scripts, workflows, and generated paste bundles:
@@ -663,7 +663,7 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         Exit code: 0 on pass or clean scan, 1 on failure or violations.
     """
-    parser = argparse.ArgumentParser(description="IMMUTABLE NIPR code-safety guard (DEC-NIPR)")
+    parser = argparse.ArgumentParser(description="NIPR code-safety guard (DEC-NIPR)")
     parser.add_argument("--test", action="store_true", help="run self-test")
     parser.add_argument("--root", type=pathlib.Path, default=ROOT, help="repository root to scan")
     parser.add_argument("paths", nargs="*", help="optional explicit file paths to scan")

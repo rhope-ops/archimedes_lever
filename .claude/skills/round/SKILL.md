@@ -5,7 +5,7 @@ description: Use when building/revising a gov-device round bundle, writing round
 
 # Gov-device test round
 
-AGENTS.md "Data boundary", "IMMUTABLE NIPR code safety" and "Instructions people follow" hold the rules. This skill holds the steps. Read `.claude/skills/instructions/SKILL.md` and `.claude/skills/round/PROJECT.md` (if it exists) first. PROJECT.md wins over this file.
+AGENTS.md "Data boundary", "NIPR code safety" and "Instructions people follow" hold the rules. This skill holds the steps. Read `.claude/skills/instructions/SKILL.md` and `.claude/skills/round/PROJECT.md` (if it exists) first. PROJECT.md wins over this file.
 
 ## Build a round bundle
 
