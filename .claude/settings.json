@@ -15,8 +15,10 @@
       "Bash(python3 scripts/bloat_check.py*)",
       "Bash(python3 scripts/drift.py*)",
       "Bash(python3 scripts/log_check.py*)",
-      "Bash(scripts/session_checkin.sh*)",
-      "Bash(python3 scripts/first_use_check.py*)",
+      "Bash(scripts/session_checkin.sh)",
+      "Bash(scripts/session_checkin.sh *)",
+      "Bash(python3 scripts/first_use_check.py)",
+      "Bash(python3 scripts/first_use_check.py *)",
       "Bash(grep -n *)",
       "Bash(grep -nE *)",
       "Bash(cat -n *)",
@@ -72,7 +74,19 @@
       "Read(./**/*.pem)",
       "Read(./**/*.key)",
       "Read(./**/id_rsa*)",
-      "Read(./**/id_ed25519*)"
+      "Read(./**/id_ed25519*)",
+      "Bash(* .env*)",
+      "Bash(*/.env*)",
+      "Bash(*id_rsa*)",
+      "Bash(*id_ed25519*)",
+      "Bash(*.pem)",
+      "Bash(*.pem *)",
+      "Bash(*.key)",
+      "Bash(*.key *)",
+      "Bash(*pii-guard*)",
+      "Bash(*PII_GUARD_DENYLIST*)",
+      "Bash(jq * env*)",
+      "Bash(*$ENV*)"
     ]
   },
   "hooks": {
