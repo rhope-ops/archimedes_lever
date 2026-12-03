@@ -132,7 +132,8 @@ RE_SB_CREATE = re.compile(
 RE_TLS_DOWNGRADE = re.compile(
     r"(?i)(?:-bor\s*3072\b|SecurityProtocolType\]\s*::\s*['\"]?(?:Ssl3|Tls|Tls11)\b"
     r"|SecurityProtocol\s*=\s*(?:\[[^\]]*\]\s*)?\(?\s*(?:48|192|768)\b"
-    r"|SecurityProtocolType\]\s*\(?\s*(?:48|192|768)\b)"
+    r"|SecurityProtocolType\]\s*\(?\s*(?:48|192|768)\b"
+    r"|-bor\s*\(?\s*(?:48|192|768)\b|(?:SecurityProtocol\s*=|SecurityProtocolType\])\s*['\"](?:Ssl3|Tls|Tls11)['\"])"
 )
 RE_ENCODED_CMD = re.compile(
     r"(?i)(?:(?<![A-Za-z0-9_-])-(?:Encoded(?:Command|Comman|Comma|Comm|Com|Co|C)?|Encode|Encod|Enco|Enc|EC)\b"
@@ -203,23 +204,50 @@ def _is_test_file(rel_path: str) -> bool:
     return rel_path.replace("\\", "/").startswith("tests/")
 
 
+def _code_part(line: str) -> str:
+    """Return line without a trailing PowerShell '#' comment (a '#' outside quotes at the start of a token).
+
+    Args:
+        line: one source line.
+
+    Returns:
+        The text before the comment, or the whole line when it has none.
+    """
+    quote = ""
+    for pos, ch in enumerate(line):
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (pos == 0 or line[pos - 1].isspace() or line[pos - 1] == ";"):
+            return line[:pos]
+    return line
+
+
 def _joined_lines(lines: list[str]) -> list[str | None]:
     """Return, for each line, the statement it starts with its backtick-continued lines joined (PowerShell).
+
+    A backtick continues a line only when it ends the code part: a backtick at the end of a comment does not,
+    because a PowerShell comment ends at the end of its line.
 
     Args:
         lines: list of source lines in the file.
 
     Returns:
-        A list as long as lines: item i is line i plus each next line while the text so far ends with a backtick;
-        None for a line that continues the line above (the joined statement above holds it).
+        A list as long as lines: item i is line i plus each next line while its code part ends with a backtick;
+        None for a line that continues the line above. scan_text scans each raw line as well, so no line is skipped.
     """
     out: list[str | None] = []
     i = 0
     while i < len(lines):
         text, j = lines[i], i
-        while text.rstrip().endswith("`") and j + 1 < len(lines):
+        while j + 1 < len(lines):
+            code = _code_part(text).rstrip()
+            if not code.endswith("`") or not code.strip():
+                break
             j += 1
-            text = text.rstrip()[:-1] + " " + lines[j].strip()
+            text = code[:-1] + " " + lines[j].strip()
         out.append(text)
         out.extend([None] * (j - i))
         i = j + 1
@@ -287,28 +315,55 @@ def scan_text(rel_path: str, text: str) -> list[str]:
     joined: list[str | None] = _joined_lines(lines) if suffix in {".ps1", ".psm1", ".psd1", ".txt"} else list(lines)
 
     for idx, line in enumerate(lines):
-        lineno = idx + 1
+        # Scan the raw line and, when it starts a backtick-continued statement, the joined statement too:
+        # a line is never skipped because of the line above it.
+        texts = [] if is_comment_line(line, suffix) else [line]
         statement = joined[idx]
-        if statement is None or is_comment_line(line, suffix):
-            continue  # a continued line is read with the statement it belongs to
-        # Invariant 1 applies everywhere (including tests & CI workflows)
-        if RE_EXEC_BYPASS.search(statement):
-            findings.append(f"{rel_path}:{lineno}: NIPR-1 -ExecutionPolicy Bypass/Unrestricted forbidden")
-        if is_test:
-            continue
-        if RE_ENCODED_CMD.search(statement):
-            findings.append(f"{rel_path}:{lineno}: NIPR-5 -EncodedCommand forbidden")
-        if suffix in {".ps1", ".psm1", ".txt"} and RE_UNBLOCK.search(statement):
-            findings.append(f"{rel_path}:{lineno}: NIPR-1 Unblock-File / Zone.Identifier removal forbidden")
-        # Invariant 4: hardcoded OneDrive / tenant paths
-        if RE_HARDCODED_ONEDRIVE.search(statement):
-            findings.append(f"{rel_path}:{lineno}: NIPR-4 hardcoded 'OneDrive - United States Air Force' path forbidden")
-        for match in RE_HARDCODED_SITE.finditer(statement):
-            slug = match.group(1).lower()
-            if slug not in PLACEHOLDER_SITE_SLUGS:
-                findings.append(f"{rel_path}:{lineno}: NIPR-4 hardcoded tenant site URL forbidden ({match.group(0)})")
-        if suffix in {".ps1", ".psm1", ".psd1", ".txt"}:
-            findings.extend(_check_ps_invariants(rel_path, suffix, idx, statement, lines))
+        if statement is not None and statement != line and not is_comment_line(statement, suffix):
+            texts.append(statement)
+        for text in texts:
+            for finding in _scan_statement(rel_path, suffix, idx, text, lines, is_test):
+                if finding not in findings:
+                    findings.append(finding)
+    return findings
+
+
+def _scan_statement(
+    rel_path: str, suffix: str, idx: int, statement: str, lines: list[str], is_test: bool
+) -> list[str]:
+    """Check one statement (a raw line or a joined backtick-continued statement) against the invariants.
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        suffix: lower-case extension of the file.
+        idx: zero-based index of the line the statement starts on.
+        statement: text to check.
+        lines: full list of lines in the file.
+        is_test: True for a fixture under tests/ (only invariant 1 applies).
+
+    Returns:
+        List of violation finding strings.
+    """
+    findings: list[str] = []
+    lineno = idx + 1
+    # Invariant 1 applies everywhere (including tests & CI workflows)
+    if RE_EXEC_BYPASS.search(statement):
+        findings.append(f"{rel_path}:{lineno}: NIPR-1 -ExecutionPolicy Bypass/Unrestricted forbidden")
+    if is_test:
+        return findings
+    if RE_ENCODED_CMD.search(statement):
+        findings.append(f"{rel_path}:{lineno}: NIPR-5 -EncodedCommand forbidden")
+    if suffix in {".ps1", ".psm1", ".txt"} and RE_UNBLOCK.search(statement):
+        findings.append(f"{rel_path}:{lineno}: NIPR-1 Unblock-File / Zone.Identifier removal forbidden")
+    # Invariant 4: hardcoded OneDrive / tenant paths
+    if RE_HARDCODED_ONEDRIVE.search(statement):
+        findings.append(f"{rel_path}:{lineno}: NIPR-4 hardcoded 'OneDrive - United States Air Force' path forbidden")
+    for match in RE_HARDCODED_SITE.finditer(statement):
+        slug = match.group(1).lower()
+        if slug not in PLACEHOLDER_SITE_SLUGS:
+            findings.append(f"{rel_path}:{lineno}: NIPR-4 hardcoded tenant site URL forbidden ({match.group(0)})")
+    if suffix in {".ps1", ".psm1", ".psd1", ".txt"}:
+        findings.extend(_check_ps_invariants(rel_path, suffix, idx, statement, lines))
     return findings
 
 
@@ -489,6 +544,16 @@ def _sweep_test_cases() -> list[tuple[str, str, str, str]]:
          "$p = @{ Type" + "Definition = $src }\n" + at + " @p", "NIPR-2"),
         ("NIPR-2 allows Add-Type -AssemblyName continued by a backtick", "engine/ui.ps1",
          at + " `\n    -AssemblyName System.Drawing", ""),
+        ("NIPR-5 catches iex after a comment ending in a backtick", "engine/run.ps1", "# x `\n" + iex + " $a", "NIPR-5"),
+        ("NIPR-5 catches iex after a code line whose comment ends in a backtick", "engine/run.ps1",
+         "$b = 1 # c `\n" + iex + " $a", "NIPR-5"),
+        ("NIPR-5 catches iex after a comment ending in a backtick in a paste", "dist/paste.txt",
+         "# x `\n" + iex + " $a", "NIPR-5"),
+        ("NIPR-5 catches TLS 1.0 added with -bor 192", "engine/net.ps1",
+         sp + "[Net.ServicePointManager]::SecurityProtocol -bor " + "19" + "2", "NIPR-5"),
+        ("NIPR-5 catches TLS 1.0 as a quoted string", "engine/net.ps1", sp + "'T" + "ls'", "NIPR-5"),
+        ("NIPR-5 catches TLS 1.1 as a quoted cast", "engine/net.ps1", sp + spt + "'Tls" + "11'", "NIPR-5"),
+        ("NIPR-5 allows a quoted Tls12", "engine/net.ps1", sp + "'Tls12'", ""),
         ("NIPR-5 catches iex on a continued line", "engine/run.ps1", "Write-Output `\n    ($c | " + iex + ")", "NIPR-5"),
         ("test scope: test_*.ps1 outside tests/ is scanned", "scripts/gov/test_x.ps1", iex + " $a", "NIPR-5"),
         ("test scope: *.tests.ps1 outside tests/ is scanned", "scripts/gov/Run.tests.ps1", iex + " $a", "NIPR-5"),
