@@ -34,7 +34,7 @@ import tempfile
 # or delete a tag: scripts/git-hooks/pre-push blocks any push that changes a tag on the remote (the Administrator,
 # 2026-11-30; .claude/skills/deliver/SKILL.md "Release").
 DENY = [
-    "Bash(git *diff*--no-index*)",
+    "Bash(git *diff*--no-index*)", "Bash(git *diff*--output*)",
     "Bash(git push --force*)", "Bash(git push -f*)", "Bash(git push * --force*)", "Bash(git push * -f*)",
     "Bash(git reset --hard*)", "Bash(git clean*)", "Bash(*--no-verify*)", "Bash(git *core.hooksPath*)",
     "Bash(git * push*--force*)", "Bash(git * push* -f*)", "Bash(git -* reset --hard*)", "Bash(git -* clean*)",
