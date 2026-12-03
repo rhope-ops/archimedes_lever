@@ -4,7 +4,11 @@
       "Bash(git status*)",
       "Bash(git log*)",
       "Bash(git diff)",
-      "Bash(git diff *)",
+      "Bash(git diff HEAD*)",
+      "Bash(git diff origin/*)",
+      "Bash(git diff --stat origin/*)",
+      "Bash(git diff --name-only origin/*)",
+      "Bash(git diff --numstat origin/*)",
       "Bash(git show*)",
       "Bash(git rev-parse*)",
       "Bash(git branch --show-current)",
@@ -72,7 +76,7 @@
       "Read(./**/*.key)",
       "Read(./**/id_rsa*)",
       "Read(./**/id_ed25519*)",
-      "Bash(git *--no-index*)"
+      "Bash(git *diff*--no-index*)"
     ]
   },
   "hooks": {
