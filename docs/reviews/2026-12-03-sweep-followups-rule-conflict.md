@@ -15,4 +15,12 @@ Findings:
 
 The 3 MAJOR findings go to the Administrator before the merge (`.claude/skills/rule-change/SKILL.md` "Conflict check" step 3).
 
-rule-conflict-check: 31fd97f9da16
+(superseded: the Administrator chose "Drop IMMUTABLE label"; the clause was removed.)
+
+## Second check: "NIPR code safety" without the IMMUTABLE label (the Administrator: "Drop IMMUTABLE label", 2026-12-03)
+
+- Changed line: "IMMUTABLE NIPR code safety (cannot be changed)" becomes "NIPR code safety", same body. The "Rule text" clause above is gone.
+- Reviewer: a fresh reviewer subagent on the same model tier, with the same inputs and brief.
+- Result: 0 conflicts, 0 overlaps, 0 decision rows contradicted. The label's old clash with "Rule text" and the "Administrator changes" default is gone. Note (not a conflict): the row below the follow-up row still names the rule by its old title, as history.
+
+rule-conflict-check: ccdf8a952cec
