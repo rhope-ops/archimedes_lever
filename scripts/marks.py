@@ -463,7 +463,9 @@ def self_test():
         'd="M1 1"' not in hc_black and hc_black.count('d="M2 2"') == 1 and "element" not in hc_black,
         len(files) == 12,
         DISC not in files["t-usaf-light.svg"] and 'r="248" fill="#FFFFFF"' in files["t-usaf-light.svg"]
-        and 'd="M1 1" fill="#00539F"' in files["t-usaf-light.svg"] and 'fill-opacity="0.75"' in files["t-usaf-light.svg"],
+        and 'd="M1 1" fill="#00539F"' in files["t-usaf-light.svg"] and 'fill-opacity="0.75"' in files["t-usaf-light.svg"]
+        and 'stroke="#00308F"' in files["t-usaf-light.svg"] and 'fill="#00308F" fill-opacity="0.75"' in files["t-usaf-light.svg"]
+        and RING not in files["t-usaf-light.svg"],
         "clipPath" not in small and "clipPath" not in light and "clipPath" in black,
         defs_of("<defs><clipPath id='c'></clipPath></defs>", "<path clip-path=\"url( '#c' )\"/>") != "",
         defs_of('<defs><g id = "c"></g></defs>', '<use href="#c"/>') != "",
