@@ -213,7 +213,14 @@ def make_repo(root, check_text, files):
 
 
 def _test_relative(run):
-    """Run relative-link, traversal, HTML href, and rejected-URL self-test cases."""
+    """Run relative-link, traversal, HTML href, and rejected-URL self-test cases.
+
+    Args:
+        run: Helper callable `(name, check_text, files) -> (count, findings)`.
+
+    Returns:
+        A list of boolean pass/fail outcomes for each relative-link test case.
+    """
     rel_block = "[**Open the script**](paste/Sample-script.txt)\n\n%s\n" % BLOCK_TEXT
     cases = [
         run("rel-pass", "readme-scripts: 1\n",
