@@ -1,5 +1,5 @@
 name: reusable-check
-# Reusable repo checks + content check workflow (Kit v25.0.2, B2 secret isolation).
+# Reusable repo checks + content check workflow (Kit v25.1.0, B2 secret isolation).
 # Consumer repos call this with explicit `secrets:` pinned to @<sha>.
 on:
   workflow_call:
@@ -20,7 +20,7 @@ jobs:
   repo-checks:
     name: repo-checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -74,6 +74,12 @@ jobs:
             git show "$ref:scripts/check_content_local.py" \
               > "$kitdir/scripts/check_content_local.py"
           fi
+          while IFS= read -r f; do
+            if [ -n "$f" ] && [ ! -e "$kitdir/$f" ]; then
+              git show "$ref:$f" > "$kitdir/$f"
+            fi
+          done < <(git ls-tree -r --name-only "$ref" scripts/ \
+            | grep -E '^scripts/check_content_[^/]+\.py$' || true)
           head_info="$(python3 -I -c '
           import json, pathlib, re
           p = pathlib.Path(".check.lock")
