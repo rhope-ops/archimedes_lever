@@ -19,7 +19,7 @@ AGENTS.md "Instructions people follow" holds the rule; this file holds the steps
 1. **Context check.** Answer the questions in "Context check" (below) for each step. Gate: each step that changes to or returns to a screen names it, or that screen is listed under Open facts in the checks report; each value names its source screen. Each screen name is in the Administrator's facts or listed under Open facts.
 2. **Write.** Write each step in the step form, in STE (both below). Gate: the text block holds only the text the person reads; each note to the Administrator is in Checks.
 3. **Rule check.** Run `python3 scripts/check_instructions.py <file>` on each changed file, and fix each finding in the text. The check reads numbered steps in Markdown and HTML. For text the check cannot read (a chat message, a card that code makes at run time), go through "Hand check" (below) for each step and fix each miss. Gate: no finding or miss is left, and you can name the method you used.
-4. **Fresh-reader test.** Run it (below) before a release. For other text, run it when the host can start a fresh agent and the Administrator does not decline it. Before a release it does not skip: if it cannot run, say so, and do not call the text ready to release. Gate: you have the reader's marked steps and your changes, or one reason why it did not run. Never say that it ran when no fresh agent read the text.
+4. **Fresh-reader test.** Run it (below) before a release. For other text, it is optional: run it when the Administrator asks for it or the text is long; else write "not run (not a release)" in Checks. Before a release it does not skip: if it cannot run, say so, and do not call the text ready to release. Gate: you have the reader's marked steps and your changes, or one reason why it did not run. Never say that it ran when no fresh agent read the text.
 5. **Reply.** Give the reply in the output contract (below). Gate: the reply has the parts in that order, and the checks report names the check method and the fresh-reader result.
 
 ## STE (ASD-STE100)
@@ -103,7 +103,7 @@ For each step, check each line. Fix each miss in the text.
 
 The reply has these parts, in this order:
 
-1. **The text**, ready to paste or save. Nothing else goes inside it.
+1. **The text**, ready to paste or save; for text saved in a file, the path and the changed lines. Nothing else goes inside it.
 2. **Checks**, a short list in the same STE rules:
    - Rules: "script `scripts/check_instructions.py`: <n> findings, all fixed" or "by hand against the hand check".
    - Fresh reader: "ran (<reader>): marked <steps>; changed <what>" or "not run: <reason>".
