@@ -73,7 +73,8 @@ class PreviewGuardTest(unittest.TestCase):
 
     def test_bad_input_is_allowed(self):
         """Input that is not a SendUserFile call or not JSON never blocks."""
-        for payload in ("not json", "[]", {"tool_input": {}}, {"tool_input": {"files": "a.txt"}},
+        self.assertEqual(run_hook("not json"), (0, "preview guard: error JSONDecodeError; allowed\n"))  # visible, not blocked
+        for payload in ("[]", {"tool_input": {}}, {"tool_input": {"files": "a.txt"}},
                         {"tool_input": {"files": [5, None]}}, {"tool_input": []}):
             self.assertEqual(run_hook(payload), (0, ""), payload)
 

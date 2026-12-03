@@ -359,6 +359,35 @@ def pin_cases(bloat):
         assert len(bloat.pin_report(kit)[1]) == 1, "a pin on an older block fails"
         (kit / "GEMINI.md").write_text("no pin")
         assert len(bloat.pin_report(kit)[1]) == 1, "a GEMINI.md with no pin fails"
+    skills_pin_cases(bloat)
+
+
+def skills_pin_cases(bloat):
+    """The kit's GEMINI.md account-skills pin: it passes while docs/account-skills/ is the same as at the pinned commit,
+    fails after a copy changed (committed or not), and fails with no pin (KIT-11).
+
+    Args:
+        bloat: the bloat_check module.
+
+    Raises:
+        AssertionError: when a case gives the wrong result.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        kit = sample_kit(pathlib.Path(d), {"docs/account-skills/ship/SKILL.md": "old\n"})
+        pinned = git_in_out(kit, "rev-parse", "HEAD")
+        url = "https://raw.githubusercontent.com/rhope-ops/archimedes_lever/{}/docs/account-skills/<name>/SKILL.md"
+        (kit / "GEMINI.md").write_text(url.format(pinned))
+        assert bloat.skills_pin_report(kit) == ([], []), "the pin on the current copies passes"
+        (kit / "docs/account-skills/ship/SKILL.md").write_text("new\n")
+        assert len(bloat.skills_pin_report(kit)[1]) == 1, "a changed copy, not committed, fails"
+        git_in(kit, "commit", "-qam", "new copy")
+        assert len(bloat.skills_pin_report(kit)[1]) == 1, "a copy committed after the pin fails"
+        (kit / "GEMINI.md").write_text(url.format(git_in_out(kit, "rev-parse", "HEAD")))
+        assert bloat.skills_pin_report(kit) == ([], []), "the repinned commit passes"
+        (kit / "GEMINI.md").write_text(url.format("0" * 40))
+        assert len(bloat.skills_pin_report(kit)[1]) == 1, "an unknown commit fails"
+        (kit / "GEMINI.md").write_text("no pin")
+        assert len(bloat.skills_pin_report(kit)[1]) == 1, "a GEMINI.md with no pin fails"
 
 
 def rule_count_cases(bloat):

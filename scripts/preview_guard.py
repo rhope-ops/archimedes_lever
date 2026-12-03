@@ -10,7 +10,9 @@ page), not a text file: <path>. Build the page and publish it with the Artifact 
 Blocked: a .txt, .md or .log file that exists and (a) has "preview" or "mockup" in its file name (any case), or (b) has 3 or
 more lines with a box-drawing or block character (U+2500 to U+259F: a text drawing of a screen).
 Every error allows the file (bad JSON, a missing file, a file that cannot be read): the settings entry has no "|| exit 2"
-and runs only when this file exists, so a project without the script is not blocked. It imports nothing from the kit.
+and runs only when this file exists, so a project without the script is not blocked. An error that stops the check
+prints one stderr line ("preview guard: error <class>; allowed"), and the settings entry prints one when the file is
+missing, so a broken or absent guard is visible. It imports nothing from the kit.
 Run:        python3 scripts/preview_guard.py < hook.json
 Self-test:  python3 scripts/preview_guard_test.py
 Standard library only.
@@ -78,7 +80,8 @@ def main(stdin):
     """
     try:
         found = blocked_paths(json.load(stdin))
-    except Exception:  # any error allows the file
+    except Exception as e:  # any error allows the call; one stderr line makes a broken guard visible (KIT-08)
+        print("preview guard: error " + type(e).__name__ + "; allowed", file=sys.stderr)
         return 0
     for path in found:
         print("A preview or mockup goes to the Administrator as an Artifact (HTML page), not a text file: " + path

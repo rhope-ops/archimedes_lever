@@ -24,6 +24,7 @@ import argparse
 import base64
 import binascii
 import codecs
+import contextlib
 import json
 import os
 import re
@@ -337,16 +338,12 @@ def values(line):
     out = [''.join(chr(int(n, 0)) for n in re.findall(r"chr\(\s*(0x[0-9A-Fa-f]+|\d+)\s*\)", line) if int(n, 0) < 0x110000)]
     out.append(re.sub(r"&#(\d+);", lambda m: chr(int(m.group(1))) if int(m.group(1)) < 0x110000 else '', line))
     for lit in lits:
-        try:
+        with contextlib.suppress(UnicodeDecodeError, ValueError):
             out.append(codecs.decode(lit, 'unicode_escape'))
-        except (UnicodeDecodeError, ValueError):
-            pass
         out.append(codecs.decode(lit, 'rot13'))
         for decode in (lambda s: base64.b64decode(s, validate=True), bytes.fromhex):
-            try:
+            with contextlib.suppress(binascii.Error, ValueError, UnicodeDecodeError):
                 out.append(decode(lit).decode('utf-8'))
-            except (binascii.Error, ValueError, UnicodeDecodeError):
-                pass
     out.append(''.join(lits))
     return [v for v in out if v]
 

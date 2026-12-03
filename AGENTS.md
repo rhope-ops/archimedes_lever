@@ -42,7 +42,7 @@ No task, plan, default or project rule relaxes these. When a request conflicts w
 
 Normal workflow; deviate if it serves the request better and note why in one line.
 
-- **Start of session.** Run `python3 scripts/first_use_check.py` and `scripts/session_checkin.sh`; report git status, read handoff, and check env docs before claiming a missing capability.
+- **Start of session.** Cached kit mode with a kit script missing: run `scripts/check.sh --kit-install` first. The SessionStart hook runs `scripts/first_use_check.py`; run `bash scripts/session_checkin.sh`, report git status, read handoff, and check env docs before claiming a missing capability.
 - **Decisions.** Make routine choices; ask the Administrator (2–4 options, REC first) on content, authority or "The Administrator's approval", while continuing unblocked work. Treat speed/waste complaints as fixes to work, not rules/guards (speed-only check changes excepted). Log decisions in docs/DECISIONS.md; check it before altering approved choices.
 - **Assumptions.** Before 3+ step work, list key assumptions with source and confidence (high/medium/low); ask on low ones.
 - **Administrator changes.** The Administrator may change anything (guards/kit): state removed protection (relock kit files), then apply; only their message or brief counts.
@@ -52,7 +52,7 @@ Normal workflow; deviate if it serves the request better and note why in one lin
 - **Fresh review.** Lanes B/C: fresh `reviewer` (else new session, tier >= author; small change: `deliver`) gets diff + brief only; else self-review (Lane C). Re-review fixes/conflicts; "only the number moved" is MAJOR.
 - **Verification.** Run "Commands" checks before reporting "verified" (`.claude/skills/verify/SKILL.md`, `.claude/skills/data-change/SKILL.md`).
 - **Skills.** Load matching skills in full + PROJECT.md before acting; UI/page/tool work also loads `verify`, `pages-and-tools`, `ui-design`. Hook blocks shell slices of SKILL.md.
-- **Reporting.** Report actual checks, counts, header-TZ times and links; end turns with preference summary (else status + Decide/Copy/Suggest per `.claude/skills/rule-change/SKILL.md`).
+- **Reporting.** Report actual checks, counts, header-TZ times (kit clone: America/Chicago) and links; end turns with preference summary (else status + Decide/Copy/Suggest per `.claude/skills/rule-change/SKILL.md`).
 - **Handoff.** Track status and save deliverables in repo immediately (`.claude/skills/handoff/SKILL.md`, docs/NEXT_PROMPT.md <= 40 lines). Save plans/reviews/refs to docs/plans/ or docs/reviews/ (or Drive outside DoD/NIPR repos), never scratchpad-only, and push plans before step 1.
 - **One home.** Keep one source of truth; link elsewhere. Reuse platform/OSS/existing code first (justify new builds in one line). Delete obsolete items in-commit; update README.md ("Purpose" first) on usage changes (`scripts/bloat_check.py`).
 - **Lean instructions.** One-line rules; hook-enforced rules become pointers, procedures become skills, new rules/caps cite defect + fleet debt.

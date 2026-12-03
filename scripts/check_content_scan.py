@@ -193,16 +193,18 @@ def load_allow(root, ref=None):
     """
     name = config_name(root, ref)
     both = name == CONFIG_NAMES[0] and _exists(root, CONFIG_NAMES[1], ref)
+    lost = False  # the file exists at the ref, but git show could not read it
     if name is None:
         data = b""
     elif ref:
         r = subprocess.run(["git", "show", f"{ref}:{name}"], cwd=root, capture_output=True)
-        data = r.stdout if r.returncode == 0 else b""
+        data, lost = (r.stdout, False) if r.returncode == 0 else (b"", True)
     else:
         data = (pathlib.Path(root) / name).read_bytes()
     # The file must be clean UTF-8 text. Anything else (UTF-16 from a Windows shell, a NUL, bytes that do not decode)
-    # could hide the tier line, so it adds UNREADABLE: profile_of then says "unknown" and the scan fails.
-    bad = data.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\0" in data
+    # could hide the tier line, so it adds UNREADABLE: profile_of then says "unknown" and the scan fails. A file that
+    # git show could not read at the ref also adds it (fail closed: the DoD tier must not read as empty).
+    bad = lost or data.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\0" in data
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:

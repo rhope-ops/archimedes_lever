@@ -540,10 +540,9 @@ def skill_loaded(transcript):
                 if not isinstance(part, dict) or part.get("type") != "tool_use":
                     continue
                 args = part.get("input") or {}
-                if part.get("name") == "Skill" and str(args.get("skill", "")).split(":")[-1] == "instructions":
-                    loaded = True
-                elif (part.get("name") == "Read" and str(args.get("file_path", "")).endswith(SKILL)
-                      and not args.get("limit") and not args.get("offset")):
+                if ((part.get("name") == "Skill" and str(args.get("skill", "")).split(":")[-1] == "instructions")
+                        or (part.get("name") == "Read" and str(args.get("file_path", "")).endswith(SKILL)
+                            and not args.get("limit") and not args.get("offset"))):
                     loaded = True
     return loaded
 

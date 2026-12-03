@@ -752,6 +752,19 @@ def case_check_file():
         git_run(d, "commit", "-q", "-m", "settings")
         base = git_run(d, "rev-parse", "HEAD").stdout.strip()
         check(".check at a git ref is read", load_allow(d, base) == {"block: *.xlsx"})
+        real_run = check_content_scan.subprocess.run
+
+        def show_fails(args, *a, **k):
+            """git show fails (the file exists at the ref); every other command runs."""
+            if list(args[:2]) == ["git", "show"]:
+                return subprocess.CompletedProcess(args, 128, b"", b"fatal: bad object")
+            return real_run(args, *a, **k)
+        check_content_scan.subprocess.run = show_fails
+        try:
+            check(".check at a git ref that git show cannot read: unknown tier (fails closed)",
+                  profile_of(load_allow(d, base)) == "unknown")
+        finally:
+            check_content_scan.subprocess.run = real_run
         pathlib.Path(d, "sub").mkdir()
         pathlib.Path(d, "sub", "list.xlsx").write_text("not a real sheet\n")
         git_run(d, "add", "-A")
