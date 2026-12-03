@@ -1,5 +1,5 @@
 name: reusable-check
-# Reusable repo checks + content check workflow (Kit v25.0.0, B2 secret isolation).
+# Reusable repo checks + content check workflow (Kit v25.0.2, B2 secret isolation).
 # Consumer repos call this with explicit `secrets:` pinned to @<sha>.
 on:
   workflow_call:
@@ -13,13 +13,12 @@ on:
         required: false
       CHECK_TERMS:
         required: false
+      RHOPE_READ_TOKEN:
+        required: false
 
 jobs:
   repo-checks:
     name: repo-checks
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -34,13 +33,12 @@ jobs:
       - name: Kit package (cached/package mode)
         run: scripts/check.sh --kit-install
       - name: Repo checks
+        env:
+          GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
         run: scripts/check.sh
 
   content-check:
     name: content-check
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

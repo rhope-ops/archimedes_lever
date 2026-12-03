@@ -36,7 +36,7 @@ AGENTS.md "Data boundary", "IMMUTABLE NIPR code safety" and "Instructions people
 4. Read only the body. Do not read or repeat the sender or recipient lines.
 5. Stop if a value in the body is not masked. Tell the Administrator. Do not copy the value.
 6. List the open pull requests. Stop if one already holds the results of this round.
-7. Write the results file in the repo: the round, the build, a table of checks and steps, and the findings. Use counts, field names and status codes only. Do not write names, paths, IDs or file names from the device.
+7. Write the results file in the repo: the round, the build, a table of app-step results and layout defects, and the findings. Omit workstation-check rows and counts, local folder inventories, and raw `WINDOW`/`SCALE` host lines. Use counts, field names and status codes only. Do not write names, paths, IDs or file names from the device.
 8. Design a fix only for a step that failed.
 9. Merge the results file by its delivery lane.
 10. When all results of the message are on origin/main, move the message to the Gmail trash. Do this only when a project rule allows it. Report the date, the time and the subject.
