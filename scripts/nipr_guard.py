@@ -10,12 +10,17 @@ shell scripts, workflows, and generated paste bundles:
   3. Zero .ps1 script execution or staging under %TEMP% (GetTempPath / $env:TEMP).
   4. Zero hardcoded tenant/OneDrive paths ('OneDrive - United States Air Force',
      or non-placeholder https://<tenant>.example/sites/<name> in code).
-  5. Zero Invoke-Expression (iex), [ScriptBlock]::Create, -EncodedCommand,
-     base64-encoded .ps1/.psm1 paste embeds, or TLS downgrade
-     (-bor 3072, Ssl3, Tls11).
+  5. Zero Invoke-Expression (iex, also at the end of a pipeline),
+     [ScriptBlock]::Create, $ExecutionContext.InvokeCommand.InvokeScript /
+     NewScriptBlock, -EncodedCommand, base64-encoded .ps1/.psm1 paste embeds,
+     or TLS downgrade (-bor 3072, Ssl3, Tls, Tls11, or the values 48/192/768).
   6. Mandatory security-reviewer comment block directly above any
      -WindowStyle Hidden or WScript.Shell .lnk creation explaining its benign
-     GUI-host purpose.
+     GUI-host purpose: a comment with the marker "SECURITY-REVIEWER:" (or
+     "NIPR-6 reviewer:") and a reason after it.
+A PowerShell line that ends with a backtick continues on the next line: the
+invariants 2, 3, 5 and 7 read the joined statement. Only files under tests/
+may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
   7. Bounded network timeouts & proxy DefaultNetworkCredentials isolation
      (no unbounded System.Net.WebClient; no UseDefaultCredentials = $true).
 
@@ -50,8 +55,11 @@ SKIP_PREFIXES = (
 SELF_REL = "scripts/nipr_guard.py"
 
 # Invariant 1: ExecutionPolicy Bypass / Unrestricted and Unblock-File / Zone.Identifier removal
+# PowerShell takes any unique prefix of -ExecutionPolicy (from -ex), the alias -EP, a colon or spaces before the
+# value, and a quoted value.
 RE_EXEC_BYPASS = re.compile(
-    r"(?i)(?:-(?:ExecutionPolicy|Exec|EP)\s+(?:Bypass|Unrestricted)\b"
+    r"(?i)(?:(?<![\w-])-(?:EP|Ex(?:e(?:c(?:u(?:t(?:i(?:o(?:n(?:P(?:o(?:l(?:i(?:cy?)?)?)?)?)?)?)?)?)?)?)?)?)"
+    r"(?:\s*:\s*|\s+)['\"]?(?:Bypass|Unrestricted)\b"
     r"|Set-ExecutionPolicy\s+[^\r\n]*\b(?:Bypass|Unrestricted)\b)"
 )
 RE_UNBLOCK = re.compile(
@@ -65,6 +73,8 @@ RE_INLINE_CS = re.compile(
     r"(?i)(?:Add-Type\s+[^\r\n]*-(?:MemberDefinition|TypeDefinition|CodeDomProvider)\b"
     r"|\bcsc\.exe\b)"
 )
+# Splatting: a hashtable key for Add-Type (@{ TypeDefinition = ... }; Add-Type @p).
+RE_INLINE_CS_SPLAT = re.compile(r"(?i)(?:^|[@{;(\s])['\"]?(?:MemberDefinition|TypeDefinition)['\"]?\s*=")
 RE_ALLOWED_UI_PINVOKE_HEAD = re.compile(
     r"(?i)^\s*(?:try\s*\{\s*)?Add-Type\s+-Namespace\s+(?:Anax|Rade|Kanon|Ion|Schima)\s+-Name\s+(?:Dpi|Aumid)\s+-MemberDefinition\s+"
 )
@@ -112,10 +122,18 @@ RE_HARDCODED_SITE = re.compile(r"(?i)https://usaf\.dps\.mil/(?:sites|teams)/([A-
 PLACEHOLDER_SITE_SLUGS = {"example", "sample", "test-site", "your-site", "team-site", "demo"}
 
 # Invariant 5: Dynamic code execution, encoded commands, base64 PS paste embeds & TLS downgrade
-RE_IEX = re.compile(r"(?i)(?:\bInvoke-Expression\b|(?<![\w$-])iex(?:\s+|\())")
-RE_SB_CREATE = re.compile(r"(?i)\[ScriptBlock\]::Create\s*\(")
+# iex as a command: followed by a space, "(", ";", ")", "}", "|" or the line end (so "$c | iex" is caught; "iex/x" in
+# prose is not a command).
+RE_IEX = re.compile(r"(?i)(?:\bInvoke-Expression\b|(?<![\w$-])iex(?=[\s();|}]|$))")
+RE_SB_CREATE = re.compile(
+    r"(?i)(?:\[ScriptBlock\]::Create\s*\(|\bInvokeCommand\s*\.\s*(?:InvokeScript|NewScriptBlock)\s*\()"
+)
+# TLS 1.0 is the enum value Tls (not Tls12/Tls13); the numbers are Ssl3 (48), Tls (192) and Tls11 (768).
 RE_TLS_DOWNGRADE = re.compile(
-    r"(?i)(?:-bor\s*3072\b|SecurityProtocolType\]::(?:Ssl3|Tls11)\b)"
+    r"(?i)(?:-bor\s*3072\b|SecurityProtocolType\]\s*::\s*['\"]?(?:Ssl3|Tls|Tls11)\b"
+    r"|SecurityProtocol\s*=\s*(?:\[[^\]]*\]\s*)?\(?\s*(?:48|192|768)\b"
+    r"|SecurityProtocolType\]\s*\(?\s*(?:48|192|768)\b"
+    r"|-bor\s*\(?\s*(?:48|192|768)\b|(?:SecurityProtocol\s*=|SecurityProtocolType\])\s*['\"](?:Ssl3|Tls|Tls11)['\"])"
 )
 RE_ENCODED_CMD = re.compile(
     r"(?i)(?:(?<![A-Za-z0-9_-])-(?:Encoded(?:Command|Comman|Comma|Comm|Com|Co|C)?|Encode|Encod|Enco|Enc|EC)\b"
@@ -130,9 +148,8 @@ RE_BASE64_PS_EMBED = re.compile(
 RE_HIDDEN_OR_LNK = re.compile(
     r"(?i)(?:-WindowStyle\s+Hidden\b|WScript\.Shell\b|CreateShortcut\s*\()"
 )
-RE_REVIEWER_COMMENT = re.compile(
-    r"(?i)(?:security|reviewer|nipr|mde|benign|gui[- ]host|console)"
-)
+# A fixed marker and a reason after it (a common word such as "console" in any comment is not enough).
+RE_REVIEWER_COMMENT = re.compile(r"(?i)(?:SECURITY[- ]REVIEWER|NIPR-6\s+reviewer)\s*:\s*\S.{9,}")
 
 # Invariant 7: Unbounded WebClient & DefaultNetworkCredentials leak
 RE_WEBCLIENT = re.compile(
@@ -179,14 +196,62 @@ def has_reviewer_comment_above(lines: list[str], idx: int, window: int = 8) -> b
 
 
 def _is_test_file(rel_path: str) -> bool:
-    """Return True if rel_path is a unit test file that may contain negative fixtures."""
-    name = pathlib.PurePosixPath(rel_path).name.lower()
-    return (
-        name.endswith("_test.py")
-        or name.startswith("test_")
-        or name.endswith(".tests.ps1")
-        or rel_path.startswith("tests/")
-    )
+    """Return True if rel_path is under the top-level tests/ folder, the only place for negative fixtures.
+
+    A file named like a test (test_*, *_test.py, *.tests.ps1) elsewhere, for example under scripts/gov/, is scanned:
+    a name alone must not exempt a file that can reach a gov device.
+    """
+    return rel_path.replace("\\", "/").startswith("tests/")
+
+
+def _code_part(line: str) -> str:
+    """Return line without a trailing PowerShell '#' comment (a '#' outside quotes at the start of a token).
+
+    Args:
+        line: one source line.
+
+    Returns:
+        The text before the comment, or the whole line when it has none.
+    """
+    quote = ""
+    for pos, ch in enumerate(line):
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (pos == 0 or line[pos - 1].isspace() or line[pos - 1] == ";"):
+            return line[:pos]
+    return line
+
+
+def _joined_lines(lines: list[str]) -> list[str | None]:
+    """Return, for each line, the statement it starts with its backtick-continued lines joined (PowerShell).
+
+    A backtick continues a line only when it ends the code part: a backtick at the end of a comment does not,
+    because a PowerShell comment ends at the end of its line.
+
+    Args:
+        lines: list of source lines in the file.
+
+    Returns:
+        A list as long as lines: item i is line i plus each next line while its code part ends with a backtick;
+        None for a line that continues the line above. scan_text scans each raw line as well, so no line is skipped.
+    """
+    out: list[str | None] = []
+    i = 0
+    while i < len(lines):
+        text, j = lines[i], i
+        while j + 1 < len(lines):
+            code = _code_part(text).rstrip()
+            if not code.endswith("`") or not code.strip():
+                break
+            j += 1
+            text = code[:-1] + " " + lines[j].strip()
+        out.append(text)
+        out.extend([None] * (j - i))
+        i = j + 1
+    return out
 
 
 def _check_ps_invariants(
@@ -206,14 +271,16 @@ def _check_ps_invariants(
     """
     findings: list[str] = []
     lineno = idx + 1
+    if suffix in {".ps1", ".psm1"} and RE_INLINE_CS_SPLAT.search(line):
+        findings.append(f"{rel_path}:{lineno}: NIPR-2 inline C# compilation (Add-Type splatted TypeDefinition/MemberDefinition) forbidden")
     if RE_INLINE_CS.search(line) and not _is_allowed_ui_pinvoke(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-2 inline C# compilation (Add-Type/csc.exe) forbidden")
     if RE_TEMP_PS1.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-3 .ps1 execution/staging in %TEMP% forbidden")
     if RE_IEX.search(line) or RE_SB_CREATE.search(line):
-        findings.append(f"{rel_path}:{lineno}: NIPR-5 Invoke-Expression / [ScriptBlock]::Create forbidden")
+        findings.append(f"{rel_path}:{lineno}: NIPR-5 Invoke-Expression / [ScriptBlock]::Create / InvokeScript forbidden")
     if RE_TLS_DOWNGRADE.search(line):
-        findings.append(f"{rel_path}:{lineno}: NIPR-5 TLS 1.0/1.1 downgrade (-bor 3072 / Ssl3 / Tls11) forbidden")
+        findings.append(f"{rel_path}:{lineno}: NIPR-5 TLS 1.0/1.1 downgrade (-bor 3072 / Ssl3 / Tls / Tls11 / 48 / 192 / 768) forbidden")
     if RE_BASE64_PS_EMBED.search(line):
         findings.append(
             f"{rel_path}:{lineno}: NIPR-5 base64-encoded .ps1/.psm1 paste embed forbidden (use Kind = 'text')"
@@ -222,7 +289,7 @@ def _check_ps_invariants(
         if not has_reviewer_comment_above(lines, idx):
             findings.append(
                 f"{rel_path}:{lineno}: NIPR-6 -WindowStyle Hidden or WScript.Shell .lnk "
-                "requires a security-reviewer comment block directly above"
+                "requires a security-reviewer comment block directly above ('# SECURITY-REVIEWER: <reason>')"
             )
     if RE_WEBCLIENT.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-7 unbounded WebClient forbidden (use bounded HttpWebRequest/TimeoutSec)")
@@ -245,29 +312,58 @@ def scan_text(rel_path: str, text: str) -> list[str]:
     suffix = pathlib.PurePosixPath(rel_path).suffix.lower()
     lines = text.splitlines()
     is_test = _is_test_file(rel_path)
+    joined: list[str | None] = _joined_lines(lines) if suffix in {".ps1", ".psm1", ".psd1", ".txt"} else list(lines)
 
     for idx, line in enumerate(lines):
-        lineno = idx + 1
-        if is_comment_line(line, suffix):
-            continue
-        # Invariant 1 applies everywhere (including tests & CI workflows)
-        if RE_EXEC_BYPASS.search(line):
-            findings.append(f"{rel_path}:{lineno}: NIPR-1 -ExecutionPolicy Bypass/Unrestricted forbidden")
-        if is_test:
-            continue
-        if RE_ENCODED_CMD.search(line):
-            findings.append(f"{rel_path}:{lineno}: NIPR-5 -EncodedCommand forbidden")
-        if suffix in {".ps1", ".psm1", ".txt"} and RE_UNBLOCK.search(line):
-            findings.append(f"{rel_path}:{lineno}: NIPR-1 Unblock-File / Zone.Identifier removal forbidden")
-        # Invariant 4: hardcoded OneDrive / tenant paths
-        if RE_HARDCODED_ONEDRIVE.search(line):
-            findings.append(f"{rel_path}:{lineno}: NIPR-4 hardcoded 'OneDrive - United States Air Force' path forbidden")
-        for match in RE_HARDCODED_SITE.finditer(line):
-            slug = match.group(1).lower()
-            if slug not in PLACEHOLDER_SITE_SLUGS:
-                findings.append(f"{rel_path}:{lineno}: NIPR-4 hardcoded tenant site URL forbidden ({match.group(0)})")
-        if suffix in {".ps1", ".psm1", ".psd1", ".txt"}:
-            findings.extend(_check_ps_invariants(rel_path, suffix, idx, line, lines))
+        # Scan the raw line and, when it starts a backtick-continued statement, the joined statement too:
+        # a line is never skipped because of the line above it.
+        texts = [] if is_comment_line(line, suffix) else [line]
+        statement = joined[idx]
+        if statement is not None and statement != line and not is_comment_line(statement, suffix):
+            texts.append(statement)
+        for text in texts:
+            for finding in _scan_statement(rel_path, suffix, idx, text, lines, is_test):
+                if finding not in findings:
+                    findings.append(finding)
+    return findings
+
+
+def _scan_statement(
+    rel_path: str, suffix: str, idx: int, statement: str, lines: list[str], is_test: bool
+) -> list[str]:
+    """Check one statement (a raw line or a joined backtick-continued statement) against the invariants.
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        suffix: lower-case extension of the file.
+        idx: zero-based index of the line the statement starts on.
+        statement: text to check.
+        lines: full list of lines in the file.
+        is_test: True for a fixture under tests/ (only invariant 1 applies).
+
+    Returns:
+        List of violation finding strings.
+    """
+    findings: list[str] = []
+    lineno = idx + 1
+    # Invariant 1 applies everywhere (including tests & CI workflows)
+    if RE_EXEC_BYPASS.search(statement):
+        findings.append(f"{rel_path}:{lineno}: NIPR-1 -ExecutionPolicy Bypass/Unrestricted forbidden")
+    if is_test:
+        return findings
+    if RE_ENCODED_CMD.search(statement):
+        findings.append(f"{rel_path}:{lineno}: NIPR-5 -EncodedCommand forbidden")
+    if suffix in {".ps1", ".psm1", ".txt"} and RE_UNBLOCK.search(statement):
+        findings.append(f"{rel_path}:{lineno}: NIPR-1 Unblock-File / Zone.Identifier removal forbidden")
+    # Invariant 4: hardcoded OneDrive / tenant paths
+    if RE_HARDCODED_ONEDRIVE.search(statement):
+        findings.append(f"{rel_path}:{lineno}: NIPR-4 hardcoded 'OneDrive - United States Air Force' path forbidden")
+    for match in RE_HARDCODED_SITE.finditer(statement):
+        slug = match.group(1).lower()
+        if slug not in PLACEHOLDER_SITE_SLUGS:
+            findings.append(f"{rel_path}:{lineno}: NIPR-4 hardcoded tenant site URL forbidden ({match.group(0)})")
+    if suffix in {".ps1", ".psm1", ".psd1", ".txt"}:
+        findings.extend(_check_ps_invariants(rel_path, suffix, idx, statement, lines))
     return findings
 
 
@@ -405,6 +501,84 @@ def _encoded_code_test_cases() -> list[tuple[str, str, str, str]]:
     ]
 
 
+def _sweep_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build the test cases of the forms added in the 2026-12-03 sweep (invariants 1, 2, 5, 6 and the test-file scope).
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    iex = "i" + "ex"
+    ep = "-Execution" + "Policy"
+    bp = "By" + "pass"
+    hidden = "Start-Process powershell.exe -ArgumentList '-WindowStyle " + "Hidden -File app.ps1'"
+    spt = "[Net.SecurityProtocol" + "Type]"
+    sp = "[Net.ServicePointManager]::SecurityProtocol = "
+    at = "Add-" + "Type"
+    return [
+        ("NIPR-5 catches iex at a pipeline end", "engine/run.ps1", "$c | " + iex, "NIPR-5"),
+        ("NIPR-5 catches iex at a pipeline end, no spaces", "engine/run.ps1", "$c|" + iex, "NIPR-5"),
+        ("NIPR-5 catches iex before a semicolon", "engine/run.ps1", "$c | " + iex + ";", "NIPR-5"),
+        ("NIPR-5 allows a variable named like iex", "engine/run.ps1", "$" + iex + "Path = 'a'", ""),
+        ("NIPR-5 catches iex closing a subexpression", "engine/run.ps1", "$(Get-Content a | " + iex + ")", "NIPR-5"),
+        ("NIPR-5 allows iex/x in a paste note", "dist/paste.txt", "# zero " + iex + "/ScriptBlock calls", ""),
+        ("NIPR-5 catches InvokeCommand.InvokeScript", "engine/run.ps1",
+         "$ExecutionContext.InvokeCommand.Invoke" + "Script($s)", "NIPR-5"),
+        ("NIPR-5 catches InvokeCommand.NewScriptBlock", "engine/run.ps1",
+         "& ($ExecutionContext.InvokeCommand.NewScript" + "Block($s))", "NIPR-5"),
+        ("NIPR-5 catches TLS 1.0 enum value Tls", "engine/net.ps1", sp + spt + "::Tls", "NIPR-5"),
+        ("NIPR-5 catches TLS 1.0 as 192", "engine/net.ps1", sp + "19" + "2", "NIPR-5"),
+        ("NIPR-5 catches TLS 1.1 as 768", "engine/net.ps1", sp + "76" + "8", "NIPR-5"),
+        ("NIPR-5 catches Ssl3 as a cast of 48", "engine/net.ps1", sp + spt + "4" + "8", "NIPR-5"),
+        ("NIPR-5 allows Tls12", "engine/net.ps1", sp + spt + "::Tls12", ""),
+        ("NIPR-1 catches the colon form", "engine/run.ps1", "powershell.exe " + ep + ":" + bp + " -File a.ps1", "NIPR-1"),
+        ("NIPR-1 catches a quoted value", "engine/run.ps1", "powershell.exe " + ep + ' "' + bp + '" -File a.ps1', "NIPR-1"),
+        ("NIPR-1 catches the -ex prefix", ".github/workflows/ci.yml", "powershell -ex " + bp.lower() + " -File a.ps1", "NIPR-1"),
+        ("NIPR-1 catches the -exe prefix with Unrestricted", "engine/run.ps1",
+         "pwsh -exe Unre" + "stricted -File a.ps1", "NIPR-1"),
+        ("NIPR-1 catches Set-ExecutionPolicy with a quoted value", "engine/run.ps1",
+         "Set-" + ep[1:] + " " + ep + " '" + bp + "' -Scope Process", "NIPR-1"),
+        ("NIPR-1 allows RemoteSigned", "engine/run.ps1", "powershell.exe " + ep + " RemoteSigned -File a.ps1", ""),
+        ("NIPR-2 catches Add-Type continued by a backtick", "engine/ui.ps1",
+         at + " `\n    -Type" + "Definition $src", "NIPR-2"),
+        ("NIPR-2 catches splatted TypeDefinition", "engine/ui.ps1",
+         "$p = @{ Type" + "Definition = $src }\n" + at + " @p", "NIPR-2"),
+        ("NIPR-2 allows Add-Type -AssemblyName continued by a backtick", "engine/ui.ps1",
+         at + " `\n    -AssemblyName System.Drawing", ""),
+        ("NIPR-5 catches iex on a continued line", "engine/run.ps1", "Write-Output `\n    ($c | " + iex + ")", "NIPR-5"),
+        ("test scope: test_*.ps1 outside tests/ is scanned", "scripts/gov/test_x.ps1", iex + " $a", "NIPR-5"),
+        ("test scope: *.tests.ps1 outside tests/ is scanned", "scripts/gov/Run.tests.ps1", iex + " $a", "NIPR-5"),
+        ("test scope: a fixture under tests/ is skipped", "tests/Run-Tests.ps1", iex + " $a", ""),
+        ("NIPR-6 catches a comment that only names a common word", "engine/run.ps1",
+         "# show console text\n" + hidden, "NIPR-6"),
+        ("NIPR-6 catches a marker with no reason", "engine/run.ps1", "# SECURITY-" + "REVIEWER:\n" + hidden, "NIPR-6"),
+        ("NIPR-6 allows the NIPR-6 reviewer marker with a reason", "engine/run.ps1",
+         "# NIPR-6 " + "reviewer: hides only the console behind the visible GUI\n" + hidden, ""),
+    ]
+
+
+def _review_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build the test cases from the review of the 2026-12-03 sweep (a comment ending in a backtick, TLS forms).
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    iex = "i" + "ex"
+    spt = "[Net.SecurityProtocol" + "Type]"
+    sp = "[Net.ServicePointManager]::SecurityProtocol = "
+    return [
+        ("NIPR-5 catches iex after a comment ending in a backtick", "engine/run.ps1", "# x `\n" + iex + " $a", "NIPR-5"),
+        ("NIPR-5 catches iex after a code line whose comment ends in a backtick", "engine/run.ps1",
+         "$b = 1 # c `\n" + iex + " $a", "NIPR-5"),
+        ("NIPR-5 catches iex after a comment ending in a backtick in a paste", "dist/paste.txt",
+         "# x `\n" + iex + " $a", "NIPR-5"),
+        ("NIPR-5 catches TLS 1.0 added with -bor 192", "engine/net.ps1",
+         sp + "[Net.ServicePointManager]::SecurityProtocol -bor " + "19" + "2", "NIPR-5"),
+        ("NIPR-5 catches TLS 1.0 as a quoted string", "engine/net.ps1", sp + "'T" + "ls'", "NIPR-5"),
+        ("NIPR-5 catches TLS 1.1 as a quoted cast", "engine/net.ps1", sp + spt + "'Tls" + "11'", "NIPR-5"),
+        ("NIPR-5 allows a quoted Tls12", "engine/net.ps1", sp + "'Tls12'", ""),
+    ]
+
+
 def _test_cases() -> list[tuple[str, str, str, str]]:
     """Build unit test cases for all 7 DEC-NIPR invariants.
 
@@ -423,7 +597,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     tls_bad = "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor " + "3072"
     hidden_no_comment = "Start-Process powershell.exe -ArgumentList '-WindowStyle " + "Hidden -File app.ps1'"
     hidden_with_comment = (
-        "# NIPR security reviewer note: hides only the background console behind the visible WinForms GUI.\n"
+        "# SECURITY-REVIEWER: hides only the background console behind the visible WinForms GUI.\n"
         + hidden_no_comment
     )
     webclient_bad = "$wc = New-Object System.Net." + "WebClient"
@@ -432,7 +606,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     zone_bad = "Remove-Item -Path ($scriptPath + ':Zone." + "Identifier') -Force"
     zone_read_ok = "Get-Item -Path $scriptPath -Stream 'Zone." + "Identifier' -ErrorAction SilentlyContinue"
 
-    return _pinvoke_test_cases() + _encoded_code_test_cases() + [
+    return _pinvoke_test_cases() + _encoded_code_test_cases() + _sweep_test_cases() + _review_test_cases() + [
         ("NIPR-1 catches Bypass in workflow", ".github/workflows/ci.yml", ep_bad, "NIPR-1"),
         ("NIPR-1 allows defensive env clear", "engine/run.ps1", "Remove-Item Env:PSExecutionPolicyPreference", ""),
         ("NIPR-1 catches Unblock-File in ps1", "engine/run.ps1", unblock_bad, "NIPR-1"),

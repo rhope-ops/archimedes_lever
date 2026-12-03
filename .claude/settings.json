@@ -14,7 +14,16 @@
       "Bash(python3 scripts/check_content.py*)",
       "Bash(python3 scripts/bloat_check.py*)",
       "Bash(python3 scripts/drift.py*)",
-      "Bash(python3 scripts/log_check.py*)"
+      "Bash(python3 scripts/log_check.py*)",
+      "Bash(scripts/session_checkin.sh*)",
+      "Bash(python3 scripts/first_use_check.py*)",
+      "Bash(grep -n *)",
+      "Bash(grep -nE *)",
+      "Bash(cat -n *)",
+      "Bash(ls *)",
+      "Bash(jq -r *)",
+      "mcp__claude-code-remote__list_repos",
+      "mcp__claude-code-remote__get_session"
     ],
     "ask": [
       "Bash(*--output*)",
@@ -69,7 +78,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^(Bash|Write|Edit|NotebookEdit|SendMessage|Agent|Task|Artifact|ArtifactData|ArtifactComments|SendUserFile|WebFetch|WebSearch|mcp__github__.*(pull_request|issue|comment|review|create_or_update_file|push_files).*|mcp__Gmail__(send_message|reply|forward|create_draft|update_draft)|mcp__Claude_Docs__(batch|update|create)|mcp__Google_(Docs|Drive|Sheets)__.*|mcp__Google_Calendar__(create_event|update_event|respond_to_event)|mcp__ccd_session__spawn_task|mcp__claude-code-remote__(send_message|create_session|create_trigger|update_trigger|send_later|create_environment|update_environment))$",
+        "matcher": "^(Bash|Write|Edit|NotebookEdit|SendMessage|Agent|Task|Workflow|Artifact|ArtifactData|ArtifactComments|SendUserFile|WebFetch|WebSearch|mcp__github__.*(pull_request|issue|comment|review|create_or_update_file|push_files).*|mcp__Gmail__(send_message|reply|forward|create_draft|update_draft)|mcp__Claude_Docs__(batch|update|create)|mcp__Google_(Docs|Drive|Sheets)__.*|mcp__Google_Calendar__(create_event|update_event|respond_to_event)|mcp__ccd_session__spawn_task|mcp__claude-code-remote__(send_message|create_session|create_trigger|update_trigger|send_later|create_environment|update_environment)|mcp__claude-artifacts__(publish_version|publish_files|edit_version|db_write|db_str_replace|reply_comment|reply_shared_comment|upload_asset))$",
         "hooks": [
           {
             "type": "command",
@@ -93,7 +102,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/skill_slice_guard.py; [ -f \"$f\" ] || exit 0; python3 \"$f\"",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/skill_slice_guard.py; [ -f \"$f\" ] || { echo \"skill slice guard: scripts/skill_slice_guard.py is missing, so the call is allowed (cached mode: run scripts/check.sh --kit-install)\" >&2; exit 0; }; python3 \"$f\"",
             "timeout": 10
           }
         ]
@@ -103,7 +112,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/preview_guard.py; [ -f \"$f\" ] || exit 0; python3 \"$f\"",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/preview_guard.py; [ -f \"$f\" ] || { echo \"preview guard: scripts/preview_guard.py is missing, so the call is allowed (cached mode: run scripts/check.sh --kit-install)\" >&2; exit 0; }; python3 \"$f\"",
             "timeout": 10
           }
         ]
@@ -114,7 +123,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/scripts/stop_check.py",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/stop_check.py; [ -f \"$f\" ] || { echo \"stop check: scripts/stop_check.py is missing, so it did not run (cached mode: run scripts/check.sh --kit-install)\" >&2; exit 0; }; python3 \"$f\"",
             "timeout": 30
           }
         ]
@@ -125,7 +134,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/scripts/first_use_check.py",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/first_use_check.py; [ -f \"$f\" ] || { echo \"first-use check: scripts/first_use_check.py is missing, so it did not run (cached mode: the next hook installs the kit; else run scripts/check.sh --kit-install)\"; exit 0; }; python3 \"$f\"",
             "timeout": 15
           }
         ]

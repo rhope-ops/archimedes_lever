@@ -1063,14 +1063,35 @@ def pin_report(root):
         return [], []
     found = PIN.search(gem.read_text(encoding="utf-8", errors="replace"))
     block = lambda s: s.split("```markdown", 1)[1].split("```", 1)[0] if "```markdown" in s else ""  # noqa: E731
-    try:
-        pinned = git(root, "show", f"{found.group(1)}:PREFERENCES.md") if found else ""
-    except subprocess.CalledProcessError:
-        pinned = ""
+    pinned = (git(root, "show", f"{found.group(1)}:PREFERENCES.md") if found else "") or ""  # git() returns None on error
     if pinned and block(pinned) == block(pref.read_text(encoding="utf-8", errors="replace")):
         return [], []
     return [], ["GEMINI.md pins a commit whose PREFERENCES.md block differs from the current one: commit PREFERENCES.md, "
                 "then set both GEMINI.md URLs to that commit (docs/DECISIONS.md, 2026-11-30)"]
+
+
+SKILLS_PIN = re.compile(r"archimedes_lever/([0-9a-f]{40})/docs/account-skills/")
+
+
+def skills_pin_report(root):
+    """In the kit: GEMINI.md pins the commit of the account-skill copies; docs/account-skills/ must be the same at that
+    commit as now, so Antigravity never reads an old copy (KIT-11, 2026-12-03). A project has no such check.
+
+    Args:
+        root: the repo root (a Path).
+
+    Returns:
+        (lines to print, problems): one problem when the pin is missing or unknown, or the copies changed after it.
+    """
+    gem = root / "GEMINI.md"
+    if not is_kit(root) or not gem.is_file() or not (root / "docs" / "account-skills").is_dir():
+        return [], []
+    found = SKILLS_PIN.search(gem.read_text(encoding="utf-8", errors="replace"))
+    changed = git(root, "diff", "--name-only", found.group(1), "--", "docs/account-skills") if found else None
+    if changed == "":
+        return [], []
+    return [], ["GEMINI.md pins account skills at a commit whose docs/account-skills/ differs from the current files "
+                "(or the pin is missing or unknown): commit the copies, then set the GEMINI.md skills URL to that commit"]
 
 
 def caps_of(text):
@@ -1165,7 +1186,8 @@ def file_report(root):
     rows, found = ratchet_report(root)
     more, role = role_report(root)
     _, pin = pin_report(root)
-    return rows + warns + more, problems + found + role + pin
+    _, skills_pin = skills_pin_report(root)
+    return rows + warns + more, problems + found + role + pin + skills_pin
 
 
 def last_changes(root):

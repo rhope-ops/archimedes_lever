@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """The block lists of scripts/check.sh that are not content patterns: the git commands and file reads that
-.claude/settings.json must deny, and the template placeholders that must not stay in a project.
+.claude/settings.json must deny, the outbound tool names that its content-check hook must match, and the template
+placeholders that must not stay in a project. Also prevents: a tool that sends content out and that the
+content-check hook does not match (KIT-01), and a hook that blocks or says nothing when its kit script is missing (K3).
 
 One home for each list: .claude/settings.json holds a copy of DENY because Claude Code reads only that file, and
 `--settings` (run by scripts/check.sh) fails when a rule is missing there. scripts/sync_baseline.py reads DENY for a
@@ -8,7 +10,8 @@ project's settings. The placeholder pattern serves first_use_check.py, session_c
 and sync_baseline.py.
 
 Usage:
-    python3 scripts/check_blocks.py --settings              # .claude/settings.json denies every rule in DENY; exit 1 if not
+    python3 scripts/check_blocks.py --settings              # .claude/settings.json denies every rule in DENY and its
+                                                            # content-check matcher matches every name in OUTBOUND; exit 1 if not
     python3 scripts/check_blocks.py --placeholders FILE...  # print FILE:LINE for each {{PLACEHOLDER}}; exit 1 if any
     python3 scripts/check_blocks.py --placeholders          # the same for every tracked text file (not the kit's own tools)
     python3 scripts/check_blocks.py --test                  # self-test; prints BLOCKS TEST PASS
@@ -44,6 +47,21 @@ DENY = [
     "Read(./.env)", "Read(./.env.*)", "Read(./**/*.pem)", "Read(./**/*.key)", "Read(./**/id_rsa*)",
     "Read(./**/id_ed25519*)",
 ]
+# Tool names that write files or send content out: the PreToolUse matcher of the content-check hook
+# (scripts/check.sh --hook) must match each one (AGENTS.md "Secrets and personal data"; KIT-01/KIT-07, 2026-12-03).
+OUTBOUND = [
+    "Bash", "Write", "Edit", "NotebookEdit", "SendMessage", "Agent", "Task", "Workflow", "SendUserFile", "WebFetch",
+    "WebSearch", "mcp__claude-artifacts__publish_version", "mcp__claude-artifacts__publish_files",
+    "mcp__claude-artifacts__edit_version", "mcp__claude-artifacts__db_write", "mcp__claude-artifacts__db_str_replace",
+    "mcp__claude-artifacts__reply_comment", "mcp__claude-artifacts__reply_shared_comment",
+    "mcp__claude-artifacts__upload_asset", "mcp__Gmail__send_message", "mcp__Gmail__reply", "mcp__Gmail__forward",
+    "mcp__Gmail__create_draft", "mcp__Gmail__update_draft", "mcp__Claude_Docs__batch", "mcp__Claude_Docs__update",
+    "mcp__Claude_Docs__create", "mcp__Google_Docs__update_doc", "mcp__Google_Drive__create_file",
+    "mcp__Google_Sheets__update_values", "mcp__Google_Calendar__create_event", "mcp__ccd_session__spawn_task",
+    "mcp__claude-code-remote__send_message", "mcp__claude-code-remote__create_session",
+    "mcp__github__create_pull_request", "mcp__github__add_issue_comment",
+]
+CONTENT_HOOK = "check.sh --hook"  # the command of the content-check hook entry
 PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}")
 # Kit tools and docs that name placeholders on purpose (they fill or explain them).
 PLACEHOLDER_TOOLS = {"scripts/bootstrap.sh", "scripts/session_checkin.sh", "scripts/sync_baseline.py",
@@ -58,6 +76,50 @@ def missing_deny(settings_path):
     except (OSError, ValueError, KeyError, TypeError):
         return list(DENY)
     return [r for r in DENY if not isinstance(deny, list) or r not in deny]
+
+
+def unmatched_outbound(settings_path):
+    """The OUTBOUND tool names that no PreToolUse matcher of the content-check hook matches.
+
+    Args:
+        settings_path: the path of a .claude/settings.json.
+
+    Returns:
+        The unmatched names, in OUTBOUND order (all of them when the file is missing or broken, or has no such hook).
+    """
+    try:
+        entries = json.loads(pathlib.Path(settings_path).read_text())["hooks"]["PreToolUse"]
+        matchers = [e.get("matcher", "") for e in entries
+                    if any(CONTENT_HOOK in str(h.get("command", "")) for h in e.get("hooks", []))]
+        patterns = [re.compile(m) for m in matchers if isinstance(m, str)]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, re.error):
+        return list(OUTBOUND)
+    return [n for n in OUTBOUND if not any(p.fullmatch(n) for p in patterns)]
+
+
+def missing_script_hooks(settings_path):
+    """The hook commands that run a script under $CLAUDE_PROJECT_DIR/scripts/ and do not block on purpose (no
+    "exit 2"; not the kit-install entry, which starts with "cd") that, run in an empty project (the kit script is
+    missing, as in a cached-mode clone before the kit install), fail or print no line that names
+    scripts/check.sh --kit-install (K3, 2026-12-03).
+
+    Args:
+        settings_path: the path of a .claude/settings.json.
+
+    Returns:
+        The failing commands (empty when all pass).
+    """
+    hooks = json.loads(pathlib.Path(settings_path).read_text())["hooks"]
+    commands = [h.get("command", "") for entries in hooks.values() for e in entries for h in e.get("hooks", [])]
+    bad = []
+    with tempfile.TemporaryDirectory() as project:
+        for c in (c for c in commands if '"$CLAUDE_PROJECT_DIR"/scripts/' in c and "exit 2" not in c
+                  and not c.startswith("cd ")):
+            r = subprocess.run(["bash", "-c", c], input="{}", text=True, capture_output=True,
+                               env={"PATH": "/usr/bin:/bin", "CLAUDE_PROJECT_DIR": project}, timeout=10)
+            if r.returncode != 0 or "scripts/check.sh --kit-install" not in r.stdout + r.stderr:
+                bad.append(c)
+    return bad
 
 
 def placeholders(paths):
@@ -110,6 +172,13 @@ def self_test():
         ok("one rule removed: it is reported", missing_deny(s) == DENY[:1])
         s.write_text(json.dumps({"permissions": {"deny": "x"}}))
         ok("deny of a wrong type: every rule is missing", missing_deny(s) == DENY)
+        hook = {"type": "command", "command": "bash scripts/check.sh --hook || exit 2"}
+        s.write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "^(Bash|Write)$", "hooks": [hook]}]}}))
+        ok("a narrow matcher: the other outbound names are reported", unmatched_outbound(s) == OUTBOUND[2:])
+        s.write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": ".*", "hooks": [{"command": "other"}]}]}}))
+        ok("no content-check hook: every outbound name is reported", unmatched_outbound(s) == OUTBOUND)
+        s.write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "^(Bash|.*)$", "hooks": [hook]}]}}))
+        ok("a matcher that matches all: none reported", unmatched_outbound(s) == [])
         f = pathlib.Path(d, "a.md")
         f.write_text("# {" + "{PROJECT_NAME}}\nplain {" + "{...}} and {" + "{lower}}\nby {" + "{OWNER}}\n")
         ok("placeholders: found with line numbers", [(n, v) for _, n, v in placeholders([f])]
@@ -120,6 +189,10 @@ def self_test():
     here = pathlib.Path(__file__).resolve().parent.parent / ".claude/settings.json"
     if here.is_file():
         ok("this repo's settings.json denies every rule", missing_deny(here) == [])
+        gaps = unmatched_outbound(here)
+        ok("this repo's content-check matcher matches every outbound tool" + (f" (missing: {gaps})" if gaps else ""),
+           gaps == [])
+        ok("a hook whose script is missing says so in one line and does not block", missing_script_hooks(here) == [])
     print("BLOCKS TEST " + ("FAIL" if fails else "PASS"))
     return 1 if fails else 0
 
@@ -139,9 +212,13 @@ def main(argv):
         gone = missing_deny(".claude/settings.json")
         for r in gone:
             print("FAIL  .claude/settings.json does not deny: " + r)
-        print(f"BLOCKS {'FAIL' if gone else 'PASS'}: {len(DENY) - len(gone)} of {len(DENY)} deny rules in "
-              ".claude/settings.json")
-        return 1 if gone else 0
+        gaps = unmatched_outbound(".claude/settings.json")
+        for n in gaps:
+            print("FAIL  the content-check hook matcher in .claude/settings.json does not match: " + n)
+        bad = gone or gaps
+        print(f"BLOCKS {'FAIL' if bad else 'PASS'}: {len(DENY) - len(gone)} of {len(DENY)} deny rules, "
+              f"{len(OUTBOUND) - len(gaps)} of {len(OUTBOUND)} outbound tools in .claude/settings.json")
+        return 1 if bad else 0
     if argv[:1] == ["--placeholders"]:
         found = placeholders(argv[1:] or tracked())
         for path, n, val in found:

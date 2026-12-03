@@ -7,7 +7,8 @@ one week were such slices. The agent must load the whole skill with the Skill to
 Input: the hook JSON on stdin (tool_input.command is the shell command).
 Output: exit 0 to allow. Exit 2 with the stderr message "Load the skill with the Skill tool, not a shell slice: <name>."
 to block. Every error allows the command (JSON it cannot read, a command it does not know): the settings entry has no
-"|| exit 2" and runs only when this file exists, so a project without the script is not blocked.
+"|| exit 2" and runs only when this file exists, so a project without the script is not blocked. An error prints one
+stderr line ("skill slice guard: error <class>; allowed"), and the settings entry prints one when the file is missing.
 It imports nothing from the kit: a project gets this file by sync and has no token_log.py. The slice rule here is
 sliced_skills(); scripts/token_log.py keeps an equal copy (a case of its self-test compares them) that counts slices
 in the session log. A command that starts with git, and a simple command that writes (sed -i, > or >>, << here-document),
@@ -121,7 +122,8 @@ def main(stdin):
     """
     try:
         names = blocked_names(json.load(stdin))
-    except Exception:  # any error allows the command
+    except Exception as e:  # any error allows the call; one stderr line makes a broken guard visible (KIT-08)
+        print("skill slice guard: error " + type(e).__name__ + "; allowed", file=sys.stderr)
         return 0
     if names:
         print("Load the skill with the Skill tool, not a shell slice: " + ", ".join(names) + ".", file=sys.stderr)

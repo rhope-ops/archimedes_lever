@@ -78,10 +78,14 @@ class SkillSliceGuardTest(unittest.TestCase):
         command = next(e["hooks"][0]["command"] for e in entries if e.get("matcher") == "^Bash$")
         self.assertNotIn("exit 2", command)
         with tempfile.TemporaryDirectory() as project:
-            def run(command_text):
-                return subprocess.run(["bash", "-c", command], input=json.dumps(bash(command_text)), text=True,
-                                      capture_output=True, env={**os.environ, "CLAUDE_PROJECT_DIR": project}).returncode
-            self.assertEqual(run("ls"), 0)  # no script in the project: nothing runs
+            def run(command_text, stderr=False):
+                r = subprocess.run(["bash", "-c", command], input=json.dumps(bash(command_text)), text=True,
+                                   capture_output=True, env={**os.environ, "CLAUDE_PROJECT_DIR": project})
+                return (r.returncode, r.stderr) if stderr else r.returncode
+            code, err = run("cat skills/a/SKILL.md", stderr=True)  # no script in the project: allowed, with one line
+            self.assertEqual(code, 0)
+            self.assertIn("missing", err)
+            self.assertIn("scripts/check.sh --kit-install", err)
             os.makedirs(os.path.join(project, "scripts"))
             with open(GUARD, encoding="utf-8") as f, open(os.path.join(project, "scripts", "skill_slice_guard.py"), "w") as g:
                 g.write(f.read())
@@ -90,7 +94,8 @@ class SkillSliceGuardTest(unittest.TestCase):
 
     def test_bad_input_is_allowed(self):
         """Input that is not a Bash call or not JSON never blocks."""
-        for payload in ("not json", "[]", {"tool_input": {}}, {"tool_input": {"command": 5}}, {"tool_input": []}):
+        self.assertEqual(run_hook("not json"), (0, "skill slice guard: error JSONDecodeError; allowed\n"))  # visible, not blocked
+        for payload in ("[]", {"tool_input": {}}, {"tool_input": {"command": 5}}, {"tool_input": []}):
             self.assertEqual(run_hook(payload), (0, ""), payload)
 
 

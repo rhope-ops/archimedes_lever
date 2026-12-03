@@ -63,21 +63,23 @@ fails closed (the content check reads it as an unknown tier line; `dod_security`
 
 ## Keys of the code standard
 
-`scripts/check_settings.py:213` (`code_settings`) reads these lines. The one reader of the settings is
-`scripts/code_standard.py:465`. A `code-` change needs a row in `docs/DECISIONS.md` that names `.check`.
+`check_settings.code_settings` (`scripts/check_settings.py`) reads these lines. The one reader of the settings is
+`code_standard.load` (`scripts/code_standard.py`). References name functions, not line numbers, so they stay true
+when the files change. A `code-` change needs a row in `docs/DECISIONS.md` that names `.check`.
 
 | Key | Values | Default | What it does | Example |
 |---|---|---|---|---|
-| `code-max-file-lines` | whole number, 1 or more | 600 | Longest source file (`scripts/code_standard.py:239`) | `code-max-file-lines: 450` |
-| `code-max-function-lines` | whole number, 1 or more | 60 | Longest function (`scripts/code_standard.py:299`) | `code-max-function-lines: 40` |
-| `code-max-line-chars` | whole number, 1 or more | off (no line) | Longest line; a project gate enforces it | `code-max-line-chars: 200` |
-| `code-include` (many) | glob | `*` | Files that count (`scripts/code_standard.py:162`) | `code-include: scripts/**` |
-| `code-exclude` (many) | glob | none | Files that do not count (`scripts/code_standard.py:162`) | `code-exclude: ref/**` |
-| `code-generated` (many) | glob | none | Files that need a GENERATED banner (`scripts/code_standard.py:160`) | `code-generated: dist/**` |
-| `code-c1-safety` | `on`, `off`, `strict` | `off` | Safety label rule (`scripts/code_standard.py:237`); `strict` needs a project gate | `code-c1-safety: on` |
-| `code-c2` | `full`, `lean` | `lean` | Function docs rule (`scripts/code_standard.py:297`) | `code-c2: full` |
+| `code-max-file-lines` | whole number, 1 or more | 600 | Longest source file (`code_standard.file_rules`) | `code-max-file-lines: 450` |
+| `code-max-function-lines` | whole number, 1 or more | 60 | Longest function (`code_standard.function_rules`) | `code-max-function-lines: 40` |
+| `code-max-line-chars` | whole number, 1 or more | off (no line) | Longest line; a project gate or `code-strict-gate: on` enforces it | `code-max-line-chars: 200` |
+| `code-include` (many) | glob | `*` | Files that count (`code_standard.tracked_files`) | `code-include: scripts/**` |
+| `code-exclude` (many) | glob | none | Files that do not count (`code_standard.tracked_files`) | `code-exclude: ref/**` |
+| `code-generated` (many) | glob | none | Files that need a GENERATED banner (`code_standard.is_generated_ok`) | `code-generated: dist/**` |
+| `code-c1-safety` | `on`, `off`, `strict` | `off` | Safety label rule (`code_standard.safety_ok`); `strict` needs a project gate or `code-strict-gate: on` | `code-c1-safety: on` |
+| `code-c2` | `full`, `lean` | `lean` | Function docs rule (`code_standard.docs_missing`) | `code-c2: full` |
+| `code-strict-gate` | `on`, `off` | `off` | Turns on the kit's strict rules, built into `scripts/code_standard.py` (`docs/code-standard.md` "The strict gate"); a project's own `scripts/code_standard_gate.py` takes its place | `code-strict-gate: on` |
 
-The defaults are in `scripts/check_settings.py:65` (`CODE_DEFAULTS`) and `scripts/check_settings.py:67` (`OPT_IN_CAPS`).
+The defaults are in `check_settings.CODE_DEFAULTS` and `check_settings.OPT_IN_CAPS` (`scripts/check_settings.py`).
 An unknown `code-` key raises an error: a typo cannot relax a limit.
 
 ## Keys of the audit
