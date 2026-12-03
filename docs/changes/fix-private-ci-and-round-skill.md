@@ -1,5 +1,0 @@
-PATCH
-
-Enable automatic private-repo pull-request runs in `.github/workflows/reusable-check.yml`, `.github/workflows/reusable-security.yml`, and `.github/workflows/reusable-review-record.yml` (keeping GHAS-only `reusable-codeql.yml` gated on `github.event.repository.private == false`). Add optional `RHOPE_READ_TOKEN` secret input to `reusable-check.yml` passed as `GH_TOKEN` only to the `Repo checks` step (preserving B2 secret isolation in `content-check`), and expose it in `docs/templates/workflows/check.yml`. Update `.claude/skills/round/SKILL.md` step 7 and `docs/nipr-hygiene.md` / `docs/github/README.md` for app-only outbound round summaries (app-step results and layout defects only; omit workstation-check rows/counts, local folder inventories, and raw `WINDOW`/`SCALE` host lines).
-
-Projects must pin reusable workflow callers to `v25.0.2`, pass optional `RHOPE_READ_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}` in `.github/workflows/check.yml` where cross-repo private fetches are needed, and sync `.claude/skills/round/SKILL.md`.
