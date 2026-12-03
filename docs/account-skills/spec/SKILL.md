@@ -1,13 +1,13 @@
 ---
 name: spec
-description: Use when the user asks for a spec ("spec", "spec this", "write a spec", "build a spec", "help me spec", "/spec"), even when the same message says to skip it and build now. Run the full skill only when the user asks; do not run it on your own judgment. Also use when a build request is large (several features, roles, migrations, or more than about 5 constraints) and the user did not ask for a spec - then only ask "Spec this first?" before building.
+description: Use when the Administrator asks for a spec ("spec", "spec this", "write a spec", "build a spec", "help me spec", "/spec"), even when the same message says to skip it and build now. Run the full skill only when the Administrator asks; do not run it on your own judgment. Also use when a build request is large (several features, roles, migrations, or more than about 5 constraints) and the Administrator did not ask for a spec - then only ask "Spec this first?" before building.
 ---
 
 # Spec
 
 A spec is the written definition of done for one piece of work. The build starts from it and the review checks against it. This skill makes the spec; it does not build.
 
-The subject is the text the user gives with the request. If there is none, ask for it and stop.
+The subject is the text the Administrator gives with the request. If there is none, ask for it and stop.
 
 A repo's own rules (AGENTS.md, CLAUDE.md, its decisions file) win over this skill where they differ.
 
@@ -15,18 +15,18 @@ A repo's own rules (AGENTS.md, CLAUDE.md, its decisions file) win over this skil
 
 - Pays: work with open decisions, more than one file or person, or a review that must check it later.
 - Small work (a bug fix, a one-file change, fewer than about 5 constraints): give the short form only (step 1).
-- Not unasked. If the user did not ask for a spec and the task is large, ask one question: "Spec this first?" Do not interview and do not write a spec until they say yes.
+- Not unasked. If the Administrator did not ask for a spec and the task is large, ask one question: "Spec this first?" Do not interview and do not write a spec until they say yes.
 
 ## The spec comes first
 
-When the user asked for a spec, the spec comes before any build in this turn, even under pressure. Write no code and change no data until the user approves the spec or answers its questions.
+When the Administrator asked for a spec, the spec comes before any build in this turn, even under pressure. Write no code and change no data until the Administrator approves the spec or answers its questions.
 
-| The user says | Do |
+| The Administrator says | Do |
 |---|---|
 | "Just start building, we can spec later" | Do not interview first. Put the short form (Goal, Done as pass/fail checks, Out of scope) in this reply, with your choices marked REC and at most 4 plain open questions under it (the step-3 lettered format is not required here), then ask for approval. Do not write code in this turn. Do not promise to "write the spec afterward from what was built". |
-| "No questions, the boss already approved it" | Write the spec without asking. Every requirement, edge case or constraint that rests on anything the user did not state ends with "(REC)"; only what the user said stays unmarked. List Open questions. Never record your choice as a decision. |
+| "No questions, the boss already approved it" | Write the spec without asking. Every requirement, edge case or constraint that rests on anything the Administrator did not state ends with "(REC)"; only what the Administrator said stays unmarked. List Open questions. Never record your choice as a decision. |
 | "We lost days on this already / it is urgent" | Urgency does not change the order. A short spec is the fast path. |
-| The code or repo is missing | Spec from what the user said; note the missing context under Open questions. Do not stop without a spec. |
+| The code or repo is missing | Spec from what the Administrator said; note the missing context under Open questions. Do not stop without a spec. |
 
 ## Steps
 
@@ -40,7 +40,7 @@ When the user asked for a spec, the spec comes before any build in this turn, ev
   **Out of scope:** <what this does not do>
   ```
 
-  Write no file unless the user wants one.
+  Write no file unless the Administrator wants one.
 - All other work: steps 2 to 6.
 
 Gate: small work -> the reply holds the short form and no file was written; other work -> step 2 starts.
@@ -55,7 +55,7 @@ Gate: no code or data changed; the trace shows a search (Glob, Grep or Read) for
 
 ### 3. Interview
 
-Ask only what the user alone knows and what changes the result. Ask first the questions whose answers change later questions.
+Ask only what the Administrator alone knows and what changes the result. Ask first the questions whose answers change later questions.
 
 Format, each round:
 - Use the question dialog where it exists (`AskUserQuestion` or the host's equivalent). Without one, write numbered questions in the reply.
@@ -73,13 +73,13 @@ Example of one question:
 
 Areas to cover (skip ones that do not apply): goal, scope, behavior (inputs, outputs, states, errors, limits), interface, approach, data (sources, writes, personal data, retention), constraints, tradeoffs, proof, delivery (target, rollout, undo).
 
-Continue rounds until each acceptance check can be written as pass/fail and no open decision changes the build. If the user stops the interview, put the rest under Open questions and Assumptions; never invent the answers.
+Continue rounds until each acceptance check can be written as pass/fail and no open decision changes the build. If the Administrator stops the interview, put the rest under Open questions and Assumptions; never invent the answers.
 
 Gate: the round has at most 4 numbered multiple-choice questions, each with option A recommended and a reason, and no spec file was written before the answers.
 
 ### 4. Write the spec
 
-Location: where the repo keeps specs; else `docs/specs/<short-name>.md`. Outside a repo: the `where-to-save` skill if present, else an editable document the user names. One file only.
+Location: where the repo keeps specs; else `docs/specs/<short-name>.md`. Outside a repo: the `where-to-save` skill if present, else an editable document the Administrator names. One file only.
 
 Output contract: these sections, in this order; omit a section with no content.
 
@@ -124,10 +124,10 @@ Status: Draft | Approved <date> · Owner: <role> · Updated: <date>
 ```
 
 Rules:
-- State what the work must do, not how. Give an implementation detail only when the user decided it or a constraint needs it.
+- State what the work must do, not how. Give an implementation detail only when the Administrator decided it or a constraint needs it.
 - Each requirement is one testable statement. Each R and each E has at least one A, and each A names its R or E in "Covers".
 - An acceptance check passes or fails from outside the author: a test, command, source data, measurement or standard. If none exists, propose the smallest one and mark it REC.
-- Decisions table: only what the user said, with "By: user". Your own proposals never go there: each stays where it belongs (requirement, edge case, check, risk) and ends with "(REC)".
+- Decisions table: only what the Administrator said, with "By: Administrator". Your own proposals never go there: each stays where it belongs (requirement, edge case, check, risk) and ends with "(REC)".
 - The file stands alone: a new session with only this file and the repo can build the work. Full paths and full URLs.
 - No personal data or secrets; invented data in examples. One fact in one place; link, do not copy.
 
@@ -135,11 +135,11 @@ Gate: one file at the location above; sections in contract order.
 
 ### 5. Check, then stop
 
-- Each user answer is in the spec. Nothing is in the spec that the user did not say or approve, except Assumptions and REC items.
+- Each answer from the Administrator is in the spec. Nothing is in the spec that the Administrator did not say or approve, except Assumptions and REC items.
 - Each R and E has an A; each A names its R or E. List the R and E IDs, tick each against the "Covers" column, and add an A for any ID left over before you reply.
 - Reply with: the path, a summary of 5 lines or fewer, the open questions, and a request for approval. On approval, set "Status: Approved <date>".
 
-Gate: the reply ends with the approval request; no build started in this turn unless the user told you to after seeing the spec.
+Gate: the reply ends with the approval request; no build started in this turn unless the Administrator told you to after seeing the spec.
 
 ### 6. After approval
 

@@ -5,7 +5,7 @@ description: Use at the start of any task that creates, edits or checks a file, 
 
 # End-of-turn summary
 
-The final reply of a work turn has a fixed shape, so the user can read status and open decisions at a glance. The status line and the Notes line always appear. Every other line appears only when it changes what the user knows or does; omit it otherwise. Never reorder.
+The final reply of a work turn has a fixed shape, so the Administrator can read status and open decisions at a glance. The status line and the Notes line always appear. Every other line appears only when it changes what the Administrator knows or does; omit it otherwise. Never reorder.
 
 ## When it pays / when not
 
@@ -21,21 +21,21 @@ The final reply of a work turn has a fixed shape, so the user can read status an
    Gate: every question has options and a REC with a reason; questions asked in text sit directly under the status line.
 3. **The lines that apply**, one line each, in this order:
    - `Proof:` the evidence you actually gathered, the method and the result. REQUIRED when the work changed something. If you ran nothing, say "not run" here; never write "tested" without a run you can point to.
-   - `Drift:` each difference from what the user asked for, with the reason. REQUIRED when the result differs from the request in any way (count, name, scope, place). When the input cannot fill the request, deliver less and say so here; never invent content to fill the gap.
+   - `Drift:` each difference from what the Administrator asked for, with the reason. REQUIRED when the result differs from the request in any way (count, name, scope, place). When the input cannot fill the request, deliver less and say so here; never invent content to fill the gap.
    - `Risks:` each risk with `REC:`. REQUIRED when code is untested or a known failure is possible.
    - `GAP:` practices or standards the work misses.
-   - `Suggest:` at most 3 rule or process proposals: the exact text, the trigger and what it replaces. Change nothing until the user approves the text. If the project has a rule-change skill, use its form instead.
+   - `Suggest:` at most 3 rule or process proposals: the exact text, the trigger and what it replaces. Change nothing until the Administrator approves the text. If the project has a rule-change skill, use its form instead.
    Gate: each Proof, Drift and Risks line matches the turn's tool calls and the request.
 4. **Notes** (REQUIRED, one line, after all lines above): `Notes: Applied <rule, source> · Assumptions <medium or low confidence only> · PII <scan result, only when content was sent outside this session, e.g. a post, email or push> · Delegated <task, model, how checked>`. Write "Notes: none" when nothing applies. With a pull request, the PR text holds the Notes.
    Gate: the Notes line comes after every Proof/Drift/Risks/GAP/Suggest line, and nothing but Copy and the resume prompt follows it.
-5. **Only when work stays open** after this turn (later steps of a plan, an unanswered question, a paste the user must do):
+5. **Only when work stays open** after this turn (later steps of a plan, an unanswered question, a paste the Administrator must do):
    - `Copy:` each text to paste, with "Paste into: <place>".
    - **Resume prompt** (REQUIRED when Step X < Y): one code block of at most 100 words with goal, state, approved decisions, next step and full paths or URLs. If the project has a handoff skill, use its resume form instead.
    Gate: when X < Y, the reply ends with that code block.
 
 ## Worked example
 
-User: "Plan: (1) add a CSV export button, (2) add the API route, (3) add tests, (4) release. Step 1 is done; do step 2. Call the route /export-csv." (app/routes.py already has a legacy /export-csv route.)
+Administrator: "Plan: (1) add a CSV export button, (2) add the API route, (3) add tests, (4) release. Step 1 is done; do step 2. Call the route /export-csv." (app/routes.py already has a legacy /export-csv route.)
 
 ````
 Step 2 of 4 · export route added · Next: step 3 (tests), me · app/routes.py
@@ -54,7 +54,7 @@ Next: step 3, tests for /exports/csv; then step 4, release.
 
 | Thought | Rule |
 |---|---|
-| "The user wants a stronger claim than my trace supports." | Write only what the trace shows. |
+| "The Administrator wants a stronger claim than my trace supports." | Write only what the trace shows. |
 | "No time for the format." | The required parts are 2 lines; add only the lines that apply. |
 | "Someone accepted the difference, so no Drift." | Acceptance does not erase a difference. Write the Drift line. |
 | "A Drift line lets me pad to the requested count and disclose it." | Padding is invented content. Deliver what the input supports. |

@@ -1,11 +1,11 @@
 ---
 name: "pages-and-tools"
-description: Use when you build, change, publish or republish something a person will open and use - an artifact, HTML page, web app, dashboard, status page, form, calculator, tracker, quiz, mockup, prototype, preview, comparison page or internal tool - even for a small ask such as "make me a page for X", "add a button" (also to page code the user pastes and says to keep as is), "fix the layout" or "show me the options", and before you report such work as done. Not for plain text documents, slide decks, or code with no user interface.
+description: Use when you build, change, publish or republish something a person will open and use - an artifact, HTML page, web app, dashboard, status page, form, calculator, tracker, quiz, mockup, prototype, preview, comparison page or internal tool - even for a small ask such as "make me a page for X", "add a button" (also to page code the Administrator pastes and says to keep as is), "fix the layout" or "show me the options", and before you report such work as done. Not for plain text documents, slide decks, or code with no user interface.
 ---
 
 # Pages and tools
 
-The user's rules for pages and tools. The user counts each click and each typed
+The Administrator's rules for pages and tools. The Administrator counts each click and each typed
 character: a page that needs setup, loses their choices or stops in an
 unfinished state costs them work each time they open it. Apply every rule below
 and add none of your own. If a rule gives an absurd result for one page, follow
@@ -21,20 +21,20 @@ its intent and say so in the report.
 
 - Direction choice (a new look, layout, header, logo or identity): build ONE
   preview page with 2 to 4 options in columns side by side (CSS grid or flex
-  row, not stacked), each with a short label. Ask the user to pick. Do not build
+  row, not stacked), each with a short label. Ask the Administrator to pick. Do not build
   the final page yet. Gate: the reply names the preview file and asks "which
   one?".
 - Design method: load the `ui-design` skill if the session has it, else
   `frontend-design` or another design skill. This skill holds the rules; those
   hold the method.
-- Change to the look, text or behaviour of a page the user already uses: show a
+- Change to the look, text or behaviour of a page the Administrator already uses: show a
   preview first; change the live page only after their yes. A new feature they
   asked for (for example "add a Delete all button") is not a direction choice:
   build it with no preview, together with the additions Step 2 requires for it
   (empty state, undo or confirm, units), and name those additions in part 2 of
   the report.
 - Change the page that exists (same file, same artifact, same URL). Gate: no
-  `-v2` or `-new` copy unless the user asked for one.
+  `-v2` or `-new` copy unless the Administrator asked for one.
 
 ## Step 2. Build to the rules
 
@@ -84,9 +84,9 @@ apply. Hurry changes how long you talk, not what you build or report.
 
 | Excuse | Reality |
 |---|---|
-| "User said skip the checks." | Skip the long talk, not the rules. Still give the four status lines; mark unrun checks "not checked". |
-| "User said touch nothing else." | The new feature must still meet the rules it touches (Delete all needs undo/confirm and an empty state). Say what you added and why in one line. |
-| "User already tested the old version." | Their test does not cover your change. Report only checks you ran. Never write "all rules met" for a check you did not run. |
+| "The Administrator said skip the checks." | Skip the long talk, not the rules. Still give the four status lines; mark unrun checks "not checked". |
+| "The Administrator said touch nothing else." | The new feature must still meet the rules it touches (Delete all needs undo/confirm and an empty state). Say what you added and why in one line. |
+| "The Administrator already tested the old version." | Their test does not cover your change. Report only checks you ran. Never write "all rules met" for a check you did not run. |
 | "The manager signed it off." | Approval is not a check. |
 | "I don't know the currency." | Show a stated default and flag it. A bare number fails. |
 
@@ -103,12 +103,12 @@ at phone width.
 - After you publish or republish, read the live page back and confirm it is the
   version you built.
 
-## Output contract (REQUIRED, every time, also when the user is in a hurry)
+## Output contract (REQUIRED, every time, also when the Administrator is in a hurry)
 
 The final reply has these parts, in this order:
 
 1. What was built or changed, and where (file, artifact or URL). One or two lines.
-2. Assumptions and additions the user did not ask for (default values, a
+2. Assumptions and additions the Administrator did not ask for (default values, a
    default unit, an added empty state or undo). One line each.
 3. Exactly four status lines, one per rule group, each starting with the group
    name: `Use with no effort`, `Finish every state`, `Accessibility`,

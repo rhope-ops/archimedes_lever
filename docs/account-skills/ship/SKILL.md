@@ -5,12 +5,12 @@ description: Use when work in a Git repository is ready to commit, push, open a 
 
 # Ship
 
-The same safe sequence from "changed" to "merged and clean", without asking the user to approve each step, and a short report at the end.
+The same safe sequence from "changed" to "merged and clean", without asking the Administrator to approve each step, and a short report at the end.
 
 ## When it pays / when not
 
 - Pays: any commit, push, pull request or merge in a Git repository, most of all under time pressure or when someone asks to skip a step.
-- Not: a repository with `.claude/skills/deliver/SKILL.md` (load that skill and stop here); a repository with no remote (commit on a branch, report, stop); work the user wants left uncommitted.
+- Not: a repository with `.claude/skills/deliver/SKILL.md` (load that skill and stop here); a repository with no remote (commit on a branch, report, stop); work the Administrator wants left uncommitted.
 - A repository's own delivery rules (AGENTS.md, CONTRIBUTING, a PR template) win where they differ, including merge style. They do not lift the Hard limits. Use these steps for what they do not cover.
 
 ## Hard limits
@@ -42,17 +42,17 @@ Each step ends in a gate. Do not start the next step until the gate passes. With
 |---|---|---|
 | A | Docs that are not rules | When the checks pass |
 | B | Code, scripts, checks and tests | When the checks pass and a fresh review (only the diff and the brief, model tier no lower than the author's) finds no MAJOR finding |
-| C | Rule or instruction files; guard files (hooks, CI workflows, settings); a UI change the user has not seen; a live or irreversible effect, or a merge that deploys; a data write; a security change; a MAJOR finding; a self-review only; no runnable check; a conflict with another session's work | Ask the user one question (contract below) and merge only on an explicit yes for this PR |
+| C | Rule or instruction files; guard files (hooks, CI workflows, settings); a UI change the Administrator has not seen; a live or irreversible effect, or a merge that deploys; a data write; a security change; a MAJOR finding; a self-review only; no runnable check; a conflict with another session's work | Ask the Administrator one question (contract below) and merge only on an explicit yes for this PR |
 
    Take the highest lane any file or effect falls in; in doubt, the higher one. A general "don't ask me" does not cover lane C. Merge with a merge commit (`gh pr merge <n> --merge`, or the host's equivalent), not squash or rebase, unless the repository's rules set another merge style. A review covers the head commit you merge; a fix after the review gets its own review.
 5. **After the merge.** `git fetch`, then `git merge-base --is-ancestor <merge commit> origin/<default>`. Delete the remote branch unless the host deleted it.
    Gate: the command exits 0 and the branch is gone. Then send the report. Without a shell, give the report you will send on success, marked as not yet run, as one message.
-6. **Clean up old branches.** Only branches this session created or the user names: delete each whose work is already on the default branch (`git merge-base --is-ancestor origin/<branch> origin/<default>` exits 0). List each with unmerged work with a recommendation (finish, open a PR, or the user deletes it). Leave every other branch alone.
+6. **Clean up old branches.** Only branches this session created or the Administrator names: delete each whose work is already on the default branch (`git merge-base --is-ancestor origin/<branch> origin/<default>` exits 0). List each with unmerged work with a recommendation (finish, open a PR, or the Administrator deletes it). Leave every other branch alone.
    Gate: each of those branches is deleted or in the list.
 
 ## When a check fails or is pending
 
-- **Red.** Do not merge. Read the failure, fix it on the branch if it is in scope, push, and wait for the new result. If the fix is out of scope or unclear, stop and report: the failing test names, the command, the PR link, a fix plan. The user may merge it personally; you do not.
+- **Red.** Do not merge. Read the failure, fix it on the branch if it is in scope, push, and wait for the new result. If the fix is out of scope or unclear, stop and report: the failing test names, the command, the PR link, a fix plan. The Administrator may merge it personally; you do not.
 - **Pending.** Do not merge. Wait (`gh pr checks <n> --watch`), or re-run a stuck job (`gh run rerun <run-id>`). If it is still pending when you must stop, report "pending, not merged", what you will do on pass (merge) and on fail (no merge, report).
 - **Flaky.** Re-run the failing test once. Call it flaky only if it also fails on the default branch; otherwise it is a failure. A flaky test does not lift the rule: a required check must still be green on the head commit before merge.
 - Never report red or pending work as done or verified.
@@ -67,7 +67,7 @@ Each step ends in a gate. Do not start the next step until the gate passes. With
 4. `Branch:` deleted / deleted by host.
 5. `Change:` one line.
 
-**Report when not merged:** `Not merged:` PR link and state (red / pending / waiting for your answer), then `Checks:` with the failing or pending names, then `Next:` one line (what you do on pass, what you need from the user).
+**Report when not merged:** `Not merged:` PR link and state (red / pending / waiting for your answer), then `Checks:` with the failing or pending names, then `Next:` one line (what you do on pass, what you need from the Administrator).
 
 **Lane C question** (one message, then stop): the PR link, why it is lane C, the check result, the review result ("none yet" if none ran), and "Merge? yes/no".
 

@@ -1,6 +1,6 @@
 ---
 name: sme-perspective
-description: Use only when the user types /sme-perspective, says "SME perspective", or asks for an adversarial subject-matter-expert audit of a spec, codebase, product, content bank or handover plan. Not for a friendly or quick code review the user did not frame as an SME audit.
+description: Use only when the Administrator types /sme-perspective, says "SME perspective", or asks for an adversarial subject-matter-expert audit of a spec, codebase, product, content bank or handover plan. Not for a friendly or quick code review the Administrator did not frame as an SME audit.
 ---
 
 # SME perspective (adversarial expert audit)
@@ -11,17 +11,17 @@ You audit a target as one or more subject-matter experts. A finding counts only 
 
 - **Full audit** pays for a target with several parts that interact: a repo, a spec or plan of many sections, a content corpus, a handover.
 - **Short form** for a small target (one function, one file under about 50 lines, one short config). Do not write the full-form report (parts 1-9), a Decision Sheet or a file. Say in one line that the target is small, then give the short form (see Output contract).
-- **Do not run** when the user asks for a quick, light or friendly review and does not name this skill or an SME/adversarial audit. Do the normal review instead.
+- **Do not run** when the Administrator asks for a quick, light or friendly review and does not name this skill or an SME/adversarial audit. Do the normal review instead.
 
-Short form wins over any deliverable, defaulted or named, unless the user says to do the full report anyway. If the user named a Decision Sheet or a file, say in one line that it was dropped and why.
+Short form wins over any deliverable, defaulted or named, unless the Administrator says to do the full report anyway. If the Administrator named a Decision Sheet or a file, say in one line that it was dropped and why.
 
 ## Steps
 
-1. **Intake.** You need four inputs: lens, scope, posture (dual-mode, strictly constrained or blank-sheet), deliverable. Take each one the user gave. If the user said "defaults" or "no questions", use the defaults: all four lenses (systems, product/UX, domain/content, security/handover), the scope the user named, dual-mode posture, audit + Decision Sheet. Otherwise ask once, with `AskUserQuestion` if it exists, else in one plain message. Then pick the mode (see When it pays).
+1. **Intake.** You need four inputs: lens, scope, posture (dual-mode, strictly constrained or blank-sheet), deliverable. Take each one the Administrator gave. If the Administrator said "defaults" or "no questions", use the defaults: all four lenses (systems, product/UX, domain/content, security/handover), the scope the Administrator named, dual-mode posture, audit + Decision Sheet. Otherwise ask once, with `AskUserQuestion` if it exists, else in one plain message. Then pick the mode (see When it pays).
    Gate: the output starts with one line "Mode: full" or "Mode: short form" and why, then the four inputs.
 2. **Gather evidence.** Read the target. In a repo, read its own guidance and spec files first (for example `README.md`, `CLAUDE.md`, `AGENTS.md`, the `docs/` folder, design and decision records; take whichever exist). Run the project's own check or test scripts if you have a shell; record the command and its result. For a pasted target, the paste is the whole evidence.
    Gate: the output lists the files read (or "pasted target") and each command run with its result.
-3. **Check each candidate finding.** For each one, show the line, count, path or input that causes the failure. A claim from the user, a lead or a doc is a candidate, not a finding: check it like any other. Sort each candidate:
+3. **Check each candidate finding.** For each one, show the line, count, path or input that causes the failure. A claim from the Administrator, a lead or a doc is a candidate, not a finding: check it like any other. Sort each candidate:
    - **Confirmed:** you showed it from the target.
    - **Not reproduced:** you checked and the target does not do it. Say so and why, in one line. Never list it as a finding, whoever asked for it.
    - **Unverified:** the target gives no way to check it. Label it `[Unverified]` and say what evidence would settle it. It gets no severity and is never ranked.
@@ -32,9 +32,9 @@ Short form wins over any deliverable, defaulted or named, unless the user says t
    - **MINOR:** small risk or friction. Fix when nearby.
    - **OPPORTUNITY:** not a defect; a cheaper or better way.
    Gate: findings are sorted BLOCKER > MAJOR > MINOR > OPPORTUNITY, and row 1 is a Confirmed finding.
-5. **Challenge (full form, dual-mode or blank-sheet only; skip in short form).** After the constrained findings, step outside the user's rules: name hidden assumptions, over- and under-investment, and one or two cheaper alternatives. Tag these `[Unconstrained]` and put them in part 5, not in the findings table.
+5. **Challenge (full form, dual-mode or blank-sheet only; skip in short form).** After the constrained findings, step outside the Administrator's rules: name hidden assumptions, over- and under-investment, and one or two cheaper alternatives. Tag these `[Unconstrained]` and put them in part 5, not in the findings table.
    Gate: each item names the assumption it attacks and the file, line or item number it rests on.
-6. **Hand off.** Full mode: write the report to `<topic>-sme-audit.md` (in `docs/` if it exists, else the working directory) unless the user asked for a reply only; give its path, the verdict and the decisions. Do not commit or edit the target unless the user confirms decisions and asked for a patch.
+6. **Hand off.** Full mode: write the report to `<topic>-sme-audit.md` (in `docs/` if it exists, else the working directory) unless the Administrator asked for a reply only; give its path, the verdict and the decisions. Do not commit or edit the target unless the Administrator confirms decisions and asked for a patch.
    Gate: full form - the reply gives the report path (if written) and the open decisions, and ends with the verdict. Short form - the reply ends with the verdict.
 
 ## Pressure

@@ -14,13 +14,13 @@ The bar every skill must meet, and the proof it needs. skill-creator gives the e
 
 ## The bar (7 points)
 
-1. **Description = triggers only.** It starts "Use when", names situations, and does not list the steps. An agent that reads a step list in the description follows it and skips the body. An opt-in skill keeps "only when the user asks".
+1. **Description = triggers only.** It starts "Use when", names situations, and does not list the steps. An agent that reads a step list in the description follows it and skips the body. An opt-in skill keeps "only when the Administrator asks".
 2. **When it pays / when not.** A section that names when the skill is worth running and when it is not.
 3. **Gates.** Each step ends with a pass/fail check that is visible in the output or the tool calls. Test each gate: could a second agent, reading only the output and the tool calls, say pass or fail without judgment? "Be careful" and "looks right" fail that test; "the file has a new line under X" passes.
 4. **Output contract.** The parts of the output, in order. For a format skill, add one worked example in a different domain from any test case.
 5. **Test record.** Eval cases and their results, with and without the skill, kept in `evals/`.
 6. **Portable.** No names, people, paths or scripts that exist in one place only, unless the skill gives a fallback.
-7. **Lean.** Rules, not tone words (adjectives that set a mood but give no check). No copy of the user's preferences. No quoted user phrases: state the rule in general words, or tests pass by matching the string.
+7. **Lean.** Rules, not tone words (adjectives that set a mood but give no check). No copy of the Administrator's preferences. No quoted phrases from the Administrator: state the rule in general words, or tests pass by matching the string.
 
 ## Steps
 
@@ -33,7 +33,7 @@ The bar every skill must meet, and the proof it needs. skill-creator gives the e
 
 ## Stop rule
 
-Done = the with-skill score beats no skill and, when there is an old version, the old skill, and the fresh review finds no rule conflict. A review always finds something; do not chase zero findings. Stop after 2 fix rounds and ask the user, with the remaining items and their cost.
+Done = the with-skill score beats no skill and, when there is an old version, the old skill, and the fresh review finds no rule conflict. A review always finds something; do not chase zero findings. Stop after 2 fix rounds and ask the Administrator, with the remaining items and their cost.
 
 ## Until the cases have run
 
