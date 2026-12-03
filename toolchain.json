@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "kit_version": "25.0.1",
+  "kit_version": "25.0.2",
   "python_tools": {
     "ruff": "0.17.6",
     "shellcheck-py": "0.9.0.6",
