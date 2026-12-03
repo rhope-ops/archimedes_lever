@@ -212,6 +212,39 @@ def make_repo(root, check_text, files):
         (root / rel).write_text(text, encoding="utf-8")
 
 
+def _test_relative(run):
+    """Run relative-link, traversal, HTML href, and rejected-URL self-test cases."""
+    rel_block = "[**Open the script**](paste/Sample-script.txt)\n\n%s\n" % BLOCK_TEXT
+    cases = [
+        run("rel-pass", "readme-scripts: 1\n",
+            {"README.md": rel_block, "paste/Sample-script.txt": "x",
+             "go.md": "Open [the script](./paste/Sample-script.txt)\n"})[1] == [],
+    ]
+    found = run("rel-missing", "readme-scripts: 1\n", {"README.md": rel_block})[1]
+    cases.append(len(found) == 1 and "not in the repo" in found[0])
+    found = run("rel-step", "readme-scripts: 1\n",
+                {"README.md": rel_block, "paste/Sample-script.txt": "x", "paste/Old.txt": "x",
+                 "go.md": "Open [old](paste/Old.txt)\n"})[1]
+    cases.append(len(found) == 1 and found[0].startswith("go.md:1:"))
+    found = run("rel-trav-readme", "readme-scripts: 1\n",
+                {"README.md": rel_block.replace("paste/", "../paste/"), "paste/Sample-script.txt": "x"})[1]
+    cases.append(any("unsafe relative" in f for f in found))
+    found = run("rel-trav-go", "readme-scripts: 1\n",
+                {"README.md": rel_block, "paste/Sample-script.txt": "x",
+                 "go.md": "Open [old](paste/../Old.txt)\n"})[1]
+    cases.append(len(found) == 1 and "unsafe relative" in found[0])
+    found = run("rel-html", "readme-scripts: 1\naudit-instructions: docs/*.html\n",
+                {"README.md": rel_block, "paste/Sample-script.txt": "x", "paste/Old.txt": "x",
+                 "docs/a.html": '<a href="paste/Old.txt">old</a>\n'})[1]
+    cases.append(len(found) == 1 and found[0].startswith("docs/a.html:1:"))
+    for bad_name, bad_target in (("nonraw", "https://github.com/o/r/blob/main/a.txt"),
+                                 ("abs", "/paste/a.txt"), ("proto", "//example.com/a.txt")):
+        found = run("bad-" + bad_name, "readme-scripts: 1\n",
+                    {"README.md": "[**Open the script**](%s)\n\n%s\n" % (bad_target, BLOCK_TEXT)})[1]
+        cases.append(any("0 distinct" in f for f in found) and any("no standard script block" in f for f in found))
+    return cases
+
+
 def self_test():
     """Prove each finding and each non-finding in temporary folders with invented data.
 
@@ -249,32 +282,7 @@ def self_test():
         cases.append(len(found) == 2 and found[0].startswith("docs/a.md:1:") and found[1].startswith("go.md:1:"))
         found = run("missing", "readme-scripts: 1\n", {"README.md": block})[1]
         cases.append(len(found) == 1 and "not in the repo" in found[0])
-        rel_block = "[**Open the script**](paste/Sample-script.txt)\n\n%s\n" % BLOCK_TEXT
-        cases.append(run("rel-pass", "readme-scripts: 1\n",
-                         {"README.md": rel_block, "paste/Sample-script.txt": "x",
-                          "go.md": "Open [the script](./paste/Sample-script.txt)\n"})[1] == [])
-        found = run("rel-missing", "readme-scripts: 1\n", {"README.md": rel_block})[1]
-        cases.append(len(found) == 1 and "not in the repo" in found[0])
-        found = run("rel-step", "readme-scripts: 1\n",
-                    {"README.md": rel_block, "paste/Sample-script.txt": "x", "paste/Old.txt": "x",
-                     "go.md": "Open [old](paste/Old.txt)\n"})[1]
-        cases.append(len(found) == 1 and found[0].startswith("go.md:1:"))
-        found = run("rel-trav-readme", "readme-scripts: 1\n",
-                    {"README.md": rel_block.replace("paste/", "../paste/"), "paste/Sample-script.txt": "x"})[1]
-        cases.append(any("unsafe relative" in f for f in found))
-        found = run("rel-trav-go", "readme-scripts: 1\n",
-                    {"README.md": rel_block, "paste/Sample-script.txt": "x",
-                     "go.md": "Open [old](paste/../Old.txt)\n"})[1]
-        cases.append(len(found) == 1 and "unsafe relative" in found[0])
-        found = run("rel-html", "readme-scripts: 1\naudit-instructions: docs/*.html\n",
-                    {"README.md": rel_block, "paste/Sample-script.txt": "x", "paste/Old.txt": "x",
-                     "docs/a.html": '<a href="paste/Old.txt">old</a>\n'})[1]
-        cases.append(len(found) == 1 and found[0].startswith("docs/a.html:1:"))
-        for bad_name, bad_target in (("nonraw", "https://github.com/o/r/blob/main/a.txt"),
-                                     ("abs", "/paste/a.txt"), ("proto", "//example.com/a.txt")):
-            found = run("bad-" + bad_name, "readme-scripts: 1\n",
-                        {"README.md": "[**Open the script**](%s)\n\n%s\n" % (bad_target, BLOCK_TEXT)})[1]
-            cases.append(any("0 distinct" in f for f in found) and any("no standard script block" in f for f in found))
+        cases += _test_relative(run)
         cases.append(run("count2", "readme-scripts: 2\n", {"README.md": one + one.replace("Sample", "Two"),
                                                           "Sample-script.txt": "x", "Two-script.txt": "x"})[1] == [])
         try:
