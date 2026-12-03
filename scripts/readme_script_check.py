@@ -34,7 +34,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-KEY = re.compile(r"^\s*readme-scripts\s*:\s*(\S*)\s*$")
+KEY = re.compile(r"^\s*readme-scripts\s*:\s*(.*?)\s*$")
 INSTRUCTIONS = re.compile(r"^\s*audit-instructions\s*:\s*(\S+)\s*$")
 # A raw link: owner, repo, ref (one folder name), then the path of a .txt file (a query or fragment is not part of it).
 RAW = re.compile(r"https://raw\.githubusercontent\.com/([^/\s\"'<>()\[\]]+)/([^/\s\"'<>()\[\]]+)/([^/\s\"'<>()\[\]]+)/"
@@ -70,42 +70,46 @@ def read_settings(root):
         root: the repo folder.
 
     Returns:
-        (count, globs): count is the N of `readme-scripts:` or None when the line is missing; globs are the
-        `audit-instructions:` values. Raises ValueError for a count that is not a whole number of 1 or more, or a repeated line.
+        (count, relative_only, globs): count is the N of `readme-scripts: <N> [relative]` or None when missing;
+        relative_only is True when `relative` is set (private repos: forbid raw.githubusercontent.com links);
+        globs are the `audit-instructions:` values. Raises ValueError for invalid or repeated `readme-scripts:` lines.
     """
-    count, globs = None, []
+    count, rel_only, globs = None, False, []
     path = root / ".check"
     for line in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else []):
         key, step = KEY.match(line), INSTRUCTIONS.match(line)
         if key:
-            if count is not None or not key.group(1).isdigit() or int(key.group(1)) < 1:
-                raise ValueError(".check: `readme-scripts:` takes one line with a whole number of 1 or more")
-            count = int(key.group(1))
+            parts = key.group(1).split()
+            if count is not None or not parts or len(parts) > 2 or not parts[0].isdigit() or int(parts[0]) < 1:
+                raise ValueError(".check: `readme-scripts:` takes `<N>` or `<N> relative` (N >= 1)")
+            if len(parts) == 2 and parts[1].lower() != "relative":
+                raise ValueError(".check: `readme-scripts:` optional second word must be `relative`")
+            count, rel_only = int(parts[0]), (len(parts) == 2)
         elif step:
             globs.append(step.group(1))
-    return count, globs
+    return count, rel_only, globs
 
 
 def raw_links(path, repo=None):
-    """Return the .txt script links of a file as (line, link, unsafe) tuples.
+    """Return the .txt script links of a file as (line, link, kind) tuples.
 
     Args:
         path: Markdown or HTML file to scan for raw URLs and relative repo-root `.txt` links.
         repo: Optional `owner/repo` prefix used for relative links (defaults to `local/repo`).
 
     Returns:
-        A list of `(line_number, "owner/repo/relpath", is_unsafe)` tuples in file order.
+        A list of `(line_number, "owner/repo/relpath", kind)` tuples (`kind` in `raw`, `rel`, `unsafe`).
     """
     prefix = repo or "local/repo"
     out = []
     for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-        out += [(n, "%s/%s/%s" % (m.group(1), m.group(2), m.group(4)), False) for m in RAW.finditer(line)]
+        out += [(n, "%s/%s/%s" % (m.group(1), m.group(2), m.group(4)), "raw") for m in RAW.finditer(line)]
         for m in REL.finditer(line):
             raw_rel = m.group(1)
             if _is_unsafe_rel(raw_rel):
-                out.append((n, "%s/%s" % (prefix, raw_rel), True))
+                out.append((n, "%s/%s" % (prefix, raw_rel), "unsafe"))
             else:
-                out.append((n, "%s/%s" % (prefix, _strip_dot_slash(raw_rel)), False))
+                out.append((n, "%s/%s" % (prefix, _strip_dot_slash(raw_rel)), "rel"))
     return out
 
 
@@ -133,11 +137,12 @@ def step_files(root, globs):
     return sorted(p for p in found if p != readme and p.suffix.lower() in STEP_SUFFIXES)
 
 
-def block_findings(readme):
+def block_findings(readme, rel_only=False):
     """Return findings when the README does not hold the standard script block (check 4).
 
     Args:
         readme: the path of README.md.
+        rel_only: True when `.check` requires relative repo-root `.txt` links (forbidding `raw.githubusercontent.com`).
 
     Returns:
         A list of `README.md:line: text` findings; empty when the block is there.
@@ -147,6 +152,9 @@ def block_findings(readme):
         m = BLOCK_LINK.match(line.strip())
         if m:
             target = m.group(1)
+            if rel_only and target.lower().startswith("https://"):
+                return ["README.md:%d: raw.githubusercontent.com link forbidden by `readme-scripts: ... relative`; "
+                        "use a relative repo-root .txt path" % (n + 1)]
             if not target.lower().startswith("https://") and _is_unsafe_rel(target):
                 return ["README.md:%d: unsafe relative script path %s (no `..` or backslashes)" % (n + 1, target)]
             if lines[n + 1:n + 3] == ["", BLOCK_TEXT]:
@@ -165,7 +173,7 @@ def check(root):
     Returns:
         (count, findings): count is the N of `.check` (None: the check is off); findings are `file:line: text` lines.
     """
-    count, globs = read_settings(root)
+    count, rel_only, globs = read_settings(root)
     if count is None:
         return None, []
     readme = root / "README.md"
@@ -173,24 +181,30 @@ def check(root):
         return count, ["README.md:1: missing: the README links the paste scripts"]
     repo = this_repo(root)
     links = raw_links(readme, repo)
-    safe_links = [(n, link) for n, link, unsafe in links if not unsafe]
+    safe_links = [(n, link) for n, link, kind in links if kind != "unsafe"]
     allowed = {link for _, link in safe_links}
     out = ["README.md:%d: unsafe relative .txt script link %s (no `..` or backslashes)"
-           % (n, link.split("/", 2)[2]) for n, link, unsafe in links if unsafe]
+           % (n, link.split("/", 2)[2]) for n, link, kind in links if kind == "unsafe"]
+    if rel_only:
+        out += ["README.md:%d: raw.githubusercontent.com .txt link %s breaks on private repos (HTTP 404); use a relative path"
+                % (n, link.split("/", 2)[2]) for n, link, kind in links if kind == "raw"]
     if len({link for _, link, _ in links}) != count:
         out.append("README.md:%d: %d distinct .txt script links, the rule is %d: link only the latest working script of each paste"
                    % (links[0][0] if links else 1, len({link for _, link, _ in links}), count))
     if count == 1:
-        out += block_findings(readme)
+        out += block_findings(readme, rel_only)
     for n, link in safe_links:
         owner, name, rel = link.split("/", 2)
         if (repo is None or ("%s/%s" % (owner, name)).lower() == repo.lower()) and not (root / rel).is_file():
             out.append("README.md:%d: %s is linked but is not in the repo" % (n, rel))
     for path in step_files(root, globs):
         rel_path = path.relative_to(root).as_posix()
-        for n, link, unsafe in raw_links(path, repo):
-            if unsafe:
+        for n, link, kind in raw_links(path, repo):
+            if kind == "unsafe":
                 out.append("%s:%d: unsafe relative .txt script link %s (no `..` or backslashes)"
+                           % (rel_path, n, link.split("/", 2)[2]))
+            elif rel_only and kind == "raw":
+                out.append("%s:%d: raw.githubusercontent.com .txt link %s breaks on private repos (HTTP 404); use a relative path"
                            % (rel_path, n, link.split("/", 2)[2]))
             elif link not in allowed:
                 out.append("%s:%d: .txt script link %s is not on the README: link it there, or remove it here"
@@ -249,6 +263,22 @@ def _test_relative(run):
         found = run("bad-" + bad_name, "readme-scripts: 1\n",
                     {"README.md": "[**Open the script**](%s)\n\n%s\n" % (bad_target, BLOCK_TEXT)})[1]
         cases.append(any("0 distinct" in f for f in found) and any("no standard script block" in f for f in found))
+    raw_url = "https://raw.githubusercontent.com/example-org/sample/main/paste/Sample-script.txt"
+    cases.append(run("relonly-pass", "readme-scripts: 1 relative\n",
+                     {"README.md": rel_block, "paste/Sample-script.txt": "x",
+                      "go.md": "Open [the script](paste/Sample-script.txt)\n"})[1] == [])
+    found = run("relonly-raw-readme", "readme-scripts: 1 relative\n",
+                {"README.md": "[**Open the script**](%s)\n\n%s\n" % (raw_url, BLOCK_TEXT),
+                 "paste/Sample-script.txt": "x"})[1]
+    cases.append(any("raw.githubusercontent.com" in f for f in found))
+    found = run("relonly-raw-go", "readme-scripts: 1 relative\n",
+                {"README.md": rel_block, "paste/Sample-script.txt": "x", "go.md": "See %s\n" % raw_url})[1]
+    cases.append(len(found) == 1 and "raw.githubusercontent.com" in found[0])
+    try:
+        run("relonly-badmode", "readme-scripts: 1 bogus\n", {"README.md": rel_block})
+        cases.append(False)
+    except ValueError:
+        cases.append(True)
     return cases
 
 
