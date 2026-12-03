@@ -9,7 +9,8 @@ Usage:
 
 Inputs: docs/brand/marks/marks.json (one entry per mark: name, tile centre) and docs/brand/marks/<mark>/<mark>-fulcrum.svg,
 the master drawn and reviewed on the Logo Studies canvas to the Rho family standard. Only the master is drawn by hand.
-Outputs, beside the master: <mark>-usaf.svg (colour swap), <mark>-black.svg and <mark>-white.svg (one colour; white has no
+Outputs, beside the master: <mark>-usaf.svg (colour swap), <mark>-usaf-light.svg (the same for a light page),
+<mark>-black.svg and <mark>-white.svg (one colour; white has no
 phrase), <mark>-small-fulcrum.svg and <mark>-small-usaf.svg (disc, ring and symbol only, for displays under 64 px), and
 <mark>-app-blue.svg and <mark>-app-white.svg (plain letter tiles: blue = 16 and 24 px icons; white = the same on a light
 ground; which tile each place uses: marks.json "tiles"), and <mark>-app-element-blue.svg and <mark>-app-element-white.svg (the symbol with the mark's own
@@ -34,6 +35,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MARKS = ROOT / "docs/brand/marks"
 DISC, RING, ACCENT, DOTS, GOLD = "#15171D", "#F3EEE4", "#E4572E", "#5A5E6A", "#D4AF37"
 USAF = {DISC: "#00308F", RING: "#FFFFFF", ACCENT: "#FFCD00", GOLD: "#FFCD00", DOTS: "#FFFFFF"}
+# USAF light (preview, the Administrator, 2026-12-03): the USAF mark for a light page. White disc, USAF-blue ring and symbol;
+# the element takes the white tile's accent (#00539F), because USAF gold on white is too faint (contrast 1.4 to 1).
+USAF_LIGHT = {DISC: "#FFFFFF", RING: "#00308F", ACCENT: "#00539F", GOLD: "#00539F", DOTS: "#00308F"}
 # Tile palettes (the Administrator, 2026-11-30, universal theme; replaces the cream tile): (background, letter, edge, accent).
 # blue = the 16 and 24 px icon; white = the same on a light ground (roles: marks.json "tiles"). The white tile has a thin grey edge so it
 # shows on a white taskbar or page. The accent colours the mark's own element on the element tiles.
@@ -173,8 +177,8 @@ def white(key, name, inner):
 DOT_PATH = re.compile(r'd="M[\d. ]+(?: a3\.00 3\.00 0 1 0 -?6\.00 0)+ Z(?: M[\d. ]+(?: a3\.00 3\.00 0 1 0 -?6\.00 0)+ Z)*"')
 
 
-def usaf_swap(inner):
-    """Return the USAF colour swap: every dot (slate, or a path of 0.75u dots) is white at 75 %."""
+def usaf_swap(inner, mapping=USAF):
+    """Return the USAF colour swap (mapping: USAF or USAF_LIGHT): every dot (slate, or a path of 0.75u dots) is at 75 %."""
     def tag(m):
         # Set one dot element to 75 % opacity (standard palettes.usaf.dots_opacity).
         t = m.group(0)
@@ -182,7 +186,7 @@ def usaf_swap(inner):
             t = re.sub(r' fill-opacity="[^"]*"', "", t)
             t = t[:-1] + ' fill-opacity="0.75">' if not t.endswith("/>") else t[:-2] + ' fill-opacity="0.75"/>'
         return t
-    return swap(re.sub(r"<(?:g|circle|path)\b[^>]*>", tag, inner), USAF)
+    return swap(re.sub(r"<(?:g|circle|path)\b[^>]*>", tag, inner), mapping)
 
 
 def tile_square(bg, edge, width=12):
@@ -341,6 +345,7 @@ def derive(key, entry, master):
     small = defs_of(inner, kept) + kept
     files = {
         "usaf": page("%s, USAF colours" % name, usaf),
+        "usaf-light": page("%s, USAF colours, light" % name, usaf_swap(inner, USAF_LIGHT)),
         "black": black(name, inner),
         "white": white(key, name, inner),
         "small-fulcrum": page("%s, small-size mark, Fulcrum colours" % name, small),
@@ -456,7 +461,11 @@ def self_test():
         'id="c-t-el-blue"' in element and 'id="c"' not in element,
         hc_colours == {"#FFFFFF", "#000000"} and 'stroke-width="20"' in hc_black and 'r="3.0"' not in hc_black,
         'd="M1 1"' not in hc_black and hc_black.count('d="M2 2"') == 1 and "element" not in hc_black,
-        len(files) == 11,
+        len(files) == 12,
+        DISC not in files["t-usaf-light.svg"] and 'r="248" fill="#FFFFFF"' in files["t-usaf-light.svg"]
+        and 'd="M1 1" fill="#00539F"' in files["t-usaf-light.svg"] and 'fill-opacity="0.75"' in files["t-usaf-light.svg"]
+        and 'stroke="#00308F"' in files["t-usaf-light.svg"] and 'fill="#00308F" fill-opacity="0.75"' in files["t-usaf-light.svg"]
+        and RING not in files["t-usaf-light.svg"],
         "clipPath" not in small and "clipPath" not in light and "clipPath" in black,
         defs_of("<defs><clipPath id='c'></clipPath></defs>", "<path clip-path=\"url( '#c' )\"/>") != "",
         defs_of('<defs><g id = "c"></g></defs>', '<use href="#c"/>') != "",
@@ -473,7 +482,7 @@ def self_test():
         (d / "t" / "t-fulcrum.svg").write_text(master, encoding="utf-8")
         (d / "marks.json").write_text(json.dumps({"marks": {"t": {"name": "T", "tile_centre": [256, 256]}}}),
                                       encoding="utf-8")
-        checks.append(len(check(d)) == 11)
+        checks.append(len(check(d)) == 12)
         write(d)
         checks.append(check(d) == [])
     print("MARKS TEST %s" % ("PASS" if all(checks) else "FAIL %s" % checks))
