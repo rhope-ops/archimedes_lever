@@ -9,7 +9,8 @@ Usage:
 
 Inputs: docs/brand/marks/marks.json (one entry per mark: name, tile centre) and docs/brand/marks/<mark>/<mark>-fulcrum.svg,
 the master drawn and reviewed on the Logo Studies canvas to the Rho family standard. Only the master is drawn by hand.
-Outputs, beside the master: <mark>-usaf.svg (colour swap), <mark>-usaf-light.svg (the same for a light page), <mark>-black.svg and <mark>-white.svg (one colour; white has no
+Outputs, beside the master: <mark>-usaf.svg (colour swap), <mark>-usaf-light.svg (the same for a light page),
+<mark>-black.svg and <mark>-white.svg (one colour; white has no
 phrase), <mark>-small-fulcrum.svg and <mark>-small-usaf.svg (disc, ring and symbol only, for displays under 64 px), and
 <mark>-app-blue.svg and <mark>-app-white.svg (plain letter tiles: blue = 16 and 24 px icons; white = the same on a light
 ground; which tile each place uses: marks.json "tiles"), and <mark>-app-element-blue.svg and <mark>-app-element-white.svg (the symbol with the mark's own
