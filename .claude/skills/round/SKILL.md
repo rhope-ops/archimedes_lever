@@ -43,7 +43,7 @@ AGENTS.md "Data boundary", "IMMUTABLE NIPR code safety" and "Instructions people
 
 ## Release a round
 
-1. Replace the old raw `.txt` link in `README.md` with a link to the new bundle. Link only `README.md` scripts in `go.md`.
+1. Replace the old `.txt` link in `README.md` with a link to the new bundle (in private repos use a relative repo-root path such as `paste/Name.txt` — never `raw.githubusercontent.com`, which returns HTTP 404 — and tell the user to click **Copy raw file** on GitHub). Link only `README.md` scripts in `go.md`.
 2. Push the branch and run the full lane once.
 3. Start a fresh review of the diff. Open one pull request for the round.
 4. Merge by its delivery lane.
