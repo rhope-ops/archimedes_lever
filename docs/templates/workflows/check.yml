@@ -8,6 +8,7 @@ jobs:
     secrets:
       PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
       CHECK_TERMS: ${{ secrets.CHECK_TERMS }}
+      RHOPE_READ_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
   checks:
     needs: run-checks
     if: ${{ always() && needs.run-checks.result != 'skipped' }}

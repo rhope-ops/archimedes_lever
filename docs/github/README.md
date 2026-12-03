@@ -23,5 +23,5 @@ On a personal account with GitHub Free, rulesets on a private repo are not enfor
 
 - **CodeQL:** `reusable-codeql.yml` and `codeql.yml` use `if: github.event.repository.private == false` so both `pull_request` and `workflow_dispatch` skip cleanly on private repos.
 - **Artifact attestations:** Release workflows guard `actions/attest` with `if: github.event.repository.private == false` on private repos.
-- **Caller `check.yml`:** Consumer repos use `if: ${{ always() && needs.run-checks.result != 'skipped' }}` on the `checks` aggregator job (see `docs/templates/workflows/check.yml`) so pull requests stay green when `reusable-check.yml` skips pull-request runs on private repos.
+- **Private PR CI & `check.yml`:** `reusable-check.yml`, `reusable-security.yml`, and `reusable-review-record.yml` run automatically on private-repo pull requests. Consumer `check.yml` callers (see `docs/templates/workflows/check.yml`) may pass optional `RHOPE_READ_TOKEN` (exposed as `GH_TOKEN` only to the `Repo checks` step, never to `content-check`) for authenticated private cross-repo fetches.
 - **NIPR hygiene:** See [docs/nipr-hygiene.md](../nipr-hygiene.md) for AF Form 4394 zero-posture-export, zero-standalone-probes, and authenticated private-repo fetch rules.

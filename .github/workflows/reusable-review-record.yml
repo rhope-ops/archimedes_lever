@@ -6,7 +6,6 @@ on:
 jobs:
   review-record:
     name: review-record
-    if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
