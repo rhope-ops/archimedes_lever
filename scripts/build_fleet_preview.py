@@ -54,6 +54,11 @@ def build_end_session_snippet(app_label: str, is_offline: bool = False) -> str:
         else "PowerShell disconnected PnP, saved state, and stopped cleanly. Close this window. "
         f"To open {app_label} again, double-click the {app_label} icon on your Desktop."
     )
+    warn = (
+        "Make sure you finished or exported any changes on this screen before closing."
+        if is_offline
+        else "Make sure you saved any open form or edits on this screen. Ending the session stops PowerShell and closes your connection."
+    )
     title = "Work Saved Locally" if is_offline else "Session Ended"
     tip = "Close App (work saved locally)" if is_offline else "End Session (stop PowerShell and close)"
     return (
@@ -62,8 +67,7 @@ def build_end_session_snippet(app_label: str, is_offline: bool = False) -> str:
         '<path d="M18 6 6 18M6 6l12 12"/></svg></button>\n'
         "<script>(function(){\n"
         "  const b=document.getElementById('btnEndSession'); if(!b) return;\n"
-        "  b.addEventListener('click',function(){\n"
-        "    if(document.getElementById('sessionEndedVeil')) return;\n"
+        "  function showEnded(){\n"
         "    const v=document.createElement('div'); v.id='sessionEndedVeil'; v.className='session-ended-veil';\n"
         "    const c=document.createElement('div'); c.className='session-ended-card';\n"
         f"    const h=document.createElement('h3'); h.style.cssText='margin:0 0 8px;font-size:18px'; h.textContent={safe_js_string(title)};\n"
@@ -71,6 +75,21 @@ def build_end_session_snippet(app_label: str, is_offline: bool = False) -> str:
         "    const r=document.createElement('button'); r.type='button'; r.className='btn btn-pri btn-sm';\n"
         "    r.id='btnResumePreview'; r.textContent='Resume Preview'; r.addEventListener('click',function(){v.remove();});\n"
         "    c.append(h,p,r); v.appendChild(c); document.body.appendChild(v);\n"
+        "  }\n"
+        "  b.addEventListener('click',function(){\n"
+        "    if(document.getElementById('endConfirmVeil')||document.getElementById('sessionEndedVeil')) return;\n"
+        "    const v=document.createElement('div'); v.id='endConfirmVeil'; v.className='session-ended-veil';\n"
+        "    const c=document.createElement('div'); c.className='session-ended-card'; c.style.width='440px'; c.style.textAlign='left';\n"
+        "    const h=document.createElement('h3'); h.style.cssText='margin:0 0 8px;font-size:18px'; h.textContent='End Session?';\n"
+        f"    const p=document.createElement('p'); p.style.cssText='margin:0 0 16px;font-size:13px;color:var(--muted)'; p.textContent={safe_js_string(warn)};\n"
+        "    const row=document.createElement('div'); row.style.cssText='display:flex;justify-content:flex-end;gap:8px';\n"
+        "    const stay=document.createElement('button'); stay.type='button'; stay.className='btn btn-sm';\n"
+        "    stay.id='btnStayOpen'; stay.textContent='Stay Open';\n"
+        "    const go=document.createElement('button'); go.type='button'; go.className='btn btn-pri btn-sm';\n"
+        "    go.id='btnConfirmEnd'; go.textContent='End Session';\n"
+        "    stay.addEventListener('click',function(){v.remove();});\n"
+        "    go.addEventListener('click',function(){v.remove(); showEnded();});\n"
+        "    row.append(stay,go); c.append(h,p,row); v.appendChild(c); document.body.appendChild(v); stay.focus();\n"
         "  });\n"
         "})();</script>\n"
     )

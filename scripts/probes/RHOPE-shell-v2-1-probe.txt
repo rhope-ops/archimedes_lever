@@ -112,14 +112,31 @@ document.getElementById("btnBrowse").addEventListener("click", async () => {
     el.textContent = data.ok ? ("PASS (" + data.outcome + ")") : ("FAIL (" + (data.error || "error") + ")");
   } catch (e) { el.className = "err"; el.textContent = "FAIL"; }
 });
-document.getElementById("btnX").addEventListener("click", async () => {
-  try { await fetch("/api/done", { method: "POST", headers: { "X-Probe-Token": TOKEN } }); } catch (e) {}
-  window.close();
-  const c = document.getElementById("card");
-  c.textContent = "";
-  const h = document.createElement("h1"); h.textContent = "Session Ended";
-  const p = document.createElement("p"); p.textContent = "PowerShell stopped cleanly. Close this window and check PowerShell for the summary.";
-  c.append(h, p);
+document.getElementById("btnX").addEventListener("click", () => {
+  if (document.getElementById("confirmVeil")) return;
+  const veil = document.createElement("div");
+  veil.id = "confirmVeil";
+  veil.style.cssText = "position:fixed;inset:0;background:rgba(8,16,28,.72);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50;";
+  const box = document.createElement("div");
+  box.className = "card"; box.style.width = "440px";
+  const h = document.createElement("h1"); h.textContent = "End Session?";
+  const p = document.createElement("p"); p.textContent = "Make sure you saved any open form or edits on this screen. Ending the session stops PowerShell and closes your connection.";
+  const row = document.createElement("div"); row.className = "actions"; row.style.justifyContent = "flex-end";
+  const bStay = document.createElement("button"); bStay.type = "button"; bStay.className = "btn"; bStay.textContent = "Stay Open";
+  const bEnd = document.createElement("button"); bEnd.type = "button"; bEnd.className = "btn pri"; bEnd.textContent = "End Session";
+  bStay.addEventListener("click", () => veil.remove());
+  bEnd.addEventListener("click", async () => {
+    veil.remove();
+    try { await fetch("/api/done", { method: "POST", headers: { "X-Probe-Token": TOKEN } }); } catch (e) {}
+    window.close();
+    const c = document.getElementById("card");
+    c.textContent = "";
+    const ch = document.createElement("h1"); ch.textContent = "Session Ended";
+    const cp = document.createElement("p"); cp.textContent = "PowerShell stopped cleanly. Close this window and check PowerShell for the summary.";
+    c.append(ch, cp);
+  });
+  row.append(bStay, bEnd); box.append(h, p, row); veil.appendChild(box); document.body.appendChild(veil);
+  bStay.focus();
 });
 </script>
 </body>

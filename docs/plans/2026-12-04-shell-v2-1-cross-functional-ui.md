@@ -54,10 +54,11 @@ All four apps use exact values from `docs/brand/usaf.json` v1.3.0. Mustardy `#C9
 ### 3.3 Discreet Top-Right `X` (End Session)
 - **Geometry:** `36×36` icon button fixed at `top: 12px; right: 16px; z-index: 45`, `4 px` radius, `1 px solid var(--line)`, `--white` surface, `--muted` `18×18` `X` stroke icon; hover transitions border and icon to `--red`.
 - **Behavior:**
-  1. Live bridge mode (`archon`, `ion`, `kanon`): sends `POST /api/done` with the per-session CSRF token header. PowerShell disconnects PnP (`Disconnect-PnPOnline`), flushes local state, stops `HttpListener`, and exits immediately (`< 0.2 s`).
-  2. UI displays a full-screen veil with a `420 px` card (`3 px solid var(--gold)` top accent): *"Session Ended — PowerShell disconnected and saved state. You may close this tab."* and attempts `window.close()`.
-  3. Automatic fallbacks remain active: `pagehide` fires `navigator.sendBeacon('/api/done?t=...')`, and PowerShell exits automatically after `45-60 s` of missed `/api/ping` heartbeats.
-  4. Offline pure-HTML mode (`schima`): displays *"Work Saved Locally — You may close this tab."* (or closes preview veil in preview mode).
+  1. Clicking top-right `X` opens a **`440 px` Confirm modal** (`End Session?` — *"Make sure you saved any open form or edits on this screen. Ending the session stops PowerShell and closes your connection."*) with **`Stay Open`** (`Escape` cancels) and **`End Session`** buttons.
+  2. Only after confirming **`End Session`**, live bridge mode (`archon`, `ion`, `kanon`) sends `POST /api/done` with the per-session CSRF token header. PowerShell disconnects PnP (`Disconnect-PnPOnline`), flushes local state, removes `session.json`, releases the Mutex, stops `HttpListener`, and exits immediately (`< 0.2 s`).
+  3. UI displays a full-screen veil with a `420 px` card (`3 px solid var(--gold)` top accent): *"Session Ended — PowerShell disconnected and saved state. Close this window. To open `<App>` again, double-click the `<App>` icon on your Desktop."* and attempts `window.close()`.
+  4. Automatic fallbacks remain active: `pagehide` fires `navigator.sendBeacon('/api/done?t=...')`, and PowerShell exits automatically after `45-60 s` of missed `/api/ping` heartbeats.
+  5. Offline pure-HTML mode (`schima`): opens the same `440 px` confirm modal (*"Make sure you finished or exported any flow changes on this screen."*) before showing *"Work Saved Locally — You may close this tab."*
 
 ### 3.4 Native Windows Folder Picker (`/api/browse-folder`)
 - **UI pattern:** Any local folder input (`36 px` height) pairs directly on the same row (`8 px` gap) with a secondary button labeled **`Browse Folder...`** (`36 px` height).
