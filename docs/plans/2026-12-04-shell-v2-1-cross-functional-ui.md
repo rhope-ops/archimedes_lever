@@ -104,3 +104,31 @@ All four apps use exact values from `docs/brand/usaf.json` v1.3.0. Mustardy `#C9
 - **WCAG 2.1 AA:** All text/surface pairs `>= 4.5:1`; UI components and focus rings `>= 3:1`. Verified against `docs/brand/usaf.json`.
 - **Windows Forced-Colors (`@media (forced-colors: active)`):** Only one high-contrast brand tile displays (`logo-hc-black` on light Canvas, `logo-hc-white` on dark Canvas with `forced-color-adjust: none`); `.rail-btn.active` uses `border-color: CanvasText`; focus rings remain visible.
 - **Keyboard order:** Tab flows Rail Brand -> Rail Nav -> Rail Footer -> Page Header Actions -> Main Content -> Top-Right `X` (accessible via `Alt+Shift+Q` or Tab). Modals trap focus while open and restore focus on close.
+
+## 5. End-to-End Launch, Anti-Bookmark & NIPR Verification Contract (Anax)
+
+Non-technical users will inevitably bookmark a browser URL or double-click a bare `.html` file. Because a browser cannot launch a local PowerShell script from a dead `http://127.0.0.1` bookmark (and registering custom `rhope://` registry handlers would trigger NIPR EDR/security alerts), **Anax** and **Shell v2.1** enforce a 4-layer foolproof contract:
+
+1. **Chromeless Edge App Window (`--app=`):**
+   - Launch `msedge.exe --app=http://127.0.0.1:<port>/` using the user's normal signed-in Edge profile (never pass `--user-data-dir`, `--disable-web-security`, or `--no-sandbox`).
+   - Removes the address bar, bookmark star, and browser tabs so the app looks and behaves like a native Windows desktop app.
+   - Automatic fallback: if `msedge.exe` is missing from standard `Program Files` paths or `--app=` fails under a Group Policy, fall back seamlessly to `Start-Process "http://127.0.0.1:<port>/"`.
+2. **Anax Desktop Icon + Single-Instance Reuse (Zero Port Scanning):**
+   - **No port probing and no port-range scanning** (strictly honors `No reconnaissance` in `AGENTS.md`).
+   - The app lets Windows assign one free ephemeral loopback port directly (`port 0`), acquires a local Windows `System.Threading.Mutex` (`Local\Rhope-<App>-Bridge`), and writes `{ "pid": $PID, "port": $port }` to its own local state file (`session.json`).
+   - If the user double-clicks the Desktop icon twice, the launcher checks the local Mutex and `Get-Process -Id $pid` (100% local OS check, zero network packets). If alive, it simply opens `msedge.exe --app=http://127.0.0.1:<saved-port>/` to focus/reopen the running app and exits.
+3. **Plain-English Session-End Recovery:**
+   - Clicking top-right `X` stops PowerShell cleanly, removes `session.json`, releases the Mutex, and shows: *"Session Ended. Close this window. To open `<App>` again, double-click the `<App>` icon on your Desktop."*
+4. **USAF Gold (`#FFD95A` / `#0B2545`) Offline Banner on `file://` Opens:**
+   - If a user double-clicks `archon.html`, `ion.html`, or `kanon.html` directly from File Explorer (`HAS_BRIDGE === false`), a dismissible USAF Gold banner appears at the top: *"Not connected to SharePoint or local files. Close this window and double-click the `<App>` icon on your Desktop to start `<App>`."*
+   - Schima is pure offline HTML by design and works natively from bookmarks with no banner.
+
+### NIPR Safety & Verification Test Matrix (Required Before Fleet Rollout)
+Every launch and bridge change must pass all 6 checks before shipping to production paste bundles:
+1. **`scripts/nipr_guard.py` (all 7 `DEC-NIPR` invariants):** 0 findings across Anax launcher + all 3 WebBridges (no `Bypass`/`Unblock-File`, no inline C#, no `%TEMP%` `.ps1`, no hardcoded tenant paths, bounded timeouts with `UseDefaultCredentials = $false`, zero port checks).
+2. **Automated Local Smoke (`pwsh` + Chromium):** Verify OS-assigned ephemeral port (`0`), local `Mutex` + `session.json` single-instance reuse (with stale-PID recovery), `POST /api/done` clean exit in `< 500 ms`, and `HAS_BRIDGE === false` Gold banner visibility.
+3. **NIPR Live Edge `--app=` Probe (10 s real-device check):** Confirm `msedge.exe --app=http://127.0.0.1:<port>/` opens without Group Policy block and reaches `/api/state` within `5 s` (and verify automatic `Start-Process` fallback if blocked).
+4. **NIPR Live STA `FolderBrowserDialog` Probe:** Confirm `/api/browse-folder` opens the native Windows picker, returns the selected path, handles Cancel without hanging `HttpListener`, and rejects OneDrive sync roots on Ion `OutputRoot`.
+5. **Process Hygiene Check on NIPR:** Confirm clicking top-right `X` leaves `0` lingering `powershell.exe` processes and removes `session.json`, and force-killing Edge triggers clean heartbeat auto-exit within `60 s`.
+6. **Fresh-Reader Walkthrough:** Non-technical user test verifying Desktop icon launch, End Session `X`, and bare `.html` Gold banner guidance in ASD-STE100 English (`0` confusing steps).
+

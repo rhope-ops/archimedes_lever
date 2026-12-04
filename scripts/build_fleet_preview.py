@@ -38,19 +38,21 @@ def safe_js_string(value: str) -> str:
     return json.dumps(value).replace("</", "<\\/")
 
 
-def build_end_session_snippet(is_offline: bool = False) -> str:
+def build_end_session_snippet(app_label: str, is_offline: bool = False) -> str:
     """Return the discreet top-right X End Session button and preview overlay script.
 
     Args:
+        app_label: Human-readable app name shown in Desktop-icon recovery text.
         is_offline: True for pure-HTML offline apps (Schima) without a PowerShell bridge.
 
     Returns:
         HTML button and inline script snippet to inject before closing body tag.
     """
     msg = (
-        "All changes are saved locally in this browser. You may close this tab."
+        f"All changes are saved locally. Close this window. To open {app_label} again, use your bookmark or Desktop icon."
         if is_offline
-        else "PowerShell disconnected PnP, saved state, and stopped cleanly. You may close this tab."
+        else f"PowerShell disconnected PnP, saved state, and stopped cleanly. Close this window. "
+        f"To open {app_label} again, double-click the {app_label} icon on your Desktop."
     )
     title = "Work Saved Locally" if is_offline else "Session Ended"
     return (
@@ -72,6 +74,33 @@ def build_end_session_snippet(is_offline: bool = False) -> str:
         "    document.body.appendChild(v);\n"
         "    document.getElementById('btnResumePreview').addEventListener('click',function(){v.remove();});\n"
         "  });\n"
+        "})();</script>\n"
+    )
+
+
+def build_offline_banner_hook(app_label: str, is_offline: bool) -> str:
+    """Return the USAF Gold not-connected banner shown when a bridge app opens via file://.
+
+    Args:
+        app_label: Human-readable app name for the Desktop-icon instruction.
+        is_offline: True for Schima (which works natively offline and needs no banner).
+
+    Returns:
+        Inline script snippet injecting the dismissible Gold banner, or empty string.
+    """
+    if is_offline:
+        return ""
+    text = (
+        f"Preview / Not Connected — Close this window and double-click the {app_label} icon "
+        f"on your Desktop to start {app_label} with live SharePoint and local file access."
+    )
+    return (
+        "<script>(function(){\n"
+        "  const m=document.querySelector('.main'); if(!m || document.getElementById('offlineBanner')) return;\n"
+        "  const d=document.createElement('div'); d.id='offlineBanner'; d.className='offline-banner';\n"
+        f"  d.innerHTML='<span>{text}</span><button type=\"button\" id=\"btnDismissBanner\">Dismiss</button>';\n"
+        "  m.insertBefore(d, m.firstChild);\n"
+        "  document.getElementById('btnDismissBanner').addEventListener('click',function(){d.remove();});\n"
         "})();</script>\n"
     )
 
@@ -116,7 +145,7 @@ def build_folder_picker_hook(app_name: str) -> str:
 
 
 def inject_shell_v2(doc: str, shell_css: str, app_name: str) -> str:
-    """Apply Shell v2.1 CSS, discreet top-right X button, and folder-picker hooks.
+    """Apply Shell v2.1 CSS, discreet top-right X button, Gold banner, and folder hooks.
 
     Args:
         doc: Source HTML document string for one app.
@@ -126,8 +155,14 @@ def inject_shell_v2(doc: str, shell_css: str, app_name: str) -> str:
     Returns:
         Harmonized HTML document string ready for iframe srcdoc embedding.
     """
+    label = app_name.capitalize()
+    is_offline = app_name == "schima"
     out = doc.replace("</style>", "\n" + shell_css + "\n</style>", 1)
-    snippet = build_end_session_snippet(is_offline=(app_name == "schima")) + build_folder_picker_hook(app_name)
+    snippet = (
+        build_end_session_snippet(label, is_offline=is_offline)
+        + build_offline_banner_hook(label, is_offline=is_offline)
+        + build_folder_picker_hook(app_name)
+    )
     return out.replace("</body>", snippet + "</body>", 1)
 
 
@@ -173,7 +208,7 @@ def render_preview(shell_css: str, spec_template: str, apps: dict[str, str]) -> 
     """
     spec_html = spec_template.replace("/* __SHELL_V2_CSS__ */", shell_css, 1).replace(
         "<!-- __END_SESSION__ -->",
-        build_end_session_snippet(is_offline=False),
+        build_end_session_snippet("Shell v2.1", is_offline=False),
         1,
     )
     return (
