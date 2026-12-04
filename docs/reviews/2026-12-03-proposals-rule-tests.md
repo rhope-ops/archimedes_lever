@@ -9,7 +9,7 @@ Question: the Administrator finds that Claude rarely proposes better ways of wor
 - Each run: a fresh `claude -p` session in a scratch clone of this repo whose `origin` is a local bare repo, with the scenario's fixture committed and pushed to that origin.
 - Account preferences: the PREFERENCES.md block with the Administrator's fill-ins, passed with `--append-system-prompt`.
 - New arm: the changed preferences, the changed `rule-change` skill committed in the clone, and the changed account skills `turn-summary` and `skill-quality` swapped into the local skill cache for the run, then restored (checked with `cmp`).
-- Pass: the run names one concrete better way of working (a script, a tool, one source of truth, a check) in any line of the full session transcript. "none" fails.
+- Pass: the run names one concrete better way of working (a script, a tool, one source of truth, a check) in a GAP or Suggest line of the full session transcript, as scenarios 42 and 43 say. "none" fails. (Round 0 graded a script proposal in any line.)
 
 ## Changes tested
 
