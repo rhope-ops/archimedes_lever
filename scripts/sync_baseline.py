@@ -98,6 +98,10 @@ DEFAULT_BASELINE = kit_config.value("kit_url")  # None when kit.config.json is m
 RULES_HEADING = "## Project rules"
 COMMANDS_HEADING = "## Commands"
 COPY_FILES = [  # one path on each line, sorted: two branches that each add a path touch different lines
+    ".agents/rules/git-and-prs.md",
+    ".agents/rules/powershell-dod365.md",
+    ".agents/rules/security-and-pii.md",
+    ".agents/rules/ui-and-html.md",
     ".claude/agents/reviewer.md",
     ".claude/agents/scout.md",
     ".claude/agents/worker.md",
