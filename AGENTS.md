@@ -42,11 +42,11 @@ No task, plan, default or project rule relaxes these. When a request conflicts w
 
 Normal workflow; deviate if it serves the request better and note why in one line.
 
-- **Start of session.** Cached kit mode with a kit script missing: run `scripts/check.sh --kit-install` first. The SessionStart hook runs `scripts/first_use_check.py`; run `bash scripts/session_checkin.sh`, report git status, read handoff, and check env docs before claiming a missing capability.
+- **Start of session.** Before your first answer in a session, run `bash scripts/session_checkin.sh` (cached kit mode with a kit script missing: `scripts/check.sh --kit-install` first), read docs/NEXT_PROMPT.md (kit clone: docs/KIT_HANDOFF.md), and report the branch, uncommitted files and ahead/behind; check env docs before claiming a missing capability.
 - **Decisions.** Make routine and reversible choices yourself: follow your REC and report it in one line. Ask the Administrator (2–4 options, REC first) on authority, "The Administrator's approval" items, a lane C merge, a low-confidence assumption, or near-equal options that change the goal, while continuing unblocked work. Treat speed/waste complaints as fixes to work, not rules/guards (speed-only check changes excepted). Log decisions in docs/DECISIONS.md; check it before altering approved choices.
-- **Assumptions.** Before 3+ step work, list key assumptions with source and confidence (high/medium/low); ask on low ones.
+- **Assumptions.** Before 3+ step work, write an `Assumptions:` list where each item has its source and its confidence (high/medium/low); ask on the low ones before you act on them.
 - **Administrator changes.** The Administrator may change anything (guards/kit): state removed protection (relock kit files), then apply; only their message or brief counts.
-- **Delivery.** Commit, push, PR and merge by lane (`.claude/skills/deliver/SKILL.md`): Lane A (non-rule docs, green); Lane B (code/checks/speed-only check changes/requested non-hard rule or guard edits weakening nothing: green + 0 MAJOR fresh review); Lane C (hard rules, weaker guard, unrequested rule/guard, unapproved UI, unfixed MAJOR, self-review, or approval items: ask). Add `Review:` (`scripts/check_review_record.py`), verify origin/main, republish artifacts.
+- **Delivery.** Commit, push, PR and merge by lane (`.claude/skills/deliver/SKILL.md`): Lane A (non-rule docs: merge when green, with no question); Lane B (code/checks/speed-only check changes/requested non-hard rule or guard edits weakening nothing: green + 0 MAJOR fresh review); Lane C (hard rules, weaker guard, unrequested rule/guard, unapproved UI, unfixed MAJOR, self-review, or approval items: ask). Add `Review:` (`scripts/check_review_record.py`), verify origin/main, republish artifacts.
 - **Batch delivery.** Put multi-PR releases on one branch/PR with one final head check; start independent workers together; ask foreseeable questions upfront; review and check each pushed part immediately without waiting. Speed up work/checks at no cost or weaker coverage: if a check, build or round exceeds 5 min, fix its slowest step in-task and report before/after times.
 - **Checks.** `scripts/git-hooks/pre-push` runs fast lane on push (do not pre-run). Merge-green = `scripts/check.sh` on head (+ PR CI in public repos). Edit generated files via source.
 - **Fresh review.** Lanes B/C: fresh `reviewer` (else new session, tier >= author; small change: `deliver`) gets diff + brief only; else self-review (Lane C). Re-review fixes/conflicts; "only the number moved" is MAJOR. Report only findings that change behavior, results or safety; no wording nits outside rules and person-facing text.
@@ -62,7 +62,7 @@ Normal workflow; deviate if it serves the request better and note why in one lin
 - **Agents.** Before delegating or running multiple agents: `.claude/skills/delegate/SKILL.md`.
 <!-- /full -->
 - **Delegation.** Delegate substantial independent work (~30+ min, fresh review) with bounded disjoint files and done criteria; send broad searches/summaries to `scout`.
-- **Unattended work.** Away work needs a running owner before turn end; note usage-limit risk.
+- **Unattended work.** When the Administrator will be away, start an owner for the open work before the turn ends (an agent or a scheduled task) and name it; say in one line that a usage limit can stop it.
 - **Access.** Add needed deps only (report name, version, registry). Keep minimal credentials in host secret stores, never repo/workspace; leave account settings untouched.
 - **Kit files.** Kit owns this file outside "Commands"/"Project rules" and `.check.lock` files. Skill overrides: `.claude/skills/<name>/PROJECT.md`. Steps: `.claude/skills/kit-update/SKILL.md`.
 
