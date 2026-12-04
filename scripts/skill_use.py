@@ -6,7 +6,8 @@ skill loads. The audit skill (.claude/skills/audit/SKILL.md, category 19) runs t
 
 Input: one or more files that hold session records as JSON:
   - a saved result of the cloud tool `list_events` (JSON with note lines around it), or
-  - a Claude Code session log (.jsonl, one JSON object on each line).
+  - a Claude Code session log (.jsonl, one JSON object on each line), or
+  - for `--repeats` only: a `steps/<session>.steps` file of the token log (scripts/token_log.py), one step a line.
 The script walks every JSON value and counts each `tool_use` block one time (by its id).
 
 Output (stdout): one table with these groups:
@@ -236,6 +237,9 @@ def session_steps(path):
     Returns:
         A list of labels in the order the tool calls appear in the file.
     """
+    if path.endswith(".steps"):  # a steps/<session>.steps file of the token log: one label a line, already cut
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return [line.strip() for line in handle if line.strip()]
     steps, seen = [], set()
     for value in json_values(path):
         for name, tool_input in tool_uses(value, seen):
@@ -321,6 +325,12 @@ def repeats_self_test(use):
                 handle.write("\n".join(json.dumps({"message": {"content": [use(f"{number}-{i}", "Bash", command=c)]}})
                                        for i, c in enumerate(commands)))
             files.append(path)
+        steps_file = os.path.join(folder, "s4.steps")  # the token log's steps/<session>.steps form
+        with open(steps_file, "w", encoding="utf-8") as handle:
+            handle.write("git status\ngit commit\n\n")
+        if session_steps(steps_file) != ["git status", "git commit"]:
+            failed.append("steps file")
+            print(f"FAIL  steps file: got {session_steps(steps_file)}")
         got = repeats(files, 3)
     want_got = [(4, ("git status", "git commit")), (3, ("git status", "git commit", "git push", "gh api", "bash check.sh"))]
     if got != want_got:  # the 2-step start is in all 4 sessions; the 5-step run in 3; no shorter copy of the 5-step run
