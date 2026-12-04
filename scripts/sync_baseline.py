@@ -119,7 +119,6 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".github/workflows/branch-cleanup.yml",
     ".github/workflows/check.yml",
     ".github/workflows/review-record.yml",
-    "GEMINI.md",
     "docs/brand/fulcrum.css",
     "docs/brand/fulcrum.json",
     "docs/brand/tiles.json",
