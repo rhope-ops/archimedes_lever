@@ -1,18 +1,22 @@
 <#
 .SYNOPSIS
-  Rhope Shell v2.1 NIPR probe (OS port 0, local Mutex, Edge --app, STA FolderBrowserDialog, top-right X).
+  Rhope Shell v2.1 NIPR probe with live PowerShell diagnostics (port 0, Mutex, Edge --app, Ping, Folder Picker, X).
 .DESCRIPTION
-  Verifies all five Shell v2.1 and Anax launch behaviors on a NIPR workstation:
+  Verifies Shell v2.1 and Anax launch behaviors on a NIPR workstation with live console logging:
   1. OS-assigned ephemeral loopback port (port 0, zero port scanning).
   2. Local Windows System.Threading.Mutex single-instance check (zero network traffic).
   3. Microsoft Edge chromeless app window (--app=http://127.0.0.1:<port>/?t=<token>) with fallback.
-  4. Native Windows FolderBrowserDialog via POST /api/browse-folder (prints only SELECTED or CANCELLED).
-  5. Discreet top-right X End Session via POST /api/done with clean exit and zero lingering state.
+  4. Instant POST /api/ping round-trip test.
+  5. Native Windows FolderBrowserDialog via clean Win32 STA helper process (avoids ISE WPF deadlock,
+     prints only SELECTED or CANCELLED, never prints any folder path).
+  6. Discreet top-right X End Session with 440 px confirm dialog and clean exit.
   Uses only built-in Windows PowerShell 5.1 and .NET Framework classes (no admin, no inline C#,
   no temp .ps1 files, no external network, zero personal data or paths printed).
 #>
 & {
   $ErrorActionPreference = 'Stop'
+
+  Write-Host "Host=$($Host.Name) PS=$($PSVersionTable.PSVersion) Apt=$([System.Threading.Thread]::CurrentThread.ApartmentState)" -ForegroundColor Cyan
 
   # 1. OS-assigned ephemeral port (port 0 — zero port scanning)
   $tcp = $null
@@ -49,13 +53,7 @@
   } catch {
     $bindResult = "FAIL ($($_.Exception.Message))"
     if ($mutex) { try { $mutex.ReleaseMutex(); $mutex.Dispose() } catch { } }
-    Write-Host '=== RHOPE SHELL v2.1 NIPR PROBE ===' -ForegroundColor Yellow
-    Write-Host "OS_PORT:       $bindResult" -ForegroundColor Red
-    Write-Host "MUTEX:         $mutexResult"
-    Write-Host 'EDGE_APP:      SKIP'
-    Write-Host 'FOLDER_PICKER: SKIP'
-    Write-Host 'END_SESSION_X: SKIP'
-    Write-Host '===================================' -ForegroundColor Yellow
+    Write-Host "BIND FAILED: $bindResult" -ForegroundColor Red
     return
   }
 
@@ -73,7 +71,7 @@
   body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:#F2F5F9; color:#14243B; display:flex; align-items:center; justify-content:center; min-height:100vh; }
   .x-btn { position:fixed; top:12px; right:16px; width:36px; height:36px; border-radius:4px; border:1px solid #DCE3EC; background:#FFFFFF; color:#556275; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
   .x-btn:hover { color:#B0241C; border-color:#B0241C; background:#F1F4F8; }
-  .card { background:#FFFFFF; border:1px solid #DCE3EC; border-top:3px solid #FFCD00; border-radius:8px; padding:24px; width:480px; max-width:92vw; }
+  .card { background:#FFFFFF; border:1px solid #DCE3EC; border-top:3px solid #FFCD00; border-radius:8px; padding:24px; width:500px; max-width:92vw; }
   h1 { margin:0 0 8px; font-size:20px; color:#0B2545; }
   p { margin:0 0 16px; font-size:13px; color:#556275; line-height:1.5; }
   .row { display:flex; justify-content:space-between; padding:8px 12px; background:#F2F5F9; border-radius:4px; margin-bottom:8px; font-size:13px; }
@@ -91,17 +89,31 @@
 </button>
 <div class="card" id="card">
   <h1>Rhope Shell v2.1 NIPR Probe</h1>
-  <p>Confirm that this window has no browser address bar, select <strong>Test Folder Picker</strong> (pick any folder or click Cancel), then select the top-right <strong>X</strong> to end the session.</p>
+  <p>Select <strong>1. Test Ping</strong>, then <strong>2. Test Folder Picker</strong>, then the top-right <strong>X</strong> to end the session.</p>
   <div class="row"><span>1. OS Ephemeral Port (0)</span><span class="ok">PASS</span></div>
   <div class="row"><span>2. Local Mutex (Zero Network)</span><span class="ok">$mutexResult</span></div>
-  <div class="row"><span>3. Native Folder Picker (STA)</span><span id="fp" class="wait">PENDING</span></div>
-  <div class="row"><span>4. Top-Right X End Session</span><span id="ex" class="wait">CLICK TOP-RIGHT X</span></div>
+  <div class="row"><span>3. PowerShell POST Ping</span><span id="pg" class="wait">PENDING</span></div>
+  <div class="row"><span>4. Native Folder Picker</span><span id="fp" class="wait">PENDING</span></div>
+  <div class="row"><span>5. Top-Right X End Session</span><span id="ex" class="wait">CLICK TOP-RIGHT X</span></div>
   <div class="actions">
-    <button type="button" class="btn pri" id="btnBrowse">Test Folder Picker</button>
+    <button type="button" class="btn" id="btnPing">1. Test Ping</button>
+    <button type="button" class="btn pri" id="btnBrowse">2. Test Folder Picker</button>
   </div>
 </div>
 <script>
 const TOKEN = "$token";
+document.getElementById("btnPing").addEventListener("click", async () => {
+  const el = document.getElementById("pg");
+  const t0 = performance.now();
+  el.className = "wait"; el.textContent = "PINGING...";
+  try {
+    const res = await fetch("/api/ping", { method: "POST", headers: { "X-Probe-Token": TOKEN } });
+    const data = await res.json();
+    const ms = Math.max(1, Math.round(performance.now() - t0));
+    el.className = data.ok ? "ok" : "err";
+    el.textContent = data.ok ? ("PASS (" + ms + " ms)") : "FAIL";
+  } catch (e) { el.className = "err"; el.textContent = "FAIL (" + e.message + ")"; }
+});
 document.getElementById("btnBrowse").addEventListener("click", async () => {
   const el = document.getElementById("fp");
   el.className = "wait"; el.textContent = "OPENING...";
@@ -109,8 +121,8 @@ document.getElementById("btnBrowse").addEventListener("click", async () => {
     const res = await fetch("/api/browse-folder", { method: "POST", headers: { "X-Probe-Token": TOKEN } });
     const data = await res.json();
     el.className = data.ok ? "ok" : "err";
-    el.textContent = data.ok ? ("PASS (" + data.outcome + ")") : ("FAIL (" + (data.error || "error") + ")");
-  } catch (e) { el.className = "err"; el.textContent = "FAIL"; }
+    el.textContent = data.ok ? ("PASS (" + data.outcome + ")") : ("FAIL (" + (data.error || data.outcome || "error") + ")");
+  } catch (e) { el.className = "err"; el.textContent = "FAIL (" + e.message + ")"; }
 });
 document.getElementById("btnX").addEventListener("click", () => {
   if (document.getElementById("confirmVeil")) return;
@@ -127,12 +139,21 @@ document.getElementById("btnX").addEventListener("click", () => {
   bStay.addEventListener("click", () => veil.remove());
   bEnd.addEventListener("click", async () => {
     veil.remove();
-    try { await fetch("/api/done", { method: "POST", headers: { "X-Probe-Token": TOKEN } }); } catch (e) {}
-    window.close();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    let stopped = false;
+    try {
+      const r = await fetch("/api/done", { method: "POST", headers: { "X-Probe-Token": TOKEN }, signal: ctrl.signal });
+      stopped = r.ok;
+    } catch (e) {}
+    clearTimeout(timer);
+    if (stopped) { try { window.close(); } catch (e) {} }
     const c = document.getElementById("card");
     c.textContent = "";
-    const ch = document.createElement("h1"); ch.textContent = "Session Ended";
-    const cp = document.createElement("p"); cp.textContent = "PowerShell stopped cleanly. Close this window and check PowerShell for the summary.";
+    const ch = document.createElement("h1"); ch.textContent = stopped ? "Session Ended" : "PowerShell Busy / Closed";
+    const cp = document.createElement("p"); cp.textContent = stopped
+      ? "PowerShell stopped cleanly. Close this window and check PowerShell for the summary."
+      : "Could not reach PowerShell within 3 s. Check the PowerShell console log.";
     c.append(ch, cp);
   });
   row.append(bStay, bEnd); box.append(h, p, row); veil.appendChild(box); document.body.appendChild(veil);
@@ -165,7 +186,10 @@ document.getElementById("btnX").addEventListener("click", () => {
     }
   }
 
+  Write-Host "Listening on 127.0.0.1:$boundPort (Edge=$edgeMode). Waiting for browser..." -ForegroundColor Gray
+
   $pageLoaded = $false
+  $pingResult = 'SKIP'
   $folderResult = 'SKIP'
   $endResult = 'TIMEOUT'
   $deadline = (Get-Date).AddSeconds(120)
@@ -180,6 +204,7 @@ document.getElementById("btnX").addEventListener("click", () => {
       $req = $ctx.Request
       $resp = $ctx.Response
       $path = $req.Url.AbsolutePath
+      Write-Host "[$(Get-Date -f HH:mm:ss)] $($req.HttpMethod) $path" -ForegroundColor DarkGray
       $tok = $req.Headers['X-Probe-Token']
       if (-not $tok) { $tok = $req.QueryString['t'] }
       if ($tok -ne $token) {
@@ -195,35 +220,45 @@ document.getElementById("btnX").addEventListener("click", () => {
         $resp.ContentLength64 = $bytes.Length
         $resp.OutputStream.Write($bytes, 0, $bytes.Length)
         $resp.OutputStream.Close()
+      } elseif ($req.HttpMethod -eq 'POST' -and $path -eq '/api/ping') {
+        $pingResult = 'PASS'
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}')
+        $resp.ContentType = 'application/json; charset=utf-8'
+        $resp.ContentLength64 = $bytes.Length
+        $resp.OutputStream.Write($bytes, 0, $bytes.Length)
+        $resp.OutputStream.Close()
       } elseif ($req.HttpMethod -eq 'POST' -and $path -eq '/api/browse-folder') {
         $outcome = 'UNSUPPORTED'
         $ok = $false
         $errMsg = ''
         try {
-          $apt = [System.Threading.Thread]::CurrentThread.ApartmentState.ToString()
           if ($IsLinux -or $IsMacOS) {
             $ok = $true; $outcome = 'SKIP_NON_WINDOWS'
-          } elseif ($apt -ne 'STA') {
-            $ok = $false; $outcome = "NOT_STA ($apt)"
           } else {
-            Add-Type -AssemblyName System.Windows.Forms
-            $owner = New-Object System.Windows.Forms.Form
-            $owner.TopMost = $true
-            $owner.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
-            $owner.Width = 1; $owner.Height = 1
-            $owner.Opacity = 0
-            $owner.ShowInTaskbar = $false
-            $owner.Show()
-            $owner.Activate()
-            try {
-              $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-              $dlg.Description = 'Rhope Probe: select any folder or click Cancel (path is NOT printed).'
-              $dlg.ShowNewFolderButton = $false
-              $res = $dlg.ShowDialog($owner)
-              $outcome = if ($res -eq [System.Windows.Forms.DialogResult]::OK -and $dlg.SelectedPath) { 'SELECTED' } else { 'CANCELLED' }
-              $ok = $true
-            } finally {
-              try { $owner.Close(); $owner.Dispose() } catch { }
+            # Clean child Windows PowerShell 5.1 STA process avoids ISE WPF/COM deadlock and never blocks HttpListener forever
+            $pickerCmd = "Add-Type -AssemblyName System.Windows.Forms; " +
+              "`$f = New-Object System.Windows.Forms.Form; `$f.TopMost = `$true; `$f.ShowInTaskbar = `$true; `$f.WindowState = 'Minimized'; `$f.Show(); `$f.Activate(); " +
+              "`$d = New-Object System.Windows.Forms.FolderBrowserDialog; `$d.Description = 'Rhope Probe: select any folder or Cancel (path NOT printed).'; " +
+              "`$r = `$d.ShowDialog(`$f); `$f.Close(); if (`$r -eq 'OK' -and `$d.SelectedPath) { 'SELECTED' } else { 'CANCELLED' }"
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = 'powershell.exe'
+            $psi.Arguments = "-NoProfile -STA -Command `"$pickerCmd`""
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.CreateNoWindow = $true
+            $proc = [System.Diagnostics.Process]::Start($psi)
+            if ($proc.WaitForExit(30000)) {
+              $outText = $proc.StandardOutput.ReadToEnd().Trim()
+              $errText = $proc.StandardError.ReadToEnd().Trim()
+              if ($outText -in @('SELECTED', 'CANCELLED')) {
+                $ok = $true; $outcome = $outText
+              } else {
+                $ok = $false; $outcome = if ($outText) { $outText } else { 'NO_OUTPUT' }; $errMsg = $errText
+              }
+            } else {
+              try { $proc.Kill() } catch { }
+              $ok = $false; $outcome = 'TIMEOUT_30S'
             }
           }
           $folderResult = if ($ok) { "PASS ($outcome)" } else { "FAIL ($outcome)" }
@@ -231,6 +266,7 @@ document.getElementById("btnX").addEventListener("click", () => {
           $errMsg = $_.Exception.Message
           $folderResult = 'FAIL'
         }
+        Write-Host "  -> FolderPicker: $folderResult $errMsg" -ForegroundColor DarkCyan
         $payload = (@{ ok = $ok; outcome = $outcome; error = $errMsg } | ConvertTo-Json -Compress)
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
         $resp.ContentType = 'application/json; charset=utf-8'
@@ -258,10 +294,12 @@ document.getElementById("btnX").addEventListener("click", () => {
   Write-Host ''
   Write-Host '=== RHOPE SHELL v2.1 NIPR PROBE ===' -ForegroundColor Yellow
   Write-Host "PS_VERSION:    $psVer"
+  Write-Host "HOST:          $($Host.Name)"
   Write-Host "OS_PORT:       $bindResult"
   Write-Host "MUTEX:         $mutexResult"
   Write-Host "EDGE_APP:      $edgeMode"
   Write-Host "PAGE_LOAD:     $(if ($pageLoaded) { 'PASS' } else { 'FAIL' })"
+  Write-Host "PING:          $pingResult"
   Write-Host "FOLDER_PICKER: $folderResult"
   Write-Host "END_SESSION_X: $endResult"
   Write-Host '===================================' -ForegroundColor Yellow
