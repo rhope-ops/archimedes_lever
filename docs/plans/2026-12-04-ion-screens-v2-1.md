@@ -5,7 +5,7 @@ Branch: `test/shell-v2-1-ui-plans`
 Source audited: `ion/app/ion.html`, `ion/src/app/Ion-WebBridge.ps1`, `ion/src/app/Ion-WebBridge-Routes.ps1`
 
 ## Backend Route Inventory (100% Preserved)
-- `GET /api/state` · `POST /api/refresh` · `POST /api/scan` · `POST /api/scan/status` · `POST /api/scan/pause` · `POST /api/scan/cancel` · `POST /api/site/add` · `POST /api/site/remove` · `POST /api/finding/add` · `POST /api/remediate` · `POST /api/breach/add` · `POST /api/breach/select` · `POST /api/breach/anchor` · `POST /api/breach/close` · `POST /api/breach/tool` · `POST /api/complaint/add` · `POST /api/training/add` · `POST /api/settings` · `POST /api/ping` · `POST /api/done`
+- `GET /api/state` · `POST /api/refresh` · `POST /api/scan` · `GET /api/scan/status` · `POST /api/scan/pause` · `POST /api/scan/cancel` · `POST /api/site/add` · `POST /api/site/remove` · `POST /api/finding/add` · `POST /api/remediate` · `POST /api/breach/add` · `POST /api/breach/select` · `POST /api/breach/anchor` · `POST /api/breach/close` · `POST /api/breach/tool` · `POST /api/complaint/add` · `POST /api/training/add` · `POST /api/settings` · `POST /api/ping` · `POST /api/done`
 - **New Shell v2.1 route:** `POST /api/browse-folder` (STA `FolderBrowserDialog` for `txtScanTarget` local folder selection and `txtOutputRoot` non-OneDrive CUI results folder).
 
 ## Rail Structure (6 Primary Items + 4-Icon Footer + Top-Right `X`)

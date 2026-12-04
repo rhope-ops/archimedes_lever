@@ -110,13 +110,13 @@ All four apps use exact values from `docs/brand/usaf.json` v1.3.0. Mustardy `#C9
 Non-technical users will inevitably bookmark a browser URL or double-click a bare `.html` file. Because a browser cannot launch a local PowerShell script from a dead `http://127.0.0.1` bookmark (and registering custom `rhope://` registry handlers would trigger NIPR EDR/security alerts), **Anax** and **Shell v2.1** enforce a 4-layer foolproof contract:
 
 1. **Chromeless Edge App Window (`--app=`):**
-   - Launch `msedge.exe --app=http://127.0.0.1:<port>/` using the user's normal signed-in Edge profile (never pass `--user-data-dir`, `--disable-web-security`, or `--no-sandbox`).
+   - Launch `msedge.exe --app=http://127.0.0.1:<port>/?t=<token>` using the user's normal signed-in Edge profile (never pass `--user-data-dir`, `--disable-web-security`, or `--no-sandbox`).
    - Removes the address bar, bookmark star, and browser tabs so the app looks and behaves like a native Windows desktop app.
-   - Automatic fallback: if `msedge.exe` is missing from standard `Program Files` paths or `--app=` fails under a Group Policy, fall back seamlessly to `Start-Process "http://127.0.0.1:<port>/"`.
+   - Automatic fallback: if `msedge.exe` is missing from standard `Program Files` paths or `--app=` fails under a Group Policy, fall back seamlessly to `Start-Process "http://127.0.0.1:<port>/?t=<token>"`.
 2. **Anax Desktop Icon + Single-Instance Reuse (Zero Port Scanning):**
    - **No port probing and no port-range scanning** (strictly honors `No reconnaissance` in `AGENTS.md`).
-   - The app lets Windows assign one free ephemeral loopback port directly (`port 0`), acquires a local Windows `System.Threading.Mutex` (`Local\Rhope-<App>-Bridge`), and writes `{ "pid": $PID, "port": $port }` to its own local state file (`session.json`).
-   - If the user double-clicks the Desktop icon twice, the launcher checks the local Mutex and `Get-Process -Id $pid` (100% local OS check, zero network packets). If alive, it simply opens `msedge.exe --app=http://127.0.0.1:<saved-port>/` to focus/reopen the running app and exits.
+   - The app lets Windows assign one free ephemeral loopback port directly (`port 0`), acquires a local Windows `System.Threading.Mutex` (`Local\Rhope-<App>-Bridge`), and writes `{ "pid": $PID, "port": $port, "token": $token }` to its own user-scoped local state file (`session.json`, deleted on exit).
+   - If the user double-clicks the Desktop icon twice, the launcher checks the local Mutex and `Get-Process -Id $pid` (100% local OS check, zero network packets). If alive, it opens `msedge.exe --app=http://127.0.0.1:<saved-port>/?t=<saved-token>` to focus/reopen the running app and exits.
 3. **Plain-English Session-End Recovery:**
    - Clicking top-right `X` stops PowerShell cleanly, removes `session.json`, releases the Mutex, and shows: *"Session Ended. Close this window. To open `<App>` again, double-click the `<App>` icon on your Desktop."*
 4. **USAF Gold (`#FFD95A` / `#0B2545`) Offline Banner on `file://` Opens:**

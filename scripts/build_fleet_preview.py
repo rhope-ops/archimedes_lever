@@ -51,28 +51,26 @@ def build_end_session_snippet(app_label: str, is_offline: bool = False) -> str:
     msg = (
         f"All changes are saved locally. Close this window. To open {app_label} again, use your bookmark or Desktop icon."
         if is_offline
-        else f"PowerShell disconnected PnP, saved state, and stopped cleanly. Close this window. "
+        else "PowerShell disconnected PnP, saved state, and stopped cleanly. Close this window. "
         f"To open {app_label} again, double-click the {app_label} icon on your Desktop."
     )
     title = "Work Saved Locally" if is_offline else "Session Ended"
+    tip = "Close App (work saved locally)" if is_offline else "End Session (stop PowerShell and close)"
     return (
-        '<button type="button" class="end-session-btn" id="btnEndSession" '
-        'title="End Session (stop PowerShell and close)" aria-label="End Session">'
+        f'<button type="button" class="end-session-btn" id="btnEndSession" title="{tip}" aria-label="End Session">'
         '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
         '<path d="M18 6 6 18M6 6l12 12"/></svg></button>\n'
         "<script>(function(){\n"
         "  const b=document.getElementById('btnEndSession'); if(!b) return;\n"
         "  b.addEventListener('click',function(){\n"
         "    if(document.getElementById('sessionEndedVeil')) return;\n"
-        "    const v=document.createElement('div');\n"
-        "    v.id='sessionEndedVeil'; v.className='session-ended-veil';\n"
-        f"    v.innerHTML='<div class=\"session-ended-card\">'"
-        f"+'<h3 style=\"margin:0 0 8px;font-size:18px\">{title}</h3>'"
-        f"+'<p style=\"margin:0 0 16px;font-size:13px;color:var(--muted)\">{msg}</p>'"
-        "+'<button type=\"button\" class=\"btn btn-pri btn-sm\" id=\"btnResumePreview\">'"
-        "+'Resume Preview</button></div>';\n"
-        "    document.body.appendChild(v);\n"
-        "    document.getElementById('btnResumePreview').addEventListener('click',function(){v.remove();});\n"
+        "    const v=document.createElement('div'); v.id='sessionEndedVeil'; v.className='session-ended-veil';\n"
+        "    const c=document.createElement('div'); c.className='session-ended-card';\n"
+        f"    const h=document.createElement('h3'); h.style.cssText='margin:0 0 8px;font-size:18px'; h.textContent={safe_js_string(title)};\n"
+        f"    const p=document.createElement('p'); p.style.cssText='margin:0 0 16px;font-size:13px;color:var(--muted)'; p.textContent={safe_js_string(msg)};\n"
+        "    const r=document.createElement('button'); r.type='button'; r.className='btn btn-pri btn-sm';\n"
+        "    r.id='btnResumePreview'; r.textContent='Resume Preview'; r.addEventListener('click',function(){v.remove();});\n"
+        "    c.append(h,p,r); v.appendChild(c); document.body.appendChild(v);\n"
         "  });\n"
         "})();</script>\n"
     )
@@ -98,9 +96,9 @@ def build_offline_banner_hook(app_label: str, is_offline: bool) -> str:
         "<script>(function(){\n"
         "  const m=document.querySelector('.main'); if(!m || document.getElementById('offlineBanner')) return;\n"
         "  const d=document.createElement('div'); d.id='offlineBanner'; d.className='offline-banner';\n"
-        f"  d.innerHTML='<span>{text}</span><button type=\"button\" id=\"btnDismissBanner\">Dismiss</button>';\n"
-        "  m.insertBefore(d, m.firstChild);\n"
-        "  document.getElementById('btnDismissBanner').addEventListener('click',function(){d.remove();});\n"
+        f"  const s=document.createElement('span'); s.textContent={safe_js_string(text)};\n"
+        "  const b=document.createElement('button'); b.type='button'; b.id='btnDismissBanner'; b.textContent='Dismiss';\n"
+        "  b.addEventListener('click',function(){d.remove();}); d.append(s,b); m.insertBefore(d, m.firstChild);\n"
         "})();</script>\n"
     )
 
