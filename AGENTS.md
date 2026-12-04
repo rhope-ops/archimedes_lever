@@ -55,7 +55,7 @@ Normal workflow; deviate if it serves the request better and note why in one lin
 - **Reporting.** Report actual checks, counts, header-TZ times (kit clone: America/Chicago) and links; end turns with preference summary (else status + Decide/Copy/Suggest per `.claude/skills/rule-change/SKILL.md`).
 - **Handoff.** Track status and save deliverables in repo immediately (`.claude/skills/handoff/SKILL.md`, docs/NEXT_PROMPT.md <= 40 lines). Save plans/reviews/refs to docs/plans/ or docs/reviews/ (or Drive outside DoD/NIPR repos), never scratchpad-only, and push plans before step 1.
 - **One home.** Keep one source of truth; link elsewhere. Reuse platform/OSS/existing code first (justify new builds in one line). Delete obsolete items in-commit; update README.md ("Purpose" first) on usage changes (`scripts/bloat_check.py`).
-- **Lean instructions.** One-line rules; hook-enforced rules become pointers, procedures become skills, new rules/caps cite defect + fleet debt.
+- **Lean instructions.** One-line rules; hook-enforced rules become pointers, procedures become skills (their fixed steps become scripts), new rules/caps cite defect + fleet debt.
 <!-- full -->
 - **Caps and audit.** `scripts/bloat_check.py` enforces caps and baselines; check-in prints AUDIT DUE. Full audit on request; slow runs: `.claude/skills/audit/SKILL.md`.
 - **Project log.** Write story rows in-turn to docs/LOG.md (or "Project rules" target) yourself; never ask the Administrator to paste (`.claude/skills/project-log/SKILL.md`).
