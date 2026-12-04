@@ -1,0 +1,113 @@
+name: reusable-kit-sync
+# Weekly kit sync for a project (the Administrator, 2026-12-03, agent-use review item 1): the fixed steps of
+# .claude/skills/kit-update/SKILL.md run here, not in an agent session. It takes the kit's newest release tag (vN.N.N),
+# runs scripts/sync_baseline.py --apply and scripts/check.sh, and opens one pull request when files change. It never
+# merges: the merge stays with its delivery lane (a sync that changes hard-rule text is lane C). The pull request opens
+# as a draft when the check fails or the kit changelog has a MAJOR row in the range (work beyond the sync).
+# A pull request opened with the workflow token starts no other workflow (GitHub rule), so the check result is in its text.
+# Consumer repos call this pinned to @<sha>; template: docs/templates/workflows/kit-sync.yml.
+on:
+  workflow_call:
+    inputs:
+      kit_ref:
+        description: "Kit tag to sync to (empty: the newest vN.N.N tag)"
+        type: string
+        default: ""
+    secrets:
+      PII_GUARD_DENYLIST:
+        required: false
+      CHECK_TERMS:
+        required: false
+
+jobs:
+  sync:
+    name: kit-sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      KIT_URL: https://github.com/rhope-ops/archimedes_lever.git
+      KIT_REF: ${{ inputs.kit_ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Find the kit tag
+        id: tag
+        run: |
+          set -euo pipefail
+          tag="${KIT_REF:-$(git ls-remote --tags --refs "$KIT_URL" 'v*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)}"
+          [ -n "$tag" ] || { echo "No kit release tag found"; exit 1; }
+          have="v$(python3 -c 'import json; print(json.load(open(".check.lock"))["version"])')"
+          branch="claude/kit-sync-$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "have=$have" >> "$GITHUB_OUTPUT"; echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          if [ "$have" = "$tag" ]; then echo "up to date ($have)"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "branch $branch exists: its pull request is open or waiting"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+      - name: Sync
+        if: steps.tag.outputs.skip == 'false'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git clone -q --filter=blob:none "$KIT_URL" "$RUNNER_TEMP/archimedes_lever"
+          git -C "$RUNNER_TEMP/archimedes_lever" checkout -q "refs/tags/$TAG"
+          python3 "$RUNNER_TEMP/archimedes_lever/scripts/sync_baseline.py" --baseline "$RUNNER_TEMP/archimedes_lever" --apply \
+            | tee "$RUNNER_TEMP/sync.txt"
+      - name: Check
+        id: check
+        if: steps.tag.outputs.skip == 'false'
+        env:
+          PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
+          CHECK_TERMS: ${{ secrets.CHECK_TERMS }}
+        run: |
+          set -uo pipefail
+          if [ -z "$(git status --porcelain)" ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          pip install -q ruff==0.17.6 shellcheck-py==0.9.0.6
+          scripts/check.sh --kit-install > /dev/null 2>&1 || true
+          scripts/check.sh > "$RUNNER_TEMP/check.txt" 2>&1; rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          tail -40 "$RUNNER_TEMP/check.txt"
+      - name: Open the pull request
+        if: steps.tag.outputs.skip == 'false' && steps.check.outputs.changed == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          HAVE: ${{ steps.tag.outputs.have }}
+          BRANCH: ${{ steps.tag.outputs.branch }}
+          RC: ${{ steps.check.outputs.rc }}
+        run: |
+          set -euo pipefail
+          git -C "$RUNNER_TEMP/archimedes_lever" show "refs/tags/$TAG:docs/CHANGELOG.md" > "$RUNNER_TEMP/changelog.md"
+          major=$(python3 - "$RUNNER_TEMP/changelog.md" "${HAVE#v}" "${TAG#v}" <<'PY'
+          import re, sys
+          lo, hi = (tuple(map(int, v.split("."))) for v in sys.argv[2:4])
+          rows = [ln for ln in open(sys.argv[1], encoding="utf-8") if re.match(r"\| \d+\.\d+\.\d+ \|", ln)]
+          print(sum(1 for r in rows if lo < tuple(map(int, r.split("|")[1].strip().split("."))) <= hi and "(MAJOR" in r))
+          PY
+          )
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b "$BRANCH"
+          git add -A
+          git commit -q -m "Kit sync to $TAG (weekly kit-sync workflow)"
+          git push -q origin "$BRANCH"
+          draft=false; [ "$RC" = "0" ] && [ "$major" = "0" ] || draft=true
+          {
+            echo "Kit sync from $HAVE to $TAG, made by the weekly kit-sync workflow (\`.github/workflows/kit-sync.yml\`)."
+            echo
+            echo "- Full lane: $([ "$RC" = "0" ] && echo "CHECK PASS on this head" || echo "FAILED (exit $RC); see below")"
+            echo "- MAJOR rows in the kit changelog in this range: $major (each needs the work its row names)"
+            echo "- Merge: by its lane (\`.claude/skills/deliver/SKILL.md\`). A change to hard-rule text is lane C. This workflow never merges."
+            echo
+            echo "<details><summary>Sync output</summary>"; echo; echo '```'; tail -60 "$RUNNER_TEMP/sync.txt"; echo '```'; echo "</details>"
+            echo "<details><summary>Check output (last 40 lines)</summary>"; echo; echo '```'; tail -40 "$RUNNER_TEMP/check.txt"; echo '```'; echo "</details>"
+          } > "$RUNNER_TEMP/body.md"
+          gh api "repos/$REPO/pulls" -f title="Kit sync to $TAG" -f head="$BRANCH" -f base="$(gh api "repos/$REPO" --jq .default_branch)" \
+            -F draft="$draft" -F body=@"$RUNNER_TEMP/body.md" --jq .html_url

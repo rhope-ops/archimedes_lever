@@ -28,6 +28,8 @@ Something that does not fit: change the kit so that it fits (below). Do not edit
 
 ## Sync steps (run in the project, with the kit cloned next to it as `../archimedes_lever`)
 
+A project with `.github/workflows/kit-sync.yml` (template: `docs/templates/workflows/kit-sync.yml`) gets steps 2, 3, 5 and the full lane of step 6 each Monday 10:17 AM CT from GitHub, as one pull request; a session then does the rest (steps 1, 4, 7 and 8, the MAJOR rows, a failed check) on that branch (the Administrator, 2026-12-03).
+
 1. Before: `python3 ../archimedes_lever/scripts/drift.py --baseline ../archimedes_lever`, `python3 scripts/bloat_check.py --brief`, and the `TIME` line of `scripts/check.sh`. Keep the numbers.
 2. Check out the release tag in the kit (`git -C ../archimedes_lever fetch origin tag v<version>`, then `git -C ../archimedes_lever checkout v<version>`; a shallow or single-branch clone has no tags until that fetch), so the lock names a released commit (each release gets its tag when it merges; no tag yet: sync from the merge commit and say so in the pull request). Read the kit's docs/CHANGELOG.md from the project's locked version to the new one: a MAJOR step means work beyond the sync (its row says what). A kit change that conflicts with a project rule or limit (a frozen spec, a protected file list, its own delivery rule): the project rule wins; name it in the pull request and ask the Administrator when it is a hard rule.
 3. Dry run, with no uncommitted changes: `python3 ../archimedes_lever/scripts/sync_baseline.py --baseline ../archimedes_lever` and read the whole diff. For each line of project text that the diff would remove, move it to its place in the table first.
