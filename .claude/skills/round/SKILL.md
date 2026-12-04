@@ -39,7 +39,7 @@ AGENTS.md "Data boundary", "NIPR code safety" and "Instructions people follow" h
 7. Write the results file in the repo: the round, the build, a table of app-step results and layout defects, and the findings. Omit workstation-check rows and counts, local folder inventories, and raw `WINDOW`/`SCALE` host lines. Use counts, field names and status codes only. Do not write names, paths, IDs or file names from the device.
 8. Design a fix only for a step that failed.
 9. Merge the results file by its delivery lane.
-10. When all results of the message are on origin/main, move the message to the Gmail trash. Do this only when a project rule allows it. Report the date, the time and the subject.
+10. Immediately after intake, move every processed round result e-mail and accumulated rhope-ops work notification to Gmail trash; report the exact count trashed and the remaining count (0 expected) before ending the turn (AGENTS.md "Round email cleanup").
 
 ## Release a round
 

@@ -12,7 +12,9 @@ shell scripts, workflows, and generated paste bundles:
      or non-placeholder https://<tenant>.example/sites/<name> in code).
   5. Zero Invoke-Expression (iex, also at the end of a pipeline),
      [ScriptBlock]::Create, $ExecutionContext.InvokeCommand.InvokeScript /
-     NewScriptBlock, -EncodedCommand, base64-encoded .ps1/.psm1 paste embeds,
+     NewScriptBlock, -EncodedCommand, Kind = 'base64' paste embeds,
+     base64-encoded .zip/binary blobs, literal >256-char base64 payloads
+     decoded with FromBase64String or embedded as data URIs,
      or TLS downgrade (-bor 3072, Ssl3, Tls, Tls11, or the values 48/192/768).
   6. Mandatory security-reviewer comment block directly above any
      -WindowStyle Hidden or WScript.Shell .lnk creation explaining its benign
@@ -139,10 +141,18 @@ RE_ENCODED_CMD = re.compile(
     r"(?i)(?:(?<![A-Za-z0-9_-])-(?:Encoded(?:Command|Comman|Comma|Comm|Com|Co|C)?|Encode|Encod|Enco|Enc|EC)\b"
     r"|\b(?:powershell|pwsh)(?:\.exe)?\b[^\r\n]*\s-e\s+[A-Za-z0-9+/=]{16,})"
 )
-RE_BASE64_PS_EMBED = re.compile(
-    r"(?i)(?:Name\s*=\s*['\"][^'\"]*\.(?:ps1|psm1)['\"][^\r\n]*Kind\s*=\s*['\"]base64['\"]"
-    r"|Kind\s*=\s*['\"]base64['\"][^\r\n]*Name\s*=\s*['\"][^'\"]*\.(?:ps1|psm1)['\"])"
+BASE64_MAX_LITERAL_LEN = 256
+RE_BASE64_KIND = re.compile(r"(?i)\bKind\s*=\s*['\"]base64['\"]")
+RE_BASE64_ZIP_BLOB = re.compile(r"(?<![A-Za-z0-9+/])UEsDB[A-Za-z0-9+/]{15,}={0,2}")
+RE_BASE64_DATA_URI = re.compile(
+    r"(?i)data:[A-Za-z0-9.+/-]+(?:;[^;,'\"\s]+)*;base64,[A-Za-z0-9+/=]{257,}"
 )
+RE_FROMBASE64_CALL = re.compile(r"(?i)\bFromBase64String\s*\(")
+RE_FROMBASE64_LITERAL = re.compile(
+    r"(?i)\bFromBase64String\s*\(\s*\(?\s*['\"][A-Za-z0-9+/=\s]{257,}['\"]"
+)
+RE_BASE64_LONG_LITERAL = re.compile(r"['\"]([A-Za-z0-9+/]{257,}={0,2})['\"]")
+RE_BASE64_BLOCK_LINE = re.compile(r"^[A-Za-z0-9+/]{40,}={0,2}$")
 
 # Invariant 6: -WindowStyle Hidden & WScript.Shell .lnk creation
 RE_HIDDEN_OR_LNK = re.compile(
@@ -281,9 +291,21 @@ def _check_ps_invariants(
         findings.append(f"{rel_path}:{lineno}: NIPR-5 Invoke-Expression / [ScriptBlock]::Create / InvokeScript forbidden")
     if RE_TLS_DOWNGRADE.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-5 TLS 1.0/1.1 downgrade (-bor 3072 / Ssl3 / Tls / Tls11 / 48 / 192 / 768) forbidden")
-    if RE_BASE64_PS_EMBED.search(line):
+    if RE_BASE64_KIND.search(line):
         findings.append(
-            f"{rel_path}:{lineno}: NIPR-5 base64-encoded .ps1/.psm1 paste embed forbidden (use Kind = 'text')"
+            f"{rel_path}:{lineno}: NIPR-5 Kind = 'base64' paste embed forbidden (use Kind = 'text' and plain-text files)"
+        )
+    if RE_BASE64_ZIP_BLOB.search(line):
+        findings.append(
+            f"{rel_path}:{lineno}: NIPR-5 base64-encoded ZIP/binary blob (UEsDB...) forbidden"
+        )
+    if RE_BASE64_DATA_URI.search(line):
+        findings.append(
+            f"{rel_path}:{lineno}: NIPR-5 embedded literal base64 data URI (>{BASE64_MAX_LITERAL_LEN} chars) forbidden"
+        )
+    if RE_FROMBASE64_LITERAL.search(line):
+        findings.append(
+            f"{rel_path}:{lineno}: NIPR-5 literal base64 payload (>{BASE64_MAX_LITERAL_LEN} chars) in FromBase64String forbidden"
         )
     if suffix in {".ps1", ".psm1"} and RE_HIDDEN_OR_LNK.search(line):
         if not has_reviewer_comment_above(lines, idx):
@@ -295,6 +317,63 @@ def _check_ps_invariants(
         findings.append(f"{rel_path}:{lineno}: NIPR-7 unbounded WebClient forbidden (use bounded HttpWebRequest/TimeoutSec)")
     if RE_DEFAULT_CREDS_TRUE.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-7 UseDefaultCredentials = $true forbidden on external targets")
+    return findings
+
+
+def _check_base64_blocks(rel_path: str, suffix: str, lines: list[str]) -> list[str]:
+    """Check for multi-line base64 binary blocks and >256-char literals decoded via FromBase64String.
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        suffix: lower-case extension of the file.
+        lines: full list of lines in the file.
+
+    Returns:
+        List of NIPR-5 violation finding strings.
+    """
+    findings: list[str] = []
+    run_start: int | None = None
+    run_lines = 0
+    run_chars = 0
+    has_from_b64 = False
+
+    def _flush_run() -> None:
+        """Record a NIPR-5 finding when the active multi-line base64 run exceeds the limit."""
+        if run_start is not None and run_lines >= 2 and run_chars > BASE64_MAX_LITERAL_LEN:
+            findings.append(
+                f"{rel_path}:{run_start + 1}: NIPR-5 multi-line base64 binary data block "
+                f"({run_chars} chars > {BASE64_MAX_LITERAL_LEN}) forbidden"
+            )
+
+    for idx, line in enumerate(lines):
+        if is_comment_line(line, suffix):
+            _flush_run()
+            run_start, run_lines, run_chars = None, 0, 0
+            continue
+        if RE_FROMBASE64_CALL.search(line):
+            has_from_b64 = True
+        stripped = line.strip()
+        if RE_BASE64_BLOCK_LINE.match(stripped):
+            if run_start is None:
+                run_start = idx
+            run_lines += 1
+            run_chars += len(stripped)
+        else:
+            _flush_run()
+            run_start, run_lines, run_chars = None, 0, 0
+    _flush_run()
+
+    if has_from_b64:
+        for idx, line in enumerate(lines):
+            if is_comment_line(line, suffix):
+                continue
+            if RE_BASE64_DATA_URI.search(line) or RE_FROMBASE64_LITERAL.search(line):
+                continue
+            if RE_BASE64_LONG_LITERAL.search(line):
+                findings.append(
+                    f"{rel_path}:{idx + 1}: NIPR-5 literal base64 payload "
+                    f"(>{BASE64_MAX_LITERAL_LEN} chars) in file using FromBase64String forbidden"
+                )
     return findings
 
 
@@ -325,6 +404,10 @@ def scan_text(rel_path: str, text: str) -> list[str]:
             for finding in _scan_statement(rel_path, suffix, idx, text, lines, is_test):
                 if finding not in findings:
                     findings.append(finding)
+    if not is_test and suffix in {".ps1", ".psm1", ".psd1", ".txt"}:
+        for finding in _check_base64_blocks(rel_path, suffix, lines):
+            if finding not in findings:
+                findings.append(finding)
     return findings
 
 
@@ -495,9 +578,52 @@ def _encoded_code_test_cases() -> list[tuple[str, str, str, str]]:
         ("NIPR-5 allows grep -e in shell", "scripts/check.sh", "grep -e foo -e bar file.txt", ""),
         ("NIPR-5 catches Kind='base64' on .psm1 in txt paste", "dist/paste.txt", psm1_b64, "NIPR-5"),
         ("NIPR-5 catches Kind='base64' on .ps1 in txt paste", "dist/paste.txt", ps1_b64, "NIPR-5"),
-        ("NIPR-5 allows Kind='base64' on .zip flow embed in txt paste", "dist/paste.txt", zip_b64, ""),
+        ("NIPR-5 catches Kind='base64' on .zip flow embed in txt paste", "dist/paste.txt", zip_b64, "NIPR-5"),
         ("NIPR-5 allows Kind='text' on .psm1 in txt paste", "dist/paste.txt", psm1_txt, ""),
         ("NIPR-5 allows .area52. untouched", "engine/net.ps1", area52_ok, ""),
+    ] + _base64_hard_guard_test_cases()
+
+
+def _base64_hard_guard_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build positive and negative NIPR-5 base64 blob and payload test cases.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    b64_kind = "Kind = 'ba" + "se64'"
+    png_b64 = "$files += @{ Dir = 'img'; Name = 'logo.png'; " + b64_kind + " }"
+    zip_magic = "UEs" + "DBBQAAAAIA" + ("A" * 24)
+    long_b64 = "A" * 280
+    short_b64 = "SGVsbG8="
+    from_b64 = "[System.Convert]::FromBase64" + "String"
+    multiline_block = "\n".join([
+        "$blob = @'",
+        "A" * 76,
+        "B" * 76,
+        "C" * 76,
+        "D" * 76,
+        "'@",
+    ])
+    var_literal_decode = f"$logo = '{long_b64}'\n$bytes = {from_b64}($logo)"
+    data_uri_long = f"$img = 'data:image/svg+xml;ba' + 'se64,' # ok\n$src = 'data:image/svg+xml;base64,{long_b64}'"
+    data_uri_short = f"$src = 'data:image/svg+xml;base64,{short_b64}'"
+    anax_extract = f"[System.IO.File]::WriteAllBytes($path, {from_b64}(($f.Data -replace '\\s', '')))"
+    ion_mime = f"$bytes = {from_b64}($clean)"
+    anax_kind_eq = "if ($f.Kind -eq 'base64') { $n++ }"
+    return [
+        ("NIPR-5 catches Kind='base64' on .png in txt paste", "dist/paste.txt", png_b64, "NIPR-5"),
+        ("NIPR-5 catches UEsDB zip magic blob in txt paste", "dist/paste.txt", zip_magic, "NIPR-5"),
+        ("NIPR-5 catches UEsDB zip magic blob in ps1", "engine/flow.ps1", f"$z = '{zip_magic}'", "NIPR-5"),
+        ("NIPR-5 catches multi-line base64 block in txt paste", "dist/paste.txt", multiline_block, "NIPR-5"),
+        ("NIPR-5 catches multi-line base64 block in ps1", "engine/logo.ps1", multiline_block, "NIPR-5"),
+        ("NIPR-5 catches >256-char literal in FromBase64String", "engine/run.ps1", f"$b = {from_b64}('{long_b64}')", "NIPR-5"),
+        ("NIPR-5 catches >256-char variable literal with FromBase64String", "engine/logo.ps1", var_literal_decode, "NIPR-5"),
+        ("NIPR-5 catches >256-char base64 data URI in txt paste", "dist/paste.txt", data_uri_long, "NIPR-5"),
+        ("NIPR-5 allows variable-arg FromBase64String($clean) in psm1", "src/ContainerText.psm1", ion_mime, ""),
+        ("NIPR-5 allows Anax extractor FromBase64String($f.Data) in ps1", "engine/ps/03-files.ps1", anax_extract, ""),
+        ("NIPR-5 allows runtime Kind -eq 'base64' check in ps1", "engine/ps/03-files.ps1", anax_kind_eq, ""),
+        ("NIPR-5 allows short <=256-char FromBase64String literal", "engine/run.ps1", f"$b = {from_b64}('{short_b64}')", ""),
+        ("NIPR-5 allows short <=256-char base64 data URI", "dist/paste.txt", data_uri_short, ""),
     ]
 
 
