@@ -10,8 +10,8 @@ AGENTS.md "Rule text" holds the gate: the Administrator approves the exact text 
 ## Where it belongs (use the first that fits)
 
 1. A hook, check or test can enforce it: build that, and keep at most a pointer in AGENTS.md.
-2. It has steps that are the same each time: put them in a script in `scripts/`; the skill (tier 3) calls the script and keeps only the judgment steps.
-3. Only some tasks need it, or it has steps: a skill in `.claude/skills/` (extend one that exists; in a project, the skill's PROJECT.md).
+2. It has steps that are the same each time: put them in a script in `scripts/`; the skill (item 3 below) calls the script and keeps only the judgment steps.
+3. Only some tasks need it, or it has judgment steps: a skill in `.claude/skills/` (extend one that exists; in a project, the skill's PROJECT.md).
 4. It applies to this project in every session: one line in AGENTS.md "Project rules".
 5. It is personal style for every chat: the Administrator's account preferences. You cannot change them; give the full text to paste.
 6. It applies to one task or thing: a row in docs/DECISIONS.md. That is a record, not a rule.

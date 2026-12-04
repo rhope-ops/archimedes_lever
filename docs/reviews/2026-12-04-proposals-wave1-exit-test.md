@@ -14,3 +14,9 @@ Result:
 - T1 does not separate the arms. The prompt states the repeat, and the old Suggest gate ("the same event 2 times") already allows the proposal. T1 is not a valid test of the change.
 - T2 shows the effect the audit asked for: the new `rule-change` tier 2 gives the agent a home for "script", and both new runs used it. One old run also proposed one script, so "without the change does not" holds for 1 of 2 old runs only.
 - Sample size is 2 per arm. Confidence: medium. A larger run belongs to wave 2 (`claude plugin eval`, with and without the change).
+
+## Fresh reviews of the `deliver` step 8 trigger (finding 2)
+
+- Review 1 (the audit's text, "a step ... that the last delivery also ran by hand"): 2 MAJOR. `audit` "Time a new repeatable process" kept a second, different trigger; and no record lists the hand steps of the last delivery, so the condition cannot be checked.
+- Review 2 (a list of typed-command steps in the report and the pull request text, compared with the last merged pull request): 2 MAJOR. At step 8 the last merged pull request is your own, so every step matches; and plain git and gh commands appear in every list, so a Suggest item fires on every delivery.
+- Result: the trigger is held out of this pull request. T1 above tested only this trigger. The rest of wave 1 rests on T2.
