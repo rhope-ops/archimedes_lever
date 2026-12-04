@@ -335,7 +335,7 @@ if [ -f "$top/.check" ] || [ -f "$top/.pii-guard" ]; then
   if [ -z "$guard" ]; then
     echo "pre-push: blocked: .check is on but check_content.py was not found (scripts/ or tools/)." >&2; exit 1
   fi
-  gargs=(--push --require-denylist)  # no host exception (2026-11-30): Antigravity copies the agents' name list first (GEMINI.md)
+  gargs=(--push --require-denylist)  # no host exception (2026-11-30): Antigravity copies the agents' name list first (scripts/ag_setup.sh)
   [ "$carries" = 1 ] && [ "$logs" = 0 ] && gargs=(--all "${gargs[@]}")  # one run: every tracked file, and the pushed commits
   g0=$(date +%s%N 2>/dev/null)
   pout=$(printf '%s\n' "$input" | python3 "$guard" "${gargs[@]}" 2>&1); rc=$?
