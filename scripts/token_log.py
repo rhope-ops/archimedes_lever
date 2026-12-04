@@ -670,11 +670,13 @@ def push(root, sid, tpath, extra_rows=None):
         The result text of push_to(). Raises RuntimeError when git fails.
     """
     url = log_repo(os.path.abspath(__file__))
+    if is_no_repo(root) and not url:
+        return "not logged (no repo, no private log repo)"
     if url:
         try:
             return push_to(root, sid, tpath, url, PRIVATE_REF + "-private", extra_rows=extra_rows)
         except RuntimeError as e:
-            if not str(e).startswith("ls-remote: ") or os.path.basename(root) == NO_REPO:
+            if not str(e).startswith("ls-remote: ") or is_no_repo(root):
                 raise  # the no-repo folder has no origin to fall back to
             print(datetime.now(timezone.utc).isoformat(timespec="seconds"), sid, "private log repo not reachable, "
                   "pushing the rows (no costs/ or limits/) to origin:", str(e)[-300:], flush=True)
@@ -822,10 +824,24 @@ def no_repo_root():
     if not log_repo(os.path.abspath(__file__)):
         return None
     root = os.path.join(home(), NO_REPO)
-    if not os.path.isdir(os.path.join(root, ".git")):
-        os.makedirs(root, exist_ok=True)
-        git(root, "init", "-q")
+    try:
+        if not os.path.isdir(os.path.join(root, ".git")):
+            os.makedirs(root, exist_ok=True)
+            git(root, "init", "-q")
+    except (OSError, RuntimeError):
+        return None
     return root
+
+
+def is_no_repo(root):
+    """True when root is the no-repo folder of no_repo_root() (by path, not by folder name).
+
+    Args:
+        root: the repo folder of a push.
+    Returns:
+        True or False.
+    """
+    return os.path.realpath(root) == os.path.realpath(os.path.join(home(), NO_REPO))
 
 
 NO_REPO = "no-repo"

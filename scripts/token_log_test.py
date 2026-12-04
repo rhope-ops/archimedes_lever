@@ -1233,8 +1233,16 @@ def case_no_repo(fx):
     logs = os.path.join(fx.root, "logs-nr")
     fx.hook(plain, "nr1", t, logs)
     fx.expect("no repo, no private log repo: not logged", os.path.isdir(os.path.join(logs, "no-repo")), False)
+    trap = os.path.join(fx.root, "trap-nr.git")  # an origin in the no-repo folder must never get rows
+    fx.sh(fx.root, "git", "init", "-q", "--bare", "-b", "main", trap)
+    fx.hook(plain, "nr0", t, logs, extra={"TOKEN_LOG_REPO": "file://" + os.path.join(fx.root, "none-nr.git")})
+    fx.sh(os.path.join(logs, "no-repo"), "git", "remote", "add", "origin", "file://" + trap)
     r = fx.hook(plain, "nr1", t, logs, extra={"TOKEN_LOG_REPO": "file://" + os.path.join(fx.root, "none-nr.git")})
-    fx.expect("no repo, private log repo not reachable: exit 0, no fallback push", r.returncode, 0)
+    os.environ["TOKEN_LOG_HOME"] = logs
+    res = fx.tl.push(os.path.join(logs, "no-repo"), "nr1", t)  # no private log repo set at push time
+    trapped = subprocess.run(["git", "--git-dir", trap, "show-ref"], capture_output=True, text=True).stdout
+    fx.expect("no repo, private log repo not reachable or unset: exit 0, nothing in origin",
+              (r.returncode, res.startswith("not logged"), trapped), (0, True, ""))
     fx.hook(plain, "nr1", t, logs, extra={"TOKEN_LOG_REPO": "file://" + private})
     shown = subprocess.run(["git", "--git-dir", private, "show", "claude/token-usage:sessions/nr1.csv"],
                            capture_output=True, text=True, env=fx.env).stdout
