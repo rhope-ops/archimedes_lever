@@ -46,7 +46,7 @@ When the cause is spread over many files (layers of small additions), stop and p
 
 - A command people or hooks run: add a timing with its `cmd` to `timings` in `.check.state.json`, then record it.
 - A script that runs itself (a hook, the check-in): measure the run and call `bloat_check.py --compare NAME=SECONDS`, as `scripts/session_checkin.sh` does.
-- An agent procedure (deliver, a review, an audit): write its phase times in the report (deliver step 8). When it runs a 2nd time, propose a script for it under Suggest.
+- An agent procedure (deliver, a review, an audit): write its phase times in the report (deliver step 8). Deliver steps 5 and 8 say when a delivery step gets a Suggest item for a script; a review or an audit lists its hand steps in its report the same way and uses the same test against the latest report of the same kind in docs/reviews/.
 
 ## The full audit: bloat, drift and assumptions
 
@@ -122,7 +122,7 @@ Every item below finds; it does not fix. A fix that removes, shortens, rewords, 
 7. Dependencies: unused packages, two libraries for one job, pinned versions no longer needed, vendored copies of public code.
 8. Repository weight: big binaries, generated files that could be rebuilt, old releases, logs, caches committed by mistake.
 9. CI and automation: workflows, hooks and scheduled jobs that no longer catch anything, run on every push when a pull request is enough, or duplicate a local check. Count minutes used against the budget.
-10. Process bloat: steps a person repeats by hand that a script could do; approvals or reports nobody reads; templates with sections that are always empty.
+10. Process bloat: steps a person repeats by hand, or an agent runs as typed commands (not a script in `scripts/`), that a script could do; approvals or reports nobody reads; templates with sections that are always empty.
 11. Tech-debt register: write each accepted (not fixed) item to the report with an owner and a review date, so debt is visible and not forgotten.
 
 ### Agentic AI carve-outs
