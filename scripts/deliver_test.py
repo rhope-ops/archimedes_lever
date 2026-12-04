@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Self-test of scripts/deliver.py: each subcommand runs against a fake command runner (no git writes, no network).
+
+Run:        python3 scripts/deliver.py --test   (prints DELIVER TEST PASS, exit 0; else the failures, exit 1)
+Standard library only.
+Network: none.
+Writes: none.
+Credentials: none.
+"""
+import json
+
+SLUG_URL = "https://github.com/example-owner/example-repo.git"  # invented sample repository
+HEAD_SHA = "a" * 40
+GOOD_BODY = "Lane B.\n\nReview: reviewer subagent, 0 MAJOR\nHand steps: none\n"
+
+
+class Fake:
+    """A command runner that answers from a table (first matching prefix) and records every call."""
+
+    def __init__(self, answers, fail=()):
+        """answers: list of (command prefix tuple, stdout). fail: prefixes that raise RuntimeError."""
+        self.answers, self.fail, self.calls = answers, fail, []
+
+    def __call__(self, cmd, check=True):
+        """Record the call and answer it from the table.
+
+        Args:
+            cmd: the command (a list).
+            check: as in deliver.run: raise RuntimeError for a failing command when True.
+        Returns:
+            The first matching answer, or "" (also for a failing command when check is False).
+        """
+        self.calls.append(tuple(cmd))
+        if any(tuple(cmd[:len(p)]) == p for p in self.fail):
+            if check:
+                raise RuntimeError(f"{' '.join(cmd)} failed")
+            return ""
+        for prefix, answer in self.answers:
+            if tuple(cmd[:len(prefix)]) == prefix:
+                return answer
+        return ""
+
+    def ran(self, prefix):
+        """True when a recorded call starts with the prefix."""
+        return any(c[:len(prefix)] == prefix for c in self.calls)
+
+
+def pr_answers(body=GOOD_BODY, state="open", base="main", merged=True):
+    """The fake answers for a merge: origin URL, the pull request, the open list and the merge result."""
+    pr = {"state": state, "merged": False, "base": {"ref": base}, "head": {"sha": HEAD_SHA, "ref": "claude/x"}, "body": body}
+    return [(("git", "remote", "get-url"), SLUG_URL),
+            (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr)),
+            (("gh", "api", "repos/example-owner/example-repo/pulls?state=open&per_page=100"),
+             json.dumps([{"number": 7, "head": {"ref": "claude/x"}}, {"number": 8, "head": {"ref": "claude/y"}}])),
+            (("gh", "api", "-X", "PUT"), json.dumps({"merged": merged, "sha": "b" * 40, "message": "blocked"}))]
+
+
+def case_status(mod, lines):
+    """status prints the branch, the changed files and the unpushed commits, and exits 0."""
+    fake = Fake([(("git", "branch"), "claude/x"), (("git", "status"), " M a.py"), (("git", "log"), "abc1234 work")])
+    code = mod.main(["status"], fake, lines.append)
+    ok = code == 0 and "branch: claude/x" in lines and " M a.py" in lines[1] and "abc1234 work" in lines[2]
+    broken = Fake([(("git", "branch"), "claude/x")], fail=[("git", "log")])
+    return ok and mod.main(["status"], broken, lines.append) == 1 and lines[-1].startswith("FAILED")
+
+
+def case_commit(mod, lines):
+    """commit stages only the named paths, commits with -F, and refuses main and a detached HEAD."""
+    fake = Fake([(("git", "branch"), "claude/x"), (("git", "log", "-1"), "abc1234 msg")])
+    ok = mod.main(["commit", "--message-file", "m.txt", "a.py", "b.md"], fake, lines.append) == 0
+    ok = ok and fake.ran(("git", "add", "--", "a.py", "b.md")) and fake.ran(("git", "commit", "-F", "m.txt"))
+    for branch in ("main", ""):
+        guard = Fake([(("git", "branch"), branch)])
+        ok = ok and mod.main(["commit", "--message-file", "m.txt", "a.py"], guard, lines.append) == 1
+        ok = ok and not guard.ran(("git", "add")) and not guard.ran(("git", "commit"))
+    return ok
+
+
+def case_merge(mod, lines):
+    """merge lists the other open pull requests, merges with a merge commit pinned to the head, and verifies."""
+    fake = Fake(pr_answers())
+    ok = mod.main(["merge", "7"], fake, lines.append) == 0
+    put = [c for c in fake.calls if c[:4] == ("gh", "api", "-X", "PUT")]
+    ok = ok and len(put) == 1 and "merge_method=merge" in put[0] and f"sha={HEAD_SHA}" in put[0]
+    ok = ok and fake.ran(("git", "fetch", "origin", "main"))
+    ok = ok and fake.calls.index(("git", "fetch", "origin", "main")) < fake.calls.index(("git", "merge-base", "--is-ancestor", HEAD_SHA, "origin/main"))
+    return ok and "open: #8 claude/y" in lines and "verified" in lines[-1] and "open: #7 claude/x" not in lines
+
+
+def case_merge_refusals(mod, lines):
+    """merge refuses, before any write, a text with no Review: or Hand steps: line, a closed one, another base."""
+    ok = True
+    for kwargs in ({"body": "Hand steps: none"}, {"body": "Review: done"}, {"body": "Review: pending\nHand steps: none"},
+                   {"state": "closed"}, {"base": "dev"}):
+        fake = Fake(pr_answers(**kwargs))
+        ok = ok and mod.main(["merge", "7"], fake, lines.append) == 1 and not fake.ran(("gh", "api", "-X", "PUT"))
+    return ok and lines[-1].startswith("REFUSED")
+
+
+def case_merge_failures(mod, lines):
+    """merge exits 1 when GitHub does not merge, when the head is not on origin/main, and on bad or odd JSON.
+
+    Args:
+        mod: the deliver module.
+        lines: the list that collects the printed lines.
+    Returns:
+        True when every check holds.
+    """
+    not_merged = Fake(pr_answers(merged=False))
+    ok = mod.main(["merge", "7"], not_merged, lines.append) == 1 and not not_merged.ran(("git", "fetch"))
+    lost = Fake(pr_answers(), fail=[("git", "merge-base")])
+    ok = ok and mod.main(["merge", "7"], lost, lines.append) == 1 and "NOT FOUND" in lines[-1]
+    for answer in ("not json", "[]"):
+        bad_json = Fake([(("git", "remote", "get-url"), SLUG_URL), (("gh", "api"), answer)])
+        ok = ok and mod.main(["merge", "7"], bad_json, lines.append) == 1 and lines[-1].startswith("FAILED")
+    other_host = Fake([(("git", "remote", "get-url"), "https://example.com/a/b.git")])
+    return ok and mod.main(["merge", "7"], other_host, lines.append) == 1 and lines[-1].startswith("FAILED")
+
+
+CASES = [case_status, case_commit, case_merge, case_merge_refusals, case_merge_failures]
+
+
+def run(mod):
+    """Run every case; print DELIVER TEST PASS and return 0, else print the failed cases and return 1."""
+    failed = [case.__name__ for case in CASES if not case(mod, [])]
+    if failed:
+        print("DELIVER TEST FAIL: " + ", ".join(failed))
+        return 1
+    print(f"DELIVER TEST PASS: {len(CASES)} cases")
+    return 0
