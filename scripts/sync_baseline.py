@@ -219,6 +219,8 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/check_settings_test.py",
     "scripts/check_sh_test.sh",
     "scripts/code_standard_test.py",
+    "scripts/deliver.py",
+    "scripts/deliver_test.py",
     "scripts/fleet_harvest.py",
     "scripts/fleet_harvest_test.py",
     "scripts/fulcrum_palette.py",
