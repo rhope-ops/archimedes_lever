@@ -19,6 +19,8 @@ A small change has at most 20 added plus deleted lines outside test files (`git 
 
 ## Steps
 
+Kit pilot (audit wave 5, until the "after" measure of `docs/plans/2026-12-04-deliver-script-pilot.md`): where `scripts/deliver.py` exists, run step 0 as `python3 scripts/deliver.py status`, the commit of step 1 as `python3 scripts/deliver.py commit --message-file <file> <paths>`, and the merge and check of steps 5-6 as `python3 scripts/deliver.py merge <number>`. Each choice of those steps stays yours.
+
 0. Find all the work first: `git status --short` and `git log origin/main..HEAD --oneline`. Every changed file and every commit that is not on origin belongs to this delivery, or is listed in the report with its reason. Do this before each turn ends, not only at the end of the task: work that is only in the workspace is lost when the container is reclaimed, and the stop check blocks the turn.
 1. Commit on a branch (the branch the host requires, else `claude/<topic>`), with a noreply identity. Write a commit message that names a blocked git form (stash, restore, hooksPath, the hook-skip flag) to a file and commit with `git commit -F <file>`; the deny rules match the whole command.
 2. Push once for each round of work: put the edits and the review fixes of one round in local commits, then push (each push runs the hook and, in a public repo, every job of the pull-request Action). The pre-push hook runs the fast lane.
