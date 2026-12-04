@@ -227,5 +227,24 @@ printf '%s\n' '# Decisions' '' '## Decisions' '' '| Date | Decision | By | Repla
   '| 2026-12-01 | Sample quoted decision | the Administrator: "I approve" (2026-12-01) | - |' > "$t/r/docs/DECISIONS.md"
 out="$(c)"; rc=$?
 ok "T6 gate passes on quoted DECISIONS.md row" "$rc:$(printf '%s\n' "$out" | grep -c '^PASS  decisions approval quote')" "0:1"
+# Docs-only path filter: when only docs/*.md or .agents/rules/*.md changed against origin/main, full lane skips
+# unchanged script self-tests while still running repo checks; CHECK_ALL=1 forces all self-tests.
+g add -A && g commit -qm "baseline" && g update-ref refs/remotes/origin/main HEAD
+printf '# Note\n' > "$t/r/docs/note.md"
+out="$(c)"; rc=$?
+ok "docs-only full lane skips unchanged self-tests and still runs repo checks" \
+  "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  decisions approval quote')" "0:1:1"
+out="$(CHECK_ALL=1 c)"; rc=$?
+ok "CHECK_ALL=1 overrides docs-only skip and runs self-tests" \
+  "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  log_check self-test')" "0:0:1"
+mkdir -p "$t/r/.agents/rules" && printf '# Rule\n' > "$t/r/.agents/rules/r.md"
+out="$(c)"; rc=$?
+ok ".agents/rules/*.md stays in docs-only fast path" \
+  "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change')" "0:1"
+mkdir -p "$t/r/docs/brand" && printf '# Brand\n' > "$t/r/docs/brand/x.md"
+out="$(c)"; rc=$?
+ok "docs/brand/*.md exits docs-only fast path and runs self-tests" \
+  "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  log_check self-test')" "0:0:1"
+rm -rf "$t/r/docs/note.md" "$t/r/.agents" "$t/r/docs/brand"
 [ "$fails" = 0 ] && echo "CHECK SELF-TEST PASS" || { echo "CHECK SELF-TEST FAIL"; exit 1; }
 exit 0
