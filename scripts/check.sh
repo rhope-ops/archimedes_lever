@@ -164,14 +164,28 @@ now() {
 secs() { printf '%d.%d' $(($1 / 1000000)) $((($1 % 1000000) / 100000)); }
 
 # Fast lane: the files that differ from the merge base with the default branch, uncommitted and untracked ones included.
+# Full lane on a branch whose only changes are pure docs/rules markdown files (docs/*.md or .agents/rules/*.md,
+# excluding docs/brand/ and docs/account-skills/): skip unchanged script self-tests unless CHECK_ALL=1.
 changed="*all*"
-if [ "$lane" = fast ]; then
+docs_only=0
+diff_from_base() {
+  local r base
   for r in origin/main origin/master; do
     if base="$(git merge-base HEAD "$r" 2>/dev/null)"; then
-      changed="$( { git diff --name-only "$base"; git ls-files -o --exclude-standard; } 2>/dev/null | sort -u)"
-      break
+      { git diff --name-only "$base"; git ls-files -o --exclude-standard; } 2>/dev/null | sort -u
+      return 0
     fi
   done
+  return 1
+}
+if [ "$lane" = fast ]; then
+  if out="$(diff_from_base)"; then changed="$out"; fi
+elif [ "${CHECK_ALL:-}" != 1 ]; then
+  if out="$(diff_from_base)" && [ -n "$out" ] && ! printf '%s\n' "$out" | grep -Evq '^(docs/|\.agents/rules/).*\.md$' \
+       && ! printf '%s\n' "$out" | grep -Eq '^docs/(brand|account-skills)/'; then
+    changed="$out"
+    docs_only=1
+  fi
 fi
 # true when the lane is full, the base is unknown, or one of the named files (or this script) changed
 touched() {
@@ -274,13 +288,20 @@ selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_chec
 # With pytest-xdist installed they run in parallel (38 s to 10 s on 4 cores, 2026-12-03); else serially with unittest.
 cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; then
   python3 -m pytest -q -n auto -p no:cacheprovider sync_test.py bootstrap_cli_test.py check_lock_cli_test.py drift_cli_test.py
-  else python3 -m unittest -q sync_test bootstrap_cli_test check_lock_cli_test drift_cli_test; fi); }
+  else echo "WARN  cli_tests: pytest-xdist missing; running serial unittest fallback (pip install pytest==9.1.1 pytest-xdist==3.8.0)"
+    python3 -m unittest -q sync_test bootstrap_cli_test check_lock_cli_test drift_cli_test; fi); }
 [ -f scripts/sync_test.py ] && selftest cli_tests scripts/sync_test.py scripts/*_cli_test.py scripts/sync_baseline.py \
   scripts/sync_merge.py scripts/drift.py scripts/check_lock.py scripts/bootstrap.sh scripts/check_blocks.py scripts/kit_config.py \
   scripts/build_site.py -- cli_tests
 # This script's own self-test (not inside that self-test: it runs this script in temporary repos): scripts/check_sh_test.sh.
 [ -z "${CHECK_IN_TEST:-}" ] && [ -f scripts/check_sh_test.sh ] && selftest check.sh scripts/check.sh scripts/check_sh_test.sh -- bash scripts/check_sh_test.sh
-[ "$untested" -gt 0 ] && skip "$untested self-tests" "fast lane: those scripts did not change; the full lane runs them"
+if [ "$untested" -gt 0 ]; then
+  if [ "$docs_only" = 1 ]; then
+    skip "$untested self-tests" "docs-only change: no code, scripts, settings, or brand files changed; set CHECK_ALL=1 to run all"
+  else
+    skip "$untested self-tests" "fast lane: those scripts did not change; the full lane runs them"
+  fi
+fi
 
 # The code standard (docs/code-standard.md), both lanes: it takes about 0.1 s. A repo that has not adopted it skips.
 # Adopted: .check.state.json holds the "code_standard" baseline. A repo that still has the old .code-standard.json
