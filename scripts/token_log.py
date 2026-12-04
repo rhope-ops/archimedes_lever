@@ -17,7 +17,8 @@ does nothing: sessions with no repo are not logged, and the repo is the folder t
      new container is caught up by the next push, and no row is counted twice.
   4. Adds costs/<session id>.csv (a snapshot of Claude Code's /cost figures: one main row, one row per subagent) and
      limits/<session id>.csv (the /usage plan limits over time, one row per reading and window; earlier rows kept)
-     from the agents-pane record <TOKEN_LOG_HOME>/cost/<session id>.json, read at push time. No record: no files; a
+     from the agents-pane record <TOKEN_LOG_HOME>/cost/<session id>.json, read at push time; and steps/<session id>.steps
+     (the session's shell steps, cut to program and subcommand, for `scripts/skill_use.py --repeats`). No record: no costs/ or limits/ file; a
      bad record (no JSON, not version 1, another session) is skipped with a line in push.log.
   5. Commits with a temporary index and pushes through the normal pre-push hook. The work tree, the index and the
      current branch never change. In a full clone a push of only this branch skips the check lanes (log_only); a
@@ -64,7 +65,7 @@ Network: the private log repo, else the git remote "origin" of the repo (fetch a
 claude/token-usage); the self-update: a
 shallow clone of the kit (kit_url()) at most once a day; none in the self-test.
 Writes: nothing for --summary (stdout only); else the branch claude/token-usage (sessions/, costs/ and limits/: one CSV
-file each for each session), through a temporary index; push.log, lock files and update.stamp in TOKEN_LOG_HOME;
+file each for each session; steps/: one text file each), through a temporary index; push.log, lock files and update.stamp in TOKEN_LOG_HOME;
 the installed hook file (self-update); never the work tree.
 Credentials: none itself; the push uses the credentials git already has for the private log repo or origin; no git
 network call asks for credentials (GIT_TERMINAL_PROMPT=0).
@@ -588,6 +589,29 @@ def cost_files(root, parent, sid):
         return {}
 
 
+def step_files(sid, tpath):
+    """The steps/<sid>.steps file: the session's shell steps in order, one label a line (program and subcommand only,
+    such as "git push", cut by scripts/skill_use.py; no arguments, paths or text), for `skill_use.py --repeats`.
+
+    Args:
+        sid: the session id.
+        tpath: the path of the session's log file (the main log only; subagent logs are not read).
+    Returns:
+        {path in the branch: text}; {} when the log has no shell step, or skill_use.py is not next to this file.
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, here)
+    try:
+        import skill_use  # installed next to this file by the self-update (UPDATE_FILES); missing: no steps file
+        steps = skill_use.session_steps(tpath)
+    except Exception as e:  # a missing helper or a bad log never stops the rows push
+        print(datetime.now(timezone.utc).isoformat(timespec="seconds"), sid, "steps skipped:", e, flush=True)
+        return {}
+    finally:
+        sys.path.remove(here)
+    return {f"steps/{sid}.steps": "\n".join(steps) + "\n"} if steps else {}
+
+
 def push(root, sid, tpath, extra_rows=None):
     """Push the log to the private log repo (log_repo()) when one is set, else to origin. Only when the private repo
     cannot be reached (its ls-remote fails: no access or not found; a timeout is not this) do the rows go to origin,
@@ -663,7 +687,7 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None):
         rows.update(got)
         if not rows:
             return "nothing to log"
-        extra = cost_files(root, parent, sid) if costs else {}
+        extra = {**(cost_files(root, parent, sid) if costs else {}), **(step_files(sid, tpath) if tpath else {})}
         tree = write_tree(root, parent, {path: to_csv(rows), **extra})
         if parent and git(root, "rev-parse", parent[0] + "^{tree}") == tree:
             return "up to date"
@@ -782,7 +806,7 @@ def log_repo(path):
 
 
 UPDATE_EVERY = 24 * 3600  # seconds between self-update checks
-UPDATE_FILES = ("token_log.py",)  # the installed files
+UPDATE_FILES = ("token_log.py", "skill_use.py")  # the installed files (skill_use.py cuts the steps/ lines)
 
 
 def same_file(a, b):
