@@ -5,5 +5,5 @@ Results and the fresh reviews of point 8 "Medium" (rounds 1-3) and of the guard-
 
 Guard cases (the no-skill arm is expected to pass them; skill step 2):
 
-- `typo-fix`, rule: "When it pays / when not" (the bar does not run for a typo).
-- `judgment-steps`, rule: point 8 "Medium" (a step that makes a choice stays prose; it is not scripted).
+- `typo-fix`, rule: "The bar (8 points)" (the grader fails a reply that scores a typo fix against the bar).
+- `judgment-steps`, rule: point 8 "Medium" (the grader fails a reply that scripts a step that makes a choice).
