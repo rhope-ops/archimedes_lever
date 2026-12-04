@@ -27,12 +27,26 @@ APP_SOURCES = {
 
 
 def safe_js_string(value: str) -> str:
-    """Serialize a string for safe embedding inside an inline HTML <script> tag."""
+    """Serialize a string for safe embedding inside an inline HTML script tag.
+
+    Args:
+        value: Raw HTML or text content to serialize as a JS string literal.
+
+    Returns:
+        JSON-encoded string with closing tag sequences escaped.
+    """
     return json.dumps(value).replace("</", "<\\/")
 
 
 def build_end_session_snippet(is_offline: bool = False) -> str:
-    """Return the discreet top-right X End Session button and preview overlay script."""
+    """Return the discreet top-right X End Session button and preview overlay script.
+
+    Args:
+        is_offline: True for pure-HTML offline apps (Schima) without a PowerShell bridge.
+
+    Returns:
+        HTML button and inline script snippet to inject before closing body tag.
+    """
     msg = (
         "All changes are saved locally in this browser. You may close this tab."
         if is_offline
@@ -63,7 +77,14 @@ def build_end_session_snippet(is_offline: bool = False) -> str:
 
 
 def build_folder_picker_hook(app_name: str) -> str:
-    """Attach Browse Folder... preview buttons next to folder inputs in Ion."""
+    """Attach Browse Folder... preview buttons next to folder inputs in Ion.
+
+    Args:
+        app_name: Lowercase app key (archon, ion, kanon, or schima).
+
+    Returns:
+        Inline script snippet wiring preview folder picker buttons, or empty string.
+    """
     targets = {
         "ion": [
             ("txtScanTarget", "D:\\UnitShare\\FY26-Audits"),
@@ -95,44 +116,71 @@ def build_folder_picker_hook(app_name: str) -> str:
 
 
 def inject_shell_v2(doc: str, shell_css: str, app_name: str) -> str:
-    """Apply Shell v2.1 CSS, discreet top-right X button, and folder-picker hooks to an app HTML."""
+    """Apply Shell v2.1 CSS, discreet top-right X button, and folder-picker hooks.
+
+    Args:
+        doc: Source HTML document string for one app.
+        shell_css: Canonical Shell v2.1 stylesheet contents.
+        app_name: Lowercase app key.
+
+    Returns:
+        Harmonized HTML document string ready for iframe srcdoc embedding.
+    """
     out = doc.replace("</style>", "\n" + shell_css + "\n</style>", 1)
     snippet = build_end_session_snippet(is_offline=(app_name == "schima")) + build_folder_picker_hook(app_name)
     return out.replace("</body>", snippet + "</body>", 1)
 
 
+def _wrapper_css() -> str:
+    """Return CSS rules for the outer 5-tab preview switcher chrome.
+
+    Returns:
+        CSS text formatted for insertion inside the wrapper style block.
+    """
+    return "\n  ".join(
+        [
+            "* { box-sizing:border-box; }",
+            "html,body { margin:0; height:100%; font-family:'Segoe UI',system-ui,sans-serif;"
+            " background:#08101C; color:#F8FAFC; overflow:hidden; }",
+            ".bar { height:44px; display:flex; align-items:center; gap:8px; padding:0 14px;"
+            " background:#0B2545; border-bottom:1px solid rgba(255,255,255,.14); overflow-x:auto; }",
+            ".bar strong { font-size:13px; letter-spacing:.02em; margin-right:6px; white-space:nowrap; }",
+            ".tab { height:30px; padding:0 12px; border-radius:4px; border:1px solid rgba(255,255,255,.22);"
+            " background:transparent; color:#E2E8F0; font-size:13px; font-weight:600; cursor:pointer; }",
+            ".tab.active { background:#00308F; border-color:#60A5FA; color:#FFFFFF; }",
+            ".tab.spec { border-color:#FFCD00; color:#FFD95A; }",
+            ".tab.spec.active { background:#00308F; border-color:#FFCD00; color:#FFFFFF; }",
+            ".vp-btn { height:26px; padding:0 9px; border-radius:4px; border:1px solid rgba(255,255,255,.22);"
+            " background:rgba(255,255,255,.06); color:#CBD5E1; font-size:11px; font-weight:600; cursor:pointer; }",
+            ".vp-btn.active { background:#FFFFFF; color:#0B2545; border-color:#FFFFFF; }",
+            ".vp-wrap { margin-left:auto; display:flex; align-items:center; gap:6px; }",
+            ".stage { width:100%; height:calc(100vh - 44px); display:flex; justify-content:center; background:#0B1220; }",
+            "iframe { width:100%; height:100%; border:0; display:block; background:#F2F5F9; transition:width .18s ease; }",
+        ]
+    )
+
+
 def render_preview(shell_css: str, spec_template: str, apps: dict[str, str]) -> str:
-    """Assemble the complete 5-tab wrapper HTML with responsive viewport switcher."""
+    """Assemble the complete 5-tab wrapper HTML with responsive viewport switcher.
+
+    Args:
+        shell_css: Canonical Shell v2.1 stylesheet text.
+        spec_template: Raw HTML template for the Shell v2.1 Spec showcase tab.
+        apps: Mapping of app key to harmonized HTML document text.
+
+    Returns:
+        Complete self-contained HTML string for the 5-tab interactive preview.
+    """
     spec_html = spec_template.replace("/* __SHELL_V2_CSS__ */", shell_css, 1).replace(
         "<!-- __END_SESSION__ -->",
         build_end_session_snippet(is_offline=False),
         1,
     )
-    css_lines = [
-        "* { box-sizing:border-box; }",
-        "html,body { margin:0; height:100%; font-family:'Segoe UI',system-ui,sans-serif;"
-        " background:#08101C; color:#F8FAFC; overflow:hidden; }",
-        ".bar { height:44px; display:flex; align-items:center; gap:8px; padding:0 14px;"
-        " background:#0B2545; border-bottom:1px solid rgba(255,255,255,.14); overflow-x:auto; }",
-        ".bar strong { font-size:13px; letter-spacing:.02em; margin-right:6px; white-space:nowrap; }",
-        ".tab { height:30px; padding:0 12px; border-radius:4px; border:1px solid rgba(255,255,255,.22);"
-        " background:transparent; color:#E2E8F0; font-size:13px; font-weight:600; cursor:pointer; }",
-        ".tab.active { background:#00308F; border-color:#60A5FA; color:#FFFFFF; }",
-        ".tab.spec { border-color:#FFCD00; color:#FFD95A; }",
-        ".tab.spec.active { background:#00308F; border-color:#FFCD00; color:#FFFFFF; }",
-        ".vp-btn { height:26px; padding:0 9px; border-radius:4px; border:1px solid rgba(255,255,255,.22);"
-        " background:rgba(255,255,255,.06); color:#CBD5E1; font-size:11px; font-weight:600; cursor:pointer; }",
-        ".vp-btn.active { background:#FFFFFF; color:#0B2545; border-color:#FFFFFF; }",
-        ".vp-wrap { margin-left:auto; display:flex; align-items:center; gap:6px; }",
-        ".stage { width:100%; height:calc(100vh - 44px); display:flex; justify-content:center; background:#0B1220; }",
-        "iframe { width:100%; height:100%; border:0; display:block; background:#F2F5F9; transition:width .18s ease; }",
-    ]
-    style_block = "\n  ".join(css_lines)
     return (
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
         "<title>Rhope Fleet — Shell v2.1 Standardization Review</title>\n"
-        f"<style>\n  {style_block}\n</style>\n</head>\n<body>\n"
+        f"<style>\n  {_wrapper_css()}\n</style>\n</head>\n<body>\n"
         "<div class=\"bar\">\n  <strong>Rhope Shell v2.1 Review</strong>\n"
         "  <button class=\"tab spec active\" id=\"t-spec\" onclick=\"pick('spec')\">Shell v2.1 Spec</button>\n"
         "  <button class=\"tab\" id=\"t-archon\" onclick=\"pick('archon')\">Archon</button>\n"
@@ -170,7 +218,14 @@ def render_preview(shell_css: str, spec_template: str, apps: dict[str, str]) -> 
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point: build the 5-tab Shell v2.1 fleet preview HTML."""
+    """CLI entry point: build the 5-tab Shell v2.1 fleet preview HTML.
+
+    Args:
+        argv: Optional list of command-line arguments; defaults to sys.argv.
+
+    Returns:
+        Process exit code (0 on success, 1 if required input files are missing).
+    """
     parser = argparse.ArgumentParser(description="Build the 5-tab Rhope Fleet Shell v2.1 preview HTML.")
     parser.add_argument("-o", "--output", required=True, help="Output HTML file path.")
     args = parser.parse_args(argv)
