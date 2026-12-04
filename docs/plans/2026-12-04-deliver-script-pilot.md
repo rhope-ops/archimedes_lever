@@ -22,17 +22,19 @@ A delivery in a session is mixed with other work (in the "before" session, wave 
 
 ## Before (session of 2026-12-03 20:24-20:52 America/Chicago: waves 4 and 2, PRs #331 and #330)
 
-| Step | Calls | Output tokens | Input tokens (all) |
-|---|---|---|---|
-| 0 find work (`git status`, `git log`) | 12 | 11,339 | 1,915,586 |
-| 1 commit | 9 | 9,872 | 1,587,593 |
-| 2 push (not replaced; for scale) | 7 | 7,250 | 1,295,195 |
-| 5 list open pull requests | 3 | 1,501 | 622,028 |
-| 5-6 merge and verify | 3 | 1,562 | 610,813 |
+| Step | Occurrences | Calls | Calls per occurrence | Output tokens | Output tokens per call | Input tokens (all, scale only) |
+|---|---|---|---|---|---|---|
+| 0 find work (`git status`, `git log`) | 12 calls (each a run) | 12 | 1.0 | 11,339 | 945 | 1,915,586 |
+| 1 commit | 11 commits | 9 | 0.82 | 9,872 | 1,097 | 1,587,593 |
+| 2 push (not replaced; for scale) | 7 calls | 7 | 1.0 | 7,250 | 1,036 | 1,295,195 |
+| 5 list open pull requests | 2 merges | 3 | 1.5 | 1,501 | 500 | 622,028 |
+| 5-6 merge and verify | 2 merges | 3 | 1.5 | 1,562 | 521 | 610,813 |
+
+Occurrences: commits made in this session on the two branches (11: 10 on wave 2, 1 on wave 4; some calls made 2, and one merge commit came from `git merge` with no commit call); merges: #331 and #330. "After" compares the per-occurrence and per-call columns.
 
 The session had 121 API calls (99 main). Token rows: private log repo, branch `claude/token-usage`, session `7f6b3eb4`.
 
-Deliveries counted as "before": wave 4 (#331) and wave 2 (#330), in the table. The third is the pull request of this script; its commits and merge used `scripts/deliver.py` already, so it is the first "after" delivery, not a "before" one. "Before" therefore has 2 deliveries (9 commits, 3 merges with their check).
+Deliveries counted as "before": wave 4 (#331) and wave 2 (#330), in the table. The third is the pull request of this script; its commits used `scripts/deliver.py commit` (and its merge is to use `scripts/deliver.py merge`), so it is the first "after" delivery, not a "before" one. "Before" therefore has 2 deliveries.
 
 ## After
 

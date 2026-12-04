@@ -135,10 +135,10 @@ def merge(runner, out, number):
     if not result.get("merged"):
         out(f"NOT MERGED: {result.get('message', 'no reason given')}")
         return 1
+    out(f"merged #{number} as {result.get('sha', '')[:7]}; checking origin/{DEFAULT_BRANCH}")
     runner(["git", "fetch", "origin", DEFAULT_BRANCH])
     on_main = subprocess_ok(runner, ["git", "merge-base", "--is-ancestor", head, f"origin/{DEFAULT_BRANCH}"])
-    out(f"merged #{number} as {result.get('sha', '')[:7]}; head {head[:7]} on origin/{DEFAULT_BRANCH}: "
-        + ("verified" if on_main else "NOT FOUND"))
+    out(f"head {head[:7]} on origin/{DEFAULT_BRANCH}: " + ("verified" if on_main else "NOT FOUND"))
     return 0 if on_main else 1
 
 
@@ -187,7 +187,7 @@ def main(argv, runner=run, out=print):
         if args.step == "commit":
             return commit(runner, out, args.message_file, args.paths)
         return merge(runner, out, args.number)
-    except (RuntimeError, ValueError, KeyError) as e:  # ValueError: bad JSON from gh; KeyError: a field it lacks
+    except (RuntimeError, ValueError, KeyError, TypeError, AttributeError) as e:  # bad or unexpected JSON from gh
         out(f"FAILED: {e}")
         return 1
 

@@ -136,7 +136,7 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 | `scripts/fleet_harvest_test.py` | Self-test cases of scripts/fleet_harvest.py (run by `python3 scripts/fleet_harvest.py --test`; kept in its own | 231 | check.sh +3 scripts | yes | 11 | 269 | 10 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
 | `scripts/log_check.py` | Check a project log (docs/LOG.md) against the project log rules (AGENTS.md "Project log" and .claude/skills/pr | 320 | check.sh,settings +4 scripts | yes | 9 | 448 | 16 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
 | `scripts/deliver.py` | Run the fixed commands of deliver steps 0, 1 and 5-6 (pilot, audit wave 5). | 199 | check.sh +1 script | yes | 1 | 199 | 0 | gh pr merge (GraphQL, refused in cloud sessions), a git alias (no Review:/Hand steps: check) |
-| `scripts/deliver_test.py` | Self-test cases of scripts/deliver.py (fake command runner). | 122 | check.sh +1 script | yes | 1 | 122 | 0 | pytest with monkeypatch, unittest.mock, pytest-subprocess (each mocks the command calls; the kit keeps to the standard library) |
+| `scripts/deliver_test.py` | Self-test cases of scripts/deliver.py (fake command runner). | 123 | check.sh +1 script | yes | 1 | 123 | 0 | pytest with monkeypatch, unittest.mock, pytest-subprocess (each mocks the command calls; the kit keeps to the standard library) |
 | `scripts/skill_use.py` | Count which skills, agent types and tools a set of Claude session records really used, and the command sequences that recur (`--repeats`). | 434 | check.sh +2 scripts | yes | 4 | 324 | 4 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
 
 ## Fleet audit verdicts (2026-11-24)

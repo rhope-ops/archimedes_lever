@@ -103,8 +103,9 @@ def case_merge_failures(mod, lines):
     ok = mod.main(["merge", "7"], not_merged, lines.append) == 1 and not not_merged.ran(("git", "fetch"))
     lost = Fake(pr_answers(), fail=[("git", "merge-base")])
     ok = ok and mod.main(["merge", "7"], lost, lines.append) == 1 and "NOT FOUND" in lines[-1]
-    bad_json = Fake([(("git", "remote", "get-url"), SLUG_URL), (("gh", "api"), "not json")])
-    ok = ok and mod.main(["merge", "7"], bad_json, lines.append) == 1 and lines[-1].startswith("FAILED")
+    for answer in ("not json", "[]"):
+        bad_json = Fake([(("git", "remote", "get-url"), SLUG_URL), (("gh", "api"), answer)])
+        ok = ok and mod.main(["merge", "7"], bad_json, lines.append) == 1 and lines[-1].startswith("FAILED")
     other_host = Fake([(("git", "remote", "get-url"), "https://example.com/a/b.git")])
     return ok and mod.main(["merge", "7"], other_host, lines.append) == 1 and lines[-1].startswith("FAILED")
 
