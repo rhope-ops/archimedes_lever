@@ -1,0 +1,3 @@
+MINOR
+AGENTS.md "Work claim": before work that becomes a pull request, check open pull requests, issues and `claude/*`/`antigravity/*` branches, else claim the topic with a `claimed:claude` (Gemini: `claimed:gemini`) issue. Deliver step 5: update a behind branch with the update-branch API, then turn on auto-merge (merge commit) where a ruleset requires checks. token_log.py: sessions that start outside a git repo are logged to the private log repo (repo column `no-repo`). rule-change step 8: overruled stops and caught defects become cases in `scripts/rule_ablation_cases.json`; new cases A-claim and golden G-behind.
+Projects: take the AGENTS.md and skill text at kit-update; nothing by hand; the issues API creates the `claimed:` labels on first use.

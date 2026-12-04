@@ -1217,6 +1217,40 @@ def case_summary_cli(fx):
         restore_env(saved)
 
 
+def case_no_repo(fx):
+    """A session that starts outside a git repo: logged to the private log repo (repo column "no-repo") when one is
+    set; not logged, and no fallback to origin, when none is set or it cannot be reached.
+
+    Args:
+        fx: the shared test fixture (Fixture).
+    """
+    plain = os.path.join(fx.root, "plain")  # not a git repo
+    os.makedirs(plain, exist_ok=True)
+    private = os.path.join(fx.root, "private-nr.git")
+    fx.sh(fx.root, "git", "init", "-q", "--bare", "-b", "main", private)
+    t = os.path.join(fx.root, "proj", "nr1.jsonl")
+    append(t, prompt("2026-01-07T00:00:00Z"), msg("n1", "2026-01-07T00:00:01Z"))
+    logs = os.path.join(fx.root, "logs-nr")
+    fx.hook(plain, "nr1", t, logs)
+    fx.expect("no repo, no private log repo: not logged", os.path.isdir(os.path.join(logs, "no-repo")), False)
+    trap = os.path.join(fx.root, "trap-nr.git")  # an origin in the no-repo folder must never get rows
+    fx.sh(fx.root, "git", "init", "-q", "--bare", "-b", "main", trap)
+    fx.hook(plain, "nr0", t, logs, extra={"TOKEN_LOG_REPO": "file://" + os.path.join(fx.root, "none-nr.git")})
+    fx.sh(os.path.join(logs, "no-repo"), "git", "remote", "add", "origin", "file://" + trap)
+    r = fx.hook(plain, "nr1", t, logs, extra={"TOKEN_LOG_REPO": "file://" + os.path.join(fx.root, "none-nr.git")})
+    os.environ["TOKEN_LOG_HOME"] = logs
+    res = fx.tl.push(os.path.join(logs, "no-repo"), "nr1", t)  # no private log repo set at push time
+    trapped = subprocess.run(["git", "--git-dir", trap, "show-ref"], capture_output=True, text=True).stdout
+    fx.expect("no repo, private log repo not reachable or unset: exit 0, nothing in origin",
+              (r.returncode, res.startswith("not logged"), trapped), (0, True, ""))
+    fx.hook(plain, "nr1", t, logs, extra={"TOKEN_LOG_REPO": "file://" + private})
+    shown = subprocess.run(["git", "--git-dir", private, "show", "claude/token-usage:sessions/nr1.csv"],
+                           capture_output=True, text=True, env=fx.env).stdout
+    rows = list(csv.DictReader(io.StringIO(shown)))
+    fx.expect("no repo, private log repo set: the rows go there with repo no-repo",
+              [(x.get("message_id"), x.get("repo")) for x in rows], [("n1", "no-repo")])
+
+
 def run(tl):
     """Run every case in order on one fixture; print the total line and return the exit code.
 
@@ -1233,7 +1267,7 @@ def run(tl):
                      case_fetch_head_and_timeout, case_waiting_push, case_bad_input_and_off, case_agent_type,
                      case_skill_use, case_steps, case_slice_rule, case_agent_type_bad_input, case_report, case_prices,
                      case_self_update, case_cost_files, case_bad_records, case_limit_split,
-                     case_best_and_sources, case_private_repo, case_push_turn, case_summary,
+                     case_best_and_sources, case_private_repo, case_no_repo, case_push_turn, case_summary,
                      case_summary_turn_cost, case_summary_cli):
             case(fx)
     finally:
