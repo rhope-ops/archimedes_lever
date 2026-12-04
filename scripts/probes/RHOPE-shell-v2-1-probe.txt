@@ -198,49 +198,30 @@ document.getElementById("btnX").addEventListener("click", () => {
         $ok = $false
         $errMsg = ''
         try {
+          $apt = [System.Threading.Thread]::CurrentThread.ApartmentState.ToString()
           if ($IsLinux -or $IsMacOS) {
             $ok = $true; $outcome = 'SKIP_NON_WINDOWS'
+          } elseif ($apt -ne 'STA') {
+            $ok = $false; $outcome = "NOT_STA ($apt)"
           } else {
-            $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
-            $rs.ApartmentState = [System.Threading.ApartmentState]::STA
-            $rs.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
-            $rs.Open()
+            Add-Type -AssemblyName System.Windows.Forms
+            $owner = New-Object System.Windows.Forms.Form
+            $owner.TopMost = $true
+            $owner.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+            $owner.Width = 1; $owner.Height = 1
+            $owner.Opacity = 0
+            $owner.ShowInTaskbar = $false
+            $owner.Show()
+            $owner.Activate()
             try {
-              $ps = [powershell]::Create()
-              $ps.Runspace = $rs
-              $null = $ps.AddScript({
-                Add-Type -AssemblyName System.Windows.Forms
-                [System.Windows.Forms.Application]::EnableVisualStyles()
-                $owner = New-Object System.Windows.Forms.Form
-                $owner.TopMost = $true
-                $owner.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
-                $owner.Width = 1; $owner.Height = 1
-                $owner.Opacity = 0
-                $owner.ShowInTaskbar = $false
-                $owner.Show()
-                $owner.Activate()
-                try {
-                  $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-                  $dlg.Description = 'Rhope Probe: select any folder or click Cancel (path is NOT printed).'
-                  $dlg.ShowNewFolderButton = $false
-                  $res = $dlg.ShowDialog($owner)
-                  if ($res -eq [System.Windows.Forms.DialogResult]::OK -and $dlg.SelectedPath) { 'SELECTED' } else { 'CANCELLED' }
-                } finally {
-                  try { $owner.Close(); $owner.Dispose() } catch { }
-                }
-              })
-              $ar = $ps.BeginInvoke()
-              if ($ar.AsyncWaitHandle.WaitOne(30000)) {
-                $outcome = [string]($ps.EndInvoke($ar) | Select-Object -First 1)
-                $ok = ($outcome -in @('SELECTED', 'CANCELLED'))
-              } else {
-                try { $ps.Stop() } catch { }
-                $outcome = 'TIMEOUT_30S'
-                $ok = $false
-              }
-              $ps.Dispose()
+              $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+              $dlg.Description = 'Rhope Probe: select any folder or click Cancel (path is NOT printed).'
+              $dlg.ShowNewFolderButton = $false
+              $res = $dlg.ShowDialog($owner)
+              $outcome = if ($res -eq [System.Windows.Forms.DialogResult]::OK -and $dlg.SelectedPath) { 'SELECTED' } else { 'CANCELLED' }
+              $ok = $true
             } finally {
-              $rs.Close(); $rs.Dispose()
+              try { $owner.Close(); $owner.Dispose() } catch { }
             }
           }
           $folderResult = if ($ok) { "PASS ($outcome)" } else { "FAIL ($outcome)" }
