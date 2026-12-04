@@ -98,7 +98,14 @@ def case_merge_refusals(mod, lines):
 
 
 def case_merge_failures(mod, lines):
-    """merge exits 1 when GitHub does not merge, and when the head is not on origin/main after the merge."""
+    """merge exits 1 when GitHub does not merge, when the head is not on origin/main, and on bad or odd JSON.
+
+    Args:
+        mod: the deliver module.
+        lines: the list that collects the printed lines.
+    Returns:
+        True when every check holds.
+    """
     not_merged = Fake(pr_answers(merged=False))
     ok = mod.main(["merge", "7"], not_merged, lines.append) == 1 and not not_merged.ran(("git", "fetch"))
     lost = Fake(pr_answers(), fail=[("git", "merge-base")])
