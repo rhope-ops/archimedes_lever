@@ -231,6 +231,8 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/merge_rows_test.py",
     "scripts/preview_guard_test.py",
     "scripts/release_guard.py",
+    "scripts/rule_ablation.py",
+    "scripts/rule_ablation_cases.json",
     "scripts/skill_slice_guard_test.py",
     "scripts/skill_use.py",
     "scripts/synced_hooks_test.py",
