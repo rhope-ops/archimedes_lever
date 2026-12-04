@@ -22,7 +22,14 @@ class Fake:
         self.answers, self.fail, self.calls = answers, fail, []
 
     def __call__(self, cmd, check=True):
-        """Record the call; raise for a failing prefix, else return the first matching answer ("" when none)."""
+        """Record the call and answer it from the table.
+
+        Args:
+            cmd: the command (a list).
+            check: as in deliver.run: raise RuntimeError for a failing command when True.
+        Returns:
+            The first matching answer, or "" (also for a failing command when check is False).
+        """
         self.calls.append(tuple(cmd))
         if any(tuple(cmd[:len(p)]) == p for p in self.fail):
             if check:

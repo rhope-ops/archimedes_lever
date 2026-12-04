@@ -88,7 +88,14 @@ def repo_slug(runner):
 
 
 def merge_refusal(pr, number):
-    """The reason not to merge this pull request (a dict from the REST API), or "" when it may merge."""
+    """The reason not to merge this pull request, or "" when it may merge.
+
+    Args:
+        pr: the pull request as the REST API returns it (a dict).
+        number: the pull request number (for the message).
+    Returns:
+        The reason (text), or "".
+    """
     if pr.get("state") != "open" or pr.get("merged"):
         return f"pull request #{number} is not open"
     if (pr.get("base") or {}).get("ref") != DEFAULT_BRANCH:
@@ -144,7 +151,13 @@ def subprocess_ok(runner, cmd):
 
 
 def parse(argv):
-    """The command-line arguments (subcommand and its options)."""
+    """Read the command line.
+
+    Args:
+        argv: the arguments after the program name.
+    Returns:
+        The parsed arguments (step, and the options of that step).
+    """
     parser = argparse.ArgumentParser(description="Fixed command steps of the deliver skill (steps 0, 1, 5-6).")
     sub = parser.add_subparsers(dest="step", required=True)
     sub.add_parser("status", help="step 0: find the work")
@@ -157,7 +170,15 @@ def parse(argv):
 
 
 def main(argv, runner=run, out=print):
-    """Run one subcommand; return its exit code (1 when a command fails)."""
+    """Run one subcommand.
+
+    Args:
+        argv: the arguments after the program name.
+        runner: the command runner (run, or a fake in the self-test).
+        out: the print function.
+    Returns:
+        The exit code: 0 when the step passed, 1 when it refused or a command failed.
+    """
     args = parse(argv)
     try:
         if args.step == "status":
