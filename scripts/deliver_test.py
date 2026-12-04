@@ -59,7 +59,9 @@ def case_status(mod, lines):
     """status prints the branch, the changed files and the unpushed commits, and exits 0."""
     fake = Fake([(("git", "branch"), "claude/x"), (("git", "status"), " M a.py"), (("git", "log"), "abc1234 work")])
     code = mod.main(["status"], fake, lines.append)
-    return code == 0 and "branch: claude/x" in lines and " M a.py" in lines[1] and "abc1234 work" in lines[2]
+    ok = code == 0 and "branch: claude/x" in lines and " M a.py" in lines[1] and "abc1234 work" in lines[2]
+    broken = Fake([(("git", "branch"), "claude/x")], fail=[("git", "log")])
+    return ok and mod.main(["status"], broken, lines.append) == 1 and lines[-1].startswith("FAILED")
 
 
 def case_commit(mod, lines):
@@ -80,14 +82,16 @@ def case_merge(mod, lines):
     ok = mod.main(["merge", "7"], fake, lines.append) == 0
     put = [c for c in fake.calls if c[:4] == ("gh", "api", "-X", "PUT")]
     ok = ok and len(put) == 1 and "merge_method=merge" in put[0] and f"sha={HEAD_SHA}" in put[0]
-    ok = ok and fake.ran(("git", "merge-base", "--is-ancestor", HEAD_SHA, "origin/main"))
+    ok = ok and fake.ran(("git", "fetch", "origin", "main"))
+    ok = ok and fake.calls.index(("git", "fetch", "origin", "main")) < fake.calls.index(("git", "merge-base", "--is-ancestor", HEAD_SHA, "origin/main"))
     return ok and "open: #8 claude/y" in lines and "verified" in lines[-1] and "open: #7 claude/x" not in lines
 
 
 def case_merge_refusals(mod, lines):
     """merge refuses, before any write, a text with no Review: or Hand steps: line, a closed one, another base."""
     ok = True
-    for kwargs in ({"body": "Hand steps: none"}, {"body": "Review: done"}, {"state": "closed"}, {"base": "dev"}):
+    for kwargs in ({"body": "Hand steps: none"}, {"body": "Review: done"}, {"body": "Review: pending\nHand steps: none"},
+                   {"state": "closed"}, {"base": "dev"}):
         fake = Fake(pr_answers(**kwargs))
         ok = ok and mod.main(["merge", "7"], fake, lines.append) == 1 and not fake.ran(("gh", "api", "-X", "PUT"))
     return ok and lines[-1].startswith("REFUSED")
@@ -99,6 +103,8 @@ def case_merge_failures(mod, lines):
     ok = mod.main(["merge", "7"], not_merged, lines.append) == 1 and not not_merged.ran(("git", "fetch"))
     lost = Fake(pr_answers(), fail=[("git", "merge-base")])
     ok = ok and mod.main(["merge", "7"], lost, lines.append) == 1 and "NOT FOUND" in lines[-1]
+    bad_json = Fake([(("git", "remote", "get-url"), SLUG_URL), (("gh", "api"), "not json")])
+    ok = ok and mod.main(["merge", "7"], bad_json, lines.append) == 1 and lines[-1].startswith("FAILED")
     other_host = Fake([(("git", "remote", "get-url"), "https://example.com/a/b.git")])
     return ok and mod.main(["merge", "7"], other_host, lines.append) == 1 and lines[-1].startswith("FAILED")
 

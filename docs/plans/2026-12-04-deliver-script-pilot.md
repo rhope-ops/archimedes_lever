@@ -17,6 +17,7 @@ A delivery in a session is mixed with other work (in the "before" session, wave 
 
 - Source: the session log, read with `token_log.log_rows()` (the same rows the token log pushes to the private log repo), joined to the Bash commands of each API call.
 - Numbers: API calls, output tokens, and input tokens (input + cache read + cache write) of the calls that ran a step's commands.
+- Compare per occurrence: calls and output tokens for each commit (step 1), each step 0 run and each merge with its check (steps 5-6), so 2 or 3 deliveries compare with 3. Input tokens mostly show the context size of the session, not the cost of the step: they are kept for scale only.
 - One call can run more than one step; it then counts for each. A call that also did other work (an edit, a check) counts in full, so the "before" numbers are upper bounds. Confidence: medium.
 
 ## Before (session of 2026-12-03 20:24-20:52 America/Chicago: waves 4 and 2, PRs #331 and #330)
@@ -31,15 +32,15 @@ A delivery in a session is mixed with other work (in the "before" session, wave 
 
 The session had 121 API calls (99 main). Token rows: private log repo, branch `claude/token-usage`, session `7f6b3eb4`.
 
-Deliveries counted as "before": wave 4 (#331), wave 2 (#330), and the pull request of this script, delivered by hand (3 of 3).
+Deliveries counted as "before": wave 4 (#331) and wave 2 (#330), in the table. The third is the pull request of this script; its commits and merge used `scripts/deliver.py` already, so it is the first "after" delivery, not a "before" one. "Before" therefore has 2 deliveries (9 commits, 3 merges with their check).
 
 ## After
 
-The next 3 deliveries that use `scripts/deliver.py`: the same table, from their session logs, in `docs/reviews/` with this plan linked. Keep the script when the calls of steps 0, 1 and 5-6 drop and no step fails that passed by hand; else remove it (lane B).
+The next 3 deliveries that use `scripts/deliver.py`: the same table, from their session logs, in `docs/reviews/` with this plan linked. Keep the script when the calls and output tokens per occurrence of steps 0, 1 and 5-6 drop and no step fails that passed by hand; else remove it (lane B).
 
 ## Steps
 
 1. This plan and the "before" table (pushed first).
-2. The script, its self-test, `scripts/check.sh` self-test line, `docs/FILES.md`, `docs/tools.md`, the deliver skill steps 0, 1, 5-6 point to it, change note, DECISIONS row.
+2. The script, its self-test, `scripts/check.sh` self-test line, `docs/FILES.md`, `docs/tools.md`, one paragraph above the deliver skill steps that points to it, change note, DECISIONS row.
 3. Full lane, fresh review, pull request, merge by lane B.
 4. "After" table: the sessions of the next 3 deliveries.

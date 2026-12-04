@@ -25,8 +25,9 @@ import re
 import subprocess
 import sys
 
+from check_review_record import has_record  # the same "Review:" test as the pull-request Action (deliver step 3)
+
 DEFAULT_BRANCH = "main"  # the kit's default branch (AGENTS.md "Git history": never push to it directly)
-REVIEW_LINE = re.compile(r"(?im)^[ \t>*_-]*review[*_]*:[*_]*[ \t]*\S")  # deliver step 3; scripts/check_review_record.py
 HAND_STEPS_LINE = re.compile(r"(?im)^[ \t>*_-]*hand steps[*_]*:[*_]*[ \t]*\S")  # deliver step 5
 ORIGIN_URL = re.compile(r"github\.com[:/]([^/]+)/(.+?)(?:\.git)?/?$")
 
@@ -48,7 +49,7 @@ def status(runner, out):
     """Step 0: print the branch, the changed files and the commits that origin does not have. Returns 0."""
     branch = current_branch(runner)
     changed = runner(["git", "status", "--short"])
-    ahead = runner(["git", "log", f"origin/{DEFAULT_BRANCH}..HEAD", "--oneline"], check=False)
+    ahead = runner(["git", "log", f"origin/{DEFAULT_BRANCH}..HEAD", "--oneline"])  # a failure is FAILED, never "none"
     out(f"branch: {branch or '(detached)'}")
     out("changed files:" + ("\n" + changed if changed else " none"))
     out("commits not on origin/" + DEFAULT_BRANCH + ":" + ("\n" + ahead if ahead else " none"))
@@ -101,8 +102,8 @@ def merge_refusal(pr, number):
     if (pr.get("base") or {}).get("ref") != DEFAULT_BRANCH:
         return f"pull request #{number} does not target {DEFAULT_BRANCH}"
     body = pr.get("body") or ""
-    if not REVIEW_LINE.search(body):
-        return "the pull request text has no \"Review:\" line (deliver step 3)"
+    if not has_record(body):
+        return "the pull request text has no filled-in \"Review:\" line (deliver step 3)"
     if not HAND_STEPS_LINE.search(body):
         return "the pull request text has no \"Hand steps:\" line (deliver step 5)"
     return ""
@@ -186,7 +187,7 @@ def main(argv, runner=run, out=print):
         if args.step == "commit":
             return commit(runner, out, args.message_file, args.paths)
         return merge(runner, out, args.number)
-    except RuntimeError as e:
+    except (RuntimeError, ValueError, KeyError) as e:  # ValueError: bad JSON from gh; KeyError: a field it lacks
         out(f"FAILED: {e}")
         return 1
 
