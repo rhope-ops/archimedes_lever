@@ -1,0 +1,247 @@
+<#
+.SYNOPSIS
+  Rhope Shell v2.1 NIPR probe (OS port 0, local Mutex, Edge --app, STA FolderBrowserDialog, top-right X).
+.DESCRIPTION
+  Verifies all five Shell v2.1 and Anax launch behaviors on a NIPR workstation:
+  1. OS-assigned ephemeral loopback port (port 0, zero port scanning).
+  2. Local Windows System.Threading.Mutex single-instance check (zero network traffic).
+  3. Microsoft Edge chromeless app window (--app=http://127.0.0.1:<port>/?t=<token>) with fallback.
+  4. Native Windows FolderBrowserDialog via POST /api/browse-folder (prints only SELECTED or CANCELLED).
+  5. Discreet top-right X End Session via POST /api/done with clean exit and zero lingering state.
+  Uses only built-in Windows PowerShell 5.1 and .NET Framework classes (no admin, no inline C#,
+  no temp .ps1 files, no external network, zero personal data or paths printed).
+#>
+& {
+  $ErrorActionPreference = 'Stop'
+
+  # 1. OS-assigned ephemeral port (port 0 — zero port scanning)
+  $tcp = $null
+  $boundPort = 0
+  try {
+    $tcp = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
+    $tcp.Start()
+    $boundPort = ([System.Net.IPEndPoint]$tcp.LocalEndpoint).Port
+  } finally {
+    if ($tcp) { try { $tcp.Stop() } catch { } }
+  }
+
+  # 2. Local Windows Mutex single-instance check (zero network traffic)
+  $mutexResult = 'FAIL'
+  $mutexName = 'Local\Rhope-ShellV21-Probe-' + [guid]::NewGuid().ToString('N')
+  $mutex = $null
+  $createdNew = $false
+  try {
+    $mutex = New-Object System.Threading.Mutex($true, $mutexName, [ref]$createdNew)
+    $procOk = $null -ne (Get-Process -Id $PID -ErrorAction SilentlyContinue)
+    if ($createdNew -and $procOk) { $mutexResult = 'PASS' }
+  } catch {
+    $mutexResult = 'FAIL'
+  }
+
+  $token = [guid]::NewGuid().ToString('N')
+  $listener = $null
+  $bindResult = 'FAIL'
+  try {
+    $listener = New-Object System.Net.HttpListener
+    $listener.Prefixes.Add("http://127.0.0.1:$boundPort/")
+    $listener.Start()
+    $bindResult = "PASS (port=$boundPort)"
+  } catch {
+    $bindResult = "FAIL ($($_.Exception.Message))"
+    if ($mutex) { try { $mutex.ReleaseMutex(); $mutex.Dispose() } catch { } }
+    Write-Host '=== RHOPE SHELL v2.1 NIPR PROBE ===' -ForegroundColor Yellow
+    Write-Host "OS_PORT:       $bindResult" -ForegroundColor Red
+    Write-Host "MUTEX:         $mutexResult"
+    Write-Host 'EDGE_APP:      SKIP'
+    Write-Host 'FOLDER_PICKER: SKIP'
+    Write-Host 'END_SESSION_X: SKIP'
+    Write-Host '===================================' -ForegroundColor Yellow
+    return
+  }
+
+  $psVer = $PSVersionTable.PSVersion.ToString()
+  $url = "http://127.0.0.1:$boundPort/?t=$token"
+  $html = @"
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self';">
+<title>Rhope Shell v2.1 NIPR Probe</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:#F2F5F9; color:#14243B; display:flex; align-items:center; justify-content:center; min-height:100vh; }
+  .x-btn { position:fixed; top:12px; right:16px; width:36px; height:36px; border-radius:4px; border:1px solid #DCE3EC; background:#FFFFFF; color:#556275; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+  .x-btn:hover { color:#B0241C; border-color:#B0241C; background:#F1F4F8; }
+  .card { background:#FFFFFF; border:1px solid #DCE3EC; border-top:3px solid #FFCD00; border-radius:8px; padding:24px; width:480px; max-width:92vw; }
+  h1 { margin:0 0 8px; font-size:20px; color:#0B2545; }
+  p { margin:0 0 16px; font-size:13px; color:#556275; line-height:1.5; }
+  .row { display:flex; justify-content:space-between; padding:8px 12px; background:#F2F5F9; border-radius:4px; margin-bottom:8px; font-size:13px; }
+  .ok { color:#1E7344; font-weight:700; }
+  .wait { color:#9A5B00; font-weight:700; }
+  .err { color:#B0241C; font-weight:700; }
+  .actions { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
+  button.btn { height:36px; padding:0 16px; border-radius:4px; font-size:14px; font-weight:600; cursor:pointer; border:1px solid #7B8899; background:#FFFFFF; color:#14243B; }
+  button.pri { background:#00539F; color:#FFFFFF; border-color:#00539F; }
+</style>
+</head>
+<body>
+<button type="button" class="x-btn" id="btnX" title="End Session (stop PowerShell and close)" aria-label="End Session">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+</button>
+<div class="card" id="card">
+  <h1>Rhope Shell v2.1 NIPR Probe</h1>
+  <p>Confirm that this window has no browser address bar, select <strong>Test Folder Picker</strong> (pick any folder or click Cancel), then select the top-right <strong>X</strong> to end the session.</p>
+  <div class="row"><span>1. OS Ephemeral Port (0)</span><span class="ok">PASS</span></div>
+  <div class="row"><span>2. Local Mutex (Zero Network)</span><span class="ok">$mutexResult</span></div>
+  <div class="row"><span>3. Native Folder Picker (STA)</span><span id="fp" class="wait">PENDING</span></div>
+  <div class="row"><span>4. Top-Right X End Session</span><span id="ex" class="wait">CLICK TOP-RIGHT X</span></div>
+  <div class="actions">
+    <button type="button" class="btn pri" id="btnBrowse">Test Folder Picker</button>
+  </div>
+</div>
+<script>
+const TOKEN = "$token";
+document.getElementById("btnBrowse").addEventListener("click", async () => {
+  const el = document.getElementById("fp");
+  el.className = "wait"; el.textContent = "OPENING...";
+  try {
+    const res = await fetch("/api/browse-folder", { method: "POST", headers: { "X-Probe-Token": TOKEN } });
+    const data = await res.json();
+    el.className = data.ok ? "ok" : "err";
+    el.textContent = data.ok ? ("PASS (" + data.outcome + ")") : ("FAIL (" + (data.error || "error") + ")");
+  } catch (e) { el.className = "err"; el.textContent = "FAIL"; }
+});
+document.getElementById("btnX").addEventListener("click", async () => {
+  try { await fetch("/api/done", { method: "POST", headers: { "X-Probe-Token": TOKEN } }); } catch (e) {}
+  window.close();
+  const c = document.getElementById("card");
+  c.textContent = "";
+  const h = document.createElement("h1"); h.textContent = "Session Ended";
+  const p = document.createElement("p"); p.textContent = "PowerShell stopped cleanly. Close this window and check PowerShell for the summary.";
+  c.append(h, p);
+});
+</script>
+</body>
+</html>
+"@
+
+  # 3. Launch Edge in --app= chromeless mode (fallback to normal Start-Process)
+  $edgeMode = 'SKIP'
+  if ($env:RHOPE_PROBE_NO_BROWSER -ne '1') {
+    $candidates = @(
+      (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
+      (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
+    )
+    $edgeExe = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    if ($edgeExe) {
+      try {
+        $null = Start-Process -FilePath $edgeExe -ArgumentList "--app=$url" -ErrorAction Stop
+        $edgeMode = 'PASS (--app)'
+      } catch {
+        $null = Start-Process -FilePath $url
+        $edgeMode = 'FALLBACK (default tab)'
+      }
+    } else {
+      $null = Start-Process -FilePath $url
+      $edgeMode = 'FALLBACK (msedge path not found)'
+    }
+  }
+
+  $pageLoaded = $false
+  $folderResult = 'SKIP'
+  $endResult = 'TIMEOUT'
+  $deadline = (Get-Date).AddSeconds(120)
+
+  try {
+    while ((Get-Date) -lt $deadline) {
+      $async = $listener.BeginGetContext($null, $null)
+      if (-not $async.AsyncWaitHandle.WaitOne(500)) { continue }
+      $ctx = $listener.EndGetContext($async)
+      $req = $ctx.Request
+      $resp = $ctx.Response
+      $path = $req.Url.AbsolutePath
+      $tok = $req.Headers['X-Probe-Token']
+      if (-not $tok) { $tok = $req.QueryString['t'] }
+      if ($tok -ne $token) {
+        $resp.StatusCode = 403
+        $resp.OutputStream.Close()
+        continue
+      }
+
+      if ($req.HttpMethod -eq 'GET' -and $path -eq '/') {
+        $pageLoaded = $true
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($html)
+        $resp.ContentType = 'text/html; charset=utf-8'
+        $resp.ContentLength64 = $bytes.Length
+        $resp.OutputStream.Write($bytes, 0, $bytes.Length)
+        $resp.OutputStream.Close()
+      } elseif ($req.HttpMethod -eq 'POST' -and $path -eq '/api/browse-folder') {
+        $outcome = 'UNSUPPORTED'
+        $ok = $false
+        $errMsg = ''
+        try {
+          if ($IsLinux -or $IsMacOS) {
+            $ok = $true; $outcome = 'SKIP_NON_WINDOWS'
+          } else {
+            $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+            $rs.ApartmentState = [System.Threading.ApartmentState]::STA
+            $rs.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
+            $rs.Open()
+            try {
+              $ps = [powershell]::Create()
+              $ps.Runspace = $rs
+              $null = $ps.AddScript({
+                Add-Type -AssemblyName System.Windows.Forms
+                $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+                $dlg.Description = 'Rhope Probe: select any folder or click Cancel (path is NOT printed).'
+                $res = $dlg.ShowDialog()
+                if ($res -eq [System.Windows.Forms.DialogResult]::OK -and $dlg.SelectedPath) { 'SELECTED' } else { 'CANCELLED' }
+              })
+              $outcome = [string]($ps.Invoke() | Select-Object -First 1)
+              $ps.Dispose()
+              $ok = ($outcome -in @('SELECTED', 'CANCELLED'))
+            } finally {
+              $rs.Close(); $rs.Dispose()
+            }
+          }
+          $folderResult = if ($ok) { "PASS ($outcome)" } else { "FAIL ($outcome)" }
+        } catch {
+          $errMsg = $_.Exception.Message
+          $folderResult = 'FAIL'
+        }
+        $payload = (@{ ok = $ok; outcome = $outcome; error = $errMsg } | ConvertTo-Json -Compress)
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+        $resp.ContentType = 'application/json; charset=utf-8'
+        $resp.ContentLength64 = $bytes.Length
+        $resp.OutputStream.Write($bytes, 0, $bytes.Length)
+        $resp.OutputStream.Close()
+      } elseif ($req.HttpMethod -eq 'POST' -and $path -eq '/api/done') {
+        $endResult = 'PASS'
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}')
+        $resp.ContentType = 'application/json; charset=utf-8'
+        $resp.ContentLength64 = $bytes.Length
+        $resp.OutputStream.Write($bytes, 0, $bytes.Length)
+        $resp.OutputStream.Close()
+        break
+      } else {
+        $resp.StatusCode = 404
+        $resp.OutputStream.Close()
+      }
+    }
+  } finally {
+    try { $listener.Stop(); $listener.Close() } catch { }
+    if ($mutex) { try { $mutex.ReleaseMutex(); $mutex.Dispose() } catch { } }
+  }
+
+  Write-Host ''
+  Write-Host '=== RHOPE SHELL v2.1 NIPR PROBE ===' -ForegroundColor Yellow
+  Write-Host "PS_VERSION:    $psVer"
+  Write-Host "OS_PORT:       $bindResult"
+  Write-Host "MUTEX:         $mutexResult"
+  Write-Host "EDGE_APP:      $edgeMode"
+  Write-Host "PAGE_LOAD:     $(if ($pageLoaded) { 'PASS' } else { 'FAIL' })"
+  Write-Host "FOLDER_PICKER: $folderResult"
+  Write-Host "END_SESSION_X: $endResult"
+  Write-Host '===================================' -ForegroundColor Yellow
+}
