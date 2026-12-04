@@ -454,6 +454,43 @@ SLICE_CASES = [  # (shell command, skills it reads in slices)
     ("cat <<\"X\" | head\nskills/p/SKILL.md\nX", []), ("cat <<EOF\ngrep x skills/q/SKILL.md", [])]
 
 
+def case_steps(fx):
+    """The steps/<sid>.steps file: the shell steps of the session in order, cut to program and subcommand (no
+    arguments), with a repeat in a row kept once; a session with no shell step gets no file.
+
+    Args:
+        fx: the shared test fixture (Fixture).
+    """
+    t = os.path.join(fx.root, "proj", "s8.jsonl")
+    u = json.loads(msg("p1", "2026-01-05T00:00:01Z"))["message"]["usage"]
+
+    def bash(mid, ts, command):
+        """One assistant log line with one Bash tool_use block."""
+        block = {"type": "tool_use", "id": "t" + mid, "name": "Bash", "input": {"command": command}}
+        return json.dumps({"type": "assistant", "timestamp": ts,
+                           "message": {"id": mid, "model": "claude-test", "usage": u, "content": [block]}})
+
+    append(t, prompt("2026-01-05T00:00:00Z"), bash("p1", "2026-01-05T00:00:01Z", "git status && git log -1 secret/path"),
+           bash("p2", "2026-01-05T00:00:02Z", "git log --oneline; cat notes.txt"),
+           bash("p3", "2026-01-05T00:00:03Z", 'git commit -m "private words" && git push -u origin b'),
+           bash("p4", "2026-01-05T00:00:04Z", 'claude -p "notes on a person" && cargo --manifest-path /h/x/C.toml b'),
+           bash("p5", "2026-01-05T00:00:05Z", "./run_for_someone.sh; python3 scripts/check.sh; make"),
+           bash("p6", "2026-01-05T00:00:06Z", "npm --prefix someone install; python3 someone_notes.py; git status"))
+    fx.hook(fx.work, "s8", t, fx.logs)
+    r = subprocess.run(["git", "--git-dir", fx.origin, "show", "claude/token-usage:steps/s8.steps"],
+                       capture_output=True, text=True, env=fx.env)
+    fx.expect("steps file: labels in order, a repeat in a row once; text, paths, untracked scripts and unknown programs as other",
+              r.stdout, "git status\ngit log\ngit commit\ngit push\nother\nmake\nother\ngit status\n")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(fx.rows.__file__)))
+    import skill_use
+    got = [fx.rows.safe_step(x, skill_use, {"check.sh"}) for x in ("python3 check.sh", "python3 notes.py", "gh corp-x")]
+    fx.expect("safe_step: a tracked script kept; an untracked file name and an unlisted subcommand as other",
+              got, ["python3 check.sh", "other", "other"])
+    r = subprocess.run(["git", "--git-dir", fx.origin, "show", "claude/token-usage:steps/s1.steps"],
+                       capture_output=True, text=True, env=fx.env)
+    fx.expect("steps file: none for a session with no shell step", r.returncode != 0, True)
+
+
 def case_slice_rule(fx):
     """The slice rule of token_log.py equals the one of scripts/skill_slice_guard.py (a project has only the guard):
     the same constants, and the same command_word() and sliced_skills() results on each sample command. The guard
@@ -1194,7 +1231,7 @@ def run(tl):
     try:
         for case in (case_first_turn, case_second_turn, case_blocked_and_shallow, case_retry, case_coalesce,
                      case_fetch_head_and_timeout, case_waiting_push, case_bad_input_and_off, case_agent_type,
-                     case_skill_use, case_slice_rule, case_agent_type_bad_input, case_report, case_prices,
+                     case_skill_use, case_steps, case_slice_rule, case_agent_type_bad_input, case_report, case_prices,
                      case_self_update, case_cost_files, case_bad_records, case_limit_split,
                      case_best_and_sources, case_private_repo, case_push_turn, case_summary,
                      case_summary_turn_cost, case_summary_cli):
