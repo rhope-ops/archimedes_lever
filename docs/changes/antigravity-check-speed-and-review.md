@@ -1,0 +1,2 @@
+MINOR
+Path-filter `scripts/check.sh` full lane so pure docs/rules markdown changes (`docs/*.md`, `.agents/rules/*.md`, excluding `docs/brand/` and `docs/account-skills/`) skip unchanged script self-tests unless `CHECK_ALL=1`; pin `pytest==9.1.1` and `pytest-xdist==3.8.0` in `toolchain.json` and emit a visible `WARN` on serial `unittest` fallback; add quarterly rule-subtraction testing and cross-model review guidance to `.agents/rules/git-and-prs.md`.

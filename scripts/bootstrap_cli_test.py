@@ -12,6 +12,7 @@ Writes: temporary folders only.
 Credentials: none.
 """
 import ast
+import fnmatch
 import json
 import os
 import re
@@ -150,6 +151,21 @@ class BootstrapCli(unittest.TestCase):
                      "docs/fleet.md", "docs/account-skills", "docs/assets",
                      "SECURITY.md", ".github/dependabot.yml", ".github/workflows/security.yml"):  # DoD group: key off
             self.assertFalse((self.path / gone).exists(), gone)
+
+    def test_kit_docs_of_check_sh_are_deleted(self):
+        """Prove: each kit file that check.sh kit_doc names (its docs-only full lane then skips the kit-tree self-tests)
+        is gone after bootstrap, so no project file and no synced file holds its text."""
+        text = (KIT / "scripts/check.sh").read_text()
+        body = text[text.index("kit_doc() {"):]
+        body = body[:body.index("\n}\n")]
+        pats = [p for line in body.splitlines() if line.strip().endswith(") return 0 ;;")
+                for p in line.strip().split(")")[0].split("|")]
+        self.assertIn("docs/reviews/*", pats)
+        names = [n for n in run(["git", "ls-files", "-z"], KIT).stdout.split("\0") if n]
+        kit_docs = [n for n in names if n != "docs/reviews/README.md" and any(fnmatch.fnmatchcase(n, p) for p in pats)]
+        self.assertTrue(kit_docs)
+        self.assertEqual(self.starter().returncode, 0)
+        self.assertEqual([n for n in kit_docs if (self.path / n).exists()], [])
 
     def test_check_needs_no_deleted_kit_script(self):
         """Prove: in both tiers, the project's full check runs no self-test and imports no script that bootstrap deleted."""

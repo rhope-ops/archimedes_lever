@@ -14,6 +14,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_IMPLICI
 t="$(mktemp -d)" && [ -d "$t" ] || { echo "CHECK SELF-TEST FAIL: no temporary folder"; exit 1; }
 trap 'rm -rf "$t"' EXIT
 export CHECK_IN_TEST=1
+unset CHECK_ALL  # a forced full run (CHECK_ALL=1 scripts/check.sh) must not change the cases below
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1  # the host's git config (signing, templates) must not matter
 unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT  # nor "git -c ..." on the command that started this run
 # git in the test repo, with a fixed author and no signing
@@ -227,5 +228,35 @@ printf '%s\n' '# Decisions' '' '## Decisions' '' '| Date | Decision | By | Repla
   '| 2026-12-01 | Sample quoted decision | the Administrator: "I approve" (2026-12-01) | - |' > "$t/r/docs/DECISIONS.md"
 out="$(c)"; rc=$?
 ok "T6 gate passes on quoted DECISIONS.md row" "$rc:$(printf '%s\n' "$out" | grep -c '^PASS  decisions approval quote')" "0:1"
+# Docs-only path filter: when only docs/*.md or .agents/rules/*.md changed against origin/main, full lane skips
+# unchanged script self-tests while still running repo checks; CHECK_ALL=1 forces all self-tests.
+g add -A && g commit -qm "baseline" && g update-ref refs/remotes/origin/main HEAD
+printf '# Note\n' > "$t/r/docs/note.md"
+out="$(c)"; rc=$?
+ok "docs-only full lane skips unchanged self-tests and still runs repo checks" \
+  "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  decisions approval quote')" "0:1:1"
+out="$(CHECK_ALL=1 c)"; rc=$?
+ok "CHECK_ALL=1 overrides docs-only skip and runs self-tests" \
+  "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  log_check self-test')" "0:0:1"
+mkdir -p "$t/r/.agents/rules" && printf '# Rule\n' > "$t/r/.agents/rules/r.md"
+out="$(c)"; rc=$?
+ok ".agents/rules/*.md stays in docs-only fast path" \
+  "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change')" "0:1"
+mkdir -p "$t/r/docs/brand" && printf '# Brand\n' > "$t/r/docs/brand/x.md"
+out="$(c)"; rc=$?
+ok "docs/brand/*.md exits docs-only fast path and runs self-tests" \
+  "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  log_check self-test')" "0:0:1"
+rm -rf "$t/r/docs/note.md" "$t/r/.agents" "$t/r/docs/brand"
+# "@kit-tree" self-tests (here a fake drift) run for a doc that a project keeps, not for a kit_doc; --record needs them all.
+printf '%s\n' 'print("fake drift self-test")' > "$t/r/scripts/drift.py"
+g add -A && g commit -qm "drift" && g update-ref refs/remotes/origin/main HEAD
+mkdir -p "$t/r/docs/reviews"; printf '# Review\n' > "$t/r/docs/reviews/r.md"
+out="$(c)"
+ok "a kit-only doc that bootstrap deletes runs no @kit-tree self-test" "$(printf '%s\n' "$out" | grep -c 'drift self-test')" 0
+ok "docs-only full lane compares no wall time" "$(grep -c '^check=' "$t/r/.git/compare-args")" 0
+c --record >/dev/null 2>&1; ok "docs-only full lane refuses --record" "$?" 2
+printf '# Note\n' > "$t/r/docs/note.md"
+ok "a doc that a project keeps runs the @kit-tree self-tests" "$(c | grep -c '^PASS  drift self-test')" 1
+rm -rf "$t/r/docs/note.md" "$t/r/docs/reviews"
 [ "$fails" = 0 ] && echo "CHECK SELF-TEST PASS" || { echo "CHECK SELF-TEST FAIL"; exit 1; }
 exit 0

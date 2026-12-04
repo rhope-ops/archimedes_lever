@@ -245,6 +245,13 @@ def tunable_cases(tmp, results):
         put(rels[1], f"Version two of {rels[1]}. Ask the administrator.\n")
         same(results, "tunable: the plain earlier version is older; the current version is the same",
              [state(rels[2]), state(rels[1]), sorted(sb.plan_if_missing(base, proj, rels, "the administrator")[0])], ["older", "same", [rels[0], rels[2]]])
+        (proj / rels[1]).unlink()
+        (proj / ".check.lock").write_text("{}\n")   # a synced project: a file it deleted stays deleted
+        new, notes = sb.plan_if_missing(base, proj, rels, "the administrator")
+        same(results, "tunable: a synced project (it has .check.lock) that deleted a file does not get it back",
+             [rels[1] in new, any(n.startswith(f"{rels[1]}: not added") for n in notes)], [False, True])
+        (proj / ".check.lock").unlink()
+        put(rels[1], f"Version two of {rels[1]}. Ask the administrator.\n")
         shutil.rmtree(base / ".git")
         new, notes = sb.plan_if_missing(base, proj, rels, "the administrator")
         same(results, "tunable: a baseline with no git history keeps each file that differs, and says so",

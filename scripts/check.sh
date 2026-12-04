@@ -164,20 +164,52 @@ now() {
 secs() { printf '%d.%d' $(($1 / 1000000)) $((($1 % 1000000) / 100000)); }
 
 # Fast lane: the files that differ from the merge base with the default branch, uncommitted and untracked ones included.
+# Full lane on a branch whose only changes are pure docs/rules markdown files (docs/*.md or .agents/rules/*.md,
+# excluding docs/brand/ and docs/account-skills/): skip unchanged script self-tests unless CHECK_ALL=1.
+# Three self-tests read the whole kit tree (the bootstrap and sync tests copy it; test_role_word_reaches_every_synced_file
+# reads each file a project keeps): their "@kit-tree" dependency runs them unless each changed doc is kit_doc.
+# A docs-only run records no baselines and compares no wall time.
 changed="*all*"
-if [ "$lane" = fast ]; then
+docs_only=0 kittree=0
+# kit_doc PATH: true for a kit-only doc that bootstrap.sh deletes (bootstrap_cli_test.py proves the list)
+kit_doc() {
+  case "$1" in
+    docs/reviews/README.md) return 1 ;;
+    docs/reviews/*|docs/changes/*|docs/CHANGELOG.md|docs/KIT_HANDOFF.md|docs/FILES.md|docs/tools.md|docs/fleet.md) return 0 ;;
+    docs/threat-model.md) return 0 ;;
+  esac
+  return 1
+}
+# List files changed against origin/main (or origin/master) plus untracked files.
+diff_from_base() {
+  local r base
   for r in origin/main origin/master; do
     if base="$(git merge-base HEAD "$r" 2>/dev/null)"; then
-      changed="$( { git diff --name-only "$base"; git ls-files -o --exclude-standard; } 2>/dev/null | sort -u)"
-      break
+      { git diff --name-only --no-renames "$base"; git ls-files -o --exclude-standard; } 2>/dev/null | sort -u
+      return 0
     fi
   done
+  return 1
+}
+if [ "$lane" = fast ]; then
+  if out="$(diff_from_base)"; then changed="$out"; fi
+elif [ "${CHECK_ALL:-}" != 1 ]; then
+  if out="$(diff_from_base)" && [ -n "$out" ] && ! grep -Evq '^(docs/|\.agents/rules/).*\.md$' <<<"$out" \
+       && ! grep -Eq '^docs/(brand|account-skills)/' <<<"$out"; then
+    changed="$out"
+    docs_only=1
+    while IFS= read -r f; do kit_doc "$f" || kittree=1; done <<<"$out"
+  fi
 fi
+[ "$record" = 1 ] && [ "$docs_only" = 1 ] && { echo "usage: --record needs every self-test: run CHECK_ALL=1 scripts/check.sh --record" >&2; exit 2; }
 # true when the lane is full, the base is unknown, or one of the named files (or this script) changed
 touched() {
   [ "$changed" = "*all*" ] && return 0
   local p
-  for p in scripts/check.sh "$@"; do printf '%s\n' "$changed" | grep -qxF -- "$p" && return 0; done
+  for p in scripts/check.sh "$@"; do
+    [ "$p" = @kit-tree ] && { [ "$kittree" = 1 ] && return 0; continue; }  # docs-only full lane: a doc a project keeps
+    printf '%s\n' "$changed" | grep -qxF -- "$p" && return 0
+  done
   return 1
 }
 
@@ -225,7 +257,7 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 [ -f scripts/preview_guard_test.py ] && selftest preview_guard scripts/preview_guard.py scripts/preview_guard_test.py .claude/settings.json \
   -- python3 scripts/preview_guard_test.py
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
-selftest synced_hooks scripts/synced_hooks_test.py scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
+selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json -- python3 scripts/synced_hooks_test.py
 [ -f scripts/code_standard_test.py ] && selftest code_standard scripts/code_standard.py scripts/code_standard_test.py scripts/check_settings.py \
   scripts/check_content_scan.py -- python3 scripts/code_standard.py --test
@@ -265,7 +297,7 @@ extension build_site_local scripts/build_site_local.py scripts/build_site.py
 selftest first_use_check scripts/first_use_check.py scripts/check_blocks.py scripts/check_content.py scripts/check_content_scan.py \
   -- python3 scripts/first_use_check.py --test
 # Kit only: projects have no sync tools. The drift self-test reads the kit's AGENTS.md and stop_check.py.
-selftest drift scripts/drift.py scripts/sync_baseline.py scripts/sync_merge.py AGENTS.md scripts/stop_check.py \
+selftest drift scripts/drift.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py AGENTS.md scripts/stop_check.py \
   scripts/drift_test.py -- python3 scripts/drift.py --test
 selftest pre-push scripts/git-hooks/pre-push -- scripts/git-hooks/pre-push --test
 selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_checkin.sh --test
@@ -274,13 +306,20 @@ selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_chec
 # With pytest-xdist installed they run in parallel (38 s to 10 s on 4 cores, 2026-12-03); else serially with unittest.
 cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; then
   python3 -m pytest -q -n auto -p no:cacheprovider sync_test.py bootstrap_cli_test.py check_lock_cli_test.py drift_cli_test.py
-  else python3 -m unittest -q sync_test bootstrap_cli_test check_lock_cli_test drift_cli_test; fi); }
-[ -f scripts/sync_test.py ] && selftest cli_tests scripts/sync_test.py scripts/*_cli_test.py scripts/sync_baseline.py \
+  else echo "WARN  cli_tests: pytest-xdist missing; running serial unittest fallback (pip install pytest==9.1.1 pytest-xdist==3.8.0)"
+    python3 -m unittest -q sync_test bootstrap_cli_test check_lock_cli_test drift_cli_test; fi); }
+[ -f scripts/sync_test.py ] && selftest cli_tests scripts/sync_test.py @kit-tree scripts/*_cli_test.py scripts/sync_baseline.py \
   scripts/sync_merge.py scripts/drift.py scripts/check_lock.py scripts/bootstrap.sh scripts/check_blocks.py scripts/kit_config.py \
   scripts/build_site.py -- cli_tests
 # This script's own self-test (not inside that self-test: it runs this script in temporary repos): scripts/check_sh_test.sh.
 [ -z "${CHECK_IN_TEST:-}" ] && [ -f scripts/check_sh_test.sh ] && selftest check.sh scripts/check.sh scripts/check_sh_test.sh -- bash scripts/check_sh_test.sh
-[ "$untested" -gt 0 ] && skip "$untested self-tests" "fast lane: those scripts did not change; the full lane runs them"
+if [ "$untested" -gt 0 ]; then
+  if [ "$docs_only" = 1 ]; then
+    skip "$untested self-tests" "docs-only change: no code, scripts, settings, or brand files changed; set CHECK_ALL=1 to run all"
+  else
+    skip "$untested self-tests" "fast lane: those scripts did not change; the full lane runs them"
+  fi
+fi
 
 # The code standard (docs/code-standard.md), both lanes: it takes about 0.1 s. A repo that has not adopted it skips.
 # Adopted: .check.state.json holds the "code_standard" baseline. A repo that still has the old .code-standard.json
@@ -486,7 +525,7 @@ slow="$(printf '%s' "$times" | sort -rn | head -n 3 | while read -r us name; do 
 wall=$(( $(now) - t0 ))
 timeline="TIME  $lane lane $(secs "$wall") s wall; slowest: ${slow%, }"
 echo "$timeline"
-[ "$lane" = full ] && items=("check=$(secs "$wall")" ${items[@]+"${items[@]}"})
+[ "$lane" = full ] && [ "$docs_only" = 0 ] && items=("check=$(secs "$wall")" ${items[@]+"${items[@]}"})
 if [ -f scripts/bloat_check.py ] && [ "${#items[@]}" -gt 0 ]; then  # warn only: .claude/skills/audit/SKILL.md "A slow run"
   rec=""; [ "$record" = 1 ] && [ "$fail" -eq 0 ] && rec=--record
   python3 scripts/bloat_check.py --compare "${items[@]}" $rec 2>&1 | tail -n 1

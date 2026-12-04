@@ -40,7 +40,8 @@ What it changes:
     .claude/skills/ (every kit skill), scripts/check_instructions.py, scripts/check_instructions_test.py,
     .claude/agents/worker.md, scout.md, reviewer.md
                            Replaced with the baseline copies.
-    docs/FIRST_USE.md      Added when missing. A project may tune it (it holds the denylist places that the
+    docs/FIRST_USE.md      Added when missing on a first sync (no .check.lock yet); a synced project that deleted it
+                           keeps it deleted. A project may tune it (it holds the denylist places that the
                            session-start check names), so a copy the project changed is kept, with one line that
                            says it differs and how to compare. A copy that is byte for byte an earlier kit version
                            of the file was never tuned: it is replaced. This needs the baseline's git history; with
@@ -121,6 +122,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".claude/skills/verify/SKILL.md",
     ".claude/skills/verify/measure.mjs",
     ".github/workflows/branch-cleanup.yml",
+    ".github/workflows/reusable-branch-cleanup.yml",   # branch-cleanup.yml calls it by a local path
     ".github/workflows/check.yml",
     ".github/workflows/review-record.yml",
     "docs/brand/fulcrum.css",
@@ -702,8 +704,8 @@ def plan_if_missing(base, root, rels, owner, src=None):
         src: the --baseline value, for the compare command (None: the baseline folder).
 
     Returns:
-        (new, notes): new maps each path to write (missing, or an older kit copy) to its text; notes has one line
-        for each file that is replaced or kept although it differs.
+        (new, notes): new maps each path to write (missing before a first sync, or an older kit copy) to its text;
+        notes has one line for each file that is replaced, kept although it differs, or kept deleted.
     """
     new, notes = {}, []
     there = Path(src).is_dir() if src else True
@@ -712,6 +714,10 @@ def plan_if_missing(base, root, rels, owner, src=None):
         if not (base / rel).exists():
             continue
         state, text = copy_state(base, root, rel, owner)
+        if state == "missing" and (root / ".check.lock").exists():
+            # A project that has a kit lock was synced before, so a missing copy was deleted on purpose: keep it deleted.
+            notes.append(f"{rel}: not added; the project deleted it after an earlier sync (it has .check.lock).")
+            continue
         if state in ("missing", "older"):
             new[rel] = text
         if state == "older":
