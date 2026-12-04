@@ -135,7 +135,7 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 | `scripts/fleet_harvest.py` | Read a project's handoff and decisions files in the fleet format, for the fleet page and its format check. | 312 | check.sh +4 scripts | yes | 12 | 1192 | 10 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
 | `scripts/fleet_harvest_test.py` | Self-test cases of scripts/fleet_harvest.py (run by `python3 scripts/fleet_harvest.py --test`; kept in its own | 231 | check.sh +3 scripts | yes | 11 | 269 | 10 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
 | `scripts/log_check.py` | Check a project log (docs/LOG.md) against the project log rules (AGENTS.md "Project log" and .claude/skills/pr | 320 | check.sh,settings +4 scripts | yes | 9 | 448 | 16 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
-| `scripts/skill_use.py` | Count which skills, agent types and tools a set of Claude session records really used. | 220 | check.sh +2 scripts | yes | 4 | 324 | 4 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
+| `scripts/skill_use.py` | Count which skills, agent types and tools a set of Claude session records really used, and the command sequences that recur (`--repeats`). | 434 | check.sh +2 scripts | yes | 4 | 324 | 4 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
 
 ## Fleet audit verdicts (2026-11-24)
 
