@@ -271,7 +271,10 @@ selftest pre-push scripts/git-hooks/pre-push -- scripts/git-hooks/pre-push --tes
 selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_checkin.sh --test
 [ -f kit.config.json ] && selftest kit_config scripts/kit_config.py kit.config.json -- python3 scripts/kit_config.py --test  # kit only
 # Kit only: the command-line tests of the sync, drift, lock and bootstrap scripts (bootstrap deletes them in a project).
-cli_tests() { (cd scripts && python3 -m unittest -q sync_test bootstrap_cli_test check_lock_cli_test drift_cli_test); }
+# With pytest-xdist installed they run in parallel (38 s to 10 s on 4 cores, 2026-12-03); else serially with unittest.
+cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; then
+  python3 -m pytest -q -n auto -p no:cacheprovider sync_test.py bootstrap_cli_test.py check_lock_cli_test.py drift_cli_test.py
+  else python3 -m unittest -q sync_test bootstrap_cli_test check_lock_cli_test drift_cli_test; fi); }
 [ -f scripts/sync_test.py ] && selftest cli_tests scripts/sync_test.py scripts/*_cli_test.py scripts/sync_baseline.py \
   scripts/sync_merge.py scripts/drift.py scripts/check_lock.py scripts/bootstrap.sh scripts/check_blocks.py scripts/kit_config.py \
   scripts/build_site.py -- cli_tests
