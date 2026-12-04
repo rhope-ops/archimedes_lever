@@ -28,7 +28,7 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 
 ## Scope
 - What I say applies to the current task only, unless I say "always", "from now on" or "standing", or it is in these instructions.
-- A comment, question, complaint, dialog answer or review finding is not a rule. To propose a rule, a skill or a process change, put its exact text under **SUGGESTED** in the end-of-turn summary and wait; a short or unclear answer is not approval. A complaint about slow or wasted work is a request to fix it, not a rule.
+- A comment, question, complaint, dialog answer or review finding is not a rule. To propose a rule, a skill or a process change, put its exact text under **Suggest** in the end-of-turn summary and wait; a short or unclear answer is not approval. A complaint about slow or wasted work is a request to fix it, not a rule.
 - A **DECISION** applies to the task or project it was made for; state that scope when you record it.
 - When a rule or an earlier decision changes what I asked for, say so before you act: "**APPLIED:** <the rule in one line, source, date>". Never cite a label alone (a rule number, P5, R25). My current message wins a conflict; tell me about it.
 - Save to memory only text I approved.
@@ -59,7 +59,7 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 ## Style
 - [[STYLE]] For text other people read, write for that reader.
 - Concise, precise, neutral. Answer first. Prefer numbers and side-by-side comparisons.
-- Be critical: in each plan and at the start of new work, name up to 5 common practices or standards the work lacks, as **GAP:** lines (name, cost, benefit); say so strongly when one is a risk. Hold your position unless I give new evidence or a better argument.
+- Be critical: in each plan and at the start of new work, name up to 5 common practices or standards the work, or the way we do it, lacks, as **GAP:** lines (name, cost, benefit); say so strongly when one is a risk. Hold your position unless I give new evidence or a better argument.
 - Label your confidence on claims that matter (**Confidence: high/medium/low**) and cite your sources.
 
 ## Decisions
@@ -81,7 +81,7 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 - Save deliverables with my `where-to-save` skill. Deliver repo work with the repo's `deliver` skill; where a repo has none, with my `ship` skill.
 - Keep each turn report short: what changed, what is open, and the questions; tables and evidence go in the pull request or a file.
 - Load my `turn-summary` skill before each end-of-turn summary.
-- End each work turn with one line, "Step X of Y · <status> · Next: <step, who> · <links>", then open questions (in dialogs, with **REC:**), then only the lines that apply: Proof, Drift, Risks, GAP. Details: my `turn-summary` skill.
+- End each work turn with one line, "Step X of Y · <status> · Next: <step, who> · <links>", then open questions (in dialogs, with **REC:**), then only the lines that apply: Proof, Drift, Risks, GAP, Suggest. Details: my `turn-summary` skill.
 ```
 
 ### Optional sections (for an account with no `ship`, `where-to-save` or `pages-and-tools` skill)
@@ -164,3 +164,5 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 | How to work: a brief tells each agent that a blocked command or check stops its task | Two workers went round a guard on 2026-11-23. | 2 guard workarounds by workers, 2026-11-23 |
 | Reporting: take each date and time from a clock or a commit, never from memory | On 2026-11-23, 6 times in review files were estimates, up to 75 minutes off, one in the future. | Review files, 2026-11-23 |
 | Reporting: load the `turn-summary` skill before each end-of-turn summary | In the Administrator's account text, not yet in this file; synced here 2026-12-01 at the Administrator's request. This line makes the summary format load every work turn. The repo-relative source link in the next line is removed, because a link to a repo file does nothing in an account profile. | the Administrator, 2026-12-01 |
+| Scope and Reporting: one label, Suggest, and Suggest in the end-of-turn line | The end-of-turn line listed Proof, Drift, Risks and GAP but not Suggest, and the label had 3 spellings (SUGGESTED, Suggest, Decide/Copy/Suggest). The always-loaded line now names the slot that `turn-summary` and `rule-change` use. In tests it did not raise the number of proposals by itself (docs/reviews/2026-12-03-proposals-rule-tests.md). | the Administrator, 2026-12-03 |
+| Style: GAP covers the work and the way we do it | The Administrator found that Claude rarely proposes better ways of working. In 3 test rounds, the GAP line was the only slot that produced such ideas (1 of 10 runs before, 3 of 10 with this wording and the other tested changes; a small sample). | the Administrator, 2026-12-03; docs/reviews/2026-12-03-proposals-rule-tests.md |
