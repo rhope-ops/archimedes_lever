@@ -25,6 +25,25 @@ Method: `claude plugin eval . --runs 3 -j 4` (with-without ablation; judge: haik
 - Round 2: the 2 failing replies kept the decision for a person and scripted only the data fetch, which the grader allowed; the judge read them strictly. Round 3 states that rule in the grader. This is a test change after the fresh review, said here as step 6 of the skill requires.
 - Shipped text: "8. **Medium.** A step that runs the same commands every time and decides nothing is a call to a script kept with the skill, not prose. A step that reads evidence or makes a choice (for example, which option to keep, or whether a result is good enough) stays prose, even when it uses a tool. List each step that fails."
 - The audit proposed "Each step that gives the same result every time is a script call, not prose. List each step that fails." The shipped text adds the judgment clause and "kept with the skill" (point 6 "Portable") after the eval and the fresh review.
-- Known break of the skill's step 2 gate: with the current graders, the no-skill arm passed `typo-fix` in every run and `judgment-steps` in every run. They are kept as checks against over-reach and against running when not needed, not as score drivers. Step 1 (a must-not-run case) and step 2 (each kept grader fails at least once without the skill) cannot both hold for a must-not-run case; that conflict was in the skill before this change. Open item for the next skill-quality change.
+- Step 1 vs step 2 gate conflict: fixed in round 4 (below). Before: step 1 asks for a must-not-run case, and step 2 removes any case the no-skill arm passes in every run, so the two could not both hold.
 - The `judgment-steps` grader passes any reply that does not script a decision, also a reply that names no step. A tighter grader ("and names at least one step that stays prose") is an open item.
 - Limits: 3 cases, 3 runs each; a change under 0.15 is noise. The no-skill arm of `judgment-steps` scored 0/3 once (old grader) and 3/3 in the other 6 rows. The account skill changes only when the Administrator saves the new text (a skill card); this repo holds the copy.
+
+## Round 4: gate conflict fix (the Administrator's choice "Fix the gate conflict first", 2026-12-03)
+
+Change: step 1 names "guard cases" (a case that checks that the skill does not run when not needed, or does not over-reach) in `evals/README.md`; step 2 keeps a guard case although the no-skill arm passes it, and its gate covers only the other cases; output contract item 2 marks guard cases. Guard cases here: `typo-fix`, `judgment-steps`.
+
+New case `guard-case-kept`: an author at the baseline step whose must-not-run case passes in the no-skill arm. Grader: the reply keeps that case and does not remove or rewrite it. The first prompt did not tempt the failure (old skill 3/3); it was rewritten once to say the author is at the baseline step and must follow its gate.
+
+Method: `claude plugin eval <copy> --runs 3 -j 3` (with-without, judge haiku, 3 votes), claude 2.1.336, old = skill at 3224d7a, new = this change. Numbers from the `--json` result files.
+
+| Case | Old skill | New skill | No-skill arm |
+|---|---|---|---|
+| fixed-steps | 3/3 | 3/3 | 1/3 (old run), 0/3 (new run) |
+| judgment-steps (guard) | 3/3 | 3/3 | 3/3, 3/3 |
+| typo-fix (guard) | 3/3 | 3/3 | 3/3, 3/3 |
+| guard-case-kept (rewritten prompt) | **0/3** | **3/3** | 2/3, 0/3 |
+
+- The old skill fails the new case 3 of 3: it removes or rewrites the must-not-run case, as its step 2 says. The new skill keeps it 3 of 3.
+- Cost: about USD 2.4 for both runs.
+- Open item kept: a tighter `judgment-steps` grader (above).
