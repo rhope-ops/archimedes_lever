@@ -186,7 +186,14 @@ def split_commands(command):
 
 
 def label(words):
-    """Give the step label of one simple command (program and subcommand), or None for noise."""
+    """Give the step label of one simple command.
+
+    Args:
+        words: the words of one simple command, as split_commands gives them.
+
+    Returns:
+        The label (program and subcommand, such as "git push"), or None for a noise command or no words.
+    """
     while words and (("=" in words[0] and not words[0].startswith("-")) or words[0] in PREFIXES):
         words = words[1:]  # an env assignment or a prefix (timeout, sudo, env) before the program
         while words and (words[0][:1] == "-" or words[0].replace(".", "").isdigit() or words[0][-1:] in "smhd" and words[0][:-1].isdigit()):
@@ -279,6 +286,49 @@ def report(counts, files):
     return "\n".join(lines)
 
 
+def repeats_self_test(use):
+    """Check command_labels and repeats on invented commands and sessions.
+
+    Args:
+        use: the self-test's maker of one invented tool_use block.
+
+    Returns:
+        The list of failed case names (empty when all passed).
+    """
+    import os
+    import tempfile
+
+    failed = []
+    label_cases = {'git commit -m "$(cat <<\'EOF\'\nAdd x\n\nCo-Authored-By: y\nEOF\n)" && git push': ["git commit", "git push"],
+                   'git commit -m "fix; update | more"': ["git commit"],
+                   "cat > f <<'X'\na; b | c\nX\ngit add f": ["git add"],
+                   "timeout 30 gh -R o/r pr view 3 > out.txt": ["gh pr"], 'python3 -c "import x; y"': ["python3 -c"],
+                   "git add f\ngit commit -m x\ngit push": ["git add", "git commit", "git push"],
+                   "echo a#b; git push": ["git push"], "if git diff --quiet; then git push; fi": ["git diff", "git push"],
+                   "for f in a b; do git add $f; done": ["git add"], "sudo -u root timeout -s KILL 30 git push": ["git push"],
+                   "bash -lc 'git status && git push'": ["bash -c"]}
+    for text, want_labels in label_cases.items():
+        if command_labels(text) != want_labels:
+            failed.append("labels")
+            print(f"FAIL  labels: {text!r} gave {command_labels(text)}, want {want_labels}")
+    ship = ["git status", "git commit -F m", "git push -u origin b", "gh api repos/o/r/pulls", "bash scripts/check.sh"]
+    with tempfile.TemporaryDirectory() as folder:
+        files = []
+        for number, extra_steps in enumerate((["ls"], ["npm test", "npm test"], ["git log"], ["make"])):
+            commands = (["git diff"] if number == 3 else []) + ship[:5 if number < 3 else 2] + extra_steps
+            path = os.path.join(folder, f"s{number}.jsonl")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("\n".join(json.dumps({"message": {"content": [use(f"{number}-{i}", "Bash", command=c)]}})
+                                       for i, c in enumerate(commands)))
+            files.append(path)
+        got = repeats(files, 3)
+    want_got = [(4, ("git status", "git commit")), (3, ("git status", "git commit", "git push", "gh api", "bash check.sh"))]
+    if got != want_got:  # the 2-step start is in all 4 sessions; the 5-step run in 3; no shorter copy of the 5-step run
+        failed.append("repeats")
+        print(f"FAIL  repeats: got {got[:3]}, want {want_got}")
+    return failed
+
+
 def self_test():
     """Check the counting on invented records: both file forms, a repeated id, and each group.
 
@@ -326,33 +376,7 @@ def self_test():
     if command_labels("cd /r && FOO=1 git -C /r push -u origin x; python3 -I scripts/check.sh --fast | tail -3") != ["git push", "python3 check.sh"]:
         failed.append("labels")
         print("FAIL  labels:", command_labels("cd /r && FOO=1 git -C /r push -u origin x; python3 -I scripts/check.sh --fast | tail -3"))
-    label_cases = {'git commit -m "$(cat <<\'EOF\'\nAdd x\n\nCo-Authored-By: y\nEOF\n)" && git push': ["git commit", "git push"],
-                   'git commit -m "fix; update | more"': ["git commit"],
-                   "cat > f <<'X'\na; b | c\nX\ngit add f": ["git add"],
-                   "timeout 30 gh -R o/r pr view 3 > out.txt": ["gh pr"], 'python3 -c "import x; y"': ["python3 -c"],
-                   "git add f\ngit commit -m x\ngit push": ["git add", "git commit", "git push"],
-                   "echo a#b; git push": ["git push"], "if git diff --quiet; then git push; fi": ["git diff", "git push"],
-                   "for f in a b; do git add $f; done": ["git add"], "sudo -u root timeout -s KILL 30 git push": ["git push"],
-                   "bash -lc 'git status && git push'": ["bash -c"]}
-    for text, want_labels in label_cases.items():
-        if command_labels(text) != want_labels:
-            failed.append("labels")
-            print(f"FAIL  labels: {text!r} gave {command_labels(text)}, want {want_labels}")
-    ship = ["git status", "git commit -F m", "git push -u origin b", "gh api repos/o/r/pulls", "bash scripts/check.sh"]
-    with tempfile.TemporaryDirectory() as folder:
-        files = []
-        for number, extra_steps in enumerate((["ls"], ["npm test", "npm test"], ["git log"], ["make"])):
-            commands = (["git diff"] if number == 3 else []) + ship[:5 if number < 3 else 2] + extra_steps
-            path = os.path.join(folder, f"s{number}.jsonl")
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write("\n".join(json.dumps({"message": {"content": [use(f"{number}-{i}", "Bash", command=c)]}})
-                                       for i, c in enumerate(commands)))
-            files.append(path)
-        got = repeats(files, 3)
-    want_got = [(4, ("git status", "git commit")), (3, ("git status", "git commit", "git push", "gh api", "bash check.sh"))]
-    if got != want_got:  # the 2-step start is in all 4 sessions; the 5-step run in 3; no shorter copy of the 5-step run
-        failed.append("repeats")
-        print(f"FAIL  repeats: got {got[:3]}, want {want_got}")
+    failed += repeats_self_test(use)
     print("skill_use self-test:", "FAIL" if failed else "PASS (5 groups; 6 file forms; labels, quotes, heredocs; repeats)")
     return 1 if failed else 0
 
