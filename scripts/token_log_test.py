@@ -474,12 +474,18 @@ def case_steps(fx):
            bash("p2", "2026-01-05T00:00:02Z", "git log --oneline; cat notes.txt"),
            bash("p3", "2026-01-05T00:00:03Z", 'git commit -m "private words" && git push -u origin b'),
            bash("p4", "2026-01-05T00:00:04Z", 'claude -p "notes on a person" && cargo --manifest-path /h/x/C.toml b'),
-           bash("p5", "2026-01-05T00:00:05Z", "./run_for_someone.sh; python3 scripts/check.sh; make"))
+           bash("p5", "2026-01-05T00:00:05Z", "./run_for_someone.sh; python3 scripts/check.sh; make"),
+           bash("p6", "2026-01-05T00:00:06Z", "npm --prefix someone install; python3 someone_notes.py; git status"))
     fx.hook(fx.work, "s8", t, fx.logs)
     r = subprocess.run(["git", "--git-dir", fx.origin, "show", "claude/token-usage:steps/s8.steps"],
                        capture_output=True, text=True, env=fx.env)
-    fx.expect("steps file: labels in order, a repeat in a row once; text, paths and unknown programs as other",
-              r.stdout, "git status\ngit log\ngit commit\ngit push\nother\npython3 check.sh\nmake\n")
+    fx.expect("steps file: labels in order, a repeat in a row once; text, paths, untracked scripts and unknown programs as other",
+              r.stdout, "git status\ngit log\ngit commit\ngit push\nother\nmake\nother\ngit status\n")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(fx.rows.__file__)))
+    import skill_use
+    got = [fx.rows.safe_step(x, skill_use, {"check.sh"}) for x in ("python3 check.sh", "python3 notes.py", "gh corp-x")]
+    fx.expect("safe_step: a tracked script kept; an untracked file name and an unlisted subcommand as other",
+              got, ["python3 check.sh", "other", "other"])
     r = subprocess.run(["git", "--git-dir", fx.origin, "show", "claude/token-usage:steps/s1.steps"],
                        capture_output=True, text=True, env=fx.env)
     fx.expect("steps file: none for a session with no shell step", r.returncode != 0, True)

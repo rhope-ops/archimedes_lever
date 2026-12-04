@@ -589,12 +589,14 @@ def cost_files(root, parent, sid):
         return {}
 
 
-def step_files(sid, tpath):
+def step_files(root, sid, tpath):
     """The steps/<sid>.steps file: the session's shell steps in order, one label a line (program and subcommand only,
     such as "git push", cut by scripts/skill_use.py and kept only when safe_step() passes it), for
-    `skill_use.py --repeats`. Like costs/, it goes only to the private log repo, never to a fallback origin.
+    `skill_use.py --repeats`. Like costs/, it goes where the rows go, but never to origin as a fallback for an
+    unreachable private log repo.
 
     Args:
+        root: the repo folder (its tracked file names are the script names a step may keep).
         sid: the session id.
         tpath: the path of the session's log file (the main log only; subagent logs are not read).
     Returns:
@@ -605,37 +607,48 @@ def step_files(sid, tpath):
     try:
         import skill_use  # installed next to this file by the self-update (UPDATE_FILES); missing: no steps file
         steps = skill_use.session_steps(tpath)
+        repo_files = {os.path.basename(f) for f in git(root, "ls-files", check=False).splitlines()}
     except Exception as e:  # a missing helper or a bad log never stops the rows push
         print(datetime.now(timezone.utc).isoformat(timespec="seconds"), sid, "steps skipped:", e, flush=True)
         return {}
     finally:
         sys.path.remove(here)
-    safe = [safe_step(x, skill_use) for x in steps]
+    safe = [safe_step(x, skill_use, repo_files) for x in steps]
     steps = [x for i, x in enumerate(safe) if i == 0 or x != safe[i - 1]]  # "other" twice in a row: once
     return {f"steps/{sid}.steps": "\n".join(steps) + "\n"} if steps else {}
 
 
-STEP_WORD = re.compile(r"[a-z][a-z-]{0,20}")  # a subcommand: lower-case letters and "-" only (no path, value or text)
-STEP_SCRIPT = re.compile(r"[a-z0-9_-]{1,40}\.(?:py|sh|ps1|js|mjs)")  # a script a runner runs, by its file name
-STEP_TOOLS = {"make", "pytest", "ruff", "pwsh", "rg", "curl", "shellcheck", "ls-remote"}  # more programs kept by name
+STEP_SUBCOMMANDS = {  # the subcommands kept by name; any other word after the program may be an option value
+    "git": {"add", "am", "bisect", "blame", "branch", "checkout", "cherry-pick", "clone", "commit", "config", "diff",
+            "fetch", "format-patch", "init", "log", "ls-files", "ls-remote", "merge", "merge-base", "mv", "pull", "push",
+            "rebase", "remote", "rev-parse", "revert", "rm", "show", "status", "switch", "tag", "worktree"},
+    "gh": {"api", "auth", "pr", "issue", "run", "release", "repo", "workflow"},
+    "npm": {"ci", "install", "run", "test", "exec"}, "pnpm": {"install", "run", "test", "exec"},
+    "yarn": {"install", "run", "test"}, "pip": {"install", "list", "show"},
+    "cargo": {"build", "test", "run", "check", "fmt", "clippy"}, "go": {"build", "test", "run", "vet", "mod"},
+    "docker": {"build", "run", "ps", "compose", "pull", "push", "exec"}, "claude": {"mcp", "config", "update"},
+    "kubectl": {"get", "apply", "describe", "logs", "delete"}, "terraform": {"init", "plan", "apply", "fmt", "validate"},
+}
+STEP_TOOLS = {"make", "pytest", "ruff", "pwsh", "rg", "curl", "shellcheck"}  # more programs kept by name alone
 
 
-def safe_step(step, skill_use):
-    """One label as it may go to the log, else "other": a known program (skill_use.SUBCOMMANDS, RUNNERS or
-    STEP_TOOLS) with a plain subcommand word or a plain script file name. A path, an option value or quoted text
-    never passes (they would be task text in the log).
+def safe_step(step, skill_use, repo_files):
+    """One label as it may go to the log, else "other": a known program (skill_use.SUBCOMMANDS with a subcommand of
+    STEP_SUBCOMMANDS, skill_use.RUNNERS with a script file the repo tracks, or STEP_TOOLS). An option value, a path,
+    quoted text or a file name the repo does not track never passes.
 
     Args:
         step: one label of skill_use.command_labels(), such as "git push" or "python3 check.sh".
         skill_use: the skill_use module.
+        repo_files: the base names of the files the repo tracks.
     Returns:
         The label, or "other".
     """
     program, _, rest = step.partition(" ")
     if program in skill_use.RUNNERS:
-        ok = rest in ("", "-c") or STEP_SCRIPT.fullmatch(rest)
+        ok = rest in ("", "-c") or rest in repo_files
     elif program in skill_use.SUBCOMMANDS:
-        ok = rest == "" or STEP_WORD.fullmatch(rest)
+        ok = rest == "" or rest in STEP_SUBCOMMANDS.get(program, ())
     else:
         ok = program in STEP_TOOLS and rest == ""
     return step if ok else "other"
@@ -716,7 +729,7 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None):
         rows.update(got)
         if not rows:
             return "nothing to log"
-        extra = {**cost_files(root, parent, sid), **(step_files(sid, tpath) if tpath else {})} if costs else {}
+        extra = {**cost_files(root, parent, sid), **(step_files(root, sid, tpath) if tpath else {})} if costs else {}
         tree = write_tree(root, parent, {path: to_csv(rows), **extra})
         if parent and git(root, "rev-parse", parent[0] + "^{tree}") == tree:
             return "up to date"
