@@ -171,10 +171,12 @@ document.getElementById("btnX").addEventListener("click", () => {
   $deadline = (Get-Date).AddSeconds(120)
 
   try {
+    $async = $null
     while ((Get-Date) -lt $deadline) {
-      $async = $listener.BeginGetContext($null, $null)
+      if ($null -eq $async) { $async = $listener.BeginGetContext($null, $null) }
       if (-not $async.AsyncWaitHandle.WaitOne(500)) { continue }
       $ctx = $listener.EndGetContext($async)
+      $async = $null
       $req = $ctx.Request
       $resp = $ctx.Response
       $path = $req.Url.AbsolutePath
