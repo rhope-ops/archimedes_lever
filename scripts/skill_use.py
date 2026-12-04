@@ -17,7 +17,14 @@ Output (stdout): one table with these groups:
   tool    every other tool, by name
 and `--json` prints the same counts as JSON.
 
+`--repeats` instead treats each file as one session and prints the shell command sequences that recur in
+`--min-sessions` (default 3) or more sessions: script candidates found by count, not by an agent's judgment
+(audit wave 4, docs/reviews/2026-12-04-proposals-sme-audit.md section 5). Each command is cut to its program and
+subcommand ("git push", "gh api", "python3 check.sh"); env assignments, shell keywords and read-only text tools
+(`cd`, `cat`, `grep`, `sed` ...: NOISE) are left out.
+
 Run:        python3 scripts/skill_use.py FILE [FILE ...] [--json]
+            python3 scripts/skill_use.py --repeats [--min-sessions N] FILE [FILE ...] [--json]
 Self-test:  python3 scripts/skill_use.py --test
 Standard library only.
 Prevents: a skill that no session loads stays in the kit and costs tokens in every session, because nothing else records skill loads
@@ -27,13 +34,25 @@ Credentials: none.
 """
 import collections
 import json
+import os
 import re
+import shlex
 import sys
 
 SKILL_FILE = re.compile(r"(?:^|(?<=[/\s\"']))skills/([A-Za-z0-9_.-]+)/SKILL\.md")  # the skill's name: the folder after skills/ ("$f/SKILL.md" is no skill)
 AGENT_TOOLS = ("Agent", "Task")  # the tools that start a subagent
 SHELL_TOOLS = ("Bash",)  # the tools whose input is a shell command
 GROUPS = ("skill", "read", "shell", "agent", "tool")  # the order of the report
+NOISE = {"cd", "echo", "printf", "cat", "ls", "head", "tail", "wc", "sleep", "true", "date", "pwd", "export", "set",  # carry no step
+         "for", "done", "fi", "esac", "case", "test", "[", "sed", "cut", "grep", "sort", "uniq",
+         "awk", "tr", "jq", "xargs", "find", "diff"}  # loop headers, block ends and text filters that only read
+RUNNERS = {"python", "python3", "bash", "sh", "node", "uv", "npx"}  # the step is the script they run
+SUBCOMMANDS = {"git", "gh", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", "pip", "claude", "terraform"}
+VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "-R", "--repo"}  # git and gh options that take a value before the subcommand
+PREFIXES = {"timeout", "sudo", "env", "nice", "time", "do", "then", "else", "if", "elif", "while", "until", "!"}  # the step is the program after it
+PREFIX_VALUE_OPTS = {"-u", "-g", "-s", "-k", "-n", "--signal", "--kill-after", "--user"}  # prefix options that take a value
+HEREDOC = re.compile(r"<<-?[ \t]*['\"]?(\w+)['\"]?[^\n]*\n.*?^[ \t]*\1[ \t]*$", re.S | re.M)  # a heredoc body is data
+MIN_LEN, MAX_LEN = 2, 6  # the lengths of the command sequences counted
 
 
 def json_values(path):
@@ -134,6 +153,122 @@ def count_files(paths):
     return counts, empty
 
 
+def split_commands(command):
+    """Split one shell line into its simple commands, outside quotes, with heredoc bodies and redirect targets left out.
+
+    Args:
+        command: the shell command text of one tool call.
+
+    Returns:
+        A list of word lists, one for each simple command.
+    """
+    lexer = shlex.shlex(HEREDOC.sub(";", command), posix=True, punctuation_chars="();<>|&\n")
+    lexer.whitespace = " \t\r"  # a newline outside quotes ends a command, like ";"
+    lexer.whitespace_split = True
+    lexer.commenters = ""  # "#" inside a word (a URL anchor) is not a comment
+    try:
+        tokens = list(lexer)
+    except ValueError:  # an open quote: keep what came before it
+        tokens = command.split("'")[0].split('"')[0].split()
+    commands, words, redirect = [], [], False
+    for token in tokens + [";"]:
+        if token and set(token) <= set("<>&") and ("<" in token or ">" in token):
+            redirect = True  # the next word is a file name, not a step
+        elif token and set(token) <= set(";&|()\n"):
+            if words:
+                commands.append(words)
+            words = []
+        elif redirect:
+            redirect = False
+        else:
+            words.append(token)
+    return commands
+
+
+def label(words):
+    """Give the step label of one simple command (program and subcommand), or None for noise."""
+    while words and (("=" in words[0] and not words[0].startswith("-")) or words[0] in PREFIXES):
+        words = words[1:]  # an env assignment or a prefix (timeout, sudo, env) before the program
+        while words and (words[0][:1] == "-" or words[0].replace(".", "").isdigit() or words[0][-1:] in "smhd" and words[0][:-1].isdigit()):
+            words = words[2:] if words[0] in PREFIX_VALUE_OPTS else words[1:]  # the prefix's options and timeout's time
+    if not words or os.path.basename(words[0]) in NOISE:
+        return None
+    program, rest = os.path.basename(words[0]), words[1:]
+    if program in RUNNERS:
+        if any(word[:1] == "-" and word[1:2] != "-" and "c" in word for word in rest[:2]):  # -c, -lc
+            return f"{program} -c"
+        args = [word for word in rest if not word.startswith("-")]
+        return f"{program} {os.path.basename(args[0])}" if args else program
+    if program in SUBCOMMANDS:
+        index = 0
+        while index < len(rest) and rest[index].startswith("-"):
+            index += 2 if rest[index] in VALUE_OPTS else 1
+        return f"{program} {rest[index]}" if index < len(rest) else program
+    return program
+
+
+def command_labels(command):
+    """Cut one shell command line to its steps: program and subcommand, in order.
+
+    Args:
+        command: the shell command text of one tool call.
+
+    Returns:
+        A list of labels such as ["git fetch", "python3 check.sh"]; noise commands are left out. Heredoc bodies
+        and quoted text are never steps.
+    """
+    return [found for found in map(label, split_commands(command)) if found]
+
+
+def session_steps(path):
+    """The ordered shell steps of one session file, with a repeat in a row kept once.
+
+    Args:
+        path: one session record file.
+
+    Returns:
+        A list of labels in the order the tool calls appear in the file.
+    """
+    steps, seen = [], set()
+    for value in json_values(path):
+        for name, tool_input in tool_uses(value, seen):
+            if name in SHELL_TOOLS:
+                for label in command_labels(str(tool_input.get("command") or "")):
+                    if not steps or steps[-1] != label:
+                        steps.append(label)
+    return steps
+
+
+def repeats(paths, min_sessions=3):
+    """Find the command sequences that recur in at least min_sessions sessions.
+
+    Args:
+        paths: the session files, one session each.
+        min_sessions: the least count of sessions a sequence must occur in.
+
+    Returns:
+        A list of (sessions, sequence) pairs, the most sessions first, then the longest; a sequence inside a
+        longer one with the same count is left out, and so is a sequence of one repeated step.
+    """
+    found = collections.Counter()
+    for path in paths:
+        steps = session_steps(path)
+        grams = {tuple(steps[i:i + n]) for n in range(MIN_LEN, MAX_LEN + 1) for i in range(len(steps) - n + 1)}
+        found.update(gram for gram in grams if len(set(gram)) > 1)
+    kept = [(count, gram) for gram, count in found.items() if count >= min_sessions]
+    kept.sort(key=lambda item: (-item[0], -len(item[1]), item[1]))
+
+    def inside(small, big):
+        """True when the sequence small is a run of steps in big."""
+        return any(big[i:i + len(small)] == small for i in range(len(big) - len(small) + 1))
+
+    result = []
+    for count, gram in kept:
+        if not any(count == other and len(big) > len(gram) and inside(gram, big) for other, big in result):
+            result.append((count, gram))
+    return result
+
+
 def report(counts, files):
     """Build the text report: one line for each label, the most used first."""
     lines = [f"skill use in {files} file(s)"]
@@ -188,7 +323,37 @@ def self_test():
         if dict(got["skill"]) != want_more[name] or bool(no_json) != (name in ("scalar.json", "empty.txt", "note.txt")) or empty:
             failed.append(name)
             print(f"FAIL  {name}: got {dict(got['skill'])}, no JSON: {bool(no_json)}, want {want_more[name]}")
-    print("skill_use self-test:", "FAIL" if failed else "PASS (5 groups; file forms: saved result, log, pretty-printed, 2 values, no id, no JSON)")
+    if command_labels("cd /r && FOO=1 git -C /r push -u origin x; python3 -I scripts/check.sh --fast | tail -3") != ["git push", "python3 check.sh"]:
+        failed.append("labels")
+        print("FAIL  labels:", command_labels("cd /r && FOO=1 git -C /r push -u origin x; python3 -I scripts/check.sh --fast | tail -3"))
+    label_cases = {'git commit -m "$(cat <<\'EOF\'\nAdd x\n\nCo-Authored-By: y\nEOF\n)" && git push': ["git commit", "git push"],
+                   'git commit -m "fix; update | more"': ["git commit"],
+                   "cat > f <<'X'\na; b | c\nX\ngit add f": ["git add"],
+                   "timeout 30 gh -R o/r pr view 3 > out.txt": ["gh pr"], 'python3 -c "import x; y"': ["python3 -c"],
+                   "git add f\ngit commit -m x\ngit push": ["git add", "git commit", "git push"],
+                   "echo a#b; git push": ["git push"], "if git diff --quiet; then git push; fi": ["git diff", "git push"],
+                   "for f in a b; do git add $f; done": ["git add"], "sudo -u root timeout -s KILL 30 git push": ["git push"],
+                   "bash -lc 'git status && git push'": ["bash -c"]}
+    for text, want_labels in label_cases.items():
+        if command_labels(text) != want_labels:
+            failed.append("labels")
+            print(f"FAIL  labels: {text!r} gave {command_labels(text)}, want {want_labels}")
+    ship = ["git status", "git commit -F m", "git push -u origin b", "gh api repos/o/r/pulls", "bash scripts/check.sh"]
+    with tempfile.TemporaryDirectory() as folder:
+        files = []
+        for number, extra_steps in enumerate((["ls"], ["npm test", "npm test"], ["git log"], ["make"])):
+            commands = (["git diff"] if number == 3 else []) + ship[:5 if number < 3 else 2] + extra_steps
+            path = os.path.join(folder, f"s{number}.jsonl")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("\n".join(json.dumps({"message": {"content": [use(f"{number}-{i}", "Bash", command=c)]}})
+                                       for i, c in enumerate(commands)))
+            files.append(path)
+        got = repeats(files, 3)
+    want_got = [(4, ("git status", "git commit")), (3, ("git status", "git commit", "git push", "gh api", "bash check.sh"))]
+    if got != want_got:  # the 2-step start is in all 4 sessions; the 5-step run in 3; no shorter copy of the 5-step run
+        failed.append("repeats")
+        print(f"FAIL  repeats: got {got[:3]}, want {want_got}")
+    print("skill_use self-test:", "FAIL" if failed else "PASS (5 groups; 6 file forms; labels, quotes, heredocs; repeats)")
     return 1 if failed else 0
 
 
@@ -203,10 +368,33 @@ def main(argv):
     """
     if "--test" in argv:
         return self_test()
+    min_sessions = 3
+    for at, arg in enumerate(argv):
+        if arg == "--min-sessions" or arg.startswith("--min-sessions="):
+            value = arg.partition("=")[2] or (argv[at + 1] if at + 1 < len(argv) else "")
+            if not value.isdigit() or int(value) < 1:
+                print("skill_use: --min-sessions needs a whole number of 1 or more", file=sys.stderr)
+                return 2
+            min_sessions = int(value)
+            argv = argv[:at] + argv[at + (1 if "=" in arg else 2):]
+            break
     paths = [arg for arg in argv if not arg.startswith("--")]
     if not paths:
         print(__doc__.strip().splitlines()[0] + "\nRun: python3 scripts/skill_use.py FILE [FILE ...] [--json]")
         return 2
+    if "--repeats" in argv:
+        try:
+            found = repeats(paths, min_sessions)
+        except OSError as error:
+            print(f"skill_use: cannot read a file: {error}", file=sys.stderr)
+            return 2
+        if "--json" in argv:
+            print(json.dumps([{"sessions": count, "steps": list(gram)} for count, gram in found], indent=1))
+        else:
+            print(f"repeated command sequences in {len(paths)} session(s), {min_sessions} or more sessions each "
+                  f"(script candidates: deliver step 8, rule-change \"Where it belongs\" item 2)")
+            print("\n".join(f"  {count:3}  {' -> '.join(gram)}" for count, gram in found[:20]) or "  none")
+        return 0
     try:
         counts, empty = count_files(paths)
     except OSError as error:
