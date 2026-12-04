@@ -103,7 +103,7 @@ def messages(root):
         if in_ag:
             out.append("DENYLIST: this Antigravity VM has no name denylist, so pushes will be blocked. Copy the agents' "
                        "name-list file from the Administrator's Google Drive to ~/.config/pii-guard/denylist.txt without "
-                       "printing it (GEMINI.md \"Environment\"), then push again. Never ask for the names in chat.")
+                       "printing it (.agents/rules/security-and-pii.md), then push again. Never ask for the names in chat.")
         else:
             effect = ("names are not checked (starter tier: pushes only warn)" if warn else "pushes will be blocked")
             out.append("DENYLIST: this repo has the personal-data guard on, but this session has no name denylist, so "

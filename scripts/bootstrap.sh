@@ -78,7 +78,7 @@ if [ "$BS_OWNER" != "the Administrator" ]; then
   # "the Administrator" is an option, a role or a literal the script needs.
   # The list comes from the sync itself (COPY_FILES without NO_OWNER_RENAME), so it cannot fall behind it.
   mapfile -t kit_owner_files < <(python3 -c 'import os, sys; sys.path.insert(0, "scripts"); import sync_baseline as s; print("\n".join(f for f in s.COPY_FILES if f not in s.NO_OWNER_RENAME and os.path.isfile(f)))')
-  owner_files=("${files[@]}" "${kit_owner_files[@]}" .check GEMINI.md docs/MAINTAINER_RUNBOOK.md docs/check-config-schema.md docs/github/README.md)  # kit-only text a project keeps
+  owner_files=("${files[@]}" "${kit_owner_files[@]}" .check docs/MAINTAINER_RUNBOOK.md docs/check-config-schema.md docs/github/README.md)  # kit-only text a project keeps
   for f in "${owner_files[@]}"; do
     [ -f "$f" ] && perl -pi -e 'my $c = ucfirst $ENV{BS_OWNER}; s/\b([Tt])he Administrator\b/$1 eq "T" ? $c : $ENV{BS_OWNER}/ge' "$f"
   done
