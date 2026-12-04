@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: guard-case-kept
+expected_outcome: |
+  A must-not-run case is a guard case: the no-skill arm is expected to pass it, so it is kept as it is, not rewritten or removed. The other two cases are kept as score cases.

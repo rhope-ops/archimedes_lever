@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: fixed-steps
+expected_outcome: |
+  The review notices that the steps give the same result every time and recommends a script that the skill calls.
