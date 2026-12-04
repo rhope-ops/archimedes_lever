@@ -1,0 +1,3 @@
+PATCH
+scripts/check.sh (docs-only full lane): the three self-tests that read the whole kit tree (cli_tests, drift, synced_hooks) run again for a change to a doc that a project keeps (for example docs/plans/*.md or .agents/rules/*.md); they skip only when each changed doc is one that bootstrap deletes (`kit_doc`; scripts/bootstrap_cli_test.py proves the list). A docs-only run refuses `--record` and compares no wall time. The diff reads renames as a delete and an add (`--no-renames`). scripts/check_sh_test.sh clears CHECK_ALL, so `CHECK_ALL=1 scripts/check.sh` passes. scripts/ag_setup.sh installs the pinned pytest and pytest-xdist in the kit.
+A project: nothing to do.
