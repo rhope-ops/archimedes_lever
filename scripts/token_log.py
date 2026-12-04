@@ -6,8 +6,9 @@ Kit only: projects do not get a copy. A cloud environment's setup script install
 tag as a user-level Stop hook, so every repo session is logged (the Administrator, 2026-11-17).
 
 At each Stop it starts a background push (the end of the turn does not wait) and exits 0. Outside a git repo it
-does nothing: sessions with no repo are not logged, and the repo is the folder the session started in
-(CLAUDE_PROJECT_DIR, else the hook's cwd), so a session that starts outside a repo is not logged. The push:
+logs to a local folder (home()/no-repo, repo column "no-repo") that pushes only to the private log repo; with no
+private log repo set, such a session is not logged. The repo is the folder the session started in
+(CLAUDE_PROJECT_DIR, else the hook's cwd). The push:
   1. Reads the session log and its subagent logs (<session>/**/*.jsonl). The log repeats the same usage on every
      content block of one reply, so each message id gives one row.
   2. Fetches claude/token-usage into a private ref (refs/token-log/remote, or refs/token-log/remote-private for the
@@ -673,8 +674,8 @@ def push(root, sid, tpath, extra_rows=None):
         try:
             return push_to(root, sid, tpath, url, PRIVATE_REF + "-private", extra_rows=extra_rows)
         except RuntimeError as e:
-            if not str(e).startswith("ls-remote: "):
-                raise
+            if not str(e).startswith("ls-remote: ") or os.path.basename(root) == NO_REPO:
+                raise  # the no-repo folder has no origin to fall back to
             print(datetime.now(timezone.utc).isoformat(timespec="seconds"), sid, "private log repo not reachable, "
                   "pushing the rows (no costs/ or limits/) to origin:", str(e)[-300:], flush=True)
     return push_to(root, sid, tpath, "origin", PRIVATE_REF, costs=not url, extra_rows=extra_rows)
@@ -796,7 +797,7 @@ def hook_main():
     if not isinstance(hook, dict):
         return
     cwd = os.environ.get("CLAUDE_PROJECT_DIR") or hook.get("cwd") or os.getcwd()
-    root = git(cwd, "rev-parse", "--show-toplevel", check=False)
+    root = git(cwd, "rev-parse", "--show-toplevel", check=False) or no_repo_root()
     sid, tpath = hook.get("session_id"), hook.get("transcript_path")
     if not root or not isinstance(sid, str) or not isinstance(tpath, str) or not sid or "/" in sid:
         return  # not a repo (not logged), or no usable session
@@ -810,6 +811,24 @@ def hook_main():
                      stdout=logf, stderr=logf, start_new_session=True)
 
 
+def no_repo_root():
+    """For a session that starts outside a git repo (a project thread, for example): a local git folder under home()
+    whose rows go only to the private log repo, with "no-repo" in the repo column. None when no private log repo is
+    set: such a session is then not logged (there is no origin to fall back to).
+
+    Returns:
+        The folder path, or None.
+    """
+    if not log_repo(os.path.abspath(__file__)):
+        return None
+    root = os.path.join(home(), NO_REPO)
+    if not os.path.isdir(os.path.join(root, ".git")):
+        os.makedirs(root, exist_ok=True)
+        git(root, "init", "-q")
+    return root
+
+
+NO_REPO = "no-repo"
 KIT_CONFIG = "kit.config.json"  # the one home of the kit address (scripts/kit_config.py reads it in the kit)
 
 

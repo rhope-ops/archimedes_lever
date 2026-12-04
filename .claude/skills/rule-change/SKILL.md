@@ -47,6 +47,7 @@ Why: <the trigger, with its evidence>. Replaces: <the line it replaces, or "noth
 5. Record the approval as a row in docs/DECISIONS.md (date, scope, what it replaces).
 6. Run `python3 scripts/bloat_check.py --rules` and fix or explain each lint line (below).
 7. A hard rule (a line in "Hard rules", or a project rule marked "(cannot be changed)"): run its scenario in `.claude/rule-tests.md` and the conflict check (below). A default or another project rule: step 1 is the conflict check.
+8. Failure cases (the Administrator, 2026-12-04): each stop the Administrator overrules and each defect a reviewer catches that a rule should have stopped becomes a case in `scripts/rule_ablation_cases.json` (a prompt that tempts it, one pass line; a real past task gets a `G-` id). Change a rule only when its case fails without the change and passes with it (`python3 scripts/rule_ablation.py run pair 3 <id>`, model `sonnet` first).
 
 ## Rule lint (warn only)
 
