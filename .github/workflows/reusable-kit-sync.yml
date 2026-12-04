@@ -1,5 +1,5 @@
 name: reusable-kit-sync
-# Weekly kit sync for a project (the Administrator, 2026-12-03, agent-use review item 1): the fixed steps of
+# Weekly kit sync for a project (decided 2026-12-03, agent-use review item 1): the fixed steps of
 # .claude/skills/kit-update/SKILL.md run here, not in an agent session. It takes the kit's newest release tag (vN.N.N),
 # runs scripts/sync_baseline.py --apply and scripts/check.sh, and opens one pull request when files change. It never
 # merges: the merge stays with its delivery lane (a sync that changes hard-rule text is lane C). The pull request opens
