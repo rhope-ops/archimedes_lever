@@ -8,4 +8,4 @@
 | AGENTS.md "Decisions", "Fresh review", "Lean instructions" (wording; no new bullet) | Nothing: no check reads these lines | Projects take the text at the next kit-update. |
 | deliver step 5 `Friction:` line | Nothing: `scripts/check_review_record.py` reads only `Review:` | Projects take the skill at the next kit-update. |
 
-debt-check: 178d5c8ae22d
+debt-check: 1b026fc35d70

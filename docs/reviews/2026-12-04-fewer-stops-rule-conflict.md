@@ -9,6 +9,7 @@ Result: 2 MAJOR, 3 MINOR. All fixed on this branch:
 - MINOR: "Assumptions ... ask on low ones" was not in the "Decisions" ask list. Fixed: "a low-confidence assumption" added.
 - MINOR: reviewer scope and `Friction:` had no test result. Fixed: marked untested, with test prompts, in the test record.
 - MINOR: no conflict record. Fixed: this file.
+- Re-review (fresh `reviewer`): 2 MAJOR, 1 MINOR. "Decisions" had put back "only" (dropped 2026-12-01) and dropped "content" with no decision row: "only" removed again, row added. The account stop list had lost "a cost" and "a security or privacy risk": both added. The change note now lists the low-confidence assumption.
 - Checked and OK: "Decisions" against the hard rule "The Administrator's approval" (it points to that rule); no line refers to the held size gate.
 
-rule-conflict-check: 178d5c8ae22d
+rule-conflict-check: 1b026fc35d70
