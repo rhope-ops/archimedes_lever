@@ -237,6 +237,14 @@ ok "docs-only full lane skips unchanged self-tests and still runs repo checks" \
 out="$(CHECK_ALL=1 c)"; rc=$?
 ok "CHECK_ALL=1 overrides docs-only skip and runs self-tests" \
   "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  log_check self-test')" "0:0:1"
-rm -f "$t/r/docs/note.md"
+mkdir -p "$t/r/.agents/rules" && printf '# Rule\n' > "$t/r/.agents/rules/r.md"
+out="$(c)"; rc=$?
+ok ".agents/rules/*.md stays in docs-only fast path" \
+  "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change')" "0:1"
+mkdir -p "$t/r/docs/brand" && printf '# Brand\n' > "$t/r/docs/brand/x.md"
+out="$(c)"; rc=$?
+ok "docs/brand/*.md exits docs-only fast path and runs self-tests" \
+  "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  log_check self-test')" "0:0:1"
+rm -rf "$t/r/docs/note.md" "$t/r/.agents" "$t/r/docs/brand"
 [ "$fails" = 0 ] && echo "CHECK SELF-TEST PASS" || { echo "CHECK SELF-TEST FAIL"; exit 1; }
 exit 0

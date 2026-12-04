@@ -168,6 +168,7 @@ secs() { printf '%d.%d' $(($1 / 1000000)) $((($1 % 1000000) / 100000)); }
 # excluding docs/brand/ and docs/account-skills/): skip unchanged script self-tests unless CHECK_ALL=1.
 changed="*all*"
 docs_only=0
+# List files changed against origin/main (or origin/master) plus untracked files.
 diff_from_base() {
   local r base
   for r in origin/main origin/master; do
@@ -181,8 +182,8 @@ diff_from_base() {
 if [ "$lane" = fast ]; then
   if out="$(diff_from_base)"; then changed="$out"; fi
 elif [ "${CHECK_ALL:-}" != 1 ]; then
-  if out="$(diff_from_base)" && [ -n "$out" ] && ! printf '%s\n' "$out" | grep -Evq '^(docs/|\.agents/rules/).*\.md$' \
-       && ! printf '%s\n' "$out" | grep -Eq '^docs/(brand|account-skills)/'; then
+  if out="$(diff_from_base)" && [ -n "$out" ] && ! grep -Evq '^(docs/|\.agents/rules/).*\.md$' <<<"$out" \
+       && ! grep -Eq '^docs/(brand|account-skills)/' <<<"$out"; then
     changed="$out"
     docs_only=1
   fi
