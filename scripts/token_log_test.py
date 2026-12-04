@@ -472,12 +472,14 @@ def case_steps(fx):
 
     append(t, prompt("2026-01-05T00:00:00Z"), bash("p1", "2026-01-05T00:00:01Z", "git status && git log -1 secret/path"),
            bash("p2", "2026-01-05T00:00:02Z", "git log --oneline; cat notes.txt"),
-           bash("p3", "2026-01-05T00:00:03Z", 'git commit -m "private words" && git push -u origin b'))
+           bash("p3", "2026-01-05T00:00:03Z", 'git commit -m "private words" && git push -u origin b'),
+           bash("p4", "2026-01-05T00:00:04Z", 'claude -p "notes on a person" && cargo --manifest-path /h/x/C.toml b'),
+           bash("p5", "2026-01-05T00:00:05Z", "./run_for_someone.sh; python3 scripts/check.sh; make"))
     fx.hook(fx.work, "s8", t, fx.logs)
     r = subprocess.run(["git", "--git-dir", fx.origin, "show", "claude/token-usage:steps/s8.steps"],
                        capture_output=True, text=True, env=fx.env)
-    fx.expect("steps file: labels in order, a repeat in a row once, no arguments",
-              r.stdout, "git status\ngit log\ngit commit\ngit push\n")
+    fx.expect("steps file: labels in order, a repeat in a row once; text, paths and unknown programs as other",
+              r.stdout, "git status\ngit log\ngit commit\ngit push\nother\npython3 check.sh\nmake\n")
     r = subprocess.run(["git", "--git-dir", fx.origin, "show", "claude/token-usage:steps/s1.steps"],
                        capture_output=True, text=True, env=fx.env)
     fx.expect("steps file: none for a session with no shell step", r.returncode != 0, True)

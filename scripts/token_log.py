@@ -591,7 +591,8 @@ def cost_files(root, parent, sid):
 
 def step_files(sid, tpath):
     """The steps/<sid>.steps file: the session's shell steps in order, one label a line (program and subcommand only,
-    such as "git push", cut by scripts/skill_use.py; no arguments, paths or text), for `skill_use.py --repeats`.
+    such as "git push", cut by scripts/skill_use.py and kept only when safe_step() passes it), for
+    `skill_use.py --repeats`. Like costs/, it goes only to the private log repo, never to a fallback origin.
 
     Args:
         sid: the session id.
@@ -609,7 +610,35 @@ def step_files(sid, tpath):
         return {}
     finally:
         sys.path.remove(here)
+    safe = [safe_step(x, skill_use) for x in steps]
+    steps = [x for i, x in enumerate(safe) if i == 0 or x != safe[i - 1]]  # "other" twice in a row: once
     return {f"steps/{sid}.steps": "\n".join(steps) + "\n"} if steps else {}
+
+
+STEP_WORD = re.compile(r"[a-z][a-z-]{0,20}")  # a subcommand: lower-case letters and "-" only (no path, value or text)
+STEP_SCRIPT = re.compile(r"[a-z0-9_-]{1,40}\.(?:py|sh|ps1|js|mjs)")  # a script a runner runs, by its file name
+STEP_TOOLS = {"make", "pytest", "ruff", "pwsh", "rg", "curl", "shellcheck", "ls-remote"}  # more programs kept by name
+
+
+def safe_step(step, skill_use):
+    """One label as it may go to the log, else "other": a known program (skill_use.SUBCOMMANDS, RUNNERS or
+    STEP_TOOLS) with a plain subcommand word or a plain script file name. A path, an option value or quoted text
+    never passes (they would be task text in the log).
+
+    Args:
+        step: one label of skill_use.command_labels(), such as "git push" or "python3 check.sh".
+        skill_use: the skill_use module.
+    Returns:
+        The label, or "other".
+    """
+    program, _, rest = step.partition(" ")
+    if program in skill_use.RUNNERS:
+        ok = rest in ("", "-c") or STEP_SCRIPT.fullmatch(rest)
+    elif program in skill_use.SUBCOMMANDS:
+        ok = rest == "" or STEP_WORD.fullmatch(rest)
+    else:
+        ok = program in STEP_TOOLS and rest == ""
+    return step if ok else "other"
 
 
 def push(root, sid, tpath, extra_rows=None):
@@ -687,7 +716,7 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None):
         rows.update(got)
         if not rows:
             return "nothing to log"
-        extra = {**(cost_files(root, parent, sid) if costs else {}), **(step_files(sid, tpath) if tpath else {})}
+        extra = {**cost_files(root, parent, sid), **(step_files(sid, tpath) if tpath else {})} if costs else {}
         tree = write_tree(root, parent, {path: to_csv(rows), **extra})
         if parent and git(root, "rev-parse", parent[0] + "^{tree}") == tree:
             return "up to date"
