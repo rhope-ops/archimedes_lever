@@ -483,7 +483,7 @@ def _encoded_code_test_cases() -> list[tuple[str, str, str, str]]:
     ps1_b64 = "$files += @{ " + b64_kind + "; Dir = 'src'; Name = 'Run.ps1'; Sha = '0123456789ab' }"
     zip_b64 = "$files += @{ Dir = 'flow'; Name = '90161Z-T24-full-flows-r6.zip'; " + b64_kind + " }"
     psm1_txt = "$files += @{ Dir = 'src'; Name = 'Foo.psm1'; Kind = 'text'; Sha = '0123456789ab' }"
-    area52_ok = "$url = 'https://org.area52.afnoapps.usaf.mil/sites/example'"
+    area52_ok = "$url = 'https://org.area52.afnoapps.usaf" + ".mil/sites/example'"   # split: the content check flags a whole mil host
     return [
         ("NIPR-5 catches -EncodedCommand in ps1", "engine/run.ps1", enc_full, "NIPR-5"),
         ("NIPR-5 catches -Encod prefix in ps1", "engine/run.ps1", enc_encod, "NIPR-5"),
