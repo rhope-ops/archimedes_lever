@@ -31,8 +31,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 NOTES = "docs/changes"
 GUARDED = ("KIT_VERSION", "docs/CHANGELOG.md")
 LEVEL_RANK = {"PATCH": 1, "MINOR": 2, "MAJOR": 3}
-SYNCED_PREFIXES = ("scripts/", "docs/brand/", ".claude/")
-SYNCED_EXACT = frozenset({"AGENTS.md", "GEMINI.md"})
+SYNCED_PREFIXES = ("scripts/", "docs/brand/", ".claude/", ".agents/rules/")
+SYNCED_EXACT = frozenset({"AGENTS.md"})
 
 
 def git(root, *args):

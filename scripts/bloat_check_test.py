@@ -17,7 +17,6 @@ import datetime
 import io
 import json
 import os
-import pathlib
 import re
 import subprocess
 import tempfile
@@ -335,59 +334,6 @@ def skills_cases(bloat, rs):
     assert "orphan/SKILL.md: orphan" not in "\n".join(bloat.skills_report(rs)[0]), "a mention in another SKILL.md is no orphan"
     assert bloat.skill_frontmatter("---\nname: f\ndescription: >\n  Use when folded.\n---\n")["description"] == "Use when folded.", \
         "a folded description keeps no > marker"
-
-
-def pin_cases(bloat):
-    """The kit's GEMINI.md pin: it passes on the commit that holds the current PREFERENCES.md block, fails on an older one.
-
-    Args:
-        bloat: the bloat_check module.
-
-    Raises:
-        AssertionError: when a case gives the wrong result.
-    """
-    with tempfile.TemporaryDirectory() as d:
-        kit = sample_kit(pathlib.Path(d), {"PREFERENCES.md": "x\n```markdown\nold\n```\n"})
-        old = git_in_out(kit, "rev-parse", "HEAD")
-        (kit / "PREFERENCES.md").write_text("x\n```markdown\nnew\n```\n")
-        git_in(kit, "commit", "-qam", "new")
-        new = git_in_out(kit, "rev-parse", "HEAD")
-        url = "https://raw.githubusercontent.com/rhope-ops/archimedes_lever/{}/PREFERENCES.md"
-        (kit / "GEMINI.md").write_text(url.format(new))
-        assert bloat.pin_report(kit) == ([], []), "the pin on the current block passes"
-        (kit / "GEMINI.md").write_text(url.format(old))
-        assert len(bloat.pin_report(kit)[1]) == 1, "a pin on an older block fails"
-        (kit / "GEMINI.md").write_text("no pin")
-        assert len(bloat.pin_report(kit)[1]) == 1, "a GEMINI.md with no pin fails"
-    skills_pin_cases(bloat)
-
-
-def skills_pin_cases(bloat):
-    """The kit's GEMINI.md account-skills pin: it passes while docs/account-skills/ is the same as at the pinned commit,
-    fails after a copy changed (committed or not), and fails with no pin (KIT-11).
-
-    Args:
-        bloat: the bloat_check module.
-
-    Raises:
-        AssertionError: when a case gives the wrong result.
-    """
-    with tempfile.TemporaryDirectory() as d:
-        kit = sample_kit(pathlib.Path(d), {"docs/account-skills/ship/SKILL.md": "old\n"})
-        pinned = git_in_out(kit, "rev-parse", "HEAD")
-        url = "https://raw.githubusercontent.com/rhope-ops/archimedes_lever/{}/docs/account-skills/<name>/SKILL.md"
-        (kit / "GEMINI.md").write_text(url.format(pinned))
-        assert bloat.skills_pin_report(kit) == ([], []), "the pin on the current copies passes"
-        (kit / "docs/account-skills/ship/SKILL.md").write_text("new\n")
-        assert len(bloat.skills_pin_report(kit)[1]) == 1, "a changed copy, not committed, fails"
-        git_in(kit, "commit", "-qam", "new copy")
-        assert len(bloat.skills_pin_report(kit)[1]) == 1, "a copy committed after the pin fails"
-        (kit / "GEMINI.md").write_text(url.format(git_in_out(kit, "rev-parse", "HEAD")))
-        assert bloat.skills_pin_report(kit) == ([], []), "the repinned commit passes"
-        (kit / "GEMINI.md").write_text(url.format("0" * 40))
-        assert len(bloat.skills_pin_report(kit)[1]) == 1, "an unknown commit fails"
-        (kit / "GEMINI.md").write_text("no pin")
-        assert len(bloat.skills_pin_report(kit)[1]) == 1, "a GEMINI.md with no pin fails"
 
 
 def rule_count_cases(bloat):
@@ -954,7 +900,6 @@ def run(bloat):
         duplicate_ignore_cases(bloat, root, cfg)
         strict_cases(bloat, root, cfg, strict)
         rule_count_cases(bloat)
-        pin_cases(bloat)
         caps = {"budgets": {**bloat.DEFAULTS["budgets"], "rules": 2, "project_rules": 1}}
         with tempfile.TemporaryDirectory() as o:
             caps_and_paths_cases(bloat, Path(o), caps)

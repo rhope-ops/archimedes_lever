@@ -150,7 +150,6 @@ class BootstrapCli(unittest.TestCase):
                      "docs/fleet.md", "docs/account-skills", "docs/assets",
                      "SECURITY.md", ".github/dependabot.yml", ".github/workflows/security.yml"):  # DoD group: key off
             self.assertFalse((self.path / gone).exists(), gone)
-        self.assertTrue((self.path / "GEMINI.md").is_file(), "GEMINI.md")
 
     def test_check_needs_no_deleted_kit_script(self):
         """Prove: in both tiers, the project's full check runs no self-test and imports no script that bootstrap deleted."""
