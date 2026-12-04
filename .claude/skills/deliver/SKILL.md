@@ -88,7 +88,7 @@ A kit pull request that is not a release does not change `KIT_VERSION` or `docs/
 
 A release tag makes a kit version that the token-log hook installs in every session, so it goes only on tested code.
 
-1. Make a release only when the Administrator asks for one (the Administrator, 2026-12-01). In one pull request: collect every note in `docs/changes/` into one `docs/CHANGELOG.md` row, set `KIT_VERSION` to the next version at the highest level of the notes (MAJOR when kit rule text changed), delete the notes, and merge it by its lane.
+1. Make a release only when the Administrator asks for one (the Administrator, 2026-12-01). Standing request (the Administrator, 2026-12-03): one release each Monday when `docs/changes/` holds at least one note; the weekly release task makes it. In one pull request: collect every note in `docs/changes/` into one `docs/CHANGELOG.md` row, set `KIT_VERSION` to the next version at the highest level of the notes (MAJOR when kit rule text changed), delete the notes, and merge it by its lane.
 2. Tag the merge commit of that pull request on origin/main, after its full lane and CI passed: `git tag -a v<version> <merge sha> -m "kit <version>"`.
 3. Push that one tag: `git push origin refs/tags/v<version>`. Never move, force or delete a tag: `scripts/git-hooks/pre-push` blocks a push that changes a tag on the remote; a wrong tag gets a new, higher version.
 4. Report the tag and its commit. Where the host refuses the push, report it as blocked with the exact command.
