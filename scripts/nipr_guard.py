@@ -20,6 +20,11 @@ shell scripts, workflows, and generated paste bundles:
      -WindowStyle Hidden or WScript.Shell .lnk creation explaining its benign
      GUI-host purpose: a comment with the marker "SECURITY-REVIEWER:" (or
      "NIPR-6 reviewer:") and a reason after it.
+  AMSI (permanent static guard, code NIPR-AMSI): app-owned PowerShell sources (*.ps1, *.psm1, *.psd1 outside
+     engine/, paste/, tests/ and "# >>> rade-ui" .. "# <<< rade-ui" blocks) never use hidden child PowerShell
+     (CreateNoWindow, powershell/pwsh -Command, -WindowStyle Hidden with -Command), BindingFlags NonPublic
+     reflection, Add-Type -MemberDefinition/-TypeDefinition, or DllImport. Only engine/ files
+     keep the narrow Rade/Anax DPI and AUMID P/Invoke exemption of invariant 2.
 A PowerShell line that ends with a backtick continues on the next line: the
 invariants 2, 3, 5 and 7 read the joined statement. Only files under tests/
 may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
@@ -166,6 +171,87 @@ RE_WEBCLIENT = re.compile(
     r"(?i)(?:New-Object\s+[^\r\n]*Net\.WebClient\b|\[(?:System\.)?Net\.WebClient\]::new\b)"
 )
 RE_DEFAULT_CREDS_TRUE = re.compile(r"(?i)UseDefaultCredentials\s*=\s*\$true\b")
+
+
+# AMSI guard: patterns that Defender/AMSI flags in app-owned PowerShell sources.
+AMSI_SUFFIXES = {".ps1", ".psm1", ".psd1"}
+AMSI_EXEMPT_DIRS = {"engine", "paste", "tests"}
+RE_RADE_UI_BEGIN = re.compile(r"^\s*#\s*>>>\s*rade-ui\b", re.IGNORECASE)
+RE_RADE_UI_END = re.compile(r"^\s*#\s*<<<\s*rade-ui\b", re.IGNORECASE)
+RE_CREATE_NO_WINDOW = re.compile(r"(?i)\bCreateNoWindow\b")
+RE_CMD_PARAM = re.compile(r"(?i)(?<![\w-])-(?:Command|Comman|Comma|Comm|Com|Co|C)(?![\w-])")
+RE_CHILD_PS = re.compile(r"(?i)\b(?:powershell|pwsh)(?:\.exe)?\b")
+RE_HIDDEN_STYLE = re.compile(
+    r"(?i)(?<![\w-])-(?:WindowStyle|WindowStyl|WindowSty|WindowSt|WindowS|Window|Windo|Wind|Win|Wi|W)"
+    r"\s*[:\s]\s*['\"]?Hidden\b"
+)
+RE_NONPUBLIC = re.compile(r"(?i)\bNonPublic\b")
+RE_DLLIMPORT = re.compile(r"(?i)\bDllImport\b")
+
+
+def _amsi_in_scope(rel_path: str) -> bool:
+    """Return True if rel_path is an app-owned PowerShell source (not engine/, paste/ or tests/)."""
+    parts = pathlib.PurePosixPath(rel_path.replace("\\", "/")).parts
+    if pathlib.PurePosixPath(rel_path).suffix.lower() not in AMSI_SUFFIXES:
+        return False
+    return not any(part.lower() in AMSI_EXEMPT_DIRS for part in parts[:-1])
+
+
+def _amsi_statement_findings(statement: str) -> list[str]:
+    """Return the AMSI finding messages for one statement of app-owned code.
+
+    Args:
+        statement: one statement (a raw line or a joined backtick-continued statement) without its comment.
+
+    Returns:
+        List of finding messages (empty when the statement is clean).
+    """
+    msgs: list[str] = []
+    if RE_CREATE_NO_WINDOW.search(statement):
+        msgs.append("hidden child process (CreateNoWindow) forbidden")
+    has_cmd = bool(RE_CMD_PARAM.search(statement))
+    if has_cmd and RE_CHILD_PS.search(statement):
+        msgs.append("child PowerShell with -Command forbidden")
+    elif has_cmd and RE_HIDDEN_STYLE.search(statement):
+        msgs.append("-WindowStyle Hidden with -Command forbidden")
+    if RE_NONPUBLIC.search(statement):
+        msgs.append("BindingFlags NonPublic reflection forbidden")
+    if RE_INLINE_CS.search(statement) or RE_INLINE_CS_SPLAT.search(statement) or RE_DLLIMPORT.search(statement):
+        msgs.append("Add-Type -MemberDefinition/-TypeDefinition / DllImport forbidden in app-owned sources")
+    return msgs
+
+
+def _check_amsi(rel_path: str, lines: list[str]) -> list[str]:
+    """Check app-owned PowerShell source for AMSI trigger patterns.
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        lines: full list of lines in the file.
+
+    Returns:
+        List of NIPR-AMSI finding strings (empty for an exempt path).
+    """
+    if not _amsi_in_scope(rel_path):
+        return []
+    findings: list[str] = []
+    joined = _joined_lines(lines)
+    in_block = False
+    for idx, line in enumerate(lines):
+        if RE_RADE_UI_BEGIN.match(line):
+            in_block = True
+            continue
+        if RE_RADE_UI_END.match(line):
+            in_block = False
+            continue
+        if in_block or is_comment_line(line, ".ps1"):
+            continue
+        statement = joined[idx]
+        for text in {line, statement} - {None}:
+            for msg in _amsi_statement_findings(_code_part(text)):
+                finding = f"{rel_path}:{idx + 1}: NIPR-AMSI {msg}"
+                if finding not in findings:
+                    findings.append(finding)
+    return findings
 
 
 def is_comment_line(line: str, suffix: str) -> bool:
@@ -404,6 +490,9 @@ def scan_text(rel_path: str, text: str) -> list[str]:
             for finding in _scan_statement(rel_path, suffix, idx, text, lines, is_test):
                 if finding not in findings:
                     findings.append(finding)
+    for finding in _check_amsi(rel_path, lines):
+        if finding not in findings:
+            findings.append(finding)
     if not is_test and suffix in {".ps1", ".psm1", ".psd1", ".txt"}:
         for finding in _check_base64_blocks(rel_path, suffix, lines):
             if finding not in findings:
@@ -705,6 +794,62 @@ def _review_test_cases() -> list[tuple[str, str, str, str]]:
     ]
 
 
+def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build the NIPR-AMSI test cases (app-owned sources versus engine/, paste/, tests/ and rade-ui blocks).
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    cnw, cmd, hidden = "Create" + "NoWindow", "-Com" + "mand", "-WindowStyle " + "Hidden"
+    np_flag = "[Reflection.BindingFlags]'Non" + "Public,Instance'"
+    at, md, td = "Add-" + "Type", "-Member" + "Definition", "-Type" + "Definition"
+    dll = "[Dll" + "Import(\"user32.dll\")]"
+    b64 = "[System.Convert]::FromBase64" + "String($s)"
+    dpi = (f"{at} -Namespace Rade -Name Dpi {md} "
+           "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'")
+    other = f"{at} -Namespace Foo -Name Bar {md} '{dll} public static extern int F();'"
+    block = "# >>> rade-ui\n{}\n# <<< rade-ui"
+    app, gov = "src/app/WebBridge.ps1", "scripts/gov/App.ps1"
+    return [
+        ("AMSI catches CreateNoWindow in app source", app, f"$psi.{cnw} = $true", "NIPR-AMSI"),
+        ("AMSI catches CreateNoWindow in gov script", gov, f"$psi.{cnw} = $true", "NIPR-AMSI"),
+        ("AMSI catches powershell.exe -Command", app, f"Start-Process powershell.exe {cmd} 'Get-Date'", "NIPR-AMSI"),
+        ("AMSI catches pwsh -Command", gov, f"& pwsh -NoProfile {cmd} {{ 1 }}", "NIPR-AMSI"),
+        ("AMSI catches pwsh -c alias", gov, "pwsh -c 'Get-Date'", "NIPR-AMSI"),
+        ("AMSI catches Hidden paired with -Command", app, f"$a = '{hidden} {cmd} x'", "NIPR-AMSI"),
+        ("AMSI catches -w Hidden paired with -Command", app, f"$a = '-w Hidden {cmd} x'", "NIPR-AMSI"),
+        ("AMSI catches -win Hidden paired with -c", gov, "$a = '-win Hidden -c x'", "NIPR-AMSI"),
+        ("AMSI catches Hidden and -Command on a backtick-continued line", gov,
+         f"$a = '{hidden}' `\n    '{cmd} x'", "NIPR-AMSI"),
+        ("AMSI allows Hidden without -Command", app,
+         "# SECURITY-REVIEWER: hides the console behind the visible GUI host.\n"
+         f"Start-Process powershell.exe -ArgumentList '{hidden} -File a.ps1'", ""),
+        ("AMSI catches BindingFlags NonPublic", app, f"$f = $t.GetField('x', {np_flag})", "NIPR-AMSI"),
+        ("AMSI catches NonPublic enum member", gov, "[Reflection.BindingFlags]::Non" + "Public", "NIPR-AMSI"),
+        ("AMSI catches Add-Type MemberDefinition", app, f"{at} {md} '{dll} public static extern int F();'", "NIPR-AMSI"),
+        ("AMSI catches Add-Type TypeDefinition", gov, f"{at} {td} $src", "NIPR-AMSI"),
+        ("AMSI catches Rade.Dpi outside engine/", app, dpi, "NIPR-AMSI"),
+        ("AMSI catches Anax.Dpi outside engine/", app, dpi.replace("Rade", "Anax"), "NIPR-AMSI"),
+        ("AMSI catches Ion.Dpi outside engine/", "src/Ion.psm1", dpi.replace("Rade", "Ion"), "NIPR-AMSI"),
+        ("AMSI catches other MemberDefinition outside engine/", gov, other, "NIPR-AMSI"),
+        ("AMSI catches a bare DllImport", gov, dll, "NIPR-AMSI"),
+        ("AMSI allows variable-arg FromBase64String in .psm1", "src/ContainerText.psm1", f"$b = {b64}", ""),
+        ("AMSI catches CreateNoWindow in .psm1", "src/Util.psm1", f"$psi.{cnw} = $true", "NIPR-AMSI"),
+        ("AMSI catches CreateNoWindow in .psd1", "src/Util.psd1", f"$psi.{cnw} = $true", "NIPR-AMSI"),
+        ("AMSI skips a comment line", app, f"# {cnw} and {np_flag}", ""),
+        ("AMSI skips a trailing comment", app, f"$a = 1 # {cnw}", ""),
+        ("AMSI skips engine/ files", "engine/ps/03-files.ps1", f"$psi.{cnw} = $true", ""),
+        ("AMSI skips nested engine/ files", "src/engine/run.ps1", f"$psi.{cnw} = $true", ""),
+        ("AMSI keeps Rade.Dpi allowed in engine/", "engine/ui.ps1", dpi, ""),
+        ("AMSI skips paste/ bundles", "paste/Run.ps1", f"$psi.{cnw} = $true", ""),
+        ("AMSI skips tests/ fixtures", "tests/Run-Tests.ps1", f"$psi.{cnw} = $true", ""),
+        ("AMSI skips a rade-ui block", app, block.format(dpi + f"\n$psi.{cnw} = $true"), ""),
+        ("AMSI catches code after a rade-ui block", app, block.format("$x = 1") + f"\n$psi.{cnw} = $true", "NIPR-AMSI"),
+        ("AMSI catches code before a rade-ui block", app, f"$psi.{cnw} = $true\n" + block.format("$x = 1"), "NIPR-AMSI"),
+        ("AMSI does not scan .py files", "scripts/tool.py", f"x = '{cnw}'", ""),
+    ]
+
+
 def _test_cases() -> list[tuple[str, str, str, str]]:
     """Build unit test cases for all 7 DEC-NIPR invariants.
 
@@ -732,7 +877,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     zone_bad = "Remove-Item -Path ($scriptPath + ':Zone." + "Identifier') -Force"
     zone_read_ok = "Get-Item -Path $scriptPath -Stream 'Zone." + "Identifier' -ErrorAction SilentlyContinue"
 
-    return _pinvoke_test_cases() + _encoded_code_test_cases() + _sweep_test_cases() + _review_test_cases() + [
+    return _pinvoke_test_cases() + _encoded_code_test_cases() + _sweep_test_cases() + _review_test_cases() + _amsi_test_cases() + [
         ("NIPR-1 catches Bypass in workflow", ".github/workflows/ci.yml", ep_bad, "NIPR-1"),
         ("NIPR-1 allows defensive env clear", "engine/run.ps1", "Remove-Item Env:PSExecutionPolicyPreference", ""),
         ("NIPR-1 catches Unblock-File in ps1", "engine/run.ps1", unblock_bad, "NIPR-1"),

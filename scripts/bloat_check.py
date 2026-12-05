@@ -1289,7 +1289,8 @@ def run_timings(root, cfg, record):
 
 def compare_times(cfg, pairs, record=False):
     """pairs: [(name, seconds)]; name is a timings key, or "key:step" for one of its "steps". Returns (line, slow).
-    Warn only: a slowdown is reported, never a failure (the Administrator, 2026-11-16).
+    Warn only: a slowdown is reported, never a failure (the Administrator, 2026-11-16). The steps of a key whose total
+    is in pairs and within its limit are not compared (a parallel run: S15).
 
     Args:
         cfg: the audit settings, with "timings"; record changes it in place.
@@ -1300,13 +1301,26 @@ def compare_times(cfg, pairs, record=False):
         (one TIME or WARN line, the texts of the slower ones).
     """
     timings = cfg.setdefault("timings", {})
-    slow, new, n = [], [], 0
+    slow, new, n, quiet = [], [], 0, 0
+    # A step time of a parallel run depends on what else ran with it (S15, plan 2026-12-05): when the total of its key is
+    # given and within its limit, the steps of that key are not compared (record still stores them).
+    ok_totals = set()
+    for name, secs in pairs:
+        if ":" not in name:
+            e = timings.get(name, {})
+            b = e.get("seconds")
+            if b is not None and not (secs > b * (1 + e.get("max_slowdown", 0.25))
+                                      and secs - b >= e.get("min_slowdown_seconds", 0.5)):
+                ok_totals.add(name)
     for name, secs in pairs:
         key, _, step = name.partition(":")
         entry = timings.setdefault(key, {}) if record else timings.get(key, {})
         base = entry.get("steps", {}).get(step) if step else entry.get("seconds")
         limit = entry.get("max_slowdown", 0.25)
         floor = entry.get("min_slowdown_seconds", 0.5)
+        if step and key in ok_totals and base is not None and not record:
+            quiet += 1
+            continue
         if base is None:
             new.append(name)
         elif secs > base * (1 + limit) and secs - base >= floor:
@@ -1323,6 +1337,7 @@ def compare_times(cfg, pairs, record=False):
         return ("WARN  slower than the baseline: " + "; ".join(slow) +
                 ". Next: .claude/skills/audit/SKILL.md, A slow run (a measured slowdown starts it)"), slow
     tail = f"; no baseline yet for {len(new)} ({', '.join(new)}): .claude/skills/audit/SKILL.md, Record a baseline" if new else ""
+    tail += f"; {quiet} step(s) not compared (the total is within the limit)" if quiet else ""
     return f"TIME  baseline: {n - len(new)} of {n} within the limit{tail}", []
 
 
