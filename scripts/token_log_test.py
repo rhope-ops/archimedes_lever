@@ -1029,6 +1029,16 @@ def case_private_repo(fx):
                            capture_output=True, text=True, env=fx.env).stdout
     fx.expect("private log repo reachable: the rows go there, not to origin",
               ("v1" in shown, fx.remote_rows("pv1")), (True, None))
+    fx.set_pre_push("#!/bin/sh\necho blocked >&2\nexit 1\n")  # the session repo's checks fail
+    fx.sh(fx.work, "git", "config", "core.hooksPath", fx.hooks)
+    t6 = os.path.join(fx.root, "proj", "pv6.jsonl")
+    append(t6, prompt("2026-01-06T00:30:00Z"), msg("v6", "2026-01-06T00:30:01Z"))
+    fx.hook(fx.work, "pv6", t6, fx.logs, extra=on)
+    shown = subprocess.run(["git", "--git-dir", private, "show", "claude/token-usage:sessions/pv6.csv"],
+                           capture_output=True, text=True, env=fx.env).stdout
+    fx.expect("private log repo: the session repo's blocking pre-push hook does not stop the rows (own folder)",
+              ("v6" in shown, "," + os.path.basename(fx.work) + "," in shown), (True, True))
+    os.remove(os.path.join(fx.hooks, "pre-push"))
     append(t2, prompt("2026-01-06T01:00:00Z"), msg("v2", "2026-01-06T01:00:01Z"))
     write_record(fx, "pv2", record("pv2"))
     r = fx.hook(fx.work, "pv2", t2, fx.logs, extra={"TOKEN_LOG_REPO": "file://" + os.path.join(fx.root, "none.git")})

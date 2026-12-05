@@ -42,7 +42,8 @@ rows of a session for its counts. An old row has no skill_use: it reads as empty
 Where: the private log repo ("token_log_repo" of the kit.config.json next to the installed file, or TOKEN_LOG_REPO)
 when one is set; only when it cannot be reached (a cloud session gets git credentials only for its attached repos)
 the rows go to the repo's own origin, without costs/ and limits/, with a push.log line; any other error retries the
-private repo. A session log with replies that gives 0 rows writes an ALARM line in push.log. --report reads both.
+private repo. A push to the private log repo runs from the hook's own folder (home()/no-repo), so the session repo's
+pre-push checks never hold the log back; its pushed files are only the CSV and steps files above (no task text). A session log with replies that gives 0 rows writes an ALARM line in push.log. --report reads both.
 Settings (environment): TOKEN_LOG=off turns it off; TOKEN_LOG_BRANCH (default claude/token-usage); TOKEN_LOG_REPO; TOKEN_LOG_SYNC=1
 pushes in the foreground; TOKEN_LOG_HOME (default ~/.claude/token-log) holds push.log, the lock files and cost/ (the agents-pane records);
 TOKEN_LOG_NET_TIMEOUT (seconds, default 600) limits each ls-remote, fetch and push; TOKEN_LOG_UPDATE=off turns the
@@ -616,8 +617,9 @@ def push(root, sid, tpath, extra_rows=None):
     if is_no_repo(root) and not url:
         return "not logged (no repo, no private log repo)"
     if url:
-        try:
-            return push_to(root, sid, tpath, url, PRIVATE_REF + "-private", extra_rows=extra_rows)
+        try:  # from the hook's own folder: the session repo's pre-push checks do not gate the log (2026-12-05)
+            work = None if is_no_repo(root) else no_repo_root()
+            return push_to(root, sid, tpath, url, PRIVATE_REF + "-private", extra_rows=extra_rows, work=work)
         except RuntimeError as e:
             if not str(e).startswith("ls-remote: ") or is_no_repo(root):
                 raise  # the no-repo folder has no origin to fall back to
@@ -636,7 +638,7 @@ def has_replies(tpath):
         return False
 
 
-def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None):
+def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None, work=None):
     """Merge this session's rows into sessions/<sid>.csv on the log branch of one remote, add the /cost and /usage
     files of cost_files(), and push them in one commit. Tries again at once only
     after a race with another push.
@@ -649,24 +651,27 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None):
         private_ref: the local ref that holds that remote's log branch.
         costs: False to leave out costs/ and limits/ (a fallback push to origin).
         extra_rows: optional {message_id: row} dict to merge instead of reading tpath.
+        work: the git folder that fetches, commits and pushes (the hook's own no-repo folder for the private log
+            repo, so the session repo's pre-push hook does not run); None for root. The rows keep root's name.
     Returns:
         A short result text: "pushed ...", "up to date" or "nothing to log". Raises RuntimeError when git fails.
     """
     ref, path = branch_name(), f"sessions/{sid}.csv"
+    g = work or root
     for attempt in (1, 2):
-        rc, heads, err = git_net(root, "ls-remote", "--heads", remote, ref)
+        rc, heads, err = git_net(g, "ls-remote", "--heads", remote, ref)
         if rc != 0:
             raise RuntimeError("ls-remote: " + err)
         heads = [ln for ln in heads.splitlines() if ln.endswith("\trefs/heads/" + ref)]  # exact: not x/<ref>
         parent, rows = [], {}
         if heads:
-            shallow = git(root, "rev-parse", "--is-shallow-repository") == "true"
-            rc, _, err = git_net(root, "fetch", "-q", "--no-write-fetch-head",
+            shallow = git(g, "rev-parse", "--is-shallow-repository") == "true"
+            rc, _, err = git_net(g, "fetch", "-q", "--no-write-fetch-head",
                                  *(["--depth", "1"] if shallow else []), remote, f"+refs/heads/{ref}:{private_ref}")
             if rc != 0:
                 raise RuntimeError("fetch: " + err)
-            parent = [git(root, "rev-parse", private_ref)]
-            old = git(root, "show", f"{parent[0]}:{path}", check=False)
+            parent = [git(g, "rev-parse", private_ref)]
+            old = git(g, "show", f"{parent[0]}:{path}", check=False)
             rows = {r["message_id"]: r for r in csv.DictReader(io.StringIO(old)) if r.get("message_id")}
         got = extra_rows if extra_rows is not None else log_rows(sid, tpath, os.path.basename(root))
         if extra_rows is None and not got and has_replies(tpath):
@@ -675,15 +680,15 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None):
         rows.update(got)
         if not rows:
             return "nothing to log"
-        extra = {**cost_files(root, parent, sid), **(step_files(root, sid, tpath) if tpath else {})} if costs else {}
-        tree = write_tree(root, parent, {path: to_csv(rows), **extra})
-        if parent and git(root, "rev-parse", parent[0] + "^{tree}") == tree:
+        extra = {**cost_files(g, parent, sid), **(step_files(root, sid, tpath) if tpath else {})} if costs else {}
+        tree = write_tree(g, parent, {path: to_csv(rows), **extra})
+        if parent and git(g, "rev-parse", parent[0] + "^{tree}") == tree:
             return "up to date"
         args = sum((["-p", p] for p in parent), [])
-        commit = git(root, "commit-tree", tree, *args, "-m", f"token log: session {sid}")
-        rc, out, err = git_net(root, "push", "-q", remote, f"{commit}:refs/heads/{ref}")
+        commit = git(g, "commit-tree", tree, *args, "-m", f"token log: session {sid}")
+        rc, out, err = git_net(g, "push", "-q", remote, f"{commit}:refs/heads/{ref}")
         if rc == 0:
-            git(root, "update-ref", private_ref, commit)
+            git(g, "update-ref", private_ref, commit)
             return f"pushed {commit[:7]} ({len(rows)} rows)" + ("" if remote == "origin" else " to the private log repo")
         err = err or out
         if attempt == 2 or not any(x in err for x in RACE):  # only a race with another push is tried at once
