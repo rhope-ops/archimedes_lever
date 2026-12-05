@@ -102,3 +102,11 @@ Ion's line 2 names its constrained paste instead.
 | Default: Agents, Delegation, Unattended work | delegate skill (loads when an agent delegates) |
 | Default: Work claim | deleted; risk: Claude and Gemini can start the same topic (see open item) |
 | Default: Batch delivery, Lean instructions, Caps and audit, Skills | deleted (process detail; D4 deletes their tools) |
+
+## T7. CI minutes cap fallback (new; Lane B)
+
+Problem: on GitHub Free, private repos stop running Actions at the monthly minutes cap, the required check `checks` never reports, and merges block (2026-12-05: the Administrator turned on the admin bypass by hand).
+
+1. Use fewer minutes: docs-only PRs skip the heavy jobs (`paths-ignore`), a new push cancels the older run (`concurrency`), caches stay on.
+2. Fallback: when the Actions run fails to start for billing, `scripts/deliver.py` runs `scripts/check.sh` (full lane) on the PR head and posts the commit status `checks` (success or failure) with the line "local run, Actions minutes cap". The ruleset requires the context `checks` with no app pinned, so this status counts. No bypass needed.
+3. Limit: a local status is self-reported by the agent. It is used only when the Actions run cannot start for billing, and the PR text says so.
