@@ -35,7 +35,7 @@ Timing note: the two full-lane runs (78.3 s and 57.0 s) ran at the same time as 
    - Plan home.
    - Root cause: 21 rules are stated in 2 or more places. The worst: git history in 7 places, fresh review in 7, merge lanes in 6.
 4. **The baselines are stale.** The check baseline is 4.2 s for 14 steps, but the lane now has 51 steps. Every run prints SLOWER warnings, and those warnings are noise. REC: re-record on a quiet box that has xdist.
-5. **pytest-xdist is not installed in this cloud box.** cli_tests falls back to serial: 45 s alone, 78 s under contention, against 10 s with xdist. REC: add it to the environment setup.
+5. **pytest-xdist is not installed in this cloud box.** cli_tests falls back to serial: 45 s alone, 78 s under contention, against 10 s with xdist. The Administrator declined adding it to the cloud setup on 2026-12-04, so the serial fallback is the expected path. No proposal.
 6. **The start read is growing.** It is 4,759 tokens, 87% of the cap, and up 960 tokens since the 2026-11-13 trim. AGENTS.md has 36 bullets against a guide of 28. About 14 rules are enforced by a check and could become pointers. About 8 are procedures that could move to skills. These are proposals only (rule text).
 7. **The debt register has no owners.** Of 35 `*-debt.md` files, 0 name an owner or a review date. 8 items are still open. Examples: `readme-scripts:` lines in 3 fleet repos, and the `claimed:*` labels.
 8. **CI duplication.** bandit and gitleaks run in both check.sh and security.yml. This is on purpose, for local/CI parity. The ruff pin is hand-copied in 5 places. REC: a drift test of the pins against `toolchain.json`.
@@ -51,7 +51,7 @@ Timing note: the two full-lane runs (78.3 s and 57.0 s) ran at the same time as 
 ## Open questions (with REC)
 
 1. Precedence fix (finding 2) and the 8 tension fixes (finding 3) as one rule-text PR, with the exact text shown for your approval. **REC: yes.**
-2. Install pytest-xdist in the cloud environment setup, then re-record the baselines. **REC: yes.**
+2. Re-record the check baseline so it covers all 51 steps, on a quiet box. **REC: yes.** (pytest-xdist in the cloud setup was declined on 2026-12-04; not re-proposed.)
 3. Add owner and review date to the debt template. **REC: yes.**
 4. Private-repo CI guards after GitHub Pro. **REC: decide when the first private repo wants Actions.**
 
