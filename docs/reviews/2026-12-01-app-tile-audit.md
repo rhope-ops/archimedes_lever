@@ -194,4 +194,4 @@ Steps:
 ## Kit guard (kit 23.0.0)
 
 The Administrator chose "Tile map + check" (dialog, 2026-12-01). Fleet debt and fix plan (Kanon's legacy 90161Z-app-dark/light files are not a kit mark, so the check leaves them as they are):
-[2026-12-01-app-tile-debt.md](2026-12-01-app-tile-debt.md).
+[2026-12-01-app-tile-debt.md](archive-index.md#2026-12-01-app-tile-debt-md).
