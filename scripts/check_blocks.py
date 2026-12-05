@@ -6,7 +6,7 @@ content-check hook does not match (KIT-01), and a hook that blocks or says nothi
 
 One home for each list: .claude/settings.json holds a copy of DENY because Claude Code reads only that file, and
 `--settings` (run by scripts/check.sh) fails when a rule is missing there. scripts/sync_baseline.py reads DENY for a
-project's settings. The placeholder pattern serves first_use_check.py, session_checkin.sh, check.sh, bootstrap.sh
+project's settings. The placeholder pattern serves first_use_check.py, session_checkin.sh, check.sh
 and sync_baseline.py.
 
 Usage:
@@ -65,7 +65,7 @@ OUTBOUND = [
 CONTENT_HOOK = "check.sh --hook"  # the command of the content-check hook entry
 PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}")
 # Kit tools and docs that name placeholders on purpose (they fill or explain them).
-PLACEHOLDER_TOOLS = {"scripts/bootstrap.sh", "scripts/session_checkin.sh", "scripts/sync_baseline.py",
+PLACEHOLDER_TOOLS = {"scripts/session_checkin.sh", "scripts/sync_baseline.py",
                      "scripts/first_use_check.py", "scripts/drift.py", "scripts/check.sh", "scripts/check_blocks.py",
                      "README.md", "docs/KIT_HANDOFF.md"}
 

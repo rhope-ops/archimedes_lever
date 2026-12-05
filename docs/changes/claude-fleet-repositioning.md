@@ -1,0 +1,3 @@
+MINOR
+The kit is the Administrator's fleet repo, not a starter kit or a template (the Administrator, 2026-12-04). README.md, PREFERENCES.md and docs/FILES.md say so. `scripts/bootstrap.sh`, `scripts/bootstrap_cli_test.py`, `docs/templates/DECISIONS.md` and `docs/WORKING_WITH_AGENTS.md` are removed (the last one has an archive-index row). `docs/FIRST_USE.md` keeps only step 4 (the name denylist). `scripts/first_use_check.py`: the KIT line says the repo sets up no new project, and the FIRST USE line no longer names bootstrap.
+A project must: nothing; the next sync brings the new `scripts/first_use_check.py`. A fleet repo that keeps an old docs/FIRST_USE.md may delete its steps 1 to 3 by hand.

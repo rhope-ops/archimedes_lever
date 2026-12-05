@@ -252,7 +252,7 @@ printf '%s\n' 'print("fake drift self-test")' > "$t/r/scripts/drift.py"
 g add -A && g commit -qm "drift" && g update-ref refs/remotes/origin/main HEAD
 mkdir -p "$t/r/docs/reviews"; printf '# Review\n' > "$t/r/docs/reviews/r.md"
 out="$(c)"
-ok "a kit-only doc that bootstrap deletes runs no @kit-tree self-test" "$(printf '%s\n' "$out" | grep -c 'drift self-test')" 0
+ok "a kit-only doc runs no @kit-tree self-test" "$(printf '%s\n' "$out" | grep -c 'drift self-test')" 0
 ok "docs-only full lane compares no wall time" "$(grep -c '^check=' "$t/r/.git/compare-args")" 0
 c --record >/dev/null 2>&1; ok "docs-only full lane refuses --record" "$?" 2
 printf '# Note\n' > "$t/r/docs/note.md"

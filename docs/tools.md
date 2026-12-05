@@ -1,6 +1,6 @@
 # Tools: kit script inventory
 
-Kit-only inventory of the kit scripts (rule T1: every tool file this repo owns has a row here, with its candidates). `scripts/bootstrap.sh` removes this file from a new project, as it removes docs/FILES.md; each project keeps its own list. Measured 2026-11-23 ~15:30 America/Chicago on kit main 641023e.
+Kit-only inventory of the kit scripts (rule T1: every tool file this repo owns has a row here, with its candidates). A sync never copies this file to a fleet repo. Measured 2026-11-23 ~15:30 America/Chicago on kit main 641023e.
 Research input, not a decision: each family's verdict (retire / shrink / keep) comes from the trials
 (docs/reviews/2026-11-23-tr-*.md) and the plan.
 
@@ -58,8 +58,6 @@ Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's basel
 
 | File | Job | Lines | Callers | Self-test | Commits 30 d | Lines changed | Sync churn | Candidates |
 |---|---|---|---|---|---|---|---|---|
-| `scripts/bootstrap.sh` | Fill the template placeholders in a new project made from the kit (kit.config.json "kit_repo"). | 138 | check.sh +8 scripts | no | 49 | 337 | 2 | copier, cruft, pre-commit autoupdate / Renovate |
-| `scripts/bootstrap_cli_test.py` | The command line of scripts/bootstrap.sh, tested as a process. | 163 |  +1 scripts | yes | 5 | 179 | 0 | copier, cruft, pre-commit autoupdate / Renovate |
 | `scripts/check_lock.py` | The kit lock of a project: `.check.lock` records which kit version the project was synced from and a SHA-256 o | 237 | check.sh +11 scripts | yes | 6 | 257 | 11 | copier, cruft, pre-commit autoupdate / Renovate |
 | `scripts/check_lock_cli_test.py` | The command line of scripts/check_lock.py, tested as a process. | 108 |  +1 scripts | yes | 2 | 110 | 0 | copier, cruft, pre-commit autoupdate / Renovate |
 | `scripts/sync_test.py` | The command line of scripts/sync_baseline.py and the merges of scripts/sync_merge.py, tested as a process (kit 16.0.0: merged from sync_baseline_cli_test.py and sync_merge_cli_test.py). | 0 | check.sh | yes | 0 | 0 | 0 | copier, cruft, pre-commit autoupdate / Renovate |
@@ -168,6 +166,5 @@ decision; the Administrator decides each retire or shrink. Evidence and method: 
 | CI content step (`.github/workflows/`) | keep; fix for Dependabot | 6 of 6 Dependabot runs failed with no denylist secret (a setup error, not a defect) |
 | settings reader (`check_settings*.py`), kit addresses (`kit_config.py`) | keep | the one reader of `.check` and of kit.config.json (one home) |
 | skill use (`skill_use.py`) | keep until 2026-12-08 | the skill-use audit of P2 (j) reads it; decide at that audit |
-| bootstrap (`bootstrap.sh`) | keep | first use of a new project; no standard tool fills the placeholders and the lock |
 | page measure (`.claude/skills/verify/measure.mjs`) | keep | the verify skill's UI numbers (contrast, targets, scroll) |
 | the audit skill (`.claude/skills/audit/SKILL.md`) | shrink the metrics, keep the procedure | 4 of its metrics are not measured or can be gamed (A4, A8, A9 and T2 in A1); proposals in the report |

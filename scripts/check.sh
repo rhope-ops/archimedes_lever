@@ -166,12 +166,12 @@ secs() { printf '%d.%d' $(($1 / 1000000)) $((($1 % 1000000) / 100000)); }
 # Fast lane: the files that differ from the merge base with the default branch, uncommitted and untracked ones included.
 # Full lane on a branch whose only changes are pure docs/rules markdown files (docs/*.md or .agents/rules/*.md,
 # excluding docs/brand/ and docs/account-skills/): skip unchanged script self-tests unless CHECK_ALL=1.
-# Three self-tests read the whole kit tree (the bootstrap and sync tests copy it; test_role_word_reaches_every_synced_file
+# Three self-tests read the whole kit tree (the sync tests copy it; test_role_word_reaches_every_synced_file
 # reads each file a project keeps): their "@kit-tree" dependency runs them unless each changed doc is kit_doc.
 # A docs-only run records no baselines and compares no wall time.
 changed="*all*"
 docs_only=0 kittree=0
-# kit_doc PATH: true for a kit-only doc that bootstrap.sh deletes (bootstrap_cli_test.py proves the list)
+# kit_doc PATH: true for a kit-only doc that a synced project never gets
 kit_doc() {
   case "$1" in
     docs/reviews/README.md) return 1 ;;
@@ -302,14 +302,14 @@ selftest drift scripts/drift.py @kit-tree scripts/sync_baseline.py scripts/sync_
 selftest pre-push scripts/git-hooks/pre-push -- scripts/git-hooks/pre-push --test
 selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_checkin.sh --test
 [ -f kit.config.json ] && selftest kit_config scripts/kit_config.py kit.config.json -- python3 scripts/kit_config.py --test  # kit only
-# Kit only: the command-line tests of the sync, drift, lock and bootstrap scripts (bootstrap deletes them in a project).
+# Kit only: the command-line tests of the sync, drift and lock scripts (a sync never copies them to a project).
 # With pytest-xdist installed they run in parallel (38 s to 10 s on 4 cores, 2026-12-03); else serially with unittest.
 cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; then
-  python3 -m pytest -q -n auto -p no:cacheprovider sync_test.py bootstrap_cli_test.py check_lock_cli_test.py drift_cli_test.py
+  python3 -m pytest -q -n auto -p no:cacheprovider sync_test.py check_lock_cli_test.py drift_cli_test.py
   else echo "WARN  cli_tests: pytest-xdist missing; running serial unittest fallback (pip install pytest==9.1.1 pytest-xdist==3.8.0)"
-    python3 -m unittest -q sync_test bootstrap_cli_test check_lock_cli_test drift_cli_test; fi); }
+    python3 -m unittest -q sync_test check_lock_cli_test drift_cli_test; fi); }
 [ -f scripts/sync_test.py ] && selftest cli_tests scripts/sync_test.py @kit-tree scripts/*_cli_test.py scripts/sync_baseline.py \
-  scripts/sync_merge.py scripts/drift.py scripts/check_lock.py scripts/bootstrap.sh scripts/check_blocks.py scripts/kit_config.py \
+  scripts/sync_merge.py scripts/drift.py scripts/check_lock.py scripts/check_blocks.py scripts/kit_config.py \
   scripts/build_site.py -- cli_tests
 # This script's own self-test (not inside that self-test: it runs this script in temporary repos): scripts/check_sh_test.sh.
 [ -z "${CHECK_IN_TEST:-}" ] && [ -f scripts/check_sh_test.sh ] && selftest check.sh scripts/check.sh scripts/check_sh_test.sh -- bash scripts/check_sh_test.sh

@@ -336,7 +336,7 @@ if not is_kit and (root / "scripts/check_blocks.py").is_file():
     with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
         rc = check_blocks.main(["--placeholders"])
     if rc != 0:
-        print("warning: template placeholders remain; run scripts/bootstrap.sh")
+        print("warning: template placeholders remain; replace each {{...}} value by hand")
 
 if bc is not None and t0_str.isdigit():
     elapsed = max(0.0, (time.time_ns() - int(t0_str)) / 1e9)
