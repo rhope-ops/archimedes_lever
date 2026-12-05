@@ -795,17 +795,19 @@ def parse_args():
     ap.add_argument("--purpose")
     ap.add_argument("--owner")
     ap.add_argument("--timezone", help="IANA time zone for project log times, for example Europe/Berlin")
-    ap.add_argument("--short-name", help="the first part of each session title, for example RADE (default: the project's "
+    ap.add_argument("--short-name", help="the first part of each session title, for example Anax (default: the project's "
                     "- Short name: line, else the first word of the project name)")
     ap.add_argument("--tier", choices=TIERS, help="kit tier (default: the project's - Tier: line, else full)")
     ap.add_argument("--mode", choices=("vendored", "cached"),
                     help="kit script delivery mode (default: keep existing .check.lock mode)")
+    ap.add_argument("--fleet", action="store_true",
+                    help="sync every sibling fleet repo listed in kit.config.json that is cloned next to the kit")
     ap.add_argument("--set-tier", choices=TIERS, help="apply the tier to this repo in place")
     ap.add_argument("--lock-here", action="store_true", help="write the kit lock for this repo as it is")
     ap.add_argument("--kit-commit", help="with --lock-here: the kit commit these files came from (default: the branch "
                     "kit-main, else unknown)")
     args = ap.parse_args()
-    if not args.baseline:
+    if not args.baseline and not args.fleet:
         ap.error("no --baseline given and no \"kit_url\" in kit.config.json (scripts/kit_config.py)")
     if args.timezone and not valid_timezone(args.timezone):
         die(f"time zone {args.timezone!r} is not a known IANA name (for example UTC, Europe/Berlin)")
@@ -922,13 +924,47 @@ def planned_files(base, root, args):
     return new, tier
 
 
+def run_fleet(kit_root, args):
+    """Run sync_baseline.py across every sibling fleet repo listed in kit.config.json.
+
+    Args:
+        kit_root: path to the local kit repository.
+        args: parsed CLI arguments (--apply and --mode are forwarded).
+    Returns:
+        Exit code 0 if all present repos succeeded, 1 if any failed.
+    """
+    sources = kit_config.value("token_log_sources") or []
+    parent = kit_root.parent
+    failed = []
+    for url in sources:
+        name = url.rstrip("/").rsplit("/", 1)[-1]
+        repo = parent / name
+        if not (repo / ".git").exists():
+            print(f"SKIP  {name}: not cloned at {repo}")
+            continue
+        cmd = [sys.executable, str(kit_root / "scripts/sync_baseline.py"), "--baseline", str(kit_root)]
+        if args.mode:
+            cmd += ["--mode", args.mode]
+        if args.apply:
+            cmd.append("--apply")
+        print(f"=== {name} ===")
+        res = subprocess.run(cmd, cwd=repo, check=False)
+        if res.returncode != 0:
+            failed.append(name)
+    if failed:
+        die(f"fleet sync failed for: {', '.join(failed)}")
+
+
 def main():
-    """Sync the project: show the diff (dry run) or write it (--apply); or apply --set-tier or --lock-here in place."""
+    """Sync the project: show the diff (dry run) or write it (--apply); or apply --set-tier, --lock-here, or --fleet."""
     args = parse_args()
     try:
         root = Path(git("rev-parse", "--show-toplevel"))
     except subprocess.CalledProcessError:
         die("run this inside the project git repo")
+    if args.fleet:
+        run_fleet(root, args)
+        return
     if args.set_tier:
         set_tier(root, args.set_tier)
         return

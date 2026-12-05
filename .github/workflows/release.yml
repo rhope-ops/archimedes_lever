@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v16.0.1)"
+        description: "Release tag (e.g. kit-v1.0.0)"
         required: true
         type: string
 
@@ -35,8 +35,8 @@ jobs:
         run: |
           set -euo pipefail
           kit_ver="$(tr -d '[:space:]' < KIT_VERSION)"
-          expected="v${kit_ver}"
-          if [ "$INPUT_TAG" != "$expected" ]; then
+          expected="kit-v${kit_ver}"
+          if [ "$INPUT_TAG" != "$expected" ] && [ "$INPUT_TAG" != "v${kit_ver}" ]; then
             echo "ERROR: tag '$INPUT_TAG' does not match KIT_VERSION '$expected'"
             exit 1
           fi
@@ -48,7 +48,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, pathlib, re
-          ver = os.environ["INPUT_TAG"].lstrip("v")
+          ver = re.sub(r"^(?:kit-)?v", "", os.environ["INPUT_TAG"])
           text = pathlib.Path("docs/CHANGELOG.md").read_text(encoding="utf-8")
           m = re.search(rf"^\|\s*{re.escape(ver)}\s*\|(.+?)\|(.+?)\|\s*$", text, re.M)
           if not m:

@@ -273,7 +273,7 @@ def short_name_cases(base, results):
         results: the list that gets one bool per case.
     """
     cases = (
-        ("the line wins", sb.header_short_name("- Short name: RADE\n", "Other"), "RADE"),
+        ("the line wins", sb.header_short_name("- Short name: Anax\n", "Other"), "Anax"),
         ("a placeholder falls back to the name", sb.header_short_name("- Short name: {{SHORT_NAME}}\n", "ICF Companion"), "ICF"),
         ("no line: the first word of the name", sb.header_short_name("# x\n", "SEC2 (Security+ Companion)"), "SEC2"),
         ("no line and no name", sb.header_short_name(None, None), None),

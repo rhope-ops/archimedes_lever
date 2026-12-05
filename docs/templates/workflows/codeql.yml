@@ -1,7 +1,12 @@
 name: codeql
-on: [pull_request, workflow_dispatch]
+on:
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+  workflow_dispatch:
 permissions: { contents: read, security-events: write }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   codeql:
-    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-codeql.yml@<KIT_COMMIT>
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-codeql.yml@kit-v1.0.0
