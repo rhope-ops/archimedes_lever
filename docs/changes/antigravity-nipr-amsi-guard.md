@@ -1,0 +1,2 @@
+MINOR
+Strengthen `scripts/nipr_guard.py` with a permanent AMSI static guard (code `NIPR-AMSI`) for app-owned `*.ps1`/`*.psm1`/`*.psd1` sources (not `engine/`, `paste/`, `tests/` or `# >>> rade-ui` blocks): bans `CreateNoWindow`, child `powershell`/`pwsh` `-Command`, `-WindowStyle Hidden` with `-Command`, `BindingFlags` `NonPublic` reflection, `Add-Type -MemberDefinition`/`-TypeDefinition`, `DllImport` (the Rade.Dpi/Rade.Aumid exemption stays only in `engine/`) and `FromBase64String`; adds 32 self-test cases.
