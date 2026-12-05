@@ -1,6 +1,6 @@
 # Fleet standard: exact text for approval
 
-Date: 2026-12-05. Plan: [../reviews/2026-12-05-fleet-standard-merged.md](../reviews/2026-12-05-fleet-standard-merged.md). Status: waiting for the Administrator's approval of the text below (one approval covers all of it).
+Date: 2026-12-05. Plan: [../reviews/2026-12-05-fleet-standard-merged.md](../reviews/2026-12-05-fleet-standard-merged.md). Status: APPROVED T1-T7 by the Administrator, 2026-12-05 12:59 CT.
 
 ## T1. AGENTS.md "Hard rules" (replaces all 13 current hard rules)
 
