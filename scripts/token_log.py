@@ -1411,8 +1411,8 @@ def turn_row(sid, repo, turn, model, in_chars, out_chars, ts=None, agent="antigr
         repo: the repository name.
         turn: integer turn index (1-based).
         model: model identifier (for example "gemini").
-        in_chars: visible input character count.
-        out_chars: visible output character count.
+        in_chars: input character count of the turn (full context of each model call).
+        out_chars: output character count of the turn.
         ts: optional UTC ISO-8601 timestamp string (defaults to now).
         agent: agent label (default "antigravity").
     Returns:
