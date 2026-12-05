@@ -64,7 +64,7 @@ It measures:
                   below it fails unless "cap": true; no baseline: FAIL in the kit, SKIP in a project
     role word     (--rules, T6) kit-synced text in the kit says "the Administrator", not an old role word; FAIL in the kit, no check in a project
     debt record   (--rules --gate, T5, kit) changed rule lines, a check entry point added to scripts/check.sh and a lower
-                  KIT_CAPS cap need a docs/reviews/*-debt.md file with the line "debt-check: <hash>" (the hash as the conflict gate)
+                  KIT_CAPS cap need a docs/reviews/ file with the line "debt-check: <hash>" (the hash as the conflict gate)
     fleet audit   (kit, R3) AUDIT DUE (fleet): kit.config.json "fleet": {"last_audit": "YYYY-MM-DD"} missing, over 14 days old,
                   or older than a v* release tag at HEAD
     archive due   ARCHIVE DUE: the archivable files of docs/reviews/ reach 20 files or 200 KB; the folder's total size
@@ -648,7 +648,7 @@ def conflict_recorded(root, h, label="rule-conflict-check", pattern="*.md"):
         root: the repo root (a Path).
         h: the hash of the changed rule lines (conflict_hash).
         label: the line label; the debt record uses "debt-check".
-        pattern: the file name pattern; the debt record uses "*-debt.md".
+        pattern: the file name pattern; default "*.md" (the debt record uses it too).
 
     Returns:
         True when a record names the hash.
@@ -1096,7 +1096,7 @@ def debt_triggers(root):
 
 def debt_record(root, parts, gate):
     """T5, in the kit: changed rule lines, a check entry point added to scripts/check.sh and a stricter KIT_CAPS cap need a file
-    docs/reviews/*-debt.md with the line "debt-check: <hash>" (what the change fails today in every fleet repo, and its fix plan).
+    in docs/reviews/ with the line "debt-check: <hash>" (what the change fails today in every fleet repo, and its fix plan).
     The hash is the conflict-check hash for rule lines alone; debt_triggers' lines join it. As the conflict record: WARN, or in the
     full lane a problem.
 
@@ -1117,10 +1117,11 @@ def debt_record(root, parts, gate):
         return [], []
     out = [f"  debt check: {x}" for x in extra]
     h = conflict_hash(added + extra, removed)
-    if conflict_recorded(root, h, "debt-check", "*-debt.md"):
+    if conflict_recorded(root, h, "debt-check"):
         return out + [f"  debt check: recorded (debt-check: {h})"], []
     need = (f"no fleet debt list for these changes (T5): list what each changed rule line, new check and stricter cap fails today in "
-            f"every fleet repo, with a fix plan, and record the line \"debt-check: {h}\" in a {REVIEWS}/*-debt.md file")
+            f"every fleet repo, with a fix plan, and record the line \"debt-check: {h}\" in a {REVIEWS}/ file (a change that fails nothing: "
+            f"in its conflict record)")
     return (out, [need]) if gate else (out + [f"WARN  {need} (the full lane fails without it)"], [])
 
 

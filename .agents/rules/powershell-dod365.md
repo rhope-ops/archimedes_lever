@@ -8,13 +8,7 @@ globs:
 
 # PowerShell & DoD365 Code Rules (Antigravity)
 
-- **Runtime target:** Government device scripts target **Windows PowerShell 5.1** using only `PnP.PowerShell 1.12.0`, project modules, built-in .NET Framework / WinRT classes, and allowed COM objects (`Word.Application`, `Outlook.Application`, `WScript.Shell`, `Scripting.Dictionary`).
+- **Runtime target:** AGENTS.md "Gov platform" (Windows PowerShell 5.1, PnP.PowerShell 1.12.0, the allowed COM objects).
 - **Cloud linting:** `/usr/bin/pwsh` 7 + `PSScriptAnalyzer 1.23.0` are preinstalled in the cloud VM; run them for syntax and lint verification and note explicitly what requires Windows PowerShell 5.1 verification.
-- **DEC-NIPR invariants:** Repos with `dod-security: on` or `nipr-safe: on` must pass all 7 `scripts/nipr_guard.py` invariants:
-  - No `-ExecutionPolicy Bypass` / `Unrestricted` or `Unblock-File`.
-  - No inline C# / `csc.exe` (except narrow DPI-awareness and AppUserModelID P/Invoke).
-  - No `%TEMP%` `.ps1` writes, no hardcoded tenant/OneDrive paths.
-  - No `iex` / `[ScriptBlock]::Create` / TLS downgrade.
-  - Reviewer comments required above `-WindowStyle Hidden` / `.lnk` creation.
-  - Bounded timeouts with `UseDefaultCredentials = $false`.
-- **Delivery format:** Scripts for gov devices are delivered as `.txt` files opened by raw link, never as `.ps1` links or runtime downloads.
+- **DEC-NIPR invariants:** AGENTS.md "NIPR code safety" (the 7 invariants; `scripts/nipr_guard.py` enforces them).
+- **Delivery format:** AGENTS.md "Gov platform" (a `.txt` file opened by raw link; no `.ps1` link, no download at run time).
