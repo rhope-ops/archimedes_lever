@@ -3,7 +3,8 @@
 
 Usage:
     python3 scripts/usaf_palette.py            # check: every colour is #RRGGBB, both themes have the same names, every
-                                               # contrast pair meets its minimum in both themes, the CSS is current
+                                               # contrast pair meets its minimum in both themes, the CSS is current,
+                                               # and no app CSS/HTML file imports fulcrum tokens
     python3 scripts/usaf_palette.py --write    # rebuild docs/brand/usaf.css from the JSON, then check
     python3 scripts/usaf_palette.py --test     # self-test; prints USAF TEST PASS
 
@@ -12,8 +13,8 @@ Outputs: "USAF PASS" and exit 0, or one line per finding and exit 1; with --writ
 The values were locked on 2026-11-30 (docs/reviews/2026-11-30-theme-impeccable.md). The PowerShell
 windows read the same names from the Anax engine's engine/ui-tokens.json; this file is the kit's copy for pages.
 Standard library only; the contrast maths is the one in scripts/fulcrum_palette.py (WCAG 2.x).
-Prevents: the app colours drift: a theme misses a name, a value is not a colour, a pair fails its contrast minimum, or the
-CSS is stale against the JSON
+Prevents: the app colours drift: a theme misses a name, a value is not a colour, a pair fails its contrast minimum, the
+CSS is stale against the JSON, or an app CSS/HTML file uses fulcrum tokens (docs/standards/app-ui-standard.md)
 Network: none.
 Writes: docs/brand/usaf.css with --write only (the self-test: temporary files).
 Credentials: none.
@@ -97,8 +98,43 @@ def render_css(tokens):
             + "  color-scheme: dark;\n}\n}\n:root[data-theme=\"dark\"] {\n" + block("dark") + "  color-scheme: dark;\n}\n")
 
 
+_FULCRUM_RE = re.compile(r'fulcrum\.css|--fulcrum-|fulcrum\.json', re.I)
+_SCAN_GLOBS = ["app/**/*.css", "app/**/*.html", "src/**/*.css", "src/**/*.html", "*.css", "*.html"]
+_EXCLUDE_PREFIXES = ("docs/brand/fulcrum", "docs/previews/")
+
+
+def app_fulcrum_findings(root):
+    """Return findings for app CSS/HTML files that import or reference fulcrum tokens (docs/standards/app-ui-standard.md §1).
+
+    Args:
+        root: the repo root (a Path).
+
+    Returns:
+        One text line per problem.
+    """
+    out, seen = [], set()
+    for pattern in _SCAN_GLOBS:
+        for path in sorted(root.glob(pattern)):
+            rel = str(path.relative_to(root))
+            if rel in seen:
+                continue
+            seen.add(rel)
+            if any(rel.startswith(p) for p in _EXCLUDE_PREFIXES):
+                continue
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            for i, line in enumerate(text.splitlines(), 1):
+                if _FULCRUM_RE.search(line):
+                    out.append("%s:%d: fulcrum reference in app file (use USAF 1.3.0 tokens; "
+                               "docs/standards/app-ui-standard.md): %s" % (rel, i, line.strip()[:80]))
+                    break
+    return out
+
+
 def run(root, write):
-    """Check the token file (and rebuild the CSS first with write); return the exit code.
+    """Check the token file (and rebuild the CSS first with write); also check app files for fulcrum references; return the exit code.
 
     Args:
         root: the repo root that holds docs/brand/.
@@ -114,6 +150,7 @@ def run(root, write):
         css.write_text(render_css(tokens), encoding="utf-8")
     if not problems and (not css.is_file() or css.read_text(encoding="utf-8") != render_css(tokens)):
         problems.append("%s is stale: run python3 scripts/usaf_palette.py --write" % OUTPUT)
+    problems.extend(app_fulcrum_findings(root))
     for line in problems:
         print("USAF FAIL " + line)
     if not problems:
@@ -155,6 +192,20 @@ def self_test():
             css.write("/* hand edit */\n")
         checks.append(("a stale css fails", run(d, write=False) == 1))
         checks.append(("this repo's css is current", run(ROOT, write=False) == 0))
+        # app_fulcrum_findings: catch fulcrum in app files, allow USAF tokens, skip excluded paths
+        (d / "app").mkdir()
+        (d / "app/bad.css").write_text("body { color: var(--fulcrum-primary); }\n", encoding="utf-8")
+        checks.append(("fulcrum in app css is caught", len(app_fulcrum_findings(d)) > 0))
+        (d / "app/bad.css").write_text("body { color: var(--usaf-ink); }\n", encoding="utf-8")
+        checks.append(("clean usaf css passes", app_fulcrum_findings(d) == []))
+        (d / "docs/brand/fulcrum.css").write_text(":root { --fulcrum-primary: #000; }\n", encoding="utf-8")
+        checks.append(("docs/brand/fulcrum.css is excluded", app_fulcrum_findings(d) == []))
+        (d / "docs/previews").mkdir()
+        (d / "docs/previews/preview.html").write_text("<link rel='stylesheet' href='fulcrum.css'>\n", encoding="utf-8")
+        checks.append(("docs/previews/ is excluded", app_fulcrum_findings(d) == []))
+        (d / "app/bad.html").write_text("<link rel='stylesheet' href='fulcrum.css'>\n", encoding="utf-8")
+        checks.append(("fulcrum import in app html is caught", len(app_fulcrum_findings(d)) > 0))
+        (d / "app/bad.html").unlink()
     failed = [name for name, ok in checks if not ok]
     print("USAF TEST %s" % ("PASS" if not failed else "FAIL: " + ", ".join(failed)))
     return 0 if not failed else 1

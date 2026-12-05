@@ -38,6 +38,8 @@ Use invented test data only. Screenshots and scratch files go in a temp folder, 
 
 ## 5. A visual or UI change: measure, do not judge by eye
 
+For Rhope-Ops app UI: also check compliance with `docs/standards/app-ui-standard.md` (tokens, buttons, tutorial, dead clicks, WebBridge, uninstall guard, naming).
+
 ```bash
 node .claude/skills/verify/measure.mjs <url-or-html-file> [out-dir]
 ```

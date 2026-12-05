@@ -131,6 +131,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/brand/usaf.css",
     "docs/brand/usaf.json",
     "docs/code-standard.md",
+    "docs/standards/app-ui-standard.md",
     "ruff.toml",
     "scripts/ag_setup.sh",
     "scripts/bloat_check.py",
