@@ -26,8 +26,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install hash-pinned bandit
-        run: pip install --require-hashes -r requirements.txt && pip check
+      - name: Install hash-pinned bandit (bandit==1.9.4 when there is no requirements.txt)
+        run: |
+          if [ -f requirements.txt ]; then pip install -q --require-hashes -r requirements.txt && pip check
+          else pip install -q bandit==1.9.4; fi
       - name: Kit package (package mode only; else it prints "not used"), so bandit also scans the package scripts
         run: if [ -f .check.lock ]; then bash scripts/check.sh --kit-install; fi
       - name: Scan scripts (medium severity and higher)
