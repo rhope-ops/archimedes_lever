@@ -1,0 +1,152 @@
+/* Rhope Fleet Shell v2.1 — Cross-Functional UI Contract (2026-12-04).
+   Source tokens: docs/brand/usaf.json v1.3.0 + USAF Gold (#FFCD00 bar, #FFD95A chip).
+   Fixed geometry: 208 px sticky rail (static top bar <=860 px), 36x36 top-right X End Session,
+   1360 px max content width, 36/32 px buttons (4 roles), 999 px count pills vs 4 px status chips,
+   uniform KPI cards, 32/40 px tables, 440/560/760 px modals, bottom-right Navy+Gold toasts. */
+
+:root {
+  --band: #0B2545; --band-bg: #0B2545; --band-ink: #FFFFFF; --band-fg: #FFFFFF;
+  --band-muted: #B9C7D8; --band-mist: #B9C7D8; --band-edge: #1E3A5F; --band-hair: rgba(255,255,255,0.14);
+  --page: #F2F5F9; --paper: #F2F5F9; --white: #FFFFFF; --sheet: #FFFFFF; --card: #FFFFFF; --raised: #F2F5F9;
+  --face: #FFFFFF; --face-ink: #14243B; --ink: #14243B; --fg: #14243B; --muted: #556275; --mut: #556275;
+  --blue: #00539F; --accent: #00539F; --on-blue: #FFFFFF; --blue-ink: #FFFFFF; --on-acc: #FFFFFF;
+  --focus: #00308F; --line: #DCE3EC; --rule: #DCE3EC; --hair: #E3E9F1; --edge: #7B8899; --ctl: #7B8899;
+  --off: #F1F4F8; --off-ink: #5C6878; --tint: #DCF1F2; --hl: #EAF1FA; --track: #DCE3EC;
+  --green: #1E7344; --good: #1E7344; --ok-fg: #1E7344;
+  --amber: #9A5B00; --warn-fg: #9A5B00;
+  --gold: #FFCD00; --gold-bar: #FFCD00; --chip: #FFD95A; --chip-bg: #FFD95A; --on-yellow: #0B2545;
+  --red: #B0241C; --bad: #B0241C; --err-fg: #B0241C;
+  --info: #0B4F5C; --scholar: #0B4F5C;
+}
+
+:root[data-theme="dark"], [data-theme="dark"] {
+  --band: #08101C; --band-bg: #08101C; --band-ink: #E6ECF4; --band-fg: #E6ECF4;
+  --band-muted: #A3B1C3; --band-mist: #A3B1C3; --band-edge: #24344F; --band-hair: rgba(255,255,255,0.12);
+  --page: #0B1220; --paper: #0B1220; --white: #111B2B; --sheet: #111B2B; --card: #111B2B; --raised: #0B1220;
+  --face: #1A2740; --face-ink: #E6ECF4; --ink: #E6ECF4; --fg: #E6ECF4; --muted: #A3B1C3; --mut: #A3B1C3;
+  --blue: #86ADF2; --accent: #86ADF2; --on-blue: #0A1424; --blue-ink: #0A1424; --on-acc: #0A1424;
+  --focus: #C9DCFF; --line: #24344F; --rule: #24344F; --hair: #24344F; --edge: #71839D; --ctl: #71839D;
+  --off: #0E1727; --off-ink: #8E9CB0; --tint: #123338; --hl: #17294A; --track: #24344F;
+  --green: #63D394; --good: #63D394; --ok-fg: #63D394;
+  --amber: #F5A65B; --warn-fg: #F5A65B;
+  --gold: #FFCD00; --gold-bar: #FFCD00; --chip: #FFD95A; --chip-bg: #FFD95A; --on-yellow: #0A1424;
+  --red: #FF8E85; --bad: #FF8E85; --err-fg: #FF8E85;
+  --info: #A6E8EC; --scholar: #A6E8EC;
+}
+
+html, body { background: var(--page); color: var(--ink); font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 14px; overflow-x: hidden; }
+.main { max-width: 1360px; padding: 16px 64px 24px 24px; gap: 16px; min-width: 0; }
+.card { background: var(--white); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; overflow-x: auto; }
+.sec-h { margin: 0 0 8px; font-size: 16px; font-weight: 700; line-height: 1.3; }
+.page-hdr { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 4px; }
+.page-hdr h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.25; color: var(--ink); }
+.page-hdr p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+
+/* Discreet top-right End Session X button */
+.end-session-btn {
+  position: fixed; top: 12px; right: 16px; z-index: 45;
+  width: 36px; height: 36px; border-radius: 4px; border: 1px solid var(--line);
+  background: var(--white); color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.end-session-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.end-session-btn:hover { background: var(--off); color: var(--red); border-color: var(--red); }
+.end-session-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.session-ended-veil {
+  position: fixed; inset: 0; z-index: 100; background: rgba(8,16,28,0.78);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.session-ended-card {
+  background: var(--white); color: var(--ink); border: 1px solid var(--line); border-top: 3px solid var(--gold);
+  border-radius: 8px; padding: 24px; width: 420px; max-width: 94vw; text-align: center;
+}
+
+/* Side rail (desktop 208 px sticky; static top bar <=860 px) */
+.rail { width: 208px; flex: 0 0 208px; display: flex; flex-direction: column; background: var(--band); color: var(--band-ink); padding: 16px 12px; gap: 16px; position: sticky; top: 0; height: 100vh; }
+.rail-brand { display: flex; align-items: center; gap: 12px; padding: 4px 4px 12px; border-bottom: 1px solid var(--band-hair); position: relative; }
+.rail-brand::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--gold); border-radius: 2px; }
+.rail-brand h1 { font-size: 18px; font-weight: 700; color: var(--band-ink); margin: 0; }
+.rail-nav { display: flex; flex-direction: column; flex: 1; gap: 8px; }
+.rail-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 40px; padding: 0 12px; border-radius: 4px; border: 2px solid transparent; background: transparent; font-size: 14px; font-weight: 600; color: var(--band-ink); cursor: pointer; text-align: left; }
+.rail-btn:hover { background: rgba(255,255,255,0.10); border-color: transparent; }
+.rail-btn.active { background: var(--face); color: var(--face-ink); border-color: var(--ink); font-weight: 700; }
+.rail-btn .badge, .rail-btn .pill-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.16); color: var(--band-ink); }
+.rail-btn.active .badge, .rail-btn.active .pill-badge { background: var(--off); color: var(--face-ink); }
+.rail-icon-bar { display: flex; gap: 8px; }
+.rail-icon-btn { width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; border: 2px solid transparent; background: rgba(255,255,255,0.08); color: var(--band-ink); cursor: pointer; }
+.rail-icon-btn:hover { background: rgba(255,255,255,0.18); border-color: transparent; }
+.rail-icon-btn.active { background: var(--face); color: var(--face-ink); border-color: var(--ink); }
+.rail-status { font-size: 11px; color: var(--band-muted); text-align: center; }
+
+@media (max-width: 860px) {
+  .shell { flex-direction: column; }
+  .rail { width: 100%; position: static; height: auto; flex: none; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 56px 10px 12px; border-right: 0; border-bottom: 1px solid var(--band-hair); }
+  .rail-brand { border-bottom: 0; padding: 0 8px 0 0; }
+  .rail-brand::after { display: none; }
+  .rail-nav { flex-direction: row; flex-wrap: wrap; flex: 1; gap: 6px; }
+  .rail-btn { width: auto; height: 36px; }
+  .rail-footer { border-top: 0; padding-top: 0; margin-top: 0; flex-direction: row; align-items: center; }
+  .rail-status { display: none; }
+  .main { padding: 16px; max-width: 100%; }
+}
+
+/* Buttons: 2 sizes (36/32 px), 4 roles */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 4px; border: 1px solid var(--edge); background: var(--white); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; }
+.btn:hover { background: var(--off); border-color: var(--ink); }
+.btn-pri { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
+.btn-pri:hover { filter: brightness(0.92); background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+.btn-danger { background: var(--white); color: var(--red); border-color: var(--red); }
+.btn-danger:hover { background: var(--off); border-color: var(--red); }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--ink); }
+.btn-ghost:hover { background: var(--off); border-color: transparent; }
+.btn-sm { height: 32px; padding: 0 12px; font-size: 13px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Inputs & Selects */
+.inp, select { height: 36px; padding: 0 10px; border-radius: 4px; border: 1px solid var(--edge); background: var(--white); color: var(--ink); font-size: 14px; max-width: 100%; }
+
+/* Strict separation: Pills (999 px counts) vs Chips (4 px status) */
+.chip, .pill-badge.ok, .pill-badge.warn, .pill-badge.err, .main .pill-badge.neu {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; border: 1px solid var(--edge); box-shadow: none; background: var(--white); color: var(--ink);
+}
+.chip-ok, .pill-badge.ok { color: var(--green); border-color: var(--green); }
+.chip-warn, .pill-badge.warn { color: var(--amber); border-color: var(--amber); }
+.chip-gold { background: var(--chip); color: var(--on-yellow); border-color: #D9A900; }
+.chip-err, .pill-badge.err { color: var(--red); border-color: var(--red); }
+.chip-info { background: var(--tint); color: var(--info); border-color: var(--info); }
+
+/* KPI Cards */
+.kpi-grid, .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .kpi-grid, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpi { background: var(--white); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+.kpi-val, .kpi-v { font-size: 28px; font-weight: 700; line-height: 1.15; color: var(--ink); margin: 4px 0 2px; }
+.kpi-lbl { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th { height: 32px; padding: 0 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+tbody tr { height: 40px; border-bottom: 1px solid var(--line); }
+tbody tr:hover { background: var(--off); }
+tbody td { padding: 6px 10px; vertical-align: middle; }
+
+/* Modals & Toasts */
+.modal { background: var(--white); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 20px; max-width: 94vw; max-height: 88vh; }
+.toast { position: fixed; right: 24px; bottom: 24px; background: var(--band); color: var(--band-ink); border-left: 3px solid var(--gold); padding: 10px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,0.28); z-index: 60; }
+
+/* USAF Gold banner shown only when a bridge-backed app is opened directly via file:// */
+.offline-banner {
+  background: var(--chip); color: var(--on-yellow); border: 1px solid #D9A900; border-radius: 6px;
+  padding: 10px 14px; font-size: 13px; font-weight: 600; display: flex; align-items: center;
+  justify-content: space-between; gap: 12px; margin-bottom: 4px;
+}
+.offline-banner button {
+  background: transparent; border: 1px solid var(--on-yellow); color: var(--on-yellow);
+  border-radius: 4px; padding: 2px 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .end-session-btn { border-color: CanvasText; color: CanvasText; }
+  .rail-btn.active { border-color: CanvasText; }
+  .offline-banner { background: Canvas; color: CanvasText; border-color: CanvasText; }
+}
