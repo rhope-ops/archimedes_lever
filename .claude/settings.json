@@ -154,6 +154,16 @@
             "timeout": 180
           }
         ]
+      },
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/session_checkin.sh; [ -f \"$f\" ] || { echo \"session check-in: scripts/session_checkin.sh is missing, so it did not run (cached mode: run scripts/check.sh --kit-install, then bash scripts/session_checkin.sh)\"; exit 0; }; cd \"$CLAUDE_PROJECT_DIR\" && bash \"$f\"",
+            "timeout": 60
+          }
+        ]
       }
     ]
   },
