@@ -95,7 +95,6 @@ if [ -n "${CHECK_SHARD:-}" ]; then
   else
     echo "usage: CHECK_SHARD=i/n with 1 <= i <= n (got: $CHECK_SHARD)" >&2; exit 2
   fi
-  [ "$record" = 1 ] && { echo "usage: --record needs every step: unset CHECK_SHARD" >&2; exit 2; }
 fi
 unset CHECK_SHARD  # a self-test that runs this script in a temporary repo runs every step there
 
