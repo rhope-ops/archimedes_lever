@@ -23,7 +23,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -846,24 +845,21 @@ def check_lines(cs, root, g):
         assert now == {'long.sh': 256, 'blk2.py': 256}, \
             'a non-Python file, and a .py with a generated block, fail on hand-written lines: %s' % now
         cs.LINTERS = False
+        cs._NO_RUFF.clear()
         now = cs.measure(config)['violations']['line']
-        assert now == {'long.py': 256, 'long.sh': 256, 'blk2.py': 256}, \
-            'without ruff a long .py line is measured here: %s' % now
-        ok = [('x = "%s"  # noqa: E501' % ('a b ' * 70), True), ('x = "%s"  # noqa: F401' % ('a b ' * 70), False),
-              ('# see https://x.org/' + 'a' * 240, True), ('# ' + 'word ' * 45 + 'https://x.org/' + 'a' * 30, False),
-              ('#' + 'a' * 250, True), ('x = "%s"' % ('a b ' * 85), False),
-              ('x = "%s"  # type: ignore' % ('a b ' * 48), True), ('x = "%s"  # NOQA' % ('a b ' * 70), True),
-              ('x = "%s"  # type: ignore  # noqa: F401' % ('a b ' * 48), True)]
-        for line, want in ok:
-            assert cs.ruff_ok(line, 200) == want, 'ruff_ok(%r...) should be %s' % (line[:30], want)
-        start = time.monotonic()
-        cs.ruff_ok('x = 1  ' + '# type: a ' * 1000 + '# end', 200)
-        assert time.monotonic() - start < 10, 'ruff_ok is slow on a run of pragma comments'
-        start = time.monotonic()
-        cs.longest_line(('x = """\n' + 'a b\n' * 20000 + '"""  # ' + 'x' * 20000 + ' noqa').split('\n'), [], 40)
-        assert time.monotonic() - start < 10, 'longest_line is slow on a long multi-line string with a long noqa comment'
-        for text, want in RUFF_CASES:
-            assert (cs.longest_line(text.split('\n'), [], 40) > 40) == want, 'longest_line(%r...) over the cap: %s' % (text[:20], want)
+        assert now == {'long.sh': 256, 'blk2.py': 256}, \
+            'without ruff a long .py line is not measured here (SKIP, ruff checks it in scripts/check.sh): %s' % now
+        assert cs._NO_RUFF, 'without ruff the skipped Python line length is announced (SKIP), not passed in silence'
+        if shutil.which('ruff'):
+            for text, want in RUFF_CASES:   # the real E501 of ruff, at the flags that scripts/check.sh gives it
+                done = subprocess.run(['ruff', 'check', '--isolated', '--select', 'E501', '--line-length', '40', '--no-cache',
+                                       '--output-format', 'concise', '--stdin-filename', 'x.py', '-'],
+                                      input=text, capture_output=True, text=True, check=False)
+                assert done.returncode in (0, 1), 'ruff error (%d): %s' % (done.returncode, done.stderr)
+                assert (done.returncode == 1) == want, 'ruff E501 at 40 for %r...: over the cap should be %s: %s' % (
+                    text[:20], want, done.stdout)
+        else:
+            print('SKIP  ruff E501 cases: ruff is not installed')
     finally:
         cs.LINTERS = linters
     off = dict(config, caps={k: v for k, v in caps.items() if k != 'max_line_chars'})

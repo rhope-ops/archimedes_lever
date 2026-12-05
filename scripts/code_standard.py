@@ -73,15 +73,12 @@ import ast
 import fnmatch
 import hashlib
 import importlib.util
-import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-import tokenize
-import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -124,13 +121,6 @@ RULE = {'header': ('C1 no header comment', None), 'comment': ('C2 function witho
         'docs': ('C2 full: function without full docs (--report names the missing parts)', None)}
 
 # Strict-gate constants (formerly code_standard_strict.py): active when `code-strict-gate: on` and no project gate exists.
-PRAGMA = re.compile(r'\s*(?:#\s*(?:noqa|type:|pylint:|pyright:|mypy:|nosec|isort:|ruff:|fmt:)[^#]*)+$', re.I)
-PRAGMA_START = re.compile(r'#\s*(?:(?i:noqa)|type:|pyright:|pylint:|nosec|isort:|ruff:|flake8:)')
-NOQA = re.compile(r'#\s*noqa(?::[^#]*\bE501\b|(?![:\w]))', re.I)
-FILE_NOQA = re.compile(r'#\s*(?:ruff|flake8)\s*:\s*(?i:noqa)(?::[^#]*\bE501\b|(?![:\w]))')
-SPDX = re.compile(r'\s*#\s+SPDX-(?:License-Identifier|FileCopyrightText):\s')
-ZERO_WIDTH = ('Mn', 'Me', 'Cf', 'Cc')   # unicode categories ruff counts as width 0 (combining marks, joiners, controls)
-ZERO_CODES = (range(0x1160, 0x1200), range(0xD7B0, 0xD800), (0x3164, 0x302E, 0x302F, 0x16FF0, 0x16FF1))
 NOT_OWNER = ('scripts/', '.py', 'agent', 'delegation')
 ROW_CELLS = 4              # a DECISIONS row: date, decision, by, last (exactly: a spare cell would move the By cell)
 SAFETY_LABEL = 'C1 safety: header without the Network:, Writes: and Credentials: lines, each with a value'
@@ -670,112 +660,17 @@ def safety_ok(head):
     return all(any(re.match(r'^[\s#/*]*' + re.escape(x) + r'\s*\S', line) for line in lines) for x in SAFETY_LABELS)
 
 
-def longest_line(lines, skip, cap=0):
-    """Return the width of the longest line outside the generated blocks; for a Python file, as ruff's E501 counts it.
+def longest_line(lines, skip):
+    """Return the length in characters of the longest line outside the generated blocks (non-Python files).
 
     Args:
         lines: the lines of the file.
         skip: the (first, last) line numbers of the generated blocks (1-based).
-        cap: 0 for a non-Python file (the length in characters); else the cap: the width as ruff counts it, and a
-            line that ruff's E501 also lets pass does not count (ruff_ok).
 
     Returns:
-        The width of the longest counted line, 0 for none.
+        The length of the longest counted line, 0 for none.
     """
-    info = python_comments(lines) if cap else None
-    if info and info[2]:
-        return 0   # a file-level ruff or flake8 noqa directive, blanket or for E501
-    keep, seen = [], {}
-    for i, x in enumerate(lines, 1):
-        x = x.rstrip('\r')
-        if any(a <= i <= b for a, b in skip):
-            continue
-        if not cap:
-            keep.append(len(x))
-        elif info is None:
-            keep += [] if ruff_ok(x, cap) else [width(x)]
-        else:
-            cols, owner = info[0], info[1].get(i, i)   # the noqa of a multi-line string or continuation: on its end line
-            if owner not in seen:   # each end line's comment is read once (no N lines x L comment work)
-                seen[owner] = '# noqa' if owner in cols and NOQA.search(lines[owner - 1], cols[owner]) else ''
-            keep += [] if ruff_ok(x, cap, cols.get(i, -1), seen[owner]) else [width(x)]
-    return max(keep or [0])
-
-
-def python_comments(lines):
-    """Read the comments of a Python text with tokenize, so that `# noqa` in a string is no comment, as for ruff.
-
-    Args:
-        lines: the lines of the file.
-
-    Returns:
-        ({line: column of its comment}, {line: the line whose comment can hold its noqa}, True for a file-level noqa),
-        or None when the text does not tokenize (then each line is read whole). A multi-line string and a backslash
-        continuation take the noqa of the line where they end, as in ruff.
-    """
-    try:
-        tokens = list(tokenize.generate_tokens(io.StringIO('\n'.join(lines)).readline))
-    except (tokenize.TokenError, SyntaxError):
-        return None
-    cols = {t.start[0]: t.start[1] for t in tokens if t.type == tokenize.COMMENT}
-    owner = {r: t.end[0] for t in tokens if t.end[0] > t.start[0] and t.type != tokenize.COMMENT
-             for r in range(t.start[0], t.end[0])}
-    for i in range(len(lines) - 1, 0, -1):   # a backslash at the end of a code line joins it to the next line
-        if i not in owner and i not in cols and lines[i - 1].rstrip('\r').endswith('\\'):
-            owner[i] = owner.get(i + 1, i + 1)
-    for r in sorted(owner, reverse=True):   # chains: a string that ends on a line where another one or a continuation starts
-        owner[r] = owner.get(owner[r], owner[r])
-    whole = any(FILE_NOQA.search(lines[r - 1], c) and not lines[r - 1][:c].strip() for r, c in cols.items())
-    return cols, owner, whole
-
-
-def width(text):
-    """The width of a line as ruff counts it: a wide or full-width character counts 2, a combining mark, joiner or
-    control character 0, Hangul vowel and final jamo 0, and a tab adds the step to the next tab stop of 4 (ruff's default
-    indent-width) of a column that counts characters.
-
-    Args:
-        text: the line, without its line end.
-
-    Returns:
-        The width in columns.
-    """
-    n = col = 0   # ruff: the column counts characters and goes to the next tab stop at a tab; the width adds that step
-    for ch in text:
-        if ch == '\t':
-            n, col = n + 4 - col % 4, col + 4 - col % 4
-        else:
-            n += 0 if unicodedata.category(ch) in ZERO_WIDTH or any(ord(ch) in z for z in ZERO_CODES) else (
-                2 if unicodedata.east_asian_width(ch) in 'WF' else 1)
-            col += 1
-    return n
-
-
-def ruff_ok(line, cap, comment=None, noqa=None):
-    """True for a long Python line that ruff's E501 lets pass: a `# noqa` for all codes or for E501 (any case); a line
-    that is long only by a comment that starts with one of ruff's pragmas (`# noqa: ...`, `# type:`, `# pylint:`,
-    `# nosec` and the like); a `# SPDX-` comment line; one word with no space; or a last word that holds :// and starts
-    at or before the cap (the line ends with a URL).
-
-    Args:
-        line: the line, without its line end.
-        cap: the line cap.
-        comment: the column of the line's real comment (python_comments), -1 for none; None reads the whole line,
-            with a trailing run of pragma comments as the pragma.
-        noqa: the comment that can hold the line's noqa (the end line of a multi-line string or a continuation);
-            None: the line's own comment.
-
-    Returns:
-        True when ruff's E501 does not fail the line.
-    """
-    tail = line if comment is None else line[comment:] if comment >= 0 else ''
-    if NOQA.search(tail if noqa is None else noqa) or SPDX.match(line):
-        return True
-    body = PRAGMA.sub('', line) if comment is None else line[:comment].rstrip() if PRAGMA_START.match(tail) else line
-    if width(body) <= cap:
-        return True
-    words = body.split()
-    return len(words) <= 1 or ('://' in words[-1] and width(body) - width(words[-1]) <= cap)
+    return max([len(x.rstrip('\r')) for i, x in enumerate(lines, 1) if not any(a <= i <= b for a, b in skip)] or [0])
 
 
 def owner_role_in(text):
@@ -875,6 +770,16 @@ def at_ref(root, ref, path):
     return out.stdout.decode('utf-8', 'replace') if out.returncode == 0 else ''
 
 
+_NO_RUFF = []
+
+
+def note_no_ruff():
+    """Print one SKIP line (not a silent pass) when ruff is missing and a Python file's line length goes unmeasured."""
+    if not _NO_RUFF:
+        _NO_RUFF.append(1)
+        print('SKIP  line length of Python files: ruff is not installed (it checks E501 with --line-length <cap>)', file=sys.stderr)
+
+
 class StrictGate:
     """Built-in strict code-standard rules (`code-strict-gate: on` in `.check`)."""
 
@@ -884,13 +789,27 @@ class StrictGate:
 
     @staticmethod
     def file_rules(v, p, lines, head, config, skip):
-        """Write strict C1 safety and line-length violations into `v`."""
+        """Write strict C1 safety and line-length violations into `v`.
+
+        Args:
+            v: the violations, by rule and file.
+            p: the file path.
+            lines: the lines of the file.
+            head: the header text of the file.
+            config: the code-standard settings.
+            skip: the (first, last) line numbers of the generated blocks.
+        """
         if config.get('c1_safety') and not safety_ok(head):
             v['safety'][p] = 1
         cap = config['caps'].get('max_line_chars')
-        py = p.endswith('.py') and not skip   # without ruff, measured here as ruff's E501 would
-        longest = longest_line(lines, skip, cap if py else 0) if cap else 0
-        if cap and longest > cap and not (py and LINTERS):
+        if not cap:
+            return
+        if p.endswith('.py') and not skip:   # a Python file: ruff E501 in scripts/check.sh (ruff.toml), not measured here
+            if not LINTERS:
+                note_no_ruff()
+            return
+        longest = longest_line(lines, skip)
+        if longest > cap:
             v['line'][p] = longest
 
     @staticmethod
