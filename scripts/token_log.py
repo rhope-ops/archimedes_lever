@@ -717,8 +717,9 @@ def identity_env(root):
 
 def repo_guards(root, work, commit, files):
     """The guards of the session repo's pre-push hook for a log push from the hook's own folder (AGENTS.md "Secrets
-    and personal data"), in a repo with the settings file .check: noreply author and committer e-mails, and the
-    content check (scripts/check_content.py --require-denylist; missing: blocked) on every pushed file.
+    and personal data"): noreply author and committer e-mails where the repo has the kit pre-push hook, and, where it
+    has the settings file .check, the content check (scripts/check_content.py --require-denylist; missing: blocked)
+    on every pushed file and on the commit's author and committer names and message.
 
     Args:
         root: the session repo folder (its .check and content check apply).
@@ -728,11 +729,14 @@ def repo_guards(root, work, commit, files):
     Raises:
         RuntimeError when a guard blocks (the rows wait in the session log for the next push).
     """
+    if os.path.isfile(os.path.join(root, "scripts", "git-hooks", "pre-push")):  # as its check_identity: every kit repo
+        for side, fmt in (("author", "%ae"), ("committer", "%ce")):
+            if not NOREPLY.search(git(work, "log", "-1", f"--format={fmt}", commit)):
+                raise RuntimeError(f"guard: the {side} e-mail is not a GitHub noreply address; set user.email")
     if not os.path.isfile(os.path.join(root, ".check")):
-        return  # not a kit repo with checks: its pre-push hook would not have run them either
-    for side, fmt in (("author", "%ae"), ("committer", "%ce")):
-        if not NOREPLY.search(git(work, "log", "-1", f"--format={fmt}", commit)):
-            raise RuntimeError(f"guard: the {side} e-mail is not a GitHub noreply address; set user.email")
+        return  # no settings file: its pre-push hook would not have run the content check either
+    meta = git(work, "log", "-1", "--format=%an%n%cn%n%B", commit)  # as scan_commits: identity and message too
+    files = {**files, "commit": meta + "\n"}
     chk = os.path.join(root, "scripts", "check_content.py")
     if not os.path.isfile(chk):
         raise RuntimeError("guard: scripts/check_content.py is missing, so the content check cannot run")

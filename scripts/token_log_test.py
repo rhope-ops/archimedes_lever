@@ -1238,7 +1238,8 @@ def case_private_own_folder(fx):
               ("v6" in shown, "," + os.path.basename(fx.work) + "," in shown), (True, True))
     os.remove(os.path.join(fx.hooks, "pre-push"))
     check = os.path.join(fx.work, ".check")  # a kit repo: its identity and content guards apply to that push
-    os.makedirs(os.path.join(fx.work, "scripts"), exist_ok=True)
+    os.makedirs(os.path.join(fx.work, "scripts", "git-hooks"), exist_ok=True)
+    open(os.path.join(fx.work, "scripts", "git-hooks", "pre-push"), "w").close()
     scan = os.path.join(fx.work, "scripts", "check_content.py")
     with open(check, "w") as f:
         f.write("# test\n")
@@ -1254,7 +1255,10 @@ def case_private_own_folder(fx):
     fx.expect("own folder, kit repo: a failing content check blocks the push",
               ("content check blocked" in r.stdout, "v7" in private_show(fx, private, "pv7")), (True, False))
     with open(scan, "w") as f:
-        f.write("import sys\nsys.exit(0 if '--require-denylist' in sys.argv and len(sys.argv) > 2 else 1)\n")
+        f.write("import sys\nt = ''.join(open(a).read() for a in sys.argv[2:])\nsys.exit(1 if 'Real Name' in t else 0)\n")
+    r = fx.hook(fx.work, "pv7", t7, fx.logs, extra={**noreply, "GIT_AUTHOR_NAME": "Real Name"})
+    fx.expect("own folder, kit repo: the content check also scans the commit's author name",
+              ("content check blocked" in r.stdout, "v7" in private_show(fx, private, "pv7")), (True, False))
     fx.hook(fx.work, "pv7", t7, fx.logs, extra=noreply)
     fx.expect("own folder, kit repo: guards pass, the rows go to the private log repo",
               "v7" in private_show(fx, private, "pv7"), True)
