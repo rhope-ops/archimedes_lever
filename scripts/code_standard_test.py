@@ -1032,6 +1032,27 @@ class CodeStandardTest(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
             self.assertIn('SKIP', p.stdout)
 
+    def test_header_dod_check(self):
+        """`code-header-dod: on` passes a complete T3 PowerShell header and fails an incomplete one."""
+        good = '\n'.join([
+            '# UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.',
+            '# Use of this script implies it is within the scope of your official duties.',
+            '# License: U.S. Government work (17 U.S.C. 105). See LICENSE.',
+            '#',
+            '# File:        Example.ps1',
+            '# Purpose:     Run sample check.',
+            '# Version:     1.0.0',
+            '# Inputs:      Site URL',
+            '# Outputs:     Screen summary',
+            '# Run:         ./Example.ps1',
+            '# Network:     none',
+            '# Writes:      none',
+            '# Credentials: none',
+        ])
+        self.assertTrue(cs_mod.header_dod_ok(good))
+        self.assertFalse(cs_mod.header_dod_ok(good.replace('17 U.S.C. 105', 'MIT')))
+        self.assertFalse(cs_mod.header_dod_ok(good.replace('Credentials: none', 'Credentials:')))
+
 
 if __name__ == '__main__':
     unittest.main()

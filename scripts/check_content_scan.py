@@ -49,7 +49,7 @@ _TIER = r"[\W_]*(?:profile(?![A-Za-z0-9._/-])|(?!skip\b|block\b|denylist\b)[A-Za
 PROFILE_LINE = re.compile(r"(?i)^" + _TIER)
 # A setting of the code standard or the audit (`code-max-file-lines: 600`, `audit-ignore: ref/**`): `code-` or `audit-`,
 # a key and a colon. scripts/check_settings.py reads these lines; here they are option lines and never tier lines.
-SETTING_LINE = re.compile(r"(?i)^(?:code|audit)-[A-Za-z0-9_-]+\s*:")
+SETTING_LINE = re.compile(r"(?i)^(?:(?:code|audit)-[A-Za-z0-9_-]+|instructions-tone)\s*:")
 OPTION_LINE = re.compile(r"(?i)^(?:" + _TIER + r"|denylist\s*:)")  # option lines, never allowed values
 OPTION_MAX = 200  # a longer line is never an option line: the patterns above only ever see short lines (no slow match)
 

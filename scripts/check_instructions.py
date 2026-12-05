@@ -87,6 +87,16 @@ JARGON = [
     r"\bExpected ETag\b", r"\bETag conflict\b", r"\b0x100\b", r"@\{triggerOutputs", r"@triggerBody\(\)",
     r"\bDisconnect-PnPOnline\b", r"\bReadSecurity\b", r"\bWriteSecurity\b", r"\bClientFormCustomFormatter\b",
 ]
+# Office-tone layer (`instructions-tone: office` in .check): steps stay strict STE, while common office verbs are
+# accepted and corporate filler/jargon is flagged.
+OFFICE_ACTION_VERBS = frozenset({
+    "ask", "confirm", "contact", "create", "email", "export", "import", "notify",
+    "pick", "print", "reply", "request", "reset", "review", "share", "update", "verify", "view",
+})
+OFFICE_JARGON = [
+    r"\butilize\b", r"\bleverage\b", r"\bsynerg\w*\b", r"\bactionable\b",
+    r"\bgoing forward\b", r"\bcircle back\b", r"\btouch base\b",
+]
 DEV_DOC_PATH = re.compile(
     r"(?i)(?:^|/)(?:docs/)?(?:dev(?:eloper)?|api|reference|architecture)/"
     r"|(?:^|/)(?:developer|dev|api|technical)[_-]?(?:reference|guide|doc|spec)s?\.[^/]+$"
@@ -443,22 +453,28 @@ def load_local(root):
     return module
 
 
-def load_rules(local):
+def load_rules(local, tone="ste"):
     """The lists and limits in force: the kit's, with the project's additions and lower limits.
 
     Args:
         local: the project's module, or None.
+        tone: "ste" (default) or "office" (`instructions-tone: office` in .check).
 
     Returns:
-        A dict: verbs, vague, pointers, jargon, step_words, sentence_words, steps (a function or None), extra (a function or None).
+        A dict: verbs, vague, pointers, jargon, step_words, sentence_words, steps (a function or None), extra (a function or None), tone.
     """
     limits = dict(getattr(local, "LIMITS", {}) or {})
     unknown = set(limits) - {"step_words", "sentence_words"}
     if unknown:
         raise ValueError(f"{LOCAL}: LIMITS has unknown keys: {', '.join(sorted(unknown))}")
-    return {"verbs": ACTION_VERBS | set(getattr(local, "ACTION_VERBS", ())),
+    verbs = ACTION_VERBS | set(getattr(local, "ACTION_VERBS", ()))
+    jargon = JARGON + list(getattr(local, "JARGON", ()))
+    if tone == "office":
+        verbs = verbs | OFFICE_ACTION_VERBS
+        jargon = jargon + OFFICE_JARGON
+    return {"verbs": verbs,
             "vague": VAGUE + list(getattr(local, "VAGUE", ())), "pointers": POINTERS + list(getattr(local, "POINTERS", ())),
-            "jargon": JARGON + list(getattr(local, "JARGON", ())),
+            "jargon": jargon, "tone": tone,
             "step_words": min(STEP_WORDS, int(limits.get("step_words", STEP_WORDS))),
             "sentence_words": min(SENTENCE_WORDS, int(limits.get("sentence_words", SENTENCE_WORDS))),
             "steps": getattr(local, "steps", None), "extra": getattr(local, "extra_checks", None)}
@@ -499,7 +515,8 @@ def run_check(root, names):
     """
     try:
         local = load_local(root)
-        rules = load_rules(local)
+        tone = check_settings.instructions_tone(root)
+        rules = load_rules(local, tone=tone)
         files = list(names) or tracked(root, globs_of(root))
     except Exception as err:  # noqa: BLE001 - a broken setting or module fails the check, never skips it
         print(f"INSTRUCTIONS FAIL: {err}")

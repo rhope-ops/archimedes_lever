@@ -313,3 +313,13 @@ class CheckInstructionsTest(unittest.TestCase):
     def test_repo(self):
         """The project's own module, a run on a sample repo, and the hook."""
         repo_cases()
+
+    def test_office_tone(self):
+        """`instructions-tone: office` accepts office verbs and flags corporate filler/jargon."""
+        office = ci.load_rules(None, tone="office")
+        ste = ci.load_rules(None, tone="ste")
+        self.assertEqual(ci.check_file("go.md", "1. Verify the **Site URL** box.\n", office), [])
+        self.assertTrue(any("jargon" in m for m in ci.check_file("go.md", "1. Utilize the **Export** button.\n", office)))
+        self.assertEqual(ci.check_file("go.md", "1. Click **Export** to leverage the tool.\n", ste), [])
+        self.assertTrue(any("jargon" in m for m in ci.check_file("go.md", "1. Click **Export** to leverage the tool.\n", office)))
+

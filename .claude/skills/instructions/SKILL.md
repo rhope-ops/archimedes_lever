@@ -36,6 +36,12 @@ AGENTS.md "Instructions people follow" holds the rule; this file holds the steps
 - Do not point to other text: no "see step 3", "the next step", "as above", "in the section", and no link to another file. Put the words that the person needs in the step.
 - Do not use vague words ("appropriate", "as needed", "some", "should", "might", "a few", "soon"). Write the exact thing, number or condition.
 
+## Office tone (`instructions-tone: office`)
+
+When `.check` sets `instructions-tone: office`, procedural steps stay strict ASD-STE100 while UI labels and office prose use plain office English:
+- The shared office verb list (`confirm`, `create`, `email`, `export`, `import`, `notify`, `pick`, `print`, `reply`, `request`, `reset`, `review`, `share`, `update`, `verify`, `view`, `ask`, `contact`) is accepted in steps.
+- Corporate filler and jargon (`utilize`, `leverage`, `synergy`, `actionable`, `going forward`, `circle back`, `touch base`) are banned and flagged by `scripts/check_instructions.py`.
+
 ## The step form
 
 AGENTS.md "Instructions people follow" sets what a step holds. The parts, in this order:
