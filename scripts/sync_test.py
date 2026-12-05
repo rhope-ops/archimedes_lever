@@ -3,7 +3,8 @@
 What it proves: a sync into an empty repo brings the kit files and the kit lock, a second sync changes nothing,
 --owner swaps the role word, ApplyOwner tests the role swap function itself (by import, no repo), and SyncMergeCli
 tests settings, .gitignore, and Arcs table merges (plus invalid settings.json refusal).
-Inputs:  none (each CLI case builds a temporary git repo and runs the script by its command line).
+Inputs:  none (each CLI case runs the script by its command line in a temporary git repo; the cases that start from
+         one synced project share one sync per class and copy it when they change it).
 Outputs: unittest results.
 Run:     python3 -m unittest discover -s scripts -p 'sync_test.py'
 Network: none (the baseline is this checkout, a local folder).
@@ -54,6 +55,22 @@ def commit_all(path):
 
 
 class SyncBaselineCli(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        """Sync the kit into one empty repo and commit the result, once for the class (speed: one sync, not one per
+        case). A case that only reads it uses it as it is; a case that changes it works on its own copy."""
+        cls._shared = tempfile.TemporaryDirectory()
+        cls.synced = Path(cls._shared.name) / "synced"
+        cls.synced.mkdir()
+        new_repo(cls.synced)
+        cls.first_sync = sync(cls.synced)
+        commit_all(cls.synced)
+
+    @classmethod
+    def tearDownClass(cls):
+        """Delete the shared synced repo."""
+        cls._shared.cleanup()
+
     def setUp(self):
         """Make an empty temporary git repo."""
         self._tmp = tempfile.TemporaryDirectory()
@@ -69,20 +86,20 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertEqual(run(["git", "status", "--short"], self.path).stdout, "")
 
     def test_apply_brings_kit_files_and_lock(self):
-        """Prove: apply brings kit files and lock."""
-        p = sync(self.path)
+        """Prove: apply brings kit files and lock (the shared synced repo; read only)."""
+        p = self.first_sync
         self.assertEqual(p.returncode, 0, p.stderr)
         for rel in ("AGENTS.md", "CLAUDE.md", "scripts/check.sh", "scripts/check_lock.py", ".claude/settings.json",
                     ".claude/skills/deliver/SKILL.md", ".gitignore", ".check.lock"):
-            self.assertTrue((self.path / rel).is_file(), rel)
-        lock = json.loads((self.path / ".check.lock").read_text())
+            self.assertTrue((self.synced / rel).is_file(), rel)
+        lock = json.loads((self.synced / ".check.lock").read_text())
         self.assertIn("scripts/check.sh", lock["files"])
         self.assertIn("version", lock)
-        self.assertIn("- Owner: the administrator", (self.path / "AGENTS.md").read_text())
+        self.assertIn("- Owner: the administrator", (self.synced / "AGENTS.md").read_text())
 
     def test_second_run_changes_nothing(self):
         """Prove: second run changes nothing."""
-        self.assertEqual(sync(self.path).returncode, 0)
+        self.synced_and_committed()
         run(["git", "add", "-A"], self.path)
         before = (self.path / ".check.lock").read_text()
         p = sync(self.path)
@@ -92,7 +109,7 @@ class SyncBaselineCli(unittest.TestCase):
 
     def test_kit_only_leftover_is_named_for_deletion(self):
         """Prove: a sync never copies a kit-only file and names a leftover copy for deletion by hand."""
-        self.assertEqual(sync(self.path).returncode, 0)
+        self.synced_and_committed()
         self.assertFalse((self.path / "scripts/synced_hooks_test.py").exists())
         (self.path / "scripts/check_sh_test.sh").write_text("# an old copy\n")
         commit_all(self.path)
@@ -108,7 +125,7 @@ class SyncBaselineCli(unittest.TestCase):
 
     def test_edited_kit_file_stops_the_sync(self):
         """Prove: one edited kit file stops the sync with exit 2, names the file, and writes nothing."""
-        self.assertEqual(sync(self.path).returncode, 0)
+        self.synced_and_committed()
         (self.path / "scripts/check_lock.py").write_text("# local edit\n")
         run(["git", "add", "-A"], self.path)
         run(GIT + ["commit", "-q", "-m", "edit"], self.path)
@@ -120,7 +137,13 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertEqual(self.tree_hashes(), before)
 
     def synced_and_committed(self, *extra):
-        """Sync the kit into the repo and commit the result."""
+        """Sync the kit into the repo and commit the result. With no extra option: a copy of the shared synced repo
+        (the same sync, made once in setUpClass); self.path then names the copy."""
+        if not extra:
+            self.assertEqual(self.first_sync.returncode, 0)
+            self.path = Path(self._tmp.name) / "copy"
+            shutil.copytree(self.synced, self.path, symlinks=True)
+            return
         self.assertEqual(sync(self.path, *extra).returncode, 0)
         self.commit_all("sync")
 
@@ -323,9 +346,9 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertTrue((self.path / ".check.lock").is_file())
 
     def test_owner_role_replaces_the_owner_word(self):
-        """Prove: owner role replaces the Administrator word."""
-        self.assertEqual(sync(self.path).returncode, 0)
-        text = (self.path / ".claude/skills/deliver/SKILL.md").read_text()
+        """Prove: owner role replaces the Administrator word (the shared synced repo; read only)."""
+        self.assertEqual(self.first_sync.returncode, 0)
+        text = (self.synced / ".claude/skills/deliver/SKILL.md").read_text()
         self.assertIn("the administrator", text)
         self.assertNotIn("the Administrator", text)
 
@@ -359,10 +382,11 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertEqual((self.path / "docs/DECISIONS.md").read_text(), TABLE)
 
     def test_dod_group_off_by_default(self):
-        """Prove: with no `dod-security: on` line, the sync adds no DoD file (fleet v2 DEC 4: ICF-Source)."""
-        self.assertEqual(sync(self.path).returncode, 0)
+        """Prove: with no `dod-security: on` line, the sync adds no DoD file (fleet v2 DEC 4: ICF-Source; the shared
+        synced repo; read only)."""
+        self.assertEqual(self.first_sync.returncode, 0)
         for rel in ("SECURITY.md", ".github/dependabot.yml", ".github/workflows/security.yml"):
-            self.assertFalse((self.path / rel).exists(), rel)
+            self.assertFalse((self.synced / rel).exists(), rel)
 
     def test_dod_group_on_adds_missing_files_only(self):
         """Prove: `dod-security: on` adds the missing DoD files, keeps a project's own copy, and locks none."""
@@ -473,6 +497,28 @@ class ApplyOwner(unittest.TestCase):
 
 
 class SyncMergeCli(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        """Write a project with its own settings, .gitignore and old Arcs table, commit it and sync it, once for the
+        class (speed: one sync, not one per case); the merge cases only read it."""
+        cls._shared = tempfile.TemporaryDirectory()
+        cls.merged_path = Path(cls._shared.name)
+        new_repo(cls.merged_path)
+        (cls.merged_path / ".claude").mkdir()
+        (cls.merged_path / ".claude/settings.json").write_text(json.dumps(
+            {"permissions": {"deny": ["Bash(rm -rf demo:*)"]}, "model": "demo-model"}))
+        (cls.merged_path / ".gitignore").write_text("build/\n")
+        (cls.merged_path / "docs").mkdir()
+        (cls.merged_path / "docs/LOG.md").write_text("# Log\n\n| Arc | Span | Summary | Outcome |\n|---|---|---|---|\n"
+                                                       "| A1 | May | Did it | Done |\n")
+        commit_all(cls.merged_path)
+        cls.merged = sync(cls.merged_path)
+
+    @classmethod
+    def tearDownClass(cls):
+        """Delete the shared merged repo."""
+        cls._shared.cleanup()
+
     def setUp(self):
         """Make an empty temporary git repo with a .claude folder."""
         self._tmp = tempfile.TemporaryDirectory()
@@ -481,21 +527,10 @@ class SyncMergeCli(unittest.TestCase):
         new_repo(self.path)
         (self.path / ".claude").mkdir()
 
-    def merged(self):
-        """Write a project with its own settings, .gitignore and old Arcs table, commit it, sync, return the process."""
-        (self.path / ".claude/settings.json").write_text(json.dumps(
-            {"permissions": {"deny": ["Bash(rm -rf demo:*)"]}, "model": "demo-model"}))
-        (self.path / ".gitignore").write_text("build/\n")
-        (self.path / "docs").mkdir()
-        (self.path / "docs/LOG.md").write_text("# Log\n\n| Arc | Span | Summary | Outcome |\n|---|---|---|---|\n"
-                                                "| A1 | May | Did it | Done |\n")
-        commit_all(self.path)
-        return sync(self.path)
-
     def test_merge_settings_keeps_project_parts(self):
         """Prove: the settings keep the project deny rule and setting, and gain the kit deny rules and hooks."""
-        self.assertEqual(self.merged().returncode, 0)
-        settings = json.loads((self.path / ".claude/settings.json").read_text())
+        self.assertEqual(self.merged.returncode, 0)
+        settings = json.loads((self.merged_path / ".claude/settings.json").read_text())
         self.assertIn("Bash(rm -rf demo:*)", settings["permissions"]["deny"])
         self.assertGreater(len(settings["permissions"]["deny"]), 1)
         self.assertEqual(settings["model"], "demo-model")
@@ -503,15 +538,15 @@ class SyncMergeCli(unittest.TestCase):
 
     def test_merge_gitignore_puts_kit_lines_first(self):
         """Prove: the kit .gitignore lines go above the project lines, which stay."""
-        self.assertEqual(self.merged().returncode, 0)
-        ignore = (self.path / ".gitignore").read_text().splitlines()
+        self.assertEqual(self.merged.returncode, 0)
+        ignore = (self.merged_path / ".gitignore").read_text().splitlines()
         self.assertIn("build/", ignore)
         self.assertLess(ignore.index(".env"), ignore.index("build/"))
 
     def test_merge_arcs_adds_story_columns(self):
         """Prove: an old 4-column Arcs table gets the story columns and keeps its rows."""
-        self.assertEqual(self.merged().returncode, 0)
-        log = (self.path / "docs/LOG.md").read_text()
+        self.assertEqual(self.merged.returncode, 0)
+        log = (self.merged_path / "docs/LOG.md").read_text()
         self.assertIn("Problem", log)
         self.assertIn("| A1 | May | Did it | - | - | Done | - |", log)
 

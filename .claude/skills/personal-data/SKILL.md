@@ -10,10 +10,10 @@ AGENTS.md "Secrets and personal data" points here. Every pattern, tier and limit
 ## State
 
 - `scripts/check.sh --status` prints each word list's source, count and fingerprint (never the words) and the tier.
-- The settings file `.check` at the repo root turns on the scan of pushes (pre-push hook) and, in a public repo, of pull requests (the "checks" Action). Its lines: an allowed exact string, `skip: <path or glob>`, `block: <path or glob>` (a file that must not be committed or sent), `denylist: warn`, `profile: dod`, `content-max-bytes: <n>` (the size limit of one scanned file; the tool-call hook keeps its own total limit per call). The old name `.pii-guard` is read while `.check` is absent.
-- Tiers: minimum (no profile line) and DoD (`profile: dod`).
+- The settings file `.check` at the repo root turns on the scan of pushes (pre-push hook) and of pull requests (the "checks" Action). Its lines: an allowed exact string, `skip: <path or glob>`, `block: <path or glob>` (a file that must not be committed or sent), `denylist: warn`, `preset: dod`, `content-max-bytes: <n>` (the size limit of one scanned file; the tool-call hook keeps its own total limit per call). The old name `.pii-guard` is read while `.check` is absent.
+- Tiers: minimum (no DoD line) and DoD (`preset: dod`: it stands for `profile: dod` (the content-check tier), `dod-security: on` and `nipr-safe: on` (they turn on the DoD hard rules of AGENTS.md) and the allowed SharePoint host of the DoD tenant; every key: docs/check-config-schema.md).
 - Word lists, both outside the repo: names (personal data; a push with no list fails, unless `.check` has `denylist: warn`) and terms (the Administrator's own blocked words; optional).
-- Private repo: the pre-push hook (every tracked file) is the gate; the Action does not run on pull requests (Actions minutes), so an edit made in the GitHub web page is not scanned until the next manual run. A binary file that enters only through a merge resolution, and content already on the base branch, are scanned only by the hook or a manual run of the Action.
+- Private repo: the Action also runs on pull requests (kit 25.0.2, the caller in docs/templates/workflows/check.yml), so an edit made in the GitHub web page is scanned at the next pull-request run. A binary file that enters only through a merge resolution, and content already on the base branch, are scanned only by the hook or a manual run of the Action.
 
 ## The hook
 
