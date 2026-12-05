@@ -30,6 +30,11 @@ invariants 2, 3, 5 and 7 read the joined statement. Only files under tests/
 may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
   7. Bounded network timeouts & proxy DefaultNetworkCredentials isolation
      (no unbounded System.Net.WebClient; no UseDefaultCredentials = $true).
+  RECON (permanent static guard, code NIPR-RECON, AGENTS.md "No reconnaissance"):
+     zero host/port probes (Test-Connection/Test-NetConnection/Test-WSMan), ping
+     commands or Win32_PingStatus, DNS/name lookups, network-map tools, raw sockets
+     (except localhost Loopback TcpListener), Active Directory/ADSI searches, or
+     remote-computer sessions/-ComputerName in PowerShell sources and paste bundles.
 
 Usage:
     python3 scripts/nipr_guard.py [paths...]   # scan repo tracked files or paths
@@ -171,6 +176,32 @@ RE_WEBCLIENT = re.compile(
     r"(?i)(?:New-Object\s+[^\r\n]*Net\.WebClient\b|\[(?:System\.)?Net\.WebClient\]::new\b)"
 )
 RE_DEFAULT_CREDS_TRUE = re.compile(r"(?i)UseDefaultCredentials\s*=\s*\$true\b")
+
+# No-reconnaissance guard (AGENTS.md "No reconnaissance"; migrated from anax/scripts/no_recon.py).
+RECON_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("host or port test", re.compile(r"(?i)\b(?:Test-Connection|Test-NetConnection|Test-WSMan)\b")),
+    ("ping", re.compile(r"(?i)(?:(?<![/\w.-])(?:ping\.exe\b|ping(?=\s+[^=\s]))|\bWin32_PingStatus\b)")),
+    ("name lookup", re.compile(
+        r"(?i)\b(?:Resolve-DnsName|nslookup|GetHostEntry|GetHostAddresses|GetHostByName)\b|\[(?:System\.)?Net\.Dns\]"
+    )),
+    ("network map", re.compile(
+        r"(?i)\b(?:Get-NetNeighbor|Get-NetRoute|Find-NetRoute|Get-NetTCPConnection"
+        r"|tracert|pathping|nbtstat|netstat|arp|nmap|portqry|nltest)\b"
+        r"|\bnet(?:\.exe)?\s+view\b|\bqwinsta\b"
+    )),
+    ("raw socket", re.compile(r"(?i)\bSockets\.(?:TcpClient|UdpClient|TcpListener|Socket)\b")),
+    ("directory search", re.compile(
+        r"(?i)\bGet-AD(?:User|Computer|Group|Object|Domain|Forest|OrganizationalUnit|DomainController"
+        r"|Trust|Site|Subnet|RootDSE|ServiceAccount|Principal|Account|Replication|FineGrained|DefaultDomain)[A-Za-z]*\b"
+        r"|\bDirectory(?:Searcher|Entry)\b|\[adsi(?:searcher)?\]"
+    )),
+    ("other computer", re.compile(r"(?i)\b(?:New-PSSession|Enter-PSSession|New-CimSession)\b|(?<!\w)-ComputerName\b")),
+)
+# Localhost ephemeral port binding for local HTML WebBridge is not network reconnaissance.
+RE_LOOPBACK_LISTENER = re.compile(
+    r"(?i)\bSockets\.TcpListener\s*\(\s*"
+    r"(?:\[(?:System\.)?Net\.IPAddress\]::Loopback|['\"]127\.0\.0\.1['\"])"
+)
 
 
 # AMSI guard: patterns that Defender/AMSI flags in app-owned PowerShell sources.
@@ -403,7 +434,29 @@ def _check_ps_invariants(
         findings.append(f"{rel_path}:{lineno}: NIPR-7 unbounded WebClient forbidden (use bounded HttpWebRequest/TimeoutSec)")
     if RE_DEFAULT_CREDS_TRUE.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-7 UseDefaultCredentials = $true forbidden on external targets")
+    findings.extend(_check_recon(rel_path, lineno, line))
     return findings
+
+
+def _check_recon(rel_path: str, lineno: int, line: str) -> list[str]:
+    """Check one PowerShell or paste statement for network-reconnaissance patterns (NIPR-RECON).
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        lineno: 1-based line number of the statement.
+        line: raw or backtick-joined statement text.
+
+    Returns:
+        List of NIPR-RECON finding strings (empty when clean).
+    """
+    code = _code_part(line)
+    hits: list[str] = []
+    for kind, pattern in RECON_RULES:
+        for match in pattern.finditer(code):
+            if kind == "raw socket" and RE_LOOPBACK_LISTENER.search(code):
+                continue
+            hits.append(f"{rel_path}:{lineno}: NIPR-RECON {kind} forbidden ({match.group(0)})")
+    return hits
 
 
 def _check_base64_blocks(rel_path: str, suffix: str, lines: list[str]) -> list[str]:
@@ -850,6 +903,49 @@ def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
     ]
 
 
+def _recon_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build NIPR-RECON (no reconnaissance) positive and negative unit test cases.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    found = [
+        ("host test", "Test-Net" + "Connection $h -Port 443"),
+        ("ping.exe", "pi" + "ng.exe $h"),
+        ("ping cmd", "& PI" + "NG $h"),
+        ("Win32_PingStatus", "Get-CimInstance Win32_Ping" + "Status"),
+        ("Resolve-DnsName", "Resolve-Dns" + "Name $h"),
+        ("System.Net.Dns", "[System.Net." + "Dns]::GetHostName()"),
+        ("Net.Dns", "[Net." + "Dns]::x"),
+        ("net view", "net  vi" + "ew"),
+        ("net.exe view", "net.exe vi" + "ew"),
+        ("arp", "ar" + "p -a"),
+        ("qwinsta", "qwin" + "sta /server:x"),
+        ("TcpClient", "New-Object System.Net.Sockets.Tcp" + "Client"),
+        ("Get-ADComputer", "Get-AD" + "Computer -Filter *"),
+        ("DirectorySearcher", "New-Object DirectoryServices.Directory" + "Searcher"),
+        ("adsisearcher", "[adsi" + "searcher]'(objectClass=computer)'"),
+        ("ADSI", "[AD" + "SI]'LDAP://x'"),
+        ("-ComputerName", "Get-CimInstance Win32_Bios -Computer" + "Name $h"),
+        ("Enter-PSSession", "Enter-PS" + "Session $h"),
+    ]
+    allowed = [
+        ("IPGlobalProperties", "[System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().DomainName"),
+        ("SocketException", "$x -is [System.Net.Sockets.SocketException]"),
+        ("prose words", "$msg = 'shipping and mapping'"),
+        ("PnP connect", "Connect-PnPOnline -Url $site -UseWebLogin"),
+        ("COMPUTERNAME env", "$h = $env:COMPUTERNAME"),
+        ("Start-Process URL", "Start-Process -FilePath $url"),
+        ("local /api/ping route", "if ($path -eq '/api/ping') { $ok = $true }"),
+        ("Get-AddedByHit fn", "function Get-AddedByHit { param($x) }"),
+        ("Loopback TcpListener", "$tcp = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)"),
+    ]
+    return (
+        [(f"NIPR-RECON catches {name}", "engine/net.ps1", text, "NIPR-RECON") for name, text in found]
+        + [(f"NIPR-RECON allows {name}", "engine/net.ps1", text, "") for name, text in allowed]
+    )
+
+
 def _test_cases() -> list[tuple[str, str, str, str]]:
     """Build unit test cases for all 7 DEC-NIPR invariants.
 
@@ -877,7 +973,14 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     zone_bad = "Remove-Item -Path ($scriptPath + ':Zone." + "Identifier') -Force"
     zone_read_ok = "Get-Item -Path $scriptPath -Stream 'Zone." + "Identifier' -ErrorAction SilentlyContinue"
 
-    return _pinvoke_test_cases() + _encoded_code_test_cases() + _sweep_test_cases() + _review_test_cases() + _amsi_test_cases() + [
+    return (
+        _pinvoke_test_cases()
+        + _encoded_code_test_cases()
+        + _sweep_test_cases()
+        + _review_test_cases()
+        + _amsi_test_cases()
+        + _recon_test_cases()
+        + [
         ("NIPR-1 catches Bypass in workflow", ".github/workflows/ci.yml", ep_bad, "NIPR-1"),
         ("NIPR-1 allows defensive env clear", "engine/run.ps1", "Remove-Item Env:PSExecutionPolicyPreference", ""),
         ("NIPR-1 catches Unblock-File in ps1", "engine/run.ps1", unblock_bad, "NIPR-1"),
@@ -896,7 +999,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
         ("NIPR-6 allows commented Hidden", "engine/run.ps1", hidden_with_comment, ""),
         ("NIPR-7 catches WebClient", "engine/net.ps1", webclient_bad, "NIPR-7"),
         ("NIPR-7 catches UseDefaultCredentials", "engine/net.ps1", creds_bad, "NIPR-7"),
-    ]
+    ])
 
 
 def self_test() -> int:

@@ -99,20 +99,20 @@ FIELDS = ["message_id", "timestamp", "turn", "session_id", "repo", "model", "sou
 USAGE_KEYS = FIELDS[9:13]  # the four token counts that the report sums
 NOT_PROMPTS = ("[Request interrupted",)
 
-# >>> sliced_skills_consts: generated from scripts/skill_slice_guard.py
-# A skill's name is the folder after skills/; skills/ must start a path part (not "myskills/").
-SKILL_PATH = re.compile(r"(?:^|(?<=[/\s\"']))skills/([A-Za-z0-9_.-]+)/SKILL\.md")
-SLICE_COMMANDS = ("grep", "sed", "head", "tail", "cat", "awk")  # shell commands that read part of a file
-SIMPLE_COMMANDS = re.compile(r";|&&|\|\||\||\n")  # the split between simple commands (no \s* around it: linear on long runs of spaces)
-ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")  # NAME=value before the command word
-SHELL_WORDS = ("do", "then", "else", "if", "while", "!", "(", "{", "time", "sudo")  # words before the command word
-REDIRECT = re.compile(r"(?<![0-9&])>>?(?!&)|<<")  # an output redirect or a here-document: the command writes
-IN_PLACE = re.compile(r"(?:^|\s)(?:-i\S*|--in-place\S*)(?:\s|$)")  # sed -i: a write only when the command word is sed
-HEREDOC = re.compile(r"(?<!<)<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")  # <<WORD, <<'WORD', <<"WORD", <<-WORD
-# <<< sliced_skills_consts
-# The five rules above, REDIRECT, IN_PLACE, HEREDOC, command_word(), without_heredocs(), is_write() and sliced_skills()
-# are equal to scripts/skill_slice_guard.py (which a project gets by sync and which imports nothing); a case of the
-# self-test compares them.
+# Import the slice rule from scripts/skill_slice_guard.py (one source of truth; installed beside token_log.py by
+# UPDATE_FILES). The ImportError fallback protects an older installed hook copy during the one-step self-update before
+# skill_slice_guard.py lands beside it.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+try:
+    from skill_slice_guard import SKILL_PATH, sliced_skills  # noqa: E402
+except ImportError:  # pre-upgrade hooks dir without skill_slice_guard.py yet
+    SKILL_PATH = re.compile(r"(?:^|(?<=[/\s\"']))skills/([A-Za-z0-9_.-]+)/SKILL\.md")
+
+    def sliced_skills(command):  # noqa: ARG001
+        """Fallback when skill_slice_guard.py is not yet installed beside token_log.py."""
+        return []
 
 # The /cost and /usage record of the agents-pane mod: <TOKEN_LOG_HOME>/cost/<session id>.json, version 1.
 COST_FIELDS = ["session_id", "written_at", "source", "agent_id", "type", "model", "status", "usd", "input", "output",
@@ -209,63 +209,6 @@ def agent_types(tpath):
                     if isinstance(aid, str) and aid and isinstance(tid, str) and tid in calls:
                         types[aid] = calls[tid]
     return types
-
-
-# >>> sliced_skills: generated from scripts/skill_slice_guard.py
-def command_word(part):
-    """The command word of a simple command: the first word after env assignments and shell words, or "".
-
-    Args:
-        part: one simple command (text).
-    Returns:
-        The word's base name, or "".
-    """
-    words, i = part.split(), 0
-    while i < len(words) and (words[i] in SHELL_WORDS or ENV_ASSIGNMENT.match(words[i])):
-        i += 1
-    return os.path.basename(words[i]) if i < len(words) else ""
-
-
-def without_heredocs(command):
-    """The command with the body of each here-document taken out (the line with <<WORD stays; an open one runs to the
-    end). Written differently from the copy in scripts/skill_slice_guard.py.
-
-    Args:
-        command: the shell command text.
-    Returns:
-        The command text, without the bodies.
-    """
-    lines, out, i = command.split("\n"), [], 0
-    while i < len(lines):
-        out.append(lines[i])
-        found = HEREDOC.search(lines[i])
-        i += 1
-        while found and i < len(lines) and lines[i].strip() != found.group(2):
-            i += 1
-        i += 1 if found else 0
-    return "\n".join(out)
-
-
-def is_write(part):
-    """True when one simple command writes: an output redirect, a here-document, or sed with -i or --in-place."""
-    if REDIRECT.search(part):
-        return True
-    return command_word(part) == "sed" and IN_PLACE.search(part) is not None
-
-
-def sliced_skills(command):
-    """The skills whose SKILL.md a shell command reads with grep, sed, head, tail, cat or awk (rules in the copy in
-    scripts/skill_slice_guard.py; a self-test case checks that both give equal results).
-
-    Args:
-        command: the shell command text.
-    Returns:
-        A sorted list of skill names, each one time.
-    """
-    parts = SIMPLE_COMMANDS.split(without_heredocs(command))
-    reads = [p for p in parts if command_word(p) in SLICE_COMMANDS and not is_write(p)]
-    return sorted({name for p in reads for name in SKILL_PATH.findall(p)})
-# <<< sliced_skills
 
 
 def _block_skills(block, seen):
@@ -883,7 +826,7 @@ def log_repo(path):
 
 
 UPDATE_EVERY = 24 * 3600  # seconds between self-update checks
-UPDATE_FILES = ("token_log.py", "skill_use.py")  # the installed files (skill_use.py cuts the steps/ lines)
+UPDATE_FILES = ("token_log.py", "skill_use.py", "skill_slice_guard.py")  # installed files (steps + slice rule)
 
 
 def same_file(a, b):

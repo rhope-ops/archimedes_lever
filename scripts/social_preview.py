@@ -29,21 +29,35 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "docs/brand/social-cards.json"
+PALETTE = ROOT / "docs/brand/fulcrum.json"
 # GitHub's recommended social preview size (Settings > Social preview).
 WIDTH, HEIGHT = 1280, 640
-# Fulcrum Minimal colours, the same values as docs/brand/fulcrum.json primitives (disc, ring_and_symbol, accent, gold)
-# and the soft text colour of the earlier cards.
-STYLE = """html,body{margin:0;background:#15171D}
+
+
+def _load_style():
+    """Build the card CSS from docs/brand/fulcrum.json primitives (ink, cream, ember, gold) and the soft subtitle tint.
+
+    Returns:
+        The CSS text for a 1280x640 social preview card.
+    """
+    prim = json.loads(PALETTE.read_text(encoding="utf-8"))["primitives"]
+    return (
+        """html,body{margin:0;background:%(ink)s}
 .card{width:%(w)dpx;height:%(h)dpx;box-sizing:border-box;padding:80px 88px 80px 108px;
-display:grid;grid-template-columns:440px 1fr;gap:92px;align-items:center;background:#15171D;color:#F3EEE4}
+display:grid;grid-template-columns:440px 1fr;gap:92px;align-items:center;background:%(ink)s;color:%(cream)s}
 .mark{width:440px;height:440px;display:block}
 .title{font-family:FreeSerif,serif;font-weight:700;font-size:80px;line-height:1;margin:0 0 22px}
 .sub{font-family:Inter,sans-serif;font-weight:600;font-size:24px;line-height:1.3;margin:0 0 26px;color:#E4DED3;white-space:nowrap}
-.sub .src{letter-spacing:.12em;color:#F3EEE4}
-.sub .sep{color:#E4572E;font-weight:700;margin:0 .42em 0 .28em}
-.rule{width:96px;height:4px;background:#E4572E;margin:0 0 26px}
+.sub .src{letter-spacing:.12em;color:%(cream)s}
+.sub .sep{color:%(ember)s;font-weight:700;margin:0 .42em 0 .28em}
+.rule{width:96px;height:4px;background:%(ember)s;margin:0 0 26px}
 .desc{font-family:Inter,sans-serif;font-size:30px;line-height:1.38;margin:0 0 28px;text-wrap:balance}
-.motto{font-family:FreeSerif,serif;font-style:italic;font-size:32px;color:#D4AF37;margin:0}""" % {"w": WIDTH, "h": HEIGHT}
+.motto{font-family:FreeSerif,serif;font-style:italic;font-size:32px;color:%(gold)s;margin:0}"""
+        % {"w": WIDTH, "h": HEIGHT, **prim}
+    )
+
+
+STYLE = _load_style()
 # Renders each HTML file given as an argument to a PNG beside it, at scale 1 (Playwright's bundled Chromium).
 RENDER_JS = """const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch();
@@ -180,12 +194,14 @@ def self_test():
     with_src = card_html(dict(base, source="1-2.Z", label="L"))
     label_only = card_html(dict(base, source=None, label="L"))
     neither = card_html(dict(base, source=None, label=None))
+    prim = json.loads(PALETTE.read_text(encoding="utf-8"))["primitives"]
     checks = [
         '<span class="src">1-2.Z</span><span class="sep">·</span>L</p>' in with_src,
         '<p class="sub">L</p>' in label_only,
         'class="sub"' not in neither,
         "<b>" not in card_html(dict(base, source=None, label="<b>")),
         "width:%dpx;height:%dpx" % (WIDTH, HEIGHT) in with_src,
+        all(prim[k] in STYLE for k in ("ink", "cream", "ember", "gold")),
     ]
     try:
         card_html(dict(base, source="1-2.Z", label=None))
