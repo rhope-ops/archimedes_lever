@@ -49,7 +49,7 @@ Every file in the archimedes_lever kit and what it does. Kit only: `scripts/boot
 | scripts/first_use_check.py | Session-start check (Claude Code SessionStart hook): says KIT in the kit itself (a plain clone), FIRST USE when placeholders remain, DENYLIST when the guard is on and the session has no name list, and only RESUMED (plus DENYLIST) when the hook source is resume or compact. `--test`. |
 | .gitignore | Keeps .env files and CLAUDE.local.md out of git. |
 | scripts/check.sh | The one check command (AGENTS.md "Commands": Test), in two lanes: full (everything) and `--fast` (self-tests only of changed scripts; `check.local.sh --fast`). Checks run in parallel; a `TIME` line gives the wall time and the 3 slowest checks, and the next line compares the times with their baselines (`--record` stores new ones). Runs `scripts/check.local.sh` if it exists; otherwise prints SKIP for project checks. |
-| docs/code-standard.md | The code standard: one-line comment per function, functions ≤ 60 lines, files ≤ 450 lines (a `code-paste:` file ≤ 600), lean code; which rules the check enforces and which the reviewer checks. |
+| docs/code-standard.md | The code standard: one-line comment per function, functions ≤ 60 lines, no file-length cap (DEC-LINES), lean code; which rules the check enforces and which the reviewer checks. |
 | docs/check-config-schema.md | Every `.check` key and `.check.state.json` part: values, default and the code that reads it (file:line). |
 | docs/MAINTAINER_RUNBOOK.md | Kit only. The Administrator's steps: run the check lanes, cut a kit release, sync a project, read drift and the lock, rotate config values. |
 | docs/threat-model.md | Kit only. STRIDE threat model of the kit: assets, trust boundaries, known risks and their controls. |
@@ -83,4 +83,13 @@ Every file in the archimedes_lever kit and what it does. Kit only: `scripts/boot
 | scripts/timeline.py | Full only. Turns one or more project logs into a single self-contained HTML timeline, or a Markdown story outline per arc for a deck (`--outline FILE`). `--test`. |
 | scripts/drift.py | Kit only. Reports how a project differs from this kit; changes nothing. `--project DIR`, `--owner NAME`, `--test`. |
 | scripts/sync_baseline.py | Kit only. Brings an existing project up to the current kit. Dry run by default; `--apply` writes. Keeps Project rules, Commands and docs/. A file a project may tune (docs/FIRST_USE.md, GEMINI.md) is replaced only when the project's copy is an earlier kit version; a tuned copy is kept and named. `--tier full` adds the advanced parts to a starter project. Holds the `ADVANCED_FILES` list. Its merges of project files (settings.json, .gitignore, the log's Arcs table) and its AGENTS.md header helpers: scripts/sync_merge.py. |
+| scripts/check_blocks.py | The block lists of scripts/check.sh that are not content patterns: the git commands and file reads that the deny rules in `.claude/settings.json` must hold (`--settings`). |
+| scripts/check_lock.py | The kit lock of a project: `.check.lock` records the kit version the project was synced from and a SHA-256 of each kit file. |
+| scripts/kit_package.py | The kit package: a project takes the kit scripts from the kit package instead of its own copies (plan 2026-11-23, P3). |
+| scripts/merge_rows.py, merge_rows_test.py | Git merge driver for a newest-first table file with one row per line (docs/DECISIONS.md); the session check-in sets it. |
+| scripts/preview_guard.py, preview_guard_test.py | Claude Code PreToolUse hook for SendUserFile: blocks a text file that is a UI preview or mockup. |
+| scripts/release_guard.py | Kit only. Only a release changes KIT_VERSION or docs/CHANGELOG.md; other pull requests add a note in docs/changes/. |
+| scripts/skill_slice_guard.py, skill_slice_guard_test.py | Claude Code PreToolUse hook for Bash: blocks a shell command that reads part of a SKILL.md. |
+| scripts/synced_hooks_test.py | Runs every hook command of a synced project, so a hook that needs a kit-only file is caught. |
+| scripts/bloat_check_test.py, check_settings_test.py | Self-tests of bloat_check.py and check_settings.py. |
 | scripts/bootstrap.sh | Fills in the placeholders once, then deletes itself. |

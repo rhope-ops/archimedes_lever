@@ -31,7 +31,7 @@ neutral title; they do not quote the source text (it holds personal data and a t
 
 ## B. Master plan Part 1 (19): fleet v2 owns these
 
-Status source: [2026-11-23-fleet-v2-coordinator-state.md](2026-11-23-fleet-v2-coordinator-state.md) and the fleet v2 plan.
+Status source: [2026-11-23-fleet-v2-coordinator-state.md](archive-index.md#2026-11-23-fleet-v2-coordinator-state-md) and the fleet v2 plan.
 Not verified in this session. Fleet v2 is still open (ICF #248 split, ICF kit 11.0.1 sync).
 
 | ID | Item (short) | Mark | Reason / link to this program |

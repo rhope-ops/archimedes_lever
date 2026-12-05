@@ -1,6 +1,6 @@
 # Fleet audit, 2026-11-24 (5 of 5 repos)
 
-CLOSED 2026-11-25 (the Maintainer, coordinator 4 chat): the open items moved to their homes in the [close-out list](2026-11-25-closeout-and-trim-proposals.md) (section "Outcome").
+CLOSED 2026-11-25 (the Maintainer, coordinator 4 chat): the open items moved to their homes in the [close-out list](archive-index.md#2026-11-25-closeout-and-trim-proposals-md) (section "Outcome").
 
 Brief: the coordinator session "Kit · Fleet v2 coordinator 2", for the Maintainer's choice "Fleet audit first" and "Also let it fix" (2026-11-24 ~05:55 America/Chicago). Procedure: `.claude/skills/audit/SKILL.md`, "Fleet audit" and "Rules for the auditor". Counts only; no personal data. Started 2026-11-24 07:32, first measures 08:06 America/Chicago.
 
