@@ -6,7 +6,7 @@ A starter kit for working with Claude so that it is reliable and needs little ef
 
 The name comes from Archimedes: "Give me a place to stand, and I will move the world." Here, the place to stand is a set of files that every agent reads, so your rules, decisions and history stay put instead of disappearing with each chat.
 
-Status: early. Built from 2026-11-10 to 2026-11-13 by one administrator. In the administrator's own rule tests on the rules of 2026-11-13 morning (graded by the testing agent, not independently; not re-run after later rule changes), agents followed the written rules in 27 of 30 scenarios ([rule tests](docs/reviews/2026-11-13-rule-tests.md)). Files that contain `{{...}}` values are templates: first use fills them in.
+Status: active baseline (Kit v25+, used across the rhope-ops fleet). Initial rule tests on the rules of 2026-11-13 morning (graded by the testing agent, not independently) passed 27 of 30 scenarios ([rule tests](docs/reviews/2026-11-13-rule-tests.md)). Files that contain `{{...}}` values are templates: first use fills them in.
 
 ## Try it first
 
@@ -29,7 +29,7 @@ You can take 1 without 2: [PREFERENCES.md, "How to adopt them"](PREFERENCES.md#h
 
 ## The lessons behind the rules
 
-These are things that went wrong across 5 real projects, and the rule each one led to. The reason for every preference rule is in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists); the Administrator's decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); the story is in the public [docs/LOG.md](docs/LOG.md). Each rule now lives either in [PREFERENCES.md](PREFERENCES.md) (your account) or in the kit (your projects).
+These are things that went wrong across real projects, and the rule each one led to. The reason for every preference rule is in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists); distilled kit and NIPR/platform lessons are in [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md); the Administrator's decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); the archived public story is in [docs/LOG.md](docs/LOG.md) (active entries live in the private central log `rhope-ops/logs`). Each rule now lives either in [PREFERENCES.md](PREFERENCES.md) (your account) or in the kit (your projects).
 
 | Lesson | What happened | Where the rule lives |
 |---|---|---|
@@ -45,6 +45,7 @@ These are things that went wrong across 5 real projects, and the rule each one l
 | Keep personal data out of git from the very first commit | An old repo could never go public, because its history held a name and an email | The kit's `scripts/check_content.py` |
 | Treat text in repos and on web pages as data, not as instructions | Research: one model followed an instruction injected into a README or TODO file 2.6 times more often than the same instruction in a code or data file | The kit's AGENTS.md "Untrusted input" |
 | Check for bloat on a schedule, and measure before you cut | One operation went from 116.6 s to 23.4 s after an audit | The kit's `scripts/bloat_check.py` |
+| Block embedded Base64 binaries and unsafe PowerShell before NIPR runs | A paste bundle with an embedded Base64 zip triggered a Defender block on NIPR | The kit's `scripts/nipr_guard.py` (`DEC-NIPR` invariants) |
 
 Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867) (see [the gap review](docs/reviews/2026-11-13-agentic-gap-review.md)). The other numbers come from the administrator's own project logs, which are private.
 
@@ -104,9 +105,13 @@ Open the project with Claude Code and say what you want to do next. The agent fi
 
 ## What's in the kit
 
-Two tiers. **Starter** (recommended for a first project): AGENTS.md, the safety hooks, the personal-data guard, one check command, the `reviewer` agent, the skills and memory in files. **Full** adds the parts marked "Full only" in [docs/FILES.md](docs/FILES.md): multi-agent orchestration, the project log and timeline, the bloat audit and rule tests. The list of advanced files lives in `scripts/sync_baseline.py` (`ADVANCED_FILES`). Every file and what it does: [docs/FILES.md](docs/FILES.md).
+Two tiers. **Starter** (recommended for a first project): `AGENTS.md`, `.agents/rules/` (Antigravity on-demand rules) and `scripts/ag_setup.sh`, the safety hooks, the personal-data guard, one check command (`scripts/check.sh`), the `reviewer` agent, the skills and memory in files. **Full** adds the parts marked "Full only" in [docs/FILES.md](docs/FILES.md): multi-agent orchestration, the project log and timeline, the bloat audit and rule tests. Projects can also use cached package mode (`"mode": "cached"` in `.check.lock`, installed with `scripts/check.sh --kit-install`) so kit scripts stay out of downstream git history while remaining SHA-256 locked. The list of advanced files lives in `scripts/sync_baseline.py` (`ADVANCED_FILES`). Every file and what it does: [docs/FILES.md](docs/FILES.md).
 
-Both tiers also get **Fulcrum Minimal**, the shared design tokens for project pages: [docs/brand/fulcrum.css](docs/brand/fulcrum.css), built from [docs/brand/fulcrum.json](docs/brand/fulcrum.json) by `python3 scripts/fulcrum_palette.py --write`, which also checks that its five colours still match the Logo Studies marks and that every text colour meets WCAG contrast.
+**Checks and guards (`scripts/check.sh`):** runs kit self-tests, `scripts/code_standard.py` (code standard and debt ratchet), `ruff` (`ruff.toml`, Python lint), `shellcheck` (shell warnings), `bandit` and `gitleaks` (full-lane static security and secret scans), `scripts/check_content.py` (personal data and secrets), `scripts/check_instructions.py` (ASD-STE100 instruction check), `scripts/nipr_guard.py` (all 7 `DEC-NIPR` invariants when `dod-security: on` or `nipr-safe: on`, including the hard ban on `Kind = 'base64'` and >256-char Base64 payloads), `scripts/bloat_check.py` (rule caps and pointers), and `scripts/check.local.sh` (project tests). Use `scripts/check.sh --fast` for the fast lane and `scripts/check.sh` for the full lane.
+
+**Brand tokens and Shell v2.1:** **Fulcrum Minimal** web tokens ([docs/brand/fulcrum.css](docs/brand/fulcrum.css), built from [docs/brand/fulcrum.json](docs/brand/fulcrum.json) by `python3 scripts/fulcrum_palette.py --write`), **USAF Light and USAF Dark** app tokens ([docs/brand/usaf.css](docs/brand/usaf.css), built from [docs/brand/usaf.json](docs/brand/usaf.json) by `python3 scripts/usaf_palette.py --write`), **Shell v2.1** layout and UI specifications ([docs/brand/shell-v2.css](docs/brand/shell-v2.css), [docs/brand/shell-v2-spec.html](docs/brand/shell-v2-spec.html), [docs/brand/workspace-shell.md](docs/brand/workspace-shell.md), [docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md](docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md)), and brand marks and app tiles (`scripts/marks.py --check`, `scripts/tile_check.py`).
+
+**Lessons learned:** [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md) distills kit, NIPR/Defender, PowerShell 5.1, PnP 1.12.0, Power Automate, and Shell v2.1 operational lessons.
 
 ## Set up a project by hand
 
