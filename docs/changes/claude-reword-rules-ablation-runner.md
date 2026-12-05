@@ -1,3 +1,0 @@
-MAJOR
-- AGENTS.md defaults reworded after the rule subtraction test of 2026-12-04 (they failed with or without their line): "Start of session" (run the check-in and read the handoff before the first answer), "Assumptions" (an `Assumptions:` list with source and confidence per item), "Delivery" (lane A merges when green, with no question), "Unattended work" (start a named owner; say that a usage limit can stop it). Untested in their new wording.
-- New kit script `scripts/rule_ablation.py` with `scripts/rule_ablation_cases.json`: the rule subtraction test. Kit only; a project needs to do nothing.
