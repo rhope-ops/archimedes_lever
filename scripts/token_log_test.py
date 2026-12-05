@@ -1012,6 +1012,12 @@ def case_best_and_sources(fx):
                 os.environ["TOKEN_LOG_SOURCES"] = old_env
 
 
+def private_show(fx, private, sid):
+    """The text of sessions/<sid>.csv on the log branch of the private log repo ("" when it is not there)."""
+    return subprocess.run(["git", "--git-dir", private, "show", f"claude/token-usage:sessions/{sid}.csv"],
+                          capture_output=True, text=True, env=fx.env).stdout
+
+
 def case_private_repo(fx):
     """The private log repo: rows go there when it can be reached; only when it cannot, to origin without costs/ and
     limits/ (with a push.log line); a refused push does not fall back; --report reads both places.
@@ -1029,16 +1035,6 @@ def case_private_repo(fx):
                            capture_output=True, text=True, env=fx.env).stdout
     fx.expect("private log repo reachable: the rows go there, not to origin",
               ("v1" in shown, fx.remote_rows("pv1")), (True, None))
-    fx.set_pre_push("#!/bin/sh\necho blocked >&2\nexit 1\n")  # the session repo's checks fail
-    fx.sh(fx.work, "git", "config", "core.hooksPath", fx.hooks)
-    t6 = os.path.join(fx.root, "proj", "pv6.jsonl")
-    append(t6, prompt("2026-01-06T00:30:00Z"), msg("v6", "2026-01-06T00:30:01Z"))
-    fx.hook(fx.work, "pv6", t6, fx.logs, extra=on)
-    shown = subprocess.run(["git", "--git-dir", private, "show", "claude/token-usage:sessions/pv6.csv"],
-                           capture_output=True, text=True, env=fx.env).stdout
-    fx.expect("private log repo: the session repo's blocking pre-push hook does not stop the rows (own folder)",
-              ("v6" in shown, "," + os.path.basename(fx.work) + "," in shown), (True, True))
-    os.remove(os.path.join(fx.hooks, "pre-push"))
     append(t2, prompt("2026-01-06T01:00:00Z"), msg("v2", "2026-01-06T01:00:01Z"))
     write_record(fx, "pv2", record("pv2"))
     r = fx.hook(fx.work, "pv2", t2, fx.logs, extra={"TOKEN_LOG_REPO": "file://" + os.path.join(fx.root, "none.git")})
@@ -1222,6 +1218,50 @@ def case_summary_cli(fx):
         restore_env(saved)
 
 
+def case_private_own_folder(fx):
+    """The private log repo push runs from the hook's own folder: the session repo's pre-push hook does not stop it,
+    and in a kit repo (with .check) its noreply identity and content guards still apply.
+
+    Args:
+        fx: the shared test fixture (Fixture).
+    """
+    private = os.path.join(fx.root, "private-own.git")
+    fx.sh(fx.root, "git", "init", "-q", "--bare", "-b", "main", private)
+    on = {"TOKEN_LOG_REPO": "file://" + private}
+    fx.set_pre_push("#!/bin/sh\necho blocked >&2\nexit 1\n")  # the session repo's checks fail
+    fx.sh(fx.work, "git", "config", "core.hooksPath", fx.hooks)
+    t6 = os.path.join(fx.root, "proj", "pv6.jsonl")
+    append(t6, prompt("2026-01-06T00:30:00Z"), msg("v6", "2026-01-06T00:30:01Z"))
+    fx.hook(fx.work, "pv6", t6, fx.logs, extra=on)
+    shown = private_show(fx, private, "pv6")
+    fx.expect("private log repo: the session repo's blocking pre-push hook does not stop the rows (own folder)",
+              ("v6" in shown, "," + os.path.basename(fx.work) + "," in shown), (True, True))
+    os.remove(os.path.join(fx.hooks, "pre-push"))
+    check = os.path.join(fx.work, ".check")  # a kit repo: its identity and content guards apply to that push
+    os.makedirs(os.path.join(fx.work, "scripts"), exist_ok=True)
+    scan = os.path.join(fx.work, "scripts", "check_content.py")
+    with open(check, "w") as f:
+        f.write("# test\n")
+    with open(scan, "w") as f:
+        f.write("import sys\nprint('CONTENT CHECK FAIL: test')\nsys.exit(1)\n")
+    t7 = os.path.join(fx.root, "proj", "pv7.jsonl")
+    append(t7, prompt("2026-01-06T00:40:00Z"), msg("v7", "2026-01-06T00:40:01Z"))
+    noreply = {**on, "GIT_AUTHOR_EMAIL": "1+t@users.noreply.github.com", "GIT_COMMITTER_EMAIL": "noreply@github.com"}
+    r = fx.hook(fx.work, "pv7", t7, fx.logs, extra=on)
+    fx.expect("own folder, kit repo: a commit e-mail that is not noreply blocks the push",
+              ("not a GitHub noreply" in r.stdout, "v7" in private_show(fx, private, "pv7")), (True, False))
+    r = fx.hook(fx.work, "pv7", t7, fx.logs, extra=noreply)
+    fx.expect("own folder, kit repo: a failing content check blocks the push",
+              ("content check blocked" in r.stdout, "v7" in private_show(fx, private, "pv7")), (True, False))
+    with open(scan, "w") as f:
+        f.write("import sys\nsys.exit(0 if '--require-denylist' in sys.argv and len(sys.argv) > 2 else 1)\n")
+    fx.hook(fx.work, "pv7", t7, fx.logs, extra=noreply)
+    fx.expect("own folder, kit repo: guards pass, the rows go to the private log repo",
+              "v7" in private_show(fx, private, "pv7"), True)
+    os.remove(check)
+    shutil.rmtree(os.path.join(fx.work, "scripts"))
+
+
 def case_no_repo(fx):
     """A session that starts outside a git repo: logged to the private log repo (repo column "no-repo") when one is
     set; not logged, and no fallback to origin, when none is set or it cannot be reached.
@@ -1272,7 +1312,7 @@ def run(tl):
                      case_fetch_head_and_timeout, case_waiting_push, case_bad_input_and_off, case_agent_type,
                      case_skill_use, case_steps, case_slice_rule, case_agent_type_bad_input, case_report, case_prices,
                      case_self_update, case_cost_files, case_bad_records, case_limit_split,
-                     case_best_and_sources, case_private_repo, case_no_repo, case_push_turn, case_summary,
+                     case_best_and_sources, case_private_repo, case_private_own_folder, case_no_repo, case_push_turn, case_summary,
                      case_summary_turn_cost, case_summary_cli):
             case(fx)
     finally:

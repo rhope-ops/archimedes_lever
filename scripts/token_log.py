@@ -21,9 +21,10 @@ private log repo set, such a session is not logged. The repo is the folder the s
      from the agents-pane record <TOKEN_LOG_HOME>/cost/<session id>.json, read at push time; and steps/<session id>.steps
      (the session's shell steps, cut to program and subcommand, for `scripts/skill_use.py --repeats`). No record: no costs/ or limits/ file; a
      bad record (no JSON, not version 1, another session) is skipped with a line in push.log.
-  5. Commits with a temporary index and pushes through the normal pre-push hook. The work tree, the index and the
-     current branch never change. In a full clone a push of only this branch skips the check lanes (log_only); a
-     block by its content check holds the push back, and the rows wait in the session log. A failed push is tried
+  5. Commits with a temporary index and pushes. The work tree, the index and the current branch never change. To
+     the private log repo it pushes from the hook's own folder and applies the session repo's guards itself (noreply
+     identity; content check with --require-denylist when the repo has .check); to origin it pushes through the
+     normal pre-push hook. A block holds the push back, and the rows wait in the session log. A failed push is tried
      again after 1 and 5 minutes, so the last turn of a session is not lost to one failure (only while the
      container still runs); a race is tried again at once. Pushes are coalesced: at most one runs and one waits
      per session. A fetch or push with no answer in time (TOKEN_LOG_NET_TIMEOUT) is killed with its pre-push hook.
@@ -43,7 +44,8 @@ Where: the private log repo ("token_log_repo" of the kit.config.json next to the
 when one is set; only when it cannot be reached (a cloud session gets git credentials only for its attached repos)
 the rows go to the repo's own origin, without costs/ and limits/, with a push.log line; any other error retries the
 private repo. A push to the private log repo runs from the hook's own folder (home()/no-repo), so the session repo's
-pre-push checks never hold the log back; its pushed files are only the CSV and steps files above (no task text). A session log with replies that gives 0 rows writes an ALARM line in push.log. --report reads both.
+check lanes never hold the log back; its identity and content guards still apply (repo_guards()). A session log
+with replies that gives 0 rows writes an ALARM line in push.log. --report reads both.
 Settings (environment): TOKEN_LOG=off turns it off; TOKEN_LOG_BRANCH (default claude/token-usage); TOKEN_LOG_REPO; TOKEN_LOG_SYNC=1
 pushes in the foreground; TOKEN_LOG_HOME (default ~/.claude/token-log) holds push.log, the lock files and cost/ (the agents-pane records);
 TOKEN_LOG_NET_TIMEOUT (seconds, default 600) limits each ls-remote, fetch and push; TOKEN_LOG_UPDATE=off turns the
@@ -685,7 +687,9 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None, 
         if parent and git(g, "rev-parse", parent[0] + "^{tree}") == tree:
             return "up to date"
         args = sum((["-p", p] for p in parent), [])
-        commit = git(g, "commit-tree", tree, *args, "-m", f"token log: session {sid}")
+        commit = git(g, "commit-tree", tree, *args, "-m", f"token log: session {sid}", env=identity_env(root))
+        if work:  # the session repo's pre-push hook does not run here: apply its identity and content guards
+            repo_guards(root, g, commit, {path: to_csv(rows), **extra})
         rc, out, err = git_net(g, "push", "-q", remote, f"{commit}:refs/heads/{ref}")
         if rc == 0:
             git(g, "update-ref", private_ref, commit)
@@ -694,6 +698,54 @@ def push_to(root, sid, tpath, remote, private_ref, costs=True, extra_rows=None, 
         if attempt == 2 or not any(x in err for x in RACE):  # only a race with another push is tried at once
             raise RuntimeError("push: " + err[-500:])
     return "not pushed"
+
+
+NOREPLY = re.compile(r"(?:@users\.noreply\.github\.com|^noreply@github\.com|^noreply@anthropic\.com)$", re.I)
+
+
+def identity_env(root):
+    """The environment for a commit: the session repo's own user.name and user.email (repo config first, then
+    global), so a commit made in the hook's own folder carries the same identity as one made in the repo."""
+    env = dict(os.environ)
+    for key, names in (("user.name", ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME")),
+                       ("user.email", ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"))):
+        value = git(root, "config", "--get", key, check=False)
+        if value:
+            env.update({n: value for n in names if not env.get(n)})  # git's order: the variables win
+    return env
+
+
+def repo_guards(root, work, commit, files):
+    """The guards of the session repo's pre-push hook for a log push from the hook's own folder (AGENTS.md "Secrets
+    and personal data"), in a repo with the settings file .check: noreply author and committer e-mails, and the
+    content check (scripts/check_content.py --require-denylist; missing: blocked) on every pushed file.
+
+    Args:
+        root: the session repo folder (its .check and content check apply).
+        work: the folder that made the commit.
+        commit: the commit to push.
+        files: {path in the branch: text} of the pushed files.
+    Raises:
+        RuntimeError when a guard blocks (the rows wait in the session log for the next push).
+    """
+    if not os.path.isfile(os.path.join(root, ".check")):
+        return  # not a kit repo with checks: its pre-push hook would not have run them either
+    for side, fmt in (("author", "%ae"), ("committer", "%ce")):
+        if not NOREPLY.search(git(work, "log", "-1", f"--format={fmt}", commit)):
+            raise RuntimeError(f"guard: the {side} e-mail is not a GitHub noreply address; set user.email")
+    chk = os.path.join(root, "scripts", "check_content.py")
+    if not os.path.isfile(chk):
+        raise RuntimeError("guard: scripts/check_content.py is missing, so the content check cannot run")
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = []
+        for i, (path, text) in enumerate(sorted(files.items())):
+            paths.append(os.path.join(tmp, f"{i}-{os.path.basename(path)}"))
+            with open(paths[-1], "w", encoding="utf-8", newline="") as fh:
+                fh.write(text)
+        r = subprocess.run([sys.executable, chk, "--require-denylist", *paths], cwd=root, capture_output=True,
+                           text=True, timeout=net_timeout())
+    if r.returncode != 0:
+        raise RuntimeError("guard: content check blocked the log push: " + (r.stdout + r.stderr)[-400:])
 
 
 def locked_push(root, sid, tpath, extra_rows=None):
