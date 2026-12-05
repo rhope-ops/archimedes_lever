@@ -701,7 +701,7 @@ def file_check_cases(bloat, d):
 
 
 def debt_gate_cases(bloat, d, caps):
-    """T5: in the kit, changed rule lines, a new check.sh entry point and a lower KIT_CAPS cap each need a docs/reviews/*-debt.md
+    """T5: in the kit, changed rule lines, a new check.sh entry point and a lower KIT_CAPS cap each need a docs/reviews/
     file with "debt-check: <hash>"; the hash is the conflict hash for rule lines alone; a project has no such gate.
 
     Args:
@@ -722,7 +722,8 @@ def debt_gate_cases(bloat, d, caps):
     assert len(debt()) == 1 and f"debt-check: {h}" in debt()[0], "a changed rule line needs the record, with the conflict hash"
     (root / "docs/reviews").mkdir(parents=True)
     (root / "docs/reviews/r.md").write_text(f"debt-check: {h}\n")
-    assert len(debt()) == 1, "a record outside a *-debt.md file does not count"
+    assert debt() == [], "a record in any docs/reviews/ file passes (a change that fails nothing keeps it in its conflict record)"
+    (root / "docs/reviews/r.md").unlink()
     (root / "docs/reviews/r-debt.md").write_text(f"debt-check: {h}\n")
     assert debt() == [], "a *-debt.md record with the hash passes"
     (root / "AGENTS.md").write_text(base["AGENTS.md"])

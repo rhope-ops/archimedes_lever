@@ -18,7 +18,7 @@ AGENTS.md "Rule text" holds the gate: the Administrator approves the exact text 
 
 A change to "Hard rules" or "Defaults" is a change of the kit: make it in the kit repo (AGENTS.md "Kit files").
 
-Before a new rule, check or stricter cap: list what it would fail today in every fleet repo, with a fix plan, in `docs/reviews/YYYY-MM-DD-<topic>-debt.md`, with the line `debt-check: <hash>` for the hash that `python3 scripts/bloat_check.py --rules` prints (T5).
+Before a new rule, check or stricter cap: list what it would fail today in every fleet repo, with a fix plan, in `docs/reviews/YYYY-MM-DD-<topic>-debt.md`, with the line `debt-check: <hash>` for the hash that `python3 scripts/bloat_check.py --rules` prints (T5). When it fails nothing in any fleet repo, write no separate file: put the line `debt-check: <hash>` in the conflict record of the same change.
 
 ## Suggest (end-of-turn summary)
 
