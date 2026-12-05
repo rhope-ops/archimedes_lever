@@ -164,6 +164,31 @@ def subprocess_ok(runner, cmd):
         return False
 
 
+def _ci_blocked_fallback(runner, slug, head):
+    """Return a refusal reason if Actions runs for head are active, succeeded, or failed after executing jobs.
+
+    Args:
+        runner: the command runner (run, or a fake in the self-test).
+        slug: repository owner/name.
+        head: PR head commit SHA.
+    Returns:
+        Non-empty refusal reason string when T7 fallback must not run, else "".
+    """
+    runs = json.loads(runner(["gh", "api", f"repos/{slug}/actions/runs?head_sha={head}&per_page=10"])).get("workflow_runs", [])
+    for run_obj in runs:
+        status, conclusion = run_obj.get("status"), run_obj.get("conclusion")
+        if status in ("in_progress", "queued") or conclusion == "success":
+            return f"Actions runs are active or succeeded for {head[:7]}; T7 fallback is only for a billing cap stall"
+        if conclusion == "failure":
+            run_id = run_obj.get("id")
+            if not run_id:
+                return f"Actions run failed for {head[:7]} without an inspectable run id; refusing T7 fallback"
+            jobs = json.loads(runner(["gh", "api", f"repos/{slug}/actions/runs/{run_id}/jobs"])).get("jobs", [])
+            if any(j.get("steps") for j in jobs):
+                return f"Actions run {run_id} executed jobs and failed for {head[:7]}; fix CI instead of using T7 fallback"
+    return ""
+
+
 def check_fallback(runner, out, number):
     """T7 CI minutes-cap fallback: when Actions cannot start for billing, run check.sh locally and post the status.
 
@@ -180,22 +205,20 @@ def check_fallback(runner, out, number):
         out(f"REFUSED: pull request #{number} is not open")
         return 1
     head = pr["head"]["sha"]
-    # Check that no Actions run is in progress or successful for this head (billing cap: no run started).
-    runs_raw = runner(["gh", "api", f"repos/{slug}/actions/runs?head_sha={head}&per_page=5"], check=False)
-    try:
-        runs = json.loads(runs_raw).get("workflow_runs", [])
-    except (ValueError, AttributeError):
-        runs = []
-    active = [r for r in runs if r.get("status") in ("in_progress", "queued") or r.get("conclusion") == "success"]
-    if active:
-        out(f"REFUSED: Actions runs are active or succeeded for {head[:7]}; T7 fallback is only for a billing cap stall")
+    local_head = runner(["git", "rev-parse", "HEAD"]).strip()
+    if local_head != head:
+        out(f"REFUSED: local HEAD ({local_head[:7]}) does not match PR #{number} head ({head[:7]})")
         return 1
-    # Safety: working tree must be clean and .check + check.sh must match origin/main.
-    dirty = runner(["git", "status", "--porcelain"], check=False)
+    reason = _ci_blocked_fallback(runner, slug, head)
+    if reason:
+        out(f"REFUSED: {reason}")
+        return 1
+    # Safety: working tree must be clean and .check + check.sh must match origin/main (fail closed on missing ref).
+    dirty = runner(["git", "status", "--porcelain"])
     if dirty:
         out("REFUSED: working tree is not clean; commit or stash first")
         return 1
-    diff = runner(["git", "diff", f"origin/{DEFAULT_BRANCH}", "--", ".check", "scripts/check.sh"], check=False)
+    diff = runner(["git", "diff", f"origin/{DEFAULT_BRANCH}", "--", ".check", "scripts/check.sh"])
     if diff:
         out("REFUSED: .check or scripts/check.sh differ from origin/main; they must match for the fallback")
         return 1

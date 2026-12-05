@@ -118,7 +118,7 @@ def case_merge_failures(mod, lines):
 
 
 def case_check_fallback(mod, lines):
-    """check-fallback posts the commit status and PR comment when no active run exists and the tree is clean.
+    """check-fallback posts the commit status and PR comment on billing-cap stall when HEAD matches and tree is clean.
 
     Args:
         mod: the deliver module.
@@ -126,48 +126,94 @@ def case_check_fallback(mod, lines):
     Returns:
         True when every check holds.
     """
+    runs_url = f"repos/example-owner/example-repo/actions/runs?head_sha={HEAD_SHA}&per_page=10"
     no_runs = json.dumps({"workflow_runs": []})
     pr = {"state": "open", "head": {"sha": HEAD_SHA, "ref": "claude/x"}, "body": GOOD_BODY}
     good = Fake([
         (("git", "remote", "get-url"), SLUG_URL),
         (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr)),
-        (("gh", "api", "repos/example-owner/example-repo/actions/runs"), no_runs),
-        (("git", "status", "--porcelain"), ""),    # clean
-        (("git", "diff"), ""),                      # .check and check.sh match main
+        (("git", "rev-parse", "HEAD"), HEAD_SHA),
+        (("gh", "api", runs_url), no_runs),
+        (("git", "status", "--porcelain"), ""),
+        (("git", "diff"), ""),
+        (("bash", "scripts/check.sh"), "CHECK PASS: 5 passed, 0 skipped, of 5\n"),
     ])
-    # check-fallback calls bash scripts/check.sh; in the fake runner that returns "" (exit 0).
-    # We patch subprocess.run so it doesn't actually run check.sh.
-    import unittest.mock as mock
-    fake_proc = mock.MagicMock()
-    fake_proc.returncode = 0
-    fake_proc.stdout = "CHECK PASS: 5 passed, 0 skipped, of 5\n"
-    fake_proc.stderr = ""
-    with mock.patch("deliver.subprocess") as mock_sp:
-        mock_sp.run.return_value = fake_proc
-        code = mod.main(["check-fallback", "7"], good, lines.append)
-    ok = code == 0
+    ok = mod.main(["check-fallback", "7"], good, lines.append) == 0
+    ok = ok and good.ran(("bash", "scripts/check.sh"))
     ok = ok and good.ran(("gh", "api", "-X", "POST", "repos/example-owner/example-repo/statuses/" + HEAD_SHA))
     ok = ok and good.ran(("gh", "api", "-X", "POST", "repos/example-owner/example-repo/issues/7/labels"))
+    # Billing-cap stall: Actions run concluded failure with 0 executed jobs -> allowed
+    stalled_runs = json.dumps({"workflow_runs": [{"id": 100, "status": "completed", "conclusion": "failure"}]})
+    stalled = Fake([
+        (("git", "remote", "get-url"), SLUG_URL),
+        (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr)),
+        (("git", "rev-parse", "HEAD"), HEAD_SHA),
+        (("gh", "api", "repos/example-owner/example-repo/actions/runs/100/jobs"), json.dumps({"jobs": []})),
+        (("gh", "api", runs_url), stalled_runs),
+        (("git", "status", "--porcelain"), ""),
+        (("git", "diff"), ""),
+        (("bash", "scripts/check.sh"), "CHECK PASS: 5 passed, 0 skipped, of 5\n"),
+    ])
+    return ok and mod.main(["check-fallback", "7"], stalled, lines.append) == 0
+
+
+def case_check_fallback_guards(mod, lines):
+    """check-fallback refuses HEAD mismatch, active runs, real CI failures with executed jobs, closed PRs, and missing refs.
+
+    Args:
+        mod: the deliver module.
+        lines: the list that collects the printed lines.
+    Returns:
+        True when every check holds.
+    """
+    runs_url = f"repos/example-owner/example-repo/actions/runs?head_sha={HEAD_SHA}&per_page=10"
+    pr = {"state": "open", "head": {"sha": HEAD_SHA}, "body": GOOD_BODY}
+    # Refused when local HEAD != PR head
+    wrong_head = Fake([
+        (("git", "remote", "get-url"), SLUG_URL),
+        (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr)),
+        (("git", "rev-parse", "HEAD"), "0" * 40),
+    ])
+    ok = mod.main(["check-fallback", "7"], wrong_head, lines.append) == 1 and lines[-1].startswith("REFUSED")
     # Refused when Actions runs are active
     active_run = json.dumps({"workflow_runs": [{"status": "in_progress", "conclusion": None}]})
-    pr2 = {"state": "open", "head": {"sha": HEAD_SHA}, "body": GOOD_BODY}
     blocked = Fake([
         (("git", "remote", "get-url"), SLUG_URL),
-        (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr2)),
-        (("gh", "api",), active_run),
+        (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr)),
+        (("git", "rev-parse", "HEAD"), HEAD_SHA),
+        (("gh", "api", runs_url), active_run),
     ])
-    code2 = mod.main(["check-fallback", "7"], blocked, lines.append)
-    ok = ok and code2 == 1 and lines[-1].startswith("REFUSED")
+    ok = ok and mod.main(["check-fallback", "7"], blocked, lines.append) == 1 and lines[-1].startswith("REFUSED")
+    # Refused when Actions run actually executed jobs and failed
+    real_fail = json.dumps({"workflow_runs": [{"id": 99, "status": "completed", "conclusion": "failure"}]})
+    fail_jobs = json.dumps({"jobs": [{"name": "checks", "conclusion": "failure", "steps": [{"name": "Run checks"}]}]})
+    failed_ci = Fake([
+        (("git", "remote", "get-url"), SLUG_URL),
+        (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr)),
+        (("git", "rev-parse", "HEAD"), HEAD_SHA),
+        (("gh", "api", "repos/example-owner/example-repo/actions/runs/99/jobs"), fail_jobs),
+        (("gh", "api", runs_url), real_fail),
+    ])
+    ok = ok and mod.main(["check-fallback", "7"], failed_ci, lines.append) == 1 and lines[-1].startswith("REFUSED")
+    # Refused when git diff origin/main fails (missing ref)
+    missing_ref = Fake([
+        (("git", "remote", "get-url"), SLUG_URL),
+        (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr)),
+        (("git", "rev-parse", "HEAD"), HEAD_SHA),
+        (("gh", "api", runs_url), json.dumps({"workflow_runs": []})),
+        (("git", "status", "--porcelain"), ""),
+    ], fail=[("git", "diff")])
+    ok = ok and mod.main(["check-fallback", "7"], missing_ref, lines.append) == 1 and lines[-1].startswith("FAILED")
     # Refused when closed PR
     closed = Fake([
         (("git", "remote", "get-url"), SLUG_URL),
         (("gh", "api",), json.dumps({"state": "closed", "head": {"sha": HEAD_SHA}})),
     ])
-    ok = ok and mod.main(["check-fallback", "7"], closed, lines.append) == 1
-    return ok
+    return ok and mod.main(["check-fallback", "7"], closed, lines.append) == 1
 
 
-CASES = [case_status, case_commit, case_merge, case_merge_refusals, case_merge_failures, case_check_fallback]
+CASES = [case_status, case_commit, case_merge, case_merge_refusals, case_merge_failures,
+         case_check_fallback, case_check_fallback_guards]
 
 
 def run(mod):

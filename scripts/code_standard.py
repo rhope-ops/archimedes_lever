@@ -97,7 +97,8 @@ MIN_HEADER_CHARS = 60      # a header shorter than this does not say what the fi
 SAFETY_LABELS = ('Network:', 'Writes:', 'Credentials:')   # C1 safety: what a reviewer must find before a run
 # The opt-in rules: the debt kind of each and its level in a config (0 = off). Only these can be adopted later.
 OPT_IN = {'docs': lambda c: int(c.get('c2') == 'full'),
-          'safety': lambda c: 2 if c.get('c1_safety') == settings.STRICT else int(bool(c.get('c1_safety')))}
+          'safety': lambda c: 2 if c.get('c1_safety') == settings.STRICT else int(bool(c.get('c1_safety'))),
+          'header_dod': lambda c: int(bool(c.get('header_dod')))}
 # C1: the defect a check stops, 3+ words, no placeholder
 PREVENTS = re.compile(r'^[ \t]*Prevents:[ \t]*(?!(?:unclear|unknown|tbd|todo|none|n/?a|see|tba)\b|\?)\S+(?:[ \t]+\S+){2}', re.M | re.I)
 ENTRY_FILES = ('scripts/check.sh', '.claude/settings.json')   # plus scripts/git-hooks/* and .github/workflows/*: what runs a check

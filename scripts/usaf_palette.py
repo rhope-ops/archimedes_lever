@@ -28,15 +28,28 @@ import re
 import sys
 import tempfile
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fulcrum_palette import contrast  # noqa: E402  (one home for the WCAG maths)
-
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCE = "docs/brand/usaf.json"
 OUTPUT = "docs/brand/usaf.css"
 THEMES = ("light", "dark")
 REQUIRED_KEYS = ("name", "version", "date", "source", "rules", "light", "dark", "contrast")
 HEX = re.compile(r"^#[0-9A-F]{6}$")
+# WCAG 2.x relative luminance: the sRGB threshold and the flare term of the contrast ratio.
+SRGB_LINEAR_LIMIT = 0.03928
+FLARE = 0.05
+
+
+def luminance(hex_colour):
+    """Return the WCAG relative luminance of a #RRGGBB colour."""
+    channels = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= SRGB_LINEAR_LIMIT else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast(fore, back):
+    """Return the WCAG contrast ratio of two #RRGGBB colours."""
+    light, dark = sorted((luminance(fore), luminance(back)), reverse=True)
+    return (light + FLARE) / (dark + FLARE)
 
 
 def css_name(token):
@@ -98,8 +111,13 @@ def render_css(tokens):
             + "  color-scheme: dark;\n}\n}\n:root[data-theme=\"dark\"] {\n" + block("dark") + "  color-scheme: dark;\n}\n")
 
 
-_FULCRUM_RE = re.compile(r'fulcrum\.css|--fulcrum-|fulcrum\.json', re.I)
-_SCAN_GLOBS = ["app/**/*.css", "app/**/*.html", "src/**/*.css", "src/**/*.html", "*.css", "*.html"]
+_FULCRUM_RE = re.compile(r'fulcrum\.css|--fulcrum-|fulcrum\.json|--fm-|\.fm-fulcrum\b', re.I)
+_SCAN_GLOBS = [
+    "app/**/*.css", "app/**/*.html",
+    "engine/**/*.css", "engine/**/*.html",
+    "src/**/*.css", "src/**/*.html",
+    "*.css", "*.html",
+]
 _EXCLUDE_PREFIXES = ("docs/brand/fulcrum", "docs/previews/")
 
 
@@ -206,6 +224,15 @@ def self_test():
         (d / "app/bad.html").write_text("<link rel='stylesheet' href='fulcrum.css'>\n", encoding="utf-8")
         checks.append(("fulcrum import in app html is caught", len(app_fulcrum_findings(d)) > 0))
         (d / "app/bad.html").unlink()
+        (d / "app/fm.css").write_text("body { background: var(--fm-page); }\n", encoding="utf-8")
+        checks.append(("--fm- token in app css is caught", len(app_fulcrum_findings(d)) > 0))
+        (d / "app/fm.css").write_text(".fm-fulcrum { display: flex; }\n", encoding="utf-8")
+        checks.append((".fm-fulcrum class in app css is caught", len(app_fulcrum_findings(d)) > 0))
+        (d / "app/fm.css").unlink()
+        (d / "engine/admin").mkdir(parents=True)
+        (d / "engine/admin/anax-admin.html").write_text("<link rel='stylesheet' href='fulcrum.css'>\n", encoding="utf-8")
+        checks.append(("fulcrum in engine/admin html is caught", len(app_fulcrum_findings(d)) > 0))
+        (d / "engine/admin/anax-admin.html").unlink()
     failed = [name for name, ok in checks if not ok]
     print("USAF TEST %s" % ("PASS" if not failed else "FAIL: " + ", ".join(failed)))
     return 0 if not failed else 1

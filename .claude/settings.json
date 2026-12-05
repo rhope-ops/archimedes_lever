@@ -18,7 +18,6 @@
       "Bash(bash scripts/session_checkin.sh)",
       "Bash(bash scripts/session_checkin.sh *)",
       "Bash(python3 scripts/check_content.py*)",
-      "Bash(python3 scripts/bloat_check.py*)",
       "Bash(python3 scripts/drift.py*)",
       "Bash(python3 scripts/log_check.py*)",
       "Bash(scripts/session_checkin.sh)",

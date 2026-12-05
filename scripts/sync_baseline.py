@@ -151,6 +151,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/skill_slice_guard.py",
     "scripts/stop_check.py",
     "scripts/tile_check.py",
+    "scripts/usaf_palette.py",
     "scripts/worker_guard.py",
 ]
 # A file a project may tune: added when missing, replaced when the project's copy is an earlier kit version, else kept
@@ -236,7 +237,6 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/skill_use.py",
     "scripts/synced_hooks_test.py",
     "scripts/timeline.py",
-    "scripts/usaf_palette.py",
     "scripts/worker_guard_scan_samples.json",
 ]
 TIERS = ("starter", "full")

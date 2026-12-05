@@ -84,7 +84,7 @@ RE_UNBLOCK = re.compile(
 
 # Invariant 2: Inline C# compilation (Add-Type -AssemblyName is allowed; zero inline C# passes outside tests/)
 RE_INLINE_CS = re.compile(
-    r"(?i)(?:Add-Type\s+[^\r\n]*-(?:MemberDefinition|TypeDefinition|CodeDomProvider)\b"
+    r"(?i)(?:Add-Type\s+[^\r\n]*-(?:MemberDef(?:inition)?|TypeDef(?:inition)?|CodeDomProvider)\b"
     r"|\bcsc\.exe\b)"
 )
 # Splatting: a hashtable key for Add-Type (@{ TypeDefinition = ... }; Add-Type @p).
@@ -179,32 +179,112 @@ RE_CREATE_NO_WINDOW = re.compile(r"(?i)\bCreateNoWindow\b")
 RE_CMD_PARAM = re.compile(r"(?i)(?<![\w-])-(?:Command|Comman|Comma|Comm|Com|Co|C)(?![\w-])")
 RE_CHILD_PS = re.compile(r"(?i)\b(?:powershell|pwsh)(?:\.exe)?\b")
 RE_HIDDEN_STYLE = re.compile(
-    r"(?i)(?<![\w-])-(?:WindowStyle|WindowStyl|WindowSty|WindowSt|WindowS|Window|Windo|Wind|Win|Wi|W)"
-    r"\s*[:\s]\s*['\"]?Hidden\b"
+    r"(?i)(?:(?<![\w-])-(?:WindowStyle|WindowStyl|WindowSty|WindowSt|WindowS|Window|Windo|Wind|Win|Wi|W)"
+    r"\s*[:\s]\s*['\"]?(?:Hidden|1)\b"
+    r"|ProcessWindowStyle\]\s*::\s*Hidden\b)"
 )
 RE_NONPUBLIC = re.compile(r"(?i)\bNonPublic\b")
 RE_DLLIMPORT = re.compile(r"(?i)\bDllImport\b")
-RE_ROGUE_RUNSPACE = re.compile(r"(?i)\bRunspaceFactory\b|\bCreateRunspace\b|\[powershell\]::Create\b")
+RE_ROGUE_RUNSPACE = re.compile(
+    r"(?i)\bRunspaceFactory\b|\bCreateRunspace(?:Pool)?\b"
+    r"|\[(?:(?:System\.)?Management\.Automation\.)?powershell\]\s*::\s*Create\b"
+)
 RE_ANAX_RUNSPACE_HELPER = re.compile(r"(?i)\bfunction\s+Invoke-AnaxRunspace\b")
-RE_ASSEMBLY_LOAD = re.compile(r"(?i)\[(?:System\.)?Reflection\.Assembly\]::Load|\[Reflection\.Assembly\]::Load")
+RE_ASSEMBLY_LOAD = re.compile(
+    r"(?i)(?:\[(?:System\.)?Reflection\.Assembly\]\s*::\s*Load"
+    r"|\[(?:System\.)?AppDomain\]\s*::\s*CurrentDomain\s*\.\s*Load\s*\()"
+)
 RE_SPLIT_BASE64 = re.compile(r"(?i)\bFromBase64String\s*\([^\n]*(?:\+|-join\b)")
+RE_SPLIT_BASE64_ML = re.compile(r"(?i)\bFromBase64String\s*\([^)]{0,400}(?:\+|-join\b)", re.S)
 RE_BYPASS_LITERAL = re.compile(r"""(?i)['"]\s*Bypass\s*['"]|['"]\s*By\s*['"]\s*\+\s*['"]\s*pass\s*['"]""")
 RE_HERESTRING_OPEN_S = re.compile(r"@'$")
 RE_HERESTRING_OPEN_D = re.compile(r'@"$')
 RE_HERESTRING_CLOSE_S = re.compile(r"^'@")
 RE_HERESTRING_CLOSE_D = re.compile(r'^"@')
 RE_PS_CODE_PAYLOAD = re.compile(
-    r"(?i)\b(?:param\s*\(|function\s+[A-Za-z]|Add-Type\b|Invoke-[A-Za-z]+\b"
-    r"|Start-Process\b|Import-Module\b|Connect-PnPOnline\b|\[System\.[A-Za-z]+\]\s*::)"
+    r"(?i)(?:\b(?:param\s*\(|function\s+[A-Za-z]|Add-Type\b|Invoke-[A-Za-z]+\b"
+    r"|Start-Process\b|Import-Module\b|Connect-PnPOnline\b)"
+    r"|\[System(?:\.[A-Za-z0-9_]+)+\]\s*::)"
 )
 
 
 def _amsi_in_scope(rel_path: str) -> bool:
-    """Return True if rel_path is a PowerShell source or paste bundle subject to AMSI checks (not tests/)."""
-    parts = pathlib.PurePosixPath(rel_path.replace("\\", "/")).parts
+    """Return True if rel_path is a PowerShell source or paste bundle subject to AMSI checks (not top-level tests/)."""
     if pathlib.PurePosixPath(rel_path).suffix.lower() not in AMSI_SUFFIXES:
         return False
-    return not any(part.lower() in AMSI_EXEMPT_DIRS for part in parts[:-1])
+    return not _is_test_file(rel_path)
+
+
+def _scan_helper_braces(
+    code: str, start: int, in_helper: bool, pending_open: bool, depth: int
+) -> tuple[bool, bool, int, bool]:
+    """Advance Invoke-AnaxRunspace brace-depth state across one non-comment code line.
+
+    Args:
+        code: non-comment PowerShell code text for the line.
+        start: character offset in code where scanning begins.
+        in_helper: whether we are currently inside the helper function body.
+        pending_open: whether function Invoke-AnaxRunspace was seen and awaits its opening brace.
+        depth: current brace nesting depth inside the helper body.
+
+    Returns:
+        Tuple of (in_helper, pending_open, depth, line_in_helper).
+    """
+    line_in = in_helper
+    quote, i = "", start
+    while i < len(code):
+        ch = code[i]
+        if quote:
+            if quote == '"' and ch == "`" and i + 1 < len(code):
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "{":
+            if pending_open:
+                in_helper, pending_open, depth, line_in = True, False, 1, True
+            elif in_helper:
+                depth += 1
+        elif ch == "}" and in_helper:
+            depth -= 1
+            if depth == 0:
+                in_helper = False
+        i += 1
+    return in_helper, pending_open, depth, line_in
+
+
+def _anax_runspace_lines(rel_path: str, lines: list[str], suffix: str) -> set[int]:
+    """Return 0-based line indices inside the brace-delimited body of function Invoke-AnaxRunspace.
+
+    Args:
+        rel_path: relative path to the file being scanned (only engine/ and .txt may host the helper).
+        lines: full list of source lines in the file.
+        suffix: lower-case file suffix.
+
+    Returns:
+        Set of 0-based line indices inside the Invoke-AnaxRunspace function body.
+    """
+    norm = rel_path.replace("\\", "/").lower()
+    if suffix != ".txt" and not norm.startswith("engine/"):
+        return set()
+    allowed: set[int] = set()
+    in_helper, pending_open, depth = False, False, 0
+    for idx, raw in enumerate(lines):
+        if is_comment_line(raw, suffix):
+            continue
+        code = _code_part(raw)
+        start = 0
+        if not in_helper and not pending_open:
+            m = RE_ANAX_RUNSPACE_HELPER.search(code)
+            if not m:
+                continue
+            pending_open, start = True, m.end()
+        in_helper, pending_open, depth, line_in = _scan_helper_braces(code, start, in_helper, pending_open, depth)
+        if line_in:
+            allowed.add(idx)
+    return allowed
 
 
 def _amsi_statement_findings(statement: str, is_anax_helper: bool = False, is_txt: bool = False) -> list[str]:
@@ -212,7 +292,7 @@ def _amsi_statement_findings(statement: str, is_anax_helper: bool = False, is_tx
 
     Args:
         statement: one statement (a raw line or a joined backtick-continued statement) without its comment.
-        is_anax_helper: True when the file defines function Invoke-AnaxRunspace (runspaces allowed).
+        is_anax_helper: True when the statement is inside the Invoke-AnaxRunspace function body.
         is_txt: True when the file is a .txt paste bundle (-WindowStyle Hidden always blocked).
 
     Returns:
@@ -258,17 +338,24 @@ def _check_amsi(rel_path: str, lines: list[str]) -> list[str]:
     findings: list[str] = []
     suffix = pathlib.PurePosixPath(rel_path).suffix.lower()
     is_txt = suffix == ".txt"
-    is_anax_helper = any(RE_ANAX_RUNSPACE_HELPER.search(ln) for ln in lines)
+    helper_lines = _anax_runspace_lines(rel_path, lines, suffix)
     joined = _joined_lines(lines)
     for idx, line in enumerate(lines):
         if is_comment_line(line, suffix):
             continue
+        in_helper = idx in helper_lines
         statement = joined[idx]
         for text in {line, statement} - {None}:
-            for msg in _amsi_statement_findings(_code_part(text), is_anax_helper, is_txt):
+            for msg in _amsi_statement_findings(_code_part(text), in_helper, is_txt):
                 finding = f"{rel_path}:{idx + 1}: NIPR-AMSI {msg}"
                 if finding not in findings:
                     findings.append(finding)
+    code_body = "\n".join("" if is_comment_line(ln, suffix) else _code_part(ln) for ln in lines)
+    for m in RE_SPLIT_BASE64_ML.finditer(code_body):
+        lineno = code_body[:m.start()].count("\n") + 1
+        finding = f"{rel_path}:{lineno}: NIPR-AMSI split/concatenated base64 in FromBase64String forbidden"
+        if finding not in findings:
+            findings.append(finding)
     findings.extend(_check_amsi_herestrings(rel_path, lines))
     return findings
 
@@ -912,6 +999,54 @@ def _amsi_zero_exempt_cases() -> list[tuple[str, str, str, str]]:
         ("AMSI catches -WindowStyle Hidden in txt paste", "paste/bundle.txt", hidden_txt_line, "NIPR-AMSI"),
         ("AMSI catches -WindowStyle Hidden in txt even with reviewer comment",
          "paste/bundle.txt", "# SECURITY-REVIEWER: hides the console\n" + hidden_txt_line, "NIPR-AMSI"),
+    ] + _amsi_hardening_cases()
+
+
+def _amsi_hardening_cases() -> list[tuple[str, str, str, str]]:
+    """Build regression test cases for scoped Invoke-AnaxRunspace, expanded runspace/AMSI regexes, and nested tests/.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    app = "src/app/WebBridge.ps1"
+    paste_with_rogue = (
+        "function Invoke-AnaxRunspace {\n"
+        "    $ps = [powershell]::Create()\n"
+        "}\n"
+        "function Start-RogueWorker {\n"
+        "    $ps = [powershell]::Create()\n"
+        "}\n"
+    )
+    comment_spoof = "# function Invoke-AnaxRunspace\n$ps = [powershell]::Create()\n"
+    app_spoof = "function Invoke-AnaxRunspace {\n    $ps = [powershell]::Create()\n}\n"
+    fq_ps = "$ps = [System.Management.Automation.PowerShell]::Create()"
+    ma_ps = "$ps = [Management.Automation.PowerShell]::Create()"
+    sp_ps = "$ps = [powershell] :: Create()"
+    pool = "$pool = $rf::CreateRunspacePool(1, 5)"
+    here_io = "@'\n[System.IO.File]::WriteAllText('a.ps1', 'bad')\n'@"
+    td_abbr = "Add-" + "Type -Type" + "Def $src"
+    md_abbr = "Add-" + "Type -Member" + "Def $src"
+    ws_num = "Start-Process powershell -WindowStyle " + "1 -File x.ps1"
+    ws_enum = "$psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::" + "Hidden"
+    asm_sp = "[System.Reflection.Assembly] :: Load($bytes)"
+    ml_b64 = "[Convert]::FromBase64" + "String(\n  'SGVs' + 'bG8='\n)"
+    return [
+        ("AMSI catches rogue runspace after Invoke-AnaxRunspace in paste bundle", "paste/ion.txt", paste_with_rogue, "NIPR-AMSI"),
+        ("AMSI catches comment-spoofed Invoke-AnaxRunspace", app, comment_spoof, "NIPR-AMSI"),
+        ("AMSI catches Invoke-AnaxRunspace defined outside engine/", app, app_spoof, "NIPR-AMSI"),
+        ("AMSI catches [System.Management.Automation.PowerShell]::Create", app, fq_ps, "NIPR-AMSI"),
+        ("AMSI catches [Management.Automation.PowerShell]::Create", app, ma_ps, "NIPR-AMSI"),
+        ("AMSI catches spaced [powershell] :: Create", app, sp_ps, "NIPR-AMSI"),
+        ("AMSI catches CreateRunspacePool", app, pool, "NIPR-AMSI"),
+        ("AMSI catches nested src/tests/ file (not exempt)", "src/tests/evil.ps1", "$psi.Create" + "NoWindow = $true", "NIPR-AMSI"),
+        ("AMSI catches nested paste/tests/ file (not exempt)", "paste/tests/app.txt", ws_num, "NIPR-AMSI"),
+        ("AMSI catches multi-segment [System.IO.File]:: in here-string", app, here_io, "NIPR-AMSI"),
+        ("AMSI catches Add-Type -TypeDef abbreviation", "engine/ui.ps1", td_abbr, "NIPR-2"),
+        ("AMSI catches Add-Type -MemberDef abbreviation", "engine/ui.ps1", md_abbr, "NIPR-2"),
+        ("AMSI catches -WindowStyle 1 in paste bundle", "paste/app.txt", ws_num, "NIPR-AMSI"),
+        ("AMSI catches ProcessWindowStyle::Hidden in paste bundle", "paste/app.txt", ws_enum, "NIPR-AMSI"),
+        ("AMSI catches spaced Assembly :: Load", app, asm_sp, "NIPR-AMSI"),
+        ("AMSI catches multiline split base64 in FromBase64String", app, ml_b64, "NIPR-AMSI"),
     ]
 
 
