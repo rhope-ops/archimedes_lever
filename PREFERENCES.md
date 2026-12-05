@@ -82,7 +82,9 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 - End each work turn with one line, "Step X of Y · <status> · Next: <step, who> · <links>", then open questions (in dialogs, with **REC:**), then only the lines that apply: Proof, Drift, Risks, GAP, CHALLENGE, Suggest. Details: my `turn-summary` skill.
 ```
 
-### Optional sections (for an account with no `ship`, `where-to-save` or `pages-and-tools` skill)
+### Optional sections (for an account with no `where-to-save` or `pages-and-tools` skill)
+
+Git rules are not repeated here: in a repo, AGENTS.md "Git history" and "Delivery"; outside a repo, the account skill `ship` (source: docs/account-skills/ship/SKILL.md).
 
 ```markdown
 ## Pages and tools you build
@@ -90,15 +92,6 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 - Finish every state: empty, loading, error (what happened and what to do), success. Show units, thousands separators, and last-updated time.
 - Accessibility beyond contrast: targets at least 24×24 px (44 px for touch-first tools), labelled inputs, respect reduced motion.
 - One meaning per color or label, applied everywhere.
-
-## Git
-- Start new work on a new branch from the latest default branch. Never push, commit or merge directly to the default branch.
-- Never force-push, rewrite history on a shared branch, or delete a branch that has unmerged work.
-- When the work is done: run the repo's tests and checks yourself, push, open a pull request, and give me its link. This is my standing request for a PR.
-- Merge by risk when the repo's rules say nothing else. Docs that are not rules: merge when the checks pass. Code, scripts and checks: merge when the checks pass and a fresh review finds no **MAJOR** finding. Ask me first (PR link, check result, review result) for rule or guard files, a UI change I have not seen, a live or irreversible effect, a data write, a security change, a major finding, or a conflict with another session's work. Before a merge, list the repo's open pull requests.
-- After the merge, show: the PR link, check status (CI result, or the local test command and its result if there is no CI), the review result, and a one-line summary of the change.
-- After the merge: delete the branch on GitHub if the repo does not do it itself, and confirm both the merge and the deletion.
-- Delete old remote branches that you or I created whose work is already on the default branch (merged, or no changes of their own). Keep a branch with unmerged work and list it with a REC.
 
 ## Where to save
 - Save each deliverable where it survives as soon as it exists. Short text to paste: Copy block. Long text or text to review: editable doc.
@@ -147,7 +140,7 @@ Show dates and times in [[TIME_ZONE]]. My current message overrides these rules.
 | How to work: data writes with dry run and counts; a fresh review for data writes, live and security changes | A data write can be irreversible; counts before and after prove what changed. | log #24 |
 | Personal data: no raw rows in any output; read the minimum; scan before release, with the repo's guard where one exists | Personal data that leaves its system cannot be called back (log #24). The Administrator asked for stronger PII mitigation (log #42); the added places and the scan step are an agent draft. | log #24, log #42, log #43, Agent draft |
 | Where to save: save at once | Chats end and containers are reclaimed. | Agent draft |
-| Git (account skill `ship`; text in "Optional sections"): branch, pull request, merge by risk; list open pull requests before a merge | Approval for every merge cost 1 to 3 Administrator approvals for small changes; the Administrator chose merge lanes by risk (2026-11-18). Two merges while another session had a pull request open forced a conflict round (2026-11-18). | the Administrator, 2026-11-18 |
+| Git (account skill `ship`; in a repo: AGENTS.md "Git history" and "Delivery"): branch, pull request, merge by risk; list open pull requests before a merge | Approval for every merge cost 1 to 3 Administrator approvals for small changes; the Administrator chose merge lanes by risk (2026-11-18). Two merges while another session had a pull request open forced a conflict round (2026-11-18). | the Administrator, 2026-11-18 |
 | How to work: delegation repo rules first; outside a repo the lowest tier that gives the same result; state the model and the reason | Two routing texts disagreed on the review tier. The repo file is tied to its agents and hooks, so it wins there. | log #41 |
 | How to work: parallel agents and workflows by default; models, agent count and hours in the turn report | A usage status line and hook was a dead end; the Administrator estimates usage from these 3 numbers. Was: approval of the plan before heavy work; that wait cost hours between rounds (the Administrator, 2026-12-01). | log #25; the Administrator, 2026-12-01 |
 | Reporting: done, published, verified; self-review is not independent review | Self-review misses what a fresh context finds. | README lesson "A review in a fresh context" |
