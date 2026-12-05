@@ -45,7 +45,7 @@ A sync brings the kit files to a project. A sync never changes the project rules
 
 1. In the kit folder, run `git checkout v<version>` with the release version. You see the message that the folder is at the release.
 2. In the project folder, run `python3 <kit folder>/scripts/sync_baseline.py --baseline <kit folder>`. This is a dry run. You see the list of changes, and the command writes no file.
-3. If the project is a public repository, add `--owner "the administrator"` to both sync commands. You see the role word in the list of changes, and no real name.
+3. If the project is a public repository, add `--owner "the Administrator"` to both sync commands. You see the role word in the list of changes, and no real name.
 4. If the list of changes is right, run the same command with `--apply` at the end. You see the line `Written, with the kit lock .check.lock`. Wait until the line shows.
 5. In the project folder, commit the files. You see the new commit.
 6. Open a pull request on GitHub. You see the page of the pull request. The task is complete.
@@ -95,6 +95,6 @@ From kit 11.0.0, the file `kit.config.json` holds the organization and repositor
 1. Open the file `kit.config.json`. You see the keys and values.
 2. In the file `kit.config.json`, change the value of the key that the request names. You see the new value.
 3. In the terminal, run `scripts/check.sh`. You see the full lane run. Wait until the last line shows `CHECK PASS`.
-4. Add a row to `docs/CHANGELOG.md`. A new URL is a MAJOR change when a project must act on it. You see the new row.
+4. Add the file `docs/changes/<branch>.md` with `MAJOR` on line 1 if a project must act on the new URL, else `PATCH`. Do not change `docs/CHANGELOG.md`.
 5. On GitHub, open a pull request with the change. You see the page of the pull request.
 6. Cut a kit release with the steps of the task "Cut a kit release". You see the release on the page **Releases**. The task is complete.

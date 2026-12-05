@@ -1,8 +1,8 @@
 # Tools: kit script inventory
 
-Kit-only inventory of the kit scripts (rule T1: every tool file this repo owns has a row here, with its candidates). A sync never copies this file to a fleet repo. Measured 2026-11-23 ~15:30 America/Chicago on kit main 641023e.
+Kit-only inventory of the kit scripts (rule T1: every tool file this repo owns has a row here, with its candidates). A sync never copies this file to a fleet repo. Measured 2026-11-23 ~15:30 America/Chicago on kit main 641023e; the rows that showed 0 lines got their real line count on 2026-12-05, and `scripts/kit` got its row then. The other numbers are still those of 2026-11-23.
 Research input, not a decision: each family's verdict (retire / shrink / keep) comes from the trials
-(docs/reviews/2026-11-23-tr-*.md) and the plan.
+(`docs/reviews/2026-11-23-tr-*.md`, now in [the archive index](reviews/archive-index.md)) and the plan.
 
 How measured (re-run to update):
 - Lines: newline count of each file. Files: `scripts/*.py`, `scripts/*.sh`, `scripts/git-hooks/*`.
@@ -12,8 +12,10 @@ How measured (re-run to update):
   mutation tool; the trials use seeded defects instead; GAP for the plan).
 - Changes: `git log origin/main --since=2026-10-24 --numstat` (kit history on this clone starts 2026-11-11): commits and
   lines added + deleted.
-- Sync churn: commits in the last 30 days that touch the same path in RADE, 90-161.Z, 33-332.Z and ICF-Source (proxy for
-  "sync PRs it caused"; each kit change reaches each project as a sync commit).
+- Sync churn: commits in the last 30 days that touch the same path in each fleet repo (proxy for "sync PRs it caused";
+  each kit change reaches each project as a sync commit). The 2026-11-23 numbers come from the fleet of that date
+  (RADE, 90-161.Z, 33-332.Z and ICF-Source; RADE is now anax, 90-161.Z is now kanon, 33-332.Z is now ion, and
+  ICF-Source left the fleet). A re-run uses the fleet of today: anax, archon, ion, kanon and schima.
 
 ## Families
 
@@ -30,7 +32,7 @@ How measured (re-run to update):
 | Log, fleet, usage | 5 | 1,264 | 39 | 2,422 | 44 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest | none (keep candidate) |
 | **Total** | **66** | **17,361** | **674** | **32,874** | **654** | | |
 
-Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's baseline: 65 scripts, 17,096 lines). This total is the T2 ratchet baseline candidate. Added after this measurement: `scripts/log_check_plan.py` (194 lines; the T6 and T7 checks, split from log_check.py by the 450-line cap).
+Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's baseline: 65 scripts, 17,096 lines). This total is the T2 ratchet baseline candidate. Added after this measurement and later removed: `scripts/log_check_plan.py` (the T6 and T7 checks; the file is gone, and `scripts/log_check.py` runs those checks).
 
 ## Code standard
 
@@ -60,7 +62,7 @@ Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's basel
 |---|---|---|---|---|---|---|---|---|
 | `scripts/check_lock.py` | The kit lock of a project: `.check.lock` records which kit version the project was synced from and a SHA-256 o | 237 | check.sh +11 scripts | yes | 6 | 257 | 11 | copier, cruft, pre-commit autoupdate / Renovate |
 | `scripts/check_lock_cli_test.py` | The command line of scripts/check_lock.py, tested as a process. | 108 |  +1 scripts | yes | 2 | 110 | 0 | copier, cruft, pre-commit autoupdate / Renovate |
-| `scripts/sync_test.py` | The command line of scripts/sync_baseline.py and the merges of scripts/sync_merge.py, tested as a process (kit 16.0.0: merged from sync_baseline_cli_test.py and sync_merge_cli_test.py). | 0 | check.sh | yes | 0 | 0 | 0 | copier, cruft, pre-commit autoupdate / Renovate |
+| `scripts/sync_test.py` | The command line of scripts/sync_baseline.py and the merges of scripts/sync_merge.py, tested as a process (kit 16.0.0: merged from sync_baseline_cli_test.py and sync_merge_cli_test.py). | 530 | check.sh | yes | 0 | 0 | 0 | copier, cruft, pre-commit autoupdate / Renovate |
 | `scripts/check_settings.py` | The one reader of the code standard and audit settings in `.check`, and the one reader and writer of | 343 | check.sh +21 scripts | yes | 21 | 1377 | 27 | copier, cruft, pre-commit autoupdate / Renovate |
 | `scripts/check_settings_test.py` | The self-test of scripts/check_settings.py (`python3 scripts/check_settings.py --test`), kept apart so that fi | 416 | check.sh +3 scripts | yes | 14 | 504 | 24 | copier, cruft, pre-commit autoupdate / Renovate |
 | `scripts/drift.py` | Report how a project repo differs from the archimedes_lever baseline. Report only: it never writes. | 317 | check.sh,settings +12 scripts | yes | 21 | 1217 | 11 | copier, cruft, pre-commit autoupdate / Renovate |
@@ -70,6 +72,7 @@ Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's basel
 | `scripts/kit_package.py` | The kit package (P3, design B): installs the untracked kit scripts of a project from the `archimedes-kit` package at the lock commit and verifies them. Added 2026-11-24. | 174 | check.sh | yes | 0 | 0 | 0 | pipx, pre-commit (hook repo at a tag), copier |
 | `scripts/sync_baseline.py` | Sync a project repo to the current kit baseline (the repo that kit.config.json "kit_url" names). | 445 | check.sh +18 scripts | no | 64 | 1669 | 15 | copier, cruft, pre-commit autoupdate / Renovate |
 | `scripts/sync_merge.py` | The merges of scripts/sync_baseline.py: a sync does not replace these project files, it adds the kit's part to | 260 | check.sh +6 scripts | yes | 7 | 266 | 0 | copier, cruft, pre-commit autoupdate / Renovate |
+| `scripts/kit` | Cached runner shim (kit 25.0.0): installs the pinned archimedes-kit into `~/.cache/archimedes-kit/<sha>/` and runs its tools. Row added 2026-12-05. | 38 | reusable-review-record.yml; by hand (`scripts/kit --install`, `scripts/kit --verify`) | no | - | - | - | pipx run, uvx, pip install --target (each runs a pinned package; none reads the kit lock) |
 
 ## Token log
 
@@ -99,10 +102,10 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 
 | File | Job | Lines | Callers | Self-test | Commits 30 d | Lines changed | Sync churn | Candidates |
 |---|---|---|---|---|---|---|---|---|
-| `scripts/nipr_guard.py` | The NIPR code-safety guard (DEC-NIPR): the 7 invariants on PowerShell, Python, shell, workflow and paste-bundle files. | 0 | check.sh | yes | 0 | 0 | 0 | PSScriptAnalyzer custom rules, semgrep, InjectionHunter |
-| `scripts/check_review_record.py` | The review record: the pull-request Action fails a pull request whose text has no filled-in `Review:` line (2026-11-30). | 0 | review-record.yml, check.sh | yes | 0 | 0 | 0 | Danger JS, GitHub required pull-request reviews (needs a second account), pr-lint style Actions |
-| `scripts/ag_setup.sh` | Antigravity session setup: skill copy, missing check tools, name-list presence (2026-11-30). | 0 | GEMINI.md | yes | 0 | 0 | 0 | Antigravity workspace setup scripts (none known that link Claude skills), devcontainer postCreateCommand, mise |
-| `scripts/check_sh_test.sh` | The self-test of scripts/check.sh: lanes, stamp, SKIP lines and package mode in temporary repos. | 0 | check.sh | yes | 0 | 0 | 0 | bats-core, shunit2, ShellSpec |
+| `scripts/nipr_guard.py` | The NIPR code-safety guard (DEC-NIPR): the 7 invariants on PowerShell, Python, shell, workflow and paste-bundle files. | 807 | check.sh | yes | 0 | 0 | 0 | PSScriptAnalyzer custom rules, semgrep, InjectionHunter |
+| `scripts/check_review_record.py` | The review record: the pull-request Action fails a pull request whose text has no filled-in `Review:` line (2026-11-30). | 81 | review-record.yml, check.sh | yes | 0 | 0 | 0 | Danger JS, GitHub required pull-request reviews (needs a second account), pr-lint style Actions |
+| `scripts/ag_setup.sh` | Antigravity session setup: skill copy, missing check tools, name-list presence (2026-11-30). | 64 | by hand at session start (README.md); named by the pre-push hook and the personal-data skill | yes | 0 | 0 | 0 | Antigravity workspace setup scripts (none known that link Claude skills), devcontainer postCreateCommand, mise |
+| `scripts/check_sh_test.sh` | The self-test of scripts/check.sh: lanes, stamp, SKIP lines and package mode in temporary repos. | 262 | check.sh | yes | 0 | 0 | 0 | bats-core, shunit2, ShellSpec |
 | `scripts/check.sh` | One check command for the repo (AGENTS.md "Commands": Test): the one front door of every check and guard. | 445 | hooks,CI,settings +62 scripts | yes | 60 | 733 | 40 | pre-commit framework, Claude Code permission rules, GitHub rulesets |
 | `scripts/check_blocks.py` | The block lists of scripts/check.sh that are not content patterns: the git commands and file reads that | 150 | check.sh +8 scripts | yes | 3 | 158 | 4 | pre-commit framework, Claude Code permission rules, GitHub rulesets |
 | `scripts/first_use_check.py` | Session-start check: is this repo set up, and can the personal-data guard check names here? | 254 | check.sh,settings +9 scripts | yes | 16 | 366 | 10 | pre-commit framework, Claude Code permission rules, GitHub rulesets |
@@ -142,8 +145,9 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 ## Fleet audit verdicts (2026-11-24)
 
 One line per check of `scripts/check.sh` and for the audit skill: **REC** (a recommendation of the fleet audit), not a
-decision; the Administrator decides each retire or shrink. Evidence and method: docs/reviews/2026-11-24-fleet-audit.md
-(all 5 repos read). "Decided" names the dated choice that the line follows.
+decision; the Administrator decides each retire or shrink. Evidence and method: the 2026-11-24 fleet audit report, now in
+[the archive index](reviews/archive-index.md#2026-11-24-fleet-audit-md) (all 5 repos read). The repo names are those of 2026-11-24:
+RADE is now anax, 90-161.Z is now kanon, 33-332.Z is now ion, and ICF-Source left the fleet. "Decided" names the dated choice that the line follows.
 
 | Check (check.sh step) | REC | Evidence |
 |---|---|---|
