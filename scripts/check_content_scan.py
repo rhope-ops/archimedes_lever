@@ -741,6 +741,28 @@ def _inside(spans):
     return test
 
 
+_NAME_RES = {}    # (the words, in order) -> the compiled name pattern: compiled once per process, not once per text
+_ALLOW_RES = {}   # (the allow lines, in order) -> their compiled patterns
+
+
+def _name_re(words):
+    """The compiled whole-word, any-case pattern of words (a tuple), from the cache; None when words is empty."""
+    if words not in _NAME_RES:
+        if len(_NAME_RES) > 64:   # many word lists in one process (the self-test): keep the cache small, as _gates does
+            _NAME_RES.clear()
+        _NAME_RES[words] = re.compile(r"(?i)(?<![A-Za-z0-9])(" + "|".join(re.escape(w) for w in words) + r")(?![A-Za-z0-9])") if words else None
+    return _NAME_RES[words]
+
+
+def _allow_res(allow):
+    """The compiled any-case patterns of the allowed strings of allow (a tuple; not `skip:` or `block:` lines), from the cache."""
+    if allow not in _ALLOW_RES:
+        if len(_ALLOW_RES) > 64:
+            _ALLOW_RES.clear()
+        _ALLOW_RES[allow] = [re.compile(re.escape(v), re.IGNORECASE) for v in allow if not v.startswith(("skip:", "block:"))]
+    return _ALLOW_RES[allow]
+
+
 def scan_text(text, where, deny, allow, dod=False, terms=()):
     """Return findings (where, line_no, kind, masked) for one text. dod: also run the DoD checks. terms: the Administrator's
     own blocked words, found like the names (whole word, any case) and reported as kind term.
@@ -760,14 +782,14 @@ def scan_text(text, where, deny, allow, dod=False, terms=()):
         raise LocalError(LOCAL_ERROR)
     found = []
     kinds = [k for k in KINDS if (dod or k not in DOD_KINDS) and not (k == "sitepath" and is_test_path(where))]
-    words = list(deny) + list(terms)
+    words = tuple(deny) + tuple(terms)
     names_low = {w.lower() for w in deny}
-    name_re = re.compile(r"(?i)(?<![A-Za-z0-9])(" + "|".join(re.escape(w) for w in words) + r")(?![A-Za-z0-9])") if words else None
+    name_re = _name_re(words)
     rows = candidate_lines(text, kinds, words, FINDERS)
     if rows == []:   # no line of this text can give a finding
         return found
-    # Compiled once per call, used only on a line with a name hit (one finditer per allow line per line was slow).
-    allow_res = [re.compile(re.escape(v), re.IGNORECASE) for v in allow if not v.startswith(("skip:", "block:"))] if name_re else []
+    # Used only on a line with a name hit (one finditer per allow line per line was slow).
+    allow_res = _allow_res(tuple(allow)) if name_re else []
     hosts_ok = ({v.lower() for v in allow} | KIT_ALLOWED_HOSTS) if dod else set()  # a host name has no case
     lines = text.splitlines()
     for i in range(len(lines)) if rows is None else rows:   # only the lines that can give a finding (candidate_lines)
@@ -895,32 +917,108 @@ def _scan_path(p, job):
     return scan_text(data.decode("utf-8", "replace"), str(p), deny, allow, dod, terms)
 
 
-def commit_meta(sha, root, deny, allow, dod, terms):
-    """Findings in a commit's author and committer identity and in its message."""
-    lines = git("show", "-s", "--format=%an%n%ae%n%cn%n%ce%n%B", sha, root=root).split("\n")
+QUOTE_OFF = ("-c", "core.quotepath=off")
+META_FORMAT = "%an%n%ae%n%cn%n%ce%n%B"
+COMMIT_CHUNK = 100   # commits per batched git call: one process per chunk, and at most this many patches in memory
+_MARK = re.compile(r"\x00\x00([0-9a-f]{40}(?:[0-9a-f]{24})?)")   # the start of one commit in a batched `git show`
+
+
+def _show_each(shas, root, config, args, fmt="", z=False):
+    """What `git <config> show --format=<fmt> <args> <sha>` prints for each sha, from one git process (speed only).
+
+    Each commit's part starts with a mark (two NUL bytes and the full sha): no commit text, patch line or path holds
+    two NUL bytes in a row. When the parts do not match shas one to one, each sha gets its own git call as before.
+
+    Args:
+        shas: the full commit ids.
+        root: the repo root (a folder path).
+        config: the git `-c` arguments before `show`.
+        args: the `git show` arguments after the format.
+        fmt: the format of the single-commit call ("" prints no header).
+        z: True when args hold -z (the format line then ends with NUL, not a newline).
+
+    Returns:
+        A dict: sha -> its output, the same text as the single-commit call.
+    """
+    batch = subprocess.run(["git", *config, "show", "--stdin", f"--format=%x00%x00%H{'%n' if fmt else ''}{fmt}", *args],
+                           cwd=root, input="".join(s + "\n" for s in shas), check=True, capture_output=True, text=True,
+                           errors="replace").stdout
+    marks = list(_MARK.finditer(batch))
+    out = {}
+    for i, m in enumerate(marks):
+        part = batch[m.end():marks[i + 1].start() if i + 1 < len(marks) else len(batch)]
+        end = "\0" if z else "\n"   # fmt: the "%n" after the mark; no fmt: the end of the format line
+        if not part.startswith(end) or m.group(1) in out:
+            return {s: git(*config, "show", f"--format={fmt}", *args, s, root=root) for s in shas}
+        part = part[1:]
+        if not fmt and part:   # a header and a diff are kept apart by one blank line
+            if not part.startswith("\n"):
+                return {s: git(*config, "show", f"--format={fmt}", *args, s, root=root) for s in shas}
+            part = part[1:]
+        out[m.group(1)] = part
+    if sorted(out) != sorted(shas):
+        return {s: git(*config, "show", f"--format={fmt}", *args, s, root=root) for s in shas}
+    return out
+
+
+def _blob_sizes(root, wanted):
+    """The size of each (sha, path) that is a file (a blob) in that commit, from one git process.
+
+    Args:
+        root: the repo root (a folder path).
+        wanted: a list of (full commit id, repo-relative path).
+
+    Returns:
+        A dict: (sha, path) -> size in bytes; a path that is not a file in that commit is not in it.
+    """
+    sizes, plain = {}, [(s, p) for s, p in wanted if "\n" not in p]
+    if plain:
+        lines = subprocess.run(["git", "cat-file", "--batch-check=%(objecttype) %(objectsize)"], cwd=root,
+                               input="".join(f"{s}:{p}\n" for s, p in plain), check=True, capture_output=True,
+                               text=True, errors="replace").stdout.split("\n")
+        for key, line in zip(plain, lines, strict=False):
+            kind, _, size = line.partition(" ")
+            if kind == "blob" and size.isdigit():
+                sizes[key] = int(size)
+    for s in sorted({s for s, p in wanted if "\n" in p}):   # a newline in a path: the line input cannot hold it
+        for rec in filter(None, git("ls-tree", "-r", "-l", "-z", s, root=root).split("\0")):
+            info, _, name = rec.partition("\t")
+            size = info.split()[-1]
+            if size.isdigit() and (s, name) in wanted:
+                sizes[(s, name)] = int(size)
+    return sizes
+
+
+def commit_meta(sha, shown, deny, allow, dod, terms):
+    """Findings in a commit's author and committer identity and in its message (shown: `git show -s` with META_FORMAT)."""
+    lines = shown.split("\n")
     out = []
     for part, text in (("author/committer", "\n".join(lines[:4])), ("message", "\n".join(lines[4:]))):
         out += [(f"commit {sha[:7]} {part}", n, k, v) for _, n, k, v in scan_text(text, "", deny, allow, dod, terms)]
     return out
 
 
-def blocked_in_commit(sha, root, allow):
+def blocked_in_commit(sha, names, allow):
     """Findings (kind blocked) for each file this commit adds or changes (a merge: against its first parent) that a
-    `block:` line names."""
-    names = git("-c", "core.quotepath=off", "show", "--format=", "--name-only", "-z", "--no-renames", "-m",
-                "--first-parent", "--diff-filter=AM", sha, root=root)
+    `block:` line names (names: the NUL-separated `--name-only` list)."""
     return [(f"commit {sha[:7]} {n}", "+", "blocked", BLOCKED) for n in filter(None, names.split("\0"))
             if blocked(n, allow)]
 
 
-def unscanned_in_commit(sha, root, allow, unscanned):
+def _numstat_paths(stat):
+    """The (added, deleted, path) records of a NUL-separated `--numstat` list."""
+    return [parts for parts in (rec.split("\t", 2) for rec in filter(None, stat.split("\0"))) if len(parts) == 3]
+
+
+def unscanned_in_commit(sha, stat, sizes, allow, unscanned):
     """DoD tier: the files one commit adds or changes that cannot be scanned (too large, a file type that is not
     scanned, binary), unless a `skip:` line names them. numstat marks a binary file with "-"; the patch has no added
     lines for it.
 
     Args:
         sha: the commit.
-        root: the repo root.
+        stat: its NUL-separated `--numstat` list.
+        sizes: (sha, path) -> blob size (_blob_sizes).
         allow: the lines of the settings file (load_allow).
         unscanned: a set that gets the name of each file over the size limit, so its patch lines are not scanned again.
 
@@ -928,19 +1026,10 @@ def unscanned_in_commit(sha, root, allow, unscanned):
         The findings (where, "+", "unscanned", reason).
     """
     found, short, limit = [], sha[:7], max_bytes_of(allow)   # once per commit, not once per file
-    stat = git("-c", "core.quotepath=off", "show", "--format=", "--numstat", "-z", "--no-renames",
-               "--diff-filter=AM", sha, root=root)
-    sizes = {}
-    for rec in filter(None, git("ls-tree", "-r", "-l", "-z", sha, root=root).split("\0")):
-        info, _, name = rec.partition("\t")
-        size = info.split()[-1]
-        if size.isdigit():
-            sizes[name] = int(size)
-    for rec in filter(None, stat.split("\0")):
-        parts = rec.split("\t", 2)
-        if len(parts) != 3 or skipped(parts[2], allow):
+    for parts in _numstat_paths(stat):
+        if skipped(parts[2], allow):
             continue
-        if sizes.get(parts[2], 0) > limit:
+        if sizes.get((sha, parts[2]), 0) > limit:
             unscanned.add(parts[2])
             found.append((f"commit {short} {parts[2]}", "+", "unscanned", f"larger than {limit} bytes"))
         elif parts[2].lower().endswith(SKIP_SUFFIX):
@@ -961,6 +1050,7 @@ def scan_commits(revs, root, deny, allow, dod=False, terms=()):
     """revs: arguments for git rev-list. Scan each commit's identity, message and added lines.
     dod: an added or changed file that cannot be scanned is a finding unless a `skip:` line names it.
     A file that a commit adds or changes under a `block:` line is a finding (kind blocked).
+    Speed: each kind of git read runs once for a chunk of commits (_show_each, _blob_sizes), not once per commit.
 
     Args:
         revs: the arguments for git rev-list.
@@ -976,34 +1066,66 @@ def scan_commits(revs, root, deny, allow, dod=False, terms=()):
     found = []
     shas = git("rev-list", *revs, root=root).split()
     has_block = any(a.startswith("block:") for a in allow)
-    for sha in shas:
-        short = sha[:7]
-        unscanned = set()  # dod: files already reported as unscanned; their patch lines are not scanned again
-        found += commit_meta(sha, root, deny, allow, dod, terms)
-        if has_block:
-            found += blocked_in_commit(sha, root, allow)
-        if dod:
-            found += unscanned_in_commit(sha, root, allow, unscanned)
-        patch = git("-c", "core.quotepath=off", "show", "--format=", "--unified=0", "--no-color", "--no-ext-diff",
-                    "--src-prefix=a/", "--dst-prefix=b/", sha, root=root)
-        cur, in_header, added = "?", False, []
-        for line in patch.splitlines():
-            # A "+++ " line names the file only in a file header (after "diff --git", before the first "@@").
-            # In a hunk it is an added line that starts with "++ ", and must be scanned like any other.
-            if line.startswith(("diff --git ", "diff --cc ", "diff --combined ")):  # the last two: merge commits
-                _flush_commit_added(found, short, cur, added, deny, allow, dod, terms, unscanned)
-                in_header = True
-            elif line.startswith("@@"):
-                in_header = False
-            elif in_header and line.startswith("+++ "):
-                name = line[4:].split("\t", 1)[0]
-                if len(name) > 1 and name[0] == name[-1] == '"':
-                    name = name[1:-1].replace('\\"', '"').replace("\\\\", "\\")
-                cur = name[2:] if name.startswith("b/") else name
-            elif line.startswith("+"):
-                added.append(line[1:])
-        _flush_commit_added(found, short, cur, added, deny, allow, dod, terms, unscanned)
+    for at in range(0, len(shas), COMMIT_CHUNK):
+        chunk = shas[at:at + COMMIT_CHUNK]
+        metas = _show_each(chunk, root, (), ("-s",), META_FORMAT)
+        names = _show_each(chunk, root, QUOTE_OFF, ("--name-only", "-z", "--no-renames", "-m", "--first-parent",
+                                                    "--diff-filter=AM"), z=True) if has_block else {}
+        stats = _show_each(chunk, root, QUOTE_OFF, ("--numstat", "-z", "--no-renames", "--diff-filter=AM"),
+                           z=True) if dod else {}
+        sizes = _blob_sizes(root, [(s, p[2]) for s in chunk for p in _numstat_paths(stats[s])]) if dod else {}
+        patches = _show_each(chunk, root, QUOTE_OFF, ("--unified=0", "--no-color", "--no-ext-diff", "--src-prefix=a/",
+                                                      "--dst-prefix=b/"))
+        for sha in chunk:
+            found += _scan_one_commit(sha, metas[sha], names.get(sha), stats.get(sha), sizes, patches[sha],
+                                      deny, allow, dod, terms)
     return found, len(shas)
+
+
+def _scan_one_commit(sha, meta, names, stat, sizes, patch, deny, allow, dod, terms):
+    """The findings of one commit, from its git outputs (scan_commits): identity and message, blocked files (names is
+    not None), unscanned files (stat is not None), then its added lines.
+
+    Args:
+        sha: full commit SHA.
+        meta: git metadata output for the commit.
+        names: changed file names, or None when blocked-file scan is skipped.
+        stat: numstat output, or None when unscanned-file scan is skipped.
+        sizes: mapping of (sha, path) to blob size in bytes.
+        patch: unified diff output for the commit.
+        deny: compiled denylist patterns.
+        allow: allowed exact strings and globs.
+        dod: True when DoD/NIPR data-boundary rules are on.
+        terms: compiled blocked-terms patterns.
+
+    Returns:
+        List of finding strings for this commit.
+    """
+    found, short = [], sha[:7]
+    unscanned = set()  # dod: files already reported as unscanned; their patch lines are not scanned again
+    found += commit_meta(sha, meta, deny, allow, dod, terms)
+    if names is not None:
+        found += blocked_in_commit(sha, names, allow)
+    if stat is not None:
+        found += unscanned_in_commit(sha, stat, sizes, allow, unscanned)
+    cur, in_header, added = "?", False, []
+    for line in patch.splitlines():
+        # A "+++ " line names the file only in a file header (after "diff --git", before the first "@@").
+        # In a hunk it is an added line that starts with "++ ", and must be scanned like any other.
+        if line.startswith(("diff --git ", "diff --cc ", "diff --combined ")):  # the last two: merge commits
+            _flush_commit_added(found, short, cur, added, deny, allow, dod, terms, unscanned)
+            in_header = True
+        elif line.startswith("@@"):
+            in_header = False
+        elif in_header and line.startswith("+++ "):
+            name = line[4:].split("\t", 1)[0]
+            if len(name) > 1 and name[0] == name[-1] == '"':
+                name = name[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+            cur = name[2:] if name.startswith("b/") else name
+        elif line.startswith("+"):
+            added.append(line[1:])
+    _flush_commit_added(found, short, cur, added, deny, allow, dod, terms, unscanned)
+    return found
 
 
 def push_revs(stdin_text, root):
