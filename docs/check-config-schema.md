@@ -52,7 +52,7 @@ reader is `scripts/build_site.py` (`dod_security`). Two tools use it: a page the
 Content-Security-Policy and a no-referrer meta tag, and `scripts/sync_baseline.py` adds the DoD group
 (`DOD_FILES`: `SECURITY.md`, `.github/dependabot.yml`, `.github/workflows/security.yml`) when the project has no
 copy. A copy that is byte-identical to an earlier kit version is replaced; a copy the project changed is kept, and the
-sync prints a line that names it. The group is never in the kit lock. ICF-Source keeps the key off.
+sync prints a line that names it. The group is never in the kit lock.
 
 Note on `preset`: `preset: dod` stands for the four lines `profile: dod`, `dod-security: on`, `nipr-safe: on` and
 the SharePoint host of the DoD tenant (an allowed host), so a DoD project needs one line. `expand_preset` is the one place that expands it,
