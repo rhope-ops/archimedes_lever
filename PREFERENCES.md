@@ -1,16 +1,12 @@
-# Preferences you can adopt: Claude
+# Account preferences: the Administrator
 
-These are the administrator's own Claude account preferences, made into a template. They hold what the administrator learned about getting reliable, low-effort work from Claude: ask all questions at the start, label recommendations, mark confidence, check before reporting "done", count every click the user must make. They apply in every chat, with or without a repo. Project rules live in AGENTS.md, not here. Template repo only: bootstrap deletes this file.
+These are the Administrator's own Claude account preferences. They hold what the Administrator learned about getting reliable, low-effort work from Claude: ask all questions at the start, label recommendations, mark confidence, check before reporting "done", count every click the user must make. They apply in every chat, with or without a repo. Project rules live in AGENTS.md, not here. Kit only: a sync never copies this file to a fleet repo.
 
-This file is the source for the administrator's own account settings (the Administrator, 2026-11-13): a change lands here, with its reason in "Why each rule exists" below, and in the account. One block for everything (the Administrator, 2026-11-13): leave out a section you do not need, because every rule you paste costs attention in every chat.
+This file is the source for the administrator's own account settings (the Administrator, 2026-11-13): a change lands here, with its reason in "Why each rule exists" below, and in the account. One block for everything (the Administrator, 2026-11-13); every rule in it costs attention in every chat.
 
-## How to adopt them (about 5 minutes)
+## Fill-ins
 
-1. Ask Claude (in any chat that can read this page): `Interview me and fill in PREFERENCES.md from https://github.com/rhope-ops/archimedes_lever`
-2. Claude asks the questions below, all at once, and gives you the filled text in one code block. It changes nothing else.
-3. Paste the block into https://claude.ai/settings/profile, field "What personal preferences should Claude consider in responses?", then start a new chat (preferences load when a chat starts).
-
-If Claude gives only the changed lines, do it by hand: on GitHub, use the copy button of the block below, paste it, and replace the `[[...]]` words with your answers. This file is under the MIT license (LICENSE): you may copy it whole.
+The Administrator's answers to these fill-ins stay in the account, not in the repo.
 
 | # | Fill-in | Question | Options (first one recommended) |
 |---|---|---|---|

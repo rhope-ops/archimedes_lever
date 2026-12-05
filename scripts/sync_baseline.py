@@ -397,11 +397,11 @@ def dod_files(base, root, rels):
 
 
 def check_placeholders(root):
-    """Stop when AGENTS.md, README.md or docs/*.md still holds a {{PLACEHOLDER}} (bootstrap has not run)."""
+    """Stop when AGENTS.md, README.md or docs/*.md still holds a {{PLACEHOLDER}} (the project was never filled in)."""
     for f in [root / "AGENTS.md", root / "README.md", *sorted(root.glob("docs/*.md"))]:
         rel = f.relative_to(root)
         if f.is_file() and check_blocks.placeholders([f]):
-            die(f"{rel} still has template placeholders; run scripts/bootstrap.sh first")
+            die(f"{rel} still has template placeholders; replace each {{{{...}}}} value by hand first")
 
 
 def report_leftovers(root, tier, advanced, moved, kit_only=()):

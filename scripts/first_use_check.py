@@ -13,10 +13,9 @@ Other agents run it at the start of a session (AGENTS.md "Start of session").
 
 It reports:
     FIRST USE       the repo still has template placeholders (a new project made from the template, not set up):
-                    follow docs/FIRST_USE.md before any other work.
-    KIT             the repo is the kit itself (origin named archimedes_lever), for example a plain `git clone` of it:
-                    when the user asks to initiate or start a project, follow docs/FIRST_USE.md; for project
-                    work, or when it is not clear, ask before changing anything.
+                    replace them by hand before any other work.
+    KIT             the repo is the kit itself (origin named archimedes_lever): work here is work on the kit;
+                    the kit does not set up new projects (the Administrator, 2026-12-04).
     DENYLIST        the repo has the settings file .check but this session has no name denylist, so pushes will be blocked.
     RESUMED         the hook input says source "resume" or "compact" (a restart or a compaction, not a new session):
                     this line (plus DENYLIST when it applies) instead of KIT and FIRST USE: the agent runs the check-in and
@@ -74,18 +73,11 @@ def messages(root):
         first_use, is_kit, text = False, False, ""
         out.append(f"first_use_check: placeholder check skipped ({e})")
     if is_kit:
-        out.append("KIT: this is the archimedes_lever starter kit itself (origin is the kit repo). If the user asks to "
-                   "initiate, start or set up a project, follow docs/FIRST_USE.md: it moves this clone to "
-                   "the user's own repo first. If the user asks what this repo is or for your thoughts on it, give your view "
-                   "and offer the two takes in README.md \"What you can take from it\" (adopt PREFERENCES.md by "
-                   "interview, or set up a project). A request about the kit's own files (its rules, scripts or docs) "
-                   "is work on the kit. Any other request (project work, or not clear which): before you change "
-                   "anything, ask in one question whether to set up the user's own project from this clone first "
-                   "(docs/FIRST_USE.md, recommended) or to work on the kit.")
+        out.append("KIT: this is archimedes_lever, the Administrator's fleet repo (not a starter kit or a template). "
+                   "A request here is work on the kit; it does not set up a new project.")
     if first_use:
-        out.append("FIRST USE: this repo was made from the template and is not set up yet. Before any other work, "
-                   "follow docs/FIRST_USE.md: ask the Administrator its questions (in Claude Code, with the clickable "
-                   "question dialog), then run scripts/bootstrap.sh with the answers.")
+        out.append("FIRST USE: this repo still has template placeholders. Before any other work, "
+                   "replace each {{...}} value in AGENTS.md and docs/ by hand (ask the Administrator for each value).")
     try:
         guard_on = (root / ".check").is_file() or (root / ".pii-guard").is_file()
         guard_without_list = guard_on and not has_denylist()
@@ -243,8 +235,8 @@ def project_cases(d, expect):
     expect("new project with placeholders", kinds(), ["FIRST USE"])
     run("remote", "set-url", "origin", "https://github.com/someone/Archimedes_Lever.git")
     expect("kit clone: KIT, not FIRST USE", kinds(), ["KIT"])
-    good = any(m.startswith("KIT") and "ask in one question" in m for m in messages(d))
-    print(("ok   " if good else "FAIL ") + "KIT: project work or an unclear request is asked about, not taken as kit work")
+    good = any(m.startswith("KIT") and "does not set up a new project" in m for m in messages(d))
+    print(("ok   " if good else "FAIL ") + "KIT: the kit says it is the fleet repo and sets up no new project")
     pathlib.Path(d, ".check").write_text("# on\n")
     expect("guard on, no denylist", kinds(), ["KIT", "DENYLIST"])
     os.environ["PII_GUARD_DENYLIST"] = "Sam"
