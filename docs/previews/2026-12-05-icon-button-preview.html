@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rhope-Ops Fleet · Unified Icon &amp; Button Preview (USAF 1.3.0)</title>
+<style>
+  /* Exact USAF Light and USAF Dark 1.3.0 tokens from archimedes_lever/docs/brand/usaf.css */
+  :root {
+    --usaf-white: #FFFFFF;
+    --usaf-ink: #14243B;
+    --usaf-navy: #14243B;
+    --usaf-gray: #556275;
+    --usaf-blue: #00539F;
+    --usaf-on-blue: #FFFFFF;
+    --usaf-link: #00539F;
+    --usaf-focus: #00308F;
+    --usaf-face: #FFFFFF;
+    --usaf-face-ink: #14243B;
+    --usaf-edge: #7B8899;
+    --usaf-hair: #E3E9F1;
+    --usaf-track: #DCE3EC;
+    --usaf-off: #F1F4F8;
+    --usaf-off-ink: #5C6878;
+    --usaf-yellow: #C9A227;
+    --usaf-red: #B0241C;
+    --usaf-green: #1E7344;
+    --usaf-green-ink: #1E7344;
+    --usaf-band: #0B2545;
+    --usaf-band-ink: #FFFFFF;
+    --usaf-band-muted: #B9C7D8;
+    --usaf-info: #0B4F5C;
+    --usaf-tint: #DCF1F2;
+    --usaf-on-yellow: #0B2545;
+    --usaf-off-red: #A3201B;
+    --usaf-amber: #9A5B00;
+    --usaf-band-focus: #FFFFFF;
+    --usaf-placeholder: #556275;
+    --usaf-page: #F2F5F9;
+    --usaf-band-edge: #1E3A5F;
+    --usaf-gold: #FFCD00;
+    --usaf-chip: #FFD95A;
+    --on-green: #FFFFFF;
+    --on-red: #FFFFFF;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --usaf-white: #111B2B;
+    --usaf-ink: #E6ECF4;
+    --usaf-navy: #E6ECF4;
+    --usaf-gray: #A3B1C3;
+    --usaf-blue: #86ADF2;
+    --usaf-on-blue: #0A1424;
+    --usaf-link: #8FB4F5;
+    --usaf-focus: #C9DCFF;
+    --usaf-face: #1A2740;
+    --usaf-face-ink: #E6ECF4;
+    --usaf-edge: #71839D;
+    --usaf-hair: #24344F;
+    --usaf-track: #24344F;
+    --usaf-off: #0E1727;
+    --usaf-off-ink: #8E9CB0;
+    --usaf-yellow: #F2C14E;
+    --usaf-red: #FF8E85;
+    --usaf-green: #63D394;
+    --usaf-green-ink: #63D394;
+    --usaf-band: #08101C;
+    --usaf-band-ink: #E6ECF4;
+    --usaf-band-muted: #A3B1C3;
+    --usaf-info: #A6E8EC;
+    --usaf-tint: #123338;
+    --usaf-on-yellow: #0A1424;
+    --usaf-off-red: #D9736C;
+    --usaf-amber: #F5A65B;
+    --usaf-band-focus: #C9DCFF;
+    --usaf-placeholder: #A3B1C3;
+    --usaf-page: #0B1220;
+    --usaf-band-edge: #24344F;
+    --usaf-gold: #FFCD00;
+    --usaf-chip: #FFD95A;
+    --on-green: #0A1424;
+    --on-red: #0A1424;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--usaf-page);
+    color: var(--usaf-ink);
+    line-height: 1.5;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+  :focus-visible { outline: 2px solid var(--usaf-focus); outline-offset: 2px; }
+
+  /* Top USAF Band (64px) */
+  .band {
+    background: var(--usaf-band);
+    color: var(--usaf-band-ink);
+    border-bottom: 1px solid var(--usaf-band-edge);
+    min-height: 64px;
+    padding: 10px 24px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .band-brand { display: flex; flex-direction: column; }
+  .band-brand strong { font-size: 1.05rem; letter-spacing: 0.05em; }
+  .band-brand span { font-size: 0.8rem; color: var(--usaf-band-muted); }
+  .band-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 24px 32px; }
+
+  /* Segmented control following USAF D3 selected-item rule (Face fill + 2px Ink outline, never Blue) */
+  .seg {
+    display: inline-flex; border: 1px solid var(--usaf-edge); border-radius: 8px;
+    background: var(--usaf-off); padding: 2px; gap: 2px;
+  }
+  .seg button {
+    min-height: 34px; padding: 0 14px; border: 2px solid transparent; border-radius: 6px;
+    background: transparent; color: var(--usaf-off-ink); font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--usaf-face); color: var(--usaf-face-ink); border-color: var(--usaf-ink); font-weight: 700;
+  }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 40px; padding: 0 14px; border-radius: 8px;
+    border: 1px solid var(--usaf-edge); background: var(--usaf-face); color: var(--usaf-face-ink);
+    font-size: 0.875rem; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover { filter: brightness(0.96); }
+  :root[data-theme="dark"] .btn:hover { filter: brightness(1.12); }
+  .btn-primary { background: var(--usaf-blue); border-color: var(--usaf-blue); color: var(--usaf-on-blue); }
+  .btn-success { background: var(--usaf-green); border-color: var(--usaf-green); color: var(--on-green); }
+  .btn-warn { background: var(--usaf-yellow); border-color: var(--usaf-yellow); color: var(--usaf-on-yellow); }
+  .btn-danger { background: var(--usaf-red); border-color: var(--usaf-red); color: var(--on-red); }
+
+  /* Uniform widths enforced */
+  .btn-icon { width: 40px; height: 40px; padding: 0; }
+  .btn-uniform { width: 120px; height: 40px; padding: 0 10px; }
+
+  .section {
+    background: var(--usaf-white); border: 1px solid var(--usaf-hair);
+    border-radius: 10px; padding: 20px; margin-bottom: 20px;
+  }
+  .section h2 { margin: 0 0 4px; font-size: 1.05rem; }
+  .sub { margin: 0 0 14px; color: var(--usaf-gray); font-size: 0.875rem; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--usaf-off); border: 1px solid var(--usaf-hair);
+    border-radius: 8px; padding: 16px;
+  }
+  .card h3 { margin: 0 0 6px; font-size: 0.95rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .badge {
+    font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    padding: 2px 8px; border-radius: 999px; border: 1px solid var(--usaf-edge);
+    background: var(--usaf-face); color: var(--usaf-face-ink);
+  }
+  .badge-turn { background: var(--usaf-chip); color: var(--usaf-on-yellow); border-color: var(--usaf-yellow); }
+  .demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+
+  .mock-band {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--usaf-band); color: var(--usaf-band-ink);
+    border: 1px solid var(--usaf-band-edge); border-radius: 8px;
+    padding: 10px 14px; min-height: 64px; margin-top: 10px;
+  }
+  .mock-band .sub-txt { font-size: 0.78rem; color: var(--usaf-band-muted); }
+  .stage-active { border-bottom: 3px solid var(--usaf-gold); padding-bottom: 2px; font-weight: 700; }
+  .mock-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--usaf-face); border: 1px solid var(--usaf-hair); border-radius: 8px;
+    padding: 10px 14px; margin-top: 10px;
+  }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 0.78rem; color: var(--usaf-gray); font-weight: 600; }
+  .field input, .field select {
+    min-height: 36px; padding: 6px 10px; border-radius: 6px;
+    border: 1px solid var(--usaf-edge); background: var(--usaf-face); color: var(--usaf-face-ink); font-size: 0.875rem;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--usaf-hair); vertical-align: middle; }
+  th { color: var(--usaf-gray); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip {
+    background: var(--usaf-off); border: 1px solid var(--usaf-hair); border-radius: 6px;
+    padding: 2px 7px; font-size: 0.76rem; color: var(--usaf-ink);
+  }
+  .status-msg { font-size: 0.84rem; color: var(--usaf-green-ink); min-height: 22px; font-weight: 600; margin-bottom: 8px; }
+  .empty-state {
+    text-align: center; padding: 24px; color: var(--usaf-gray);
+    border: 1px dashed var(--usaf-edge); border-radius: 8px;
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.82rem; margin-top: 12px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; border: 1px solid var(--usaf-edge); }
+  svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  .stat-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.84rem; color: var(--usaf-gray); margin-bottom: 10px; }
+  .stat-row strong { color: var(--usaf-ink); }
+</style>
+</head>
+<body>
+<div class="band">
+  <div class="band-brand">
+    <strong>RHOPE-OPS FLEET · ICON &amp; BUTTON PREVIEW</strong>
+    <span>Locked USAF 1.3.0 Light &amp; Dark Tokens · Updated 2026-12-05 14:40 CT</span>
+  </div>
+  <div class="band-actions">
+    <div class="seg" role="group" aria-label="Button Style setting">
+      <button type="button" id="modeDefault" aria-pressed="true">Default (Uniform 120px + 40px)</button>
+      <button type="button" id="modeIcons" aria-pressed="false">Icons (All 40×40px)</button>
+    </div>
+    <button class="btn" id="btnTheme" type="button" title="Toggle USAF Light / Dark">Theme: Light</button>
+    <button class="btn btn-primary" id="btnCopy" type="button">Copy JSON</button>
+    <button class="btn" id="btnDownload" type="button">Download</button>
+    <button class="btn btn-danger btn-icon" id="btnReset" type="button" title="Reset choices" aria-label="Reset choices">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+    </button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div id="statusBar" class="status-msg" role="status" aria-live="polite"></div>
+
+  <!-- 1. Side-by-side Settings Toggle Preview -->
+  <section class="section">
+    <h2>1. Settings Toggle: <code>Button Style = Default</code> vs <code>Icons</code> (USAF 1.3.0 Colors)</h2>
+    <p class="sub">Toggle the setting in the top band to preview live across the entire page. Every button in a row has identical width.</p>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Mode 1 · Default <span class="badge">Settings Default</span></h3>
+        <p class="sub">40×40px utility icons + fixed <strong>120×40px</strong> outcome &amp; primary buttons.</p>
+        <div class="demo-row">
+          <button class="btn btn-success btn-uniform" type="button">
+            <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg> Success
+          </button>
+          <button class="btn btn-warn btn-uniform" type="button">
+            <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg> Skip
+          </button>
+          <button class="btn btn-danger btn-uniform" type="button">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Failure
+          </button>
+        </div>
+        <div class="mock-bar">
+          <div class="demo-row" style="margin-top:0">
+            <button class="btn btn-icon" type="button" title="Back (Esc)" aria-label="Back"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></button>
+            <button class="btn btn-icon" type="button" title="Change SharePoint site" aria-label="Change site"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></button>
+            <button class="btn btn-icon" type="button" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+          </div>
+          <button class="btn btn-primary btn-uniform" type="button">
+            <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg> Run
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Mode 2 · Icons <span class="badge badge-turn">Settings: Icons</span></h3>
+        <p class="sub">Every button is a uniform <strong>40×40px</strong> icon with hover tooltip + ARIA label.</p>
+        <div class="demo-row">
+          <button class="btn btn-success btn-icon" type="button" title="Success" aria-label="Success">
+            <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+          </button>
+          <button class="btn btn-warn btn-icon" type="button" title="Skip" aria-label="Skip">
+            <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+          </button>
+          <button class="btn btn-danger btn-icon" type="button" title="Failure" aria-label="Failure">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="mock-bar">
+          <div class="demo-row" style="margin-top:0">
+            <button class="btn btn-icon" type="button" title="Back (Esc)" aria-label="Back"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></button>
+            <button class="btn btn-icon" type="button" title="Change SharePoint site" aria-label="Change site"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></button>
+            <button class="btn btn-icon" type="button" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+          </div>
+          <button class="btn btn-primary btn-icon" type="button" title="Run" aria-label="Run">
+            <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="mock-band">
+      <div>
+        <strong style="letter-spacing:0.05em">ARCHON</strong>
+        <div class="sub-txt">Staff Package Routing · v0.9.0</div>
+      </div>
+      <div class="demo-row" style="margin-top:0">
+        <span style="font-size:0.84rem; color:var(--usaf-band-muted)">R05</span>
+        <span class="stage-active">Choose</span>
+        <span style="color:var(--usaf-band-muted)">Check</span>
+        <span style="color:var(--usaf-band-muted)">Install</span>
+        <button class="btn btn-danger btn-icon" type="button" title="End Session / Close" aria-label="Close">
+          <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><span class="dot" style="background:var(--usaf-blue)"></span>USAF Blue = Main Action</span>
+      <span><span class="dot" style="background:var(--usaf-green)"></span>USAF Green = Success / Passed</span>
+      <span><span class="dot" style="background:var(--usaf-yellow)"></span>USAF Yellow = Skip / Your Turn</span>
+      <span><span class="dot" style="background:var(--usaf-red)"></span>USAF Red = Failure / Close / Destructive</span>
+      <span><span class="dot" style="background:var(--usaf-gold)"></span>USAF Gold = Active Stage Underline</span>
+    </div>
+  </section>
+
+  <!-- 2. Full 18-Group Catalog responding live to the Default / Icons toggle -->
+  <section class="section">
+    <h2>2. Full 18-Group Button Catalog (Responds Live to Button Style Toggle)</h2>
+    <p class="sub">Every row shows how the unified button renders under your active <strong>Default</strong> or <strong>Icons</strong> setting.</p>
+
+    <div class="controls">
+      <div class="field">
+        <label for="searchBox">Filter buttons or apps</label>
+        <input id="searchBox" type="search" placeholder="e.g. Close, Copy, Archon, Schima" value="">
+      </div>
+      <div class="field">
+        <label for="filterApp">Scope</label>
+        <select id="filterApp">
+          <option value="all">All apps (5)</option>
+          <option value="Anax">Anax</option>
+          <option value="Archon">Archon</option>
+          <option value="Schima">Schima</option>
+          <option value="Kanon">Kanon</option>
+          <option value="Ion">Ion</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="stat-row" id="statsRow"></div>
+
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Live Preview</th>
+            <th>Unified Action</th>
+            <th>Current Labels Merged</th>
+            <th>Apps</th>
+            <th>Default Mode</th>
+            <th>Icons Mode</th>
+          </tr>
+        </thead>
+        <tbody id="catalogBody"></tbody>
+      </table>
+    </div>
+    <div id="emptyState" class="empty-state" hidden>
+      No button groups match your filter. Clear the search box or switch Scope to "All apps".
+    </div>
+  </section>
+</div>
+
+<script>
+const STORAGE_KEY = "rhope_icon_preview_usaf_v2";
+const ICONS = {
+  close: '<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+  reset: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>',
+  save: '<svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>',
+  open: '<svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+  folder: '<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  download: '<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  add: '<svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+  skip: '<svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>',
+  undo: '<svg viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>',
+  globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>'
+};
+
+const CATALOG = [
+  { id: "close", action: "Close / End Session", word: "Close", icon: "close", cls: "btn-danger", defMode: "icon-only", apps: ["Anax","Archon","Schima","Kanon","Ion"], labels: ["✕ Close", "Close", "End Session", "Dismiss", "Close the tour"] },
+  { id: "back", action: "Back", word: "Back", icon: "back", cls: "", defMode: "icon-only", apps: ["Anax","Archon","Schima","Kanon","Ion"], labels: ["Back", "Back (Esc)", "← Pick a different job", "← Back to blanks", "Back to Your Work"] },
+  { id: "next", action: "Next / Forward", word: "Next", icon: "next", cls: "btn-primary", defMode: "uniform", apps: ["Anax","Archon","Schima","Kanon"], labels: ["Next", "Continue", "Next: Download & Import →", "Next: Intake Publications"] },
+  { id: "success", action: "Success (Step Pass)", word: "Success", icon: "check", cls: "btn-success", defMode: "uniform", apps: ["Anax"], labels: ["Done", "Yes"] },
+  { id: "skip", action: "Skip (Step Skip)", word: "Skip", icon: "skip", cls: "btn-warn", defMode: "uniform", apps: ["Anax","Archon","Kanon"], labels: ["Skip", "Skip the tour", "Skip for Now", "Skip Setup"] },
+  { id: "failure", action: "Failure (Step Fail)", word: "Failure", icon: "close", cls: "btn-danger", defMode: "uniform", apps: ["Anax"], labels: ["It failed", "Report the failure"] },
+  { id: "refresh", action: "Refresh / Re-check", word: "Refresh", icon: "refresh", cls: "", defMode: "icon-only", apps: ["Anax","Archon","Schima","Kanon","Ion"], labels: ["Refresh", "🔄 Refresh", "Check again", "Run checks again", "Try again"] },
+  { id: "reset", action: "Reset / Start Over", word: "Reset", icon: "reset", cls: "", defMode: "icon-only", apps: ["Anax","Schima","Kanon"], labels: ["Start over", "Clear", "Clear Loaded Site Columns"] },
+  { id: "save", action: "Save", word: "Save", icon: "save", cls: "btn-primary", defMode: "icon-only", apps: ["Anax","Archon","Schima","Kanon"], labels: ["Save", "Save Settings", "💾 Save to My Flows", "💾 Save Draft to My Flows", "Save Change"] },
+  { id: "open_ext", action: "Open in Browser / App", word: "Open", icon: "open", cls: "", defMode: "uniform", apps: ["Anax","Archon","Schima","Kanon"], labels: ["Open in browser", "Open App (.html)", "Open repository page", "Open"] },
+  { id: "browse", action: "Browse / Open Folder", word: "Browse", icon: "folder", cls: "", defMode: "icon-only", apps: ["Anax","Archon","Schima","Kanon"], labels: ["Browse", "Browse Folder...", "Show file in folder", "Open results folder"] },
+  { id: "copy", action: "Copy to Clipboard", word: "Copy", icon: "copy", cls: "", defMode: "icon-only", apps: ["Anax","Archon","Schima","Kanon"], labels: ["Copy", "Copy all", "Copy file path", "Copy Portal URL", "Copy summary", "Copy the log", "Copy Details"] },
+  { id: "download", action: "Download / Export", word: "Export", icon: "download", cls: "btn-primary", defMode: "uniform", apps: ["Archon","Schima","Kanon"], labels: ["Download Flow (.zip)", "⬇ Download Power Automate Flow (.zip)", "Export DAF Form 673", "Export Handover Pack"] },
+  { id: "add", action: "Add Item", word: "Add", icon: "add", cls: "btn-primary", defMode: "icon-only", apps: ["Archon","Schima","Kanon"], labels: ["+ Add", "+ Add Row", "+ Add Hop", "+ Add Office", "+ New Package", "+ New Flow"] },
+  { id: "edit", action: "Edit Item", word: "Edit", icon: "edit", cls: "", defMode: "icon-only", apps: ["Archon","Schima","Kanon"], labels: ["Edit", "Update Entry"] },
+  { id: "remove", action: "Remove / Delete", word: "Remove", icon: "trash", cls: "btn-danger", defMode: "icon-only", apps: ["Archon","Schima","Kanon"], labels: ["Remove", "✕", "Retire"] },
+  { id: "undo", action: "Undo / Redo", word: "Undo", icon: "undo", cls: "", defMode: "icon-only", apps: ["Schima"], labels: ["↶ Undo", "↪ Redo"] },
+  { id: "site", action: "Change Site", word: "Site", icon: "globe", cls: "", defMode: "icon-only", apps: ["Anax"], labels: ["Change site address", "Verify site access"] }
+];
+
+let state = { mode: "default", theme: "light" };
+try {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+  if (saved.mode === "icons" || saved.mode === "default") state.mode = saved.mode;
+  if (saved.theme === "dark" || saved.theme === "light") state.theme = saved.theme;
+} catch (_) {}
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+}
+function applyChrome() {
+  document.documentElement.setAttribute("data-theme", state.theme);
+  document.getElementById("btnTheme").textContent = "Theme: " + (state.theme === "dark" ? "Dark" : "Light");
+  document.getElementById("modeDefault").setAttribute("aria-pressed", String(state.mode === "default"));
+  document.getElementById("modeIcons").setAttribute("aria-pressed", String(state.mode === "icons"));
+}
+function renderBtn(item) {
+  if (state.mode === "icons" || item.defMode === "icon-only") {
+    return `<button class="btn ${item.cls} btn-icon" type="button" title="${item.action}" aria-label="${item.action}">${ICONS[item.icon]}</button>`;
+  }
+  return `<button class="btn ${item.cls} btn-uniform" type="button" title="${item.action}">${ICONS[item.icon]} ${item.word}</button>`;
+}
+function render() {
+  applyChrome();
+  const q = document.getElementById("searchBox").value.trim().toLowerCase();
+  const app = document.getElementById("filterApp").value;
+  const rows = CATALOG.filter(i => {
+    const appOk = app === "all" || i.apps.includes(app);
+    const qOk = !q || i.action.toLowerCase().includes(q) || i.labels.some(l => l.toLowerCase().includes(q));
+    return appOk && qOk;
+  });
+  const tbody = document.getElementById("catalogBody");
+  tbody.innerHTML = "";
+  document.getElementById("emptyState").hidden = rows.length > 0;
+  let merged = 0;
+  rows.forEach(item => {
+    merged += item.labels.length;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${renderBtn(item)}</td>
+      <td><strong>${item.action}</strong></td>
+      <td><div class="chips">${item.labels.map(l => `<span class="chip">${l}</span>`).join("")}</div></td>
+      <td>${item.apps.join(", ")}</td>
+      <td>${item.defMode === "icon-only" ? "40×40px icon" : "120×40px icon + word"}</td>
+      <td>40×40px icon</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  document.getElementById("statsRow").innerHTML =
+    `Active Button Style: <strong>${state.mode === "default" ? "Default" : "Icons"}</strong> · ` +
+    `Showing <strong>${rows.length}</strong> of <strong>${CATALOG.length}</strong> groups · ` +
+    `Merges <strong>${merged}</strong> existing labels`;
+}
+function flash(msg) {
+  const el = document.getElementById("statusBar");
+  el.textContent = msg;
+  setTimeout(() => { if (el.textContent === msg) el.textContent = ""; }, 2500);
+}
+function payload() {
+  return JSON.stringify({ buttonStyleSetting: state.mode, theme: state.theme, catalog: CATALOG }, null, 2);
+}
+
+document.getElementById("modeDefault").addEventListener("click", () => { state.mode = "default"; saveState(); render(); flash("Switched preview to Default mode."); });
+document.getElementById("modeIcons").addEventListener("click", () => { state.mode = "icons"; saveState(); render(); flash("Switched preview to Icons-only mode."); });
+document.getElementById("btnTheme").addEventListener("click", () => { state.theme = state.theme === "light" ? "dark" : "light"; saveState(); render(); flash("Switched USAF theme."); });
+document.getElementById("searchBox").addEventListener("input", render);
+document.getElementById("filterApp").addEventListener("change", render);
+document.getElementById("btnCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(payload()); flash("Copied JSON spec to clipboard."); }
+  catch (_) { flash("Clipboard unavailable here; use Download."); }
+});
+document.getElementById("btnDownload").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([payload()], { type: "application/json" }));
+  a.download = "rhope-ops-icon-standard.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  flash("Downloaded rhope-ops-icon-standard.json.");
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  if (!confirm("Reset preview to Default button style and USAF Light theme?")) return;
+  state = { mode: "default", theme: "light" };
+  saveState(); render(); flash("Reset to Default + USAF Light.");
+});
+
+render();
+document.getElementById("searchBox").focus();
+</script>
+</body>
+</html>
