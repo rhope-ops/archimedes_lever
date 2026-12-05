@@ -13,9 +13,9 @@ A small change has at most 20 added plus deleted lines outside test files (`git 
 
 1. When its test passes, tell the Administrator the fix and the test result in one line. Then deliver.
 2. Steps 0-3 as below, with one push.
-3. Start the fresh review on the fast tier (`reviewer` with model `haiku`) and run the full lane at the same time.
+3. Start the fresh review on the fast tier (`reviewer` with model `haiku`).
 4. Fix all findings of one review in one commit and one push. The next review reads only that diff and the findings (AGENTS.md "Fresh review").
-5. Steps 5-8 as below; merge by lane B.
+5. Steps 4-8 as below; merge by lane B.
 
 ## Steps
 
@@ -62,7 +62,7 @@ Take the highest lane that any file or effect of the pull request falls in.
 | Lane | Command | Runs | When |
 |---|---|---|---|
 | Fast | `scripts/check.sh --fast` | Rule caps and pointers; self-tests only of the kit scripts that changed against origin/main; the project log check; the content check; `scripts/check.local.sh --fast` | The pre-push hook, on each push |
-| Full | `scripts/check.sh` | Everything: all self-tests and `scripts/check.local.sh` with no argument | Before a merge (step 4), and the pull-request Action (public repos) |
+| Full | `scripts/check.sh` | Everything: all self-tests and `scripts/check.local.sh` with no argument | The pull-request Action (public repos); before a merge (step 4) where the Action did not run |
 
 - Steps of a lane run in parallel. Each run ends with a `TIME` line and a line that compares the times with their baselines. A `WARN  slower than the baseline` line (full tier) starts "A slow run" in the `audit` skill; it does not fail the lane.
 - A passing step can print `WARN` lines (rule lint). When rule lines changed, the full lane fails until the conflict check of `.claude/skills/rule-change/SKILL.md` has a record.
