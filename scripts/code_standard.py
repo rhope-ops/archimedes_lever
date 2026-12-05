@@ -789,7 +789,16 @@ class StrictGate:
 
     @staticmethod
     def file_rules(v, p, lines, head, config, skip):
-        """Write strict C1 safety and line-length violations into `v`."""
+        """Write strict C1 safety and line-length violations into `v`.
+
+        Args:
+            v: the violations, by rule and file.
+            p: the file path.
+            lines: the lines of the file.
+            head: the header text of the file.
+            config: the code-standard settings.
+            skip: the (first, last) line numbers of the generated blocks.
+        """
         if config.get('c1_safety') and not safety_ok(head):
             v['safety'][p] = 1
         cap = config['caps'].get('max_line_chars')

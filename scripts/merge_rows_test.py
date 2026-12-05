@@ -146,7 +146,10 @@ def case_review_crashes():
 
 
 def case_fuzz():
-    """Random edits (5 real command-line runs, the rest in-process): a clean exit keeps each new row once, every unchanged base row, no removed or edited row; else balanced markers."""
+    """Random edits (5 real command-line runs, the rest in-process).
+
+    A clean exit keeps each new row once, every unchanged base row, no removed or edited row; else markers balance.
+    """
     rng = random.Random(20261201)
     for n in range(300):
         base = ["| b%d |" % i for i in range(rng.randint(0, 6))]
