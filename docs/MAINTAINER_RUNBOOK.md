@@ -26,10 +26,10 @@ The file `KIT_VERSION` holds the version. The version has the form MAJOR.MINOR.P
 - Use MINOR for new behavior that the sync alone brings.
 - Use PATCH for a fix.
 
-The Administrator prepares the release. The Administrator makes the tag.
+The weekly release task does steps 1 to 5 each Monday, and an agent then makes the tag (`.claude/skills/deliver/SKILL.md` "Release"). Use these steps when you make a release yourself.
 
 1. In the file `KIT_VERSION`, write the new version. You see the version and one new line.
-2. In the file `docs/CHANGELOG.md`, add one row at the top of the table. The row has the version, the change and the project step. You see the new row.
+2. Move each note in the folder `docs/changes/` into one row at the top of the table in `docs/CHANGELOG.md`. Then delete the notes. Do not delete `docs/changes/README.md`. You see the new row.
 3. In the terminal, run `scripts/check.sh`. You see the full lane run. Wait until the last line shows `CHECK PASS`.
 4. On GitHub, open a pull request with the change. You see the page of the pull request. Wait until the checks are green and the review finds no MAJOR finding.
 5. On GitHub, merge the pull request. You see the status Merged.
