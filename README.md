@@ -43,7 +43,7 @@ Each rule here comes from a thing that went wrong in a real project. The reason 
 | Check for bloat on a schedule, and measure before you cut | One operation went from 116.6 s to 23.4 s after an audit | The kit's `scripts/bloat_check.py` |
 | Block embedded Base64 binaries and unsafe PowerShell before NIPR runs | A paste bundle with an embedded Base64 zip triggered a Defender block on NIPR | The kit's `scripts/nipr_guard.py` (`DEC-NIPR` invariants) |
 
-Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867) (see [the gap review](docs/reviews/2026-11-13-agentic-gap-review.md)). The other numbers come from the administrator's own project logs, which are private.
+Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867) (see [the gap review](docs/reviews/archive-index.md#2026-11-13-agentic-gap-review-md)). The other numbers come from the administrator's own project logs, which are private.
 
 ## Update a fleet repo
 
