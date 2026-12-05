@@ -30,11 +30,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.x"
-          cache: pip
-          cache-dependency-path: toolchain.json
-      - name: Install the linters (versions from toolchain.json)
+      # A consumer repo has no toolchain.json (the kit does not sync it), so there is no pip cache key here and the
+      # pins below are the fallback; a repo that has the file gets its versions from it.
+      - name: Install linters (versions from toolchain.json when present)
         run: |
-          specs="$(python3 -I -c 'import json; t = json.load(open("toolchain.json"))["python_tools"]; print(" ".join(f"{k}=={t[k]}" for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist")))')"
+          specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; print(" ".join(f"{k}=={t[k]}" for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if k in t))')"
           # shellcheck disable=SC2086  # the specs are split on purpose
           pip install -q $specs
       - name: Kit package (package mode only; else it prints "not used")
