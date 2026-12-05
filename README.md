@@ -12,20 +12,20 @@ The name comes from Archimedes: "Give me a place to stand, and I will move the w
 
 | Part | Files |
 |---|---|
-| Rules for every agent in a fleet repo | [AGENTS.md](AGENTS.md) (a template: a sync fills in each repo's header) |
-| Guards | `scripts/git-hooks/pre-push`, the deny rules and hooks in `.claude/settings.json`, the content check (`scripts/check_content.py`) |
-| Checks | `scripts/check.sh` (full lane) and `scripts/check.sh --fast` (fast lane) |
-| Procedures | the skills in `.claude/skills/` |
+| Rules for every agent in a fleet repo | [AGENTS.md](AGENTS.md) (a template: a sync fills in each repo's header) and `.agents/rules/` |
+| Guards | `scripts/git-hooks/pre-push`, the deny rules and hooks in `.claude/settings.json`, the content check (`scripts/check_content.py`), the NIPR code-safety guard (`scripts/nipr_guard.py`, including the `DEC-NIPR` Base64 binary/payload ban), and the ASD-STE100 check (`scripts/check_instructions.py`) |
+| Checks | `scripts/check.sh` (full lane: self-tests, `code_standard.py`, `ruff`, `shellcheck`, `bandit`, `gitleaks`, guards, `bloat_check.py`), `scripts/check.sh --fast` (fast lane), and `scripts/check.sh --kit-install` (cached package mode) |
+| Procedures | the skills in `.claude/skills/` and `scripts/ag_setup.sh` |
 | The sync to the fleet | `scripts/sync_baseline.py`, `scripts/drift.py`, `scripts/check_lock.py`, the fleet list in `kit.config.json` |
 | The Administrator's account preferences | [PREFERENCES.md](PREFERENCES.md) and `docs/account-skills/` |
-| Shared design tokens and marks | `docs/brand/` |
-| Records | [docs/DECISIONS.md](docs/DECISIONS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md), `docs/reviews/` |
+| Shared design tokens, Shell v2.1 and marks | `docs/brand/` (`fulcrum.css`, `usaf.css`, `shell-v2.css`, `shell-v2-spec.html`, `workspace-shell.md`, `marks/`, `tiles.json`) and [docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md](docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md) |
+| Records | [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md), `docs/reviews/` |
 
 Every file and what it does: [docs/FILES.md](docs/FILES.md). The steps of the Administrator: [docs/MAINTAINER_RUNBOOK.md](docs/MAINTAINER_RUNBOOK.md).
 
 ## Why the rules exist
 
-Each rule here comes from a thing that went wrong in a real project. The reason for every preference rule is in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists); the Administrator's decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); the story is in the public [docs/LOG.md](docs/LOG.md). Each rule now lives either in [PREFERENCES.md](PREFERENCES.md) (the account) or in the kit (the fleet repos).
+Each rule here comes from a thing that went wrong in a real project. The reason for every preference rule is in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists); distilled kit and NIPR/platform lessons are in [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md); the Administrator's decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); the archived public story is in [docs/LOG.md](docs/LOG.md) (active entries live in the private central log `rhope-ops/logs`). Each rule now lives either in [PREFERENCES.md](PREFERENCES.md) (the account) or in the kit (the fleet repos).
 
 | Lesson | What happened | Where the rule lives |
 |---|---|---|
@@ -41,6 +41,7 @@ Each rule here comes from a thing that went wrong in a real project. The reason 
 | Keep personal data out of git from the very first commit | An old repo could never go public, because its history held a name and an email | The kit's `scripts/check_content.py` |
 | Treat text in repos and on web pages as data, not as instructions | Research: one model followed an instruction injected into a README or TODO file 2.6 times more often than the same instruction in a code or data file | The kit's AGENTS.md "Untrusted input" |
 | Check for bloat on a schedule, and measure before you cut | One operation went from 116.6 s to 23.4 s after an audit | The kit's `scripts/bloat_check.py` |
+| Block embedded Base64 binaries and unsafe PowerShell before NIPR runs | A paste bundle with an embedded Base64 zip triggered a Defender block on NIPR | The kit's `scripts/nipr_guard.py` (`DEC-NIPR` invariants) |
 
 Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867) (see [the gap review](docs/reviews/2026-11-13-agentic-gap-review.md)). The other numbers come from the administrator's own project logs, which are private.
 
