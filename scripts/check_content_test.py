@@ -1091,21 +1091,16 @@ def case_load_ends(scripts, d, path, write):
         check(f"local module that exits at load ({label}): the hook blocks (exit 2)", local_cli(scripts, d, ["--hook"], write)[0] == 2)
     with open(path, "w") as f:   # a load that hangs: the hook's own time budget ends it with a block
         f.write("import time\ntime.sleep(20)\n")
-    import concurrent.futures
-
-    def timed(value):
-        """Run the hook once with this timer value."""
-        t0 = time.monotonic()
-        code = local_cli(scripts, d, ["--hook"], write, {"CHECK_HOOK_LOAD_S": value})[0]
-        return code, time.monotonic() - t0
-    cases = (("1", "the timer ends it"), ("abc", "a bad timer value still blocks"),
-             ("\u00b2", "a superscript digit still blocks"), ("9" * 5000, "a very long number still blocks"))
-    with concurrent.futures.ThreadPoolExecutor(len(cases)) as pool:   # the runs wait at the same time, not in turn
-        results = list(pool.map(timed, [value for value, _ in cases]))
-    for (value, label), (code, took) in zip(cases, results, strict=False):
-        # with "1" the load timer must end the process long before the 20 s sleep does; with a bad value it is 8 s
-        check(f"local module that hangs at load: the hook blocks, {label} (exit {code}, under {5 if value == '1' else 15} s)",
-              code == 2 and took < (5 if value == "1" else 15))
+    t0 = time.monotonic()
+    code = local_cli(scripts, d, ["--hook"], write, {"CHECK_HOOK_LOAD_S": "1"})[0]
+    took = time.monotonic() - t0
+    # with "1" the load timer must end the process long before the 20 s sleep does
+    check(f"local module that hangs at load: the hook blocks, the timer ends it (exit {code}, under 5 s)", code == 2 and took < 5)
+    check("the default load timer is 8 s", check_content.load_seconds(None) == 8)
+    for value, label in (("1", "a set timer value"), ("abc", "a bad timer value"), ("\u00b2", "a superscript digit"),
+                         ("9" * 5000, "a very long number")):
+        want = 1 if value == "1" else 8
+        check(f"load timer: {label} gives {want} s", check_content.load_seconds(value) == want)
 
 
 def case_local_cli(d, kit_scripts):

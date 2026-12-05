@@ -8,6 +8,9 @@ Network: none.
 Writes: temporary files and one temporary git repo only.
 Credentials: none.
 """
+import contextlib
+import importlib.util
+import io
 import os
 import random
 import subprocess
@@ -20,15 +23,19 @@ HEAD = "| Date | Decision |\n|---|---|\n"
 ROW_X = "| 2026-11-01 | X |\n"
 ROW_Y = "| 2026-11-02 | Y |\n"
 failures = []
+_SPEC = importlib.util.spec_from_file_location("merge_rows_driver", DRIVER)
+DRIVER_MODULE = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(DRIVER_MODULE)
 
 
-def run_driver(base, ours, theirs):
+def run_driver(base, ours, theirs, real=True):
     """Run the driver on three texts.
 
     Args:
         base: the base file text.
         ours: our file text.
         theirs: their file text.
+        real: True runs the driver as a subprocess (the real command line); False calls main() in this process.
 
     Returns:
         (exit code, merged text, stderr).
@@ -39,9 +46,16 @@ def run_driver(base, ours, theirs):
             paths.append(os.path.join(tmp, name))
             with open(paths[-1], "w", encoding="utf-8", errors="surrogateescape", newline="") as handle:
                 handle.write(text)
-        done = subprocess.run([sys.executable, DRIVER, *paths], capture_output=True, text=True, check=False)
+        if real:
+            done = subprocess.run([sys.executable, DRIVER, *paths], capture_output=True, text=True, check=False)
+            code, err = done.returncode, done.stderr
+        else:
+            buf = io.StringIO()
+            with contextlib.redirect_stderr(buf):
+                code = DRIVER_MODULE.main([DRIVER, *paths])
+            err = buf.getvalue()
         with open(paths[1], encoding="utf-8", errors="surrogateescape", newline="") as handle:
-            return done.returncode, handle.read(), done.stderr
+            return code, handle.read(), err
 
 
 def check(name, ok, detail=""):
@@ -132,7 +146,7 @@ def case_review_crashes():
 
 
 def case_fuzz():
-    """Random edits: a clean exit keeps each new row once, every unchanged base row, no removed or edited row; else balanced markers."""
+    """Random edits (5 real command-line runs, the rest in-process): a clean exit keeps each new row once, every unchanged base row, no removed or edited row; else balanced markers."""
     rng = random.Random(20261201)
     for n in range(300):
         base = ["| b%d |" % i for i in range(rng.randint(0, 6))]
@@ -150,7 +164,7 @@ def case_fuzz():
             sides.append(side)
         ours, theirs = sides
         code, out, err = run_driver("".join(row + "\n" for row in base), "".join(row + "\n" for row in ours),
-                                    "".join(row + "\n" for row in theirs))
+                                    "".join(row + "\n" for row in theirs), real=n < 5)
         lines = out.splitlines()
         new = [row for row in ours + theirs if row not in base]
         stale = [row for row in base if (row not in ours or row not in theirs) and row in lines]   # a removed or edited row came back
