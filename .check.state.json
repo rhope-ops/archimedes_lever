@@ -1,9 +1,9 @@
 {
  "audit": {
   "last_audit": {
-   "commit": "a9bc7766c2ab3a8071a0a5ac59bc4f9eba962b7f",
-   "date": "2026-11-29",
-   "report": "docs/reviews/2026-11-29-fleet-audit.md"
+   "commit": "0f268e01ef11dbe2fcc9761301bda82e4f418200",
+   "date": "2026-12-04",
+   "report": "docs/reviews/2026-12-04-full-audit.md"
   }
  },
  "code_standard": {
