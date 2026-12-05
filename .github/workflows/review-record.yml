@@ -24,4 +24,6 @@ jobs:
       - name: Review record
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: python3 scripts/check_review_record.py
+        run: |
+          if [ -f scripts/check_review_record.py ]; then python3 scripts/check_review_record.py
+          else scripts/kit check_review_record; fi
