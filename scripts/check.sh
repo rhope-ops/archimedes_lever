@@ -43,6 +43,8 @@
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in
 #      .claude/skills/deliver/SKILL.md then guards main).
 # The checks run in parallel: each one works on its own temporary files. CHECK_SERIAL=1 runs them one at a time.
+# At most CHECK_JOBS steps run at once (default: the core count). CHECK_SHARD=i/n runs only shard i of n of the steps
+# (the CI matrix of .github/workflows/check.yml; the n shards together run each step once; a shard writes no stamp).
 # Prints one PASS/FAIL/SKIP line per check, the output of each failed check, a TIME line (wall time and the 3 slowest
 # checks), a line that compares the times with the baselines in .check.state.json (scripts/bloat_check.py --compare:
 # the full lane and each step; the fast lane only its steps, as its total depends on what changed; a slowdown is a
@@ -90,6 +92,17 @@ for a in "$@"; do
   esac
 done
 [ "$record" = 1 ] && [ "$lane" = fast ] && { echo "usage: --record needs the full lane" >&2; exit 2; }
+# CHECK_SHARD=i/n (S2, plan 2026-12-05): run only shard i of n of the steps (the CI matrix); unset: every step.
+shard_i=0 shard_n=0
+if [ -n "${CHECK_SHARD:-}" ]; then
+  if [[ "$CHECK_SHARD" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ]; then
+    shard_i="${BASH_REMATCH[1]}" shard_n="${BASH_REMATCH[2]}"
+  else
+    echo "usage: CHECK_SHARD=i/n with 1 <= i <= n (got: $CHECK_SHARD)" >&2; exit 2
+  fi
+  [ "$record" = 1 ] && { echo "usage: --record needs every step: unset CHECK_SHARD" >&2; exit 2; }
+fi
+unset CHECK_SHARD  # a self-test that runs this script in a temporary repo runs every step there
 
 gitdir="$(git rev-parse --git-dir)"
 stamp="$gitdir/check-pass"
@@ -203,45 +216,88 @@ elif [ "${CHECK_ALL:-}" != 1 ]; then
 fi
 [ "$record" = 1 ] && [ "$docs_only" = 1 ] && { echo "usage: --record needs every self-test: run CHECK_ALL=1 scripts/check.sh --record" >&2; exit 2; }
 # true when the lane is full, the base is unknown, or one of the named files (or this script) changed
+# (a bash pattern match on the newline-framed list: no process per file)
+nl=$'\n'
+# Return 0 if any given path is in the changed-files list.
 touched() {
   [ "$changed" = "*all*" ] && return 0
   local p
   for p in scripts/check.sh "$@"; do
     [ "$p" = @kit-tree ] && { [ "$kittree" = 1 ] && return 0; continue; }  # docs-only full lane: a doc a project keeps
-    printf '%s\n' "$changed" | grep -qxF -- "$p" && return 0
+    case "$nl$changed$nl" in *"$nl$p$nl"*) return 0 ;; esac
   done
   return 1
 }
 
-tmp="$(mktemp -d)" && [ -d "$tmp" ] || { echo "CHECK FAIL: no temporary folder (mktemp failed)"; exit 1; }
+if ! tmp="$(mktemp -d)" || [ ! -d "$tmp" ]; then echo "CHECK FAIL: no temporary folder (mktemp failed)"; exit 1; fi
 trap 'rm -rf "$tmp"' EXIT
 n=0 pass=0 fail=0 skip=0 untested=0
 names=()
 t0="$(now)"
 
-# run NAME COMMAND...: start the check in the background; results are collected below
-run() {
+# At most max_jobs steps at once (default: the core count; CHECK_JOBS=N sets it): 50 steps started together thrash a
+# 2-core machine (114 s against 31 s on 4 cores, plan 2026-12-05 F3). Bash before 4.3 has no "wait -n": no cap there.
+max_jobs="${CHECK_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
+case "$max_jobs" in ''|*[!0-9]*) max_jobs=4 ;; esac
+(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )) || max_jobs=0
+running=0
+# mine NAME: true when this run owns the step NAME. With no CHECK_SHARD every step is its own; with CHECK_SHARD=i/n
+# the heaviest steps go to fixed shards and every other step (a SKIP line too) goes round-robin, in the order of this
+# file, so the n shards together run each step exactly once (scripts/check_sh_test.sh proves it).
+k=0
+# Return 0 if the current step belongs to the active CHECK_SHARD.
+mine() {
+  [ "$shard_n" = 0 ] && return 0
+  local s
+  case "$1" in
+    "check.sh self-test") s=1 ;;
+    "cli_tests self-test"|"check_content self-test") s=2 ;;
+    "code_standard self-test"|"token_log self-test"|"merge_rows self-test") s=3 ;;
+    *) k=$((k + 1)); s=$(( (k - 1) % shard_n + 1 )) ;;
+  esac
+  [ "$s" -le "$shard_n" ] || s=$(( (s - 1) % shard_n + 1 ))  # fewer shards than pins
+  [ "$s" = "$shard_i" ]
+}
+# start NAME COMMAND...: start the check in the background (when max_jobs run, first wait for one to end)
+start() {
   local name="$1" i; shift
   n=$((n + 1)); i=$n; names[i]="$name"
+  if [ "$max_jobs" -gt 0 ] && [ "$running" -ge "$max_jobs" ]; then wait -n; running=$((running - 1)); fi
   (
     s="$(now)"
     "$@" >"$tmp/$i.out" 2>&1; rc=$?
     echo "$rc $(( $(now) - s ))" >"$tmp/$i.rc"
   ) &
-  [ "${CHECK_SERIAL:-}" = 1 ] && wait
+  running=$((running + 1))
+  if [ "${CHECK_SERIAL:-}" = 1 ]; then wait; running=0; fi
   return 0
 }
+# run NAME COMMAND...: start the check when this run owns it; results are collected below
+run() { mine "$1" || return 0; start "$@"; }
 skips=()
-# skip NAME REASON: record a SKIP line for the summary
-skip() { skips+=("SKIP  $1 ($2)"); skip=$((skip + 1)); }
+# skip NAME REASON: record a SKIP line for the summary (when this run owns the step)
+skip() { mine "$1" || return 0; skips+=("SKIP  $1 ($2)"); skip=$((skip + 1)); }
 # selftest NAME FILE [MORE FILES IT DEPENDS ON...] -- COMMAND...: run a script's self-test when the lane needs it
 selftest() {
   local name="$1" file="$2" deps=(); shift
   while [ "$1" != "--" ]; do deps+=("$1"); shift; done; shift
   [ -f "$file" ] || return 0  # absent: not in this tier
-  if touched "${deps[@]}"; then run "$name self-test" "$@"; else untested=$((untested + 1)); fi
+  mine "$name self-test" || return 0
+  if touched "${deps[@]}"; then start "$name self-test" "$@"; else untested=$((untested + 1)); fi
 }
 
+# The heaviest self-tests start first: with at most max_jobs steps at once, a long step started last sets the wall time.
+# Kit only: the command-line tests of the sync, drift and lock scripts (a sync never copies them to a project).
+# With pytest-xdist installed they run in parallel (38 s to 10 s on 4 cores, 2026-12-03); else serially with unittest.
+cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; then
+  python3 -m pytest -q -n auto -p no:cacheprovider sync_test.py check_lock_cli_test.py drift_cli_test.py
+  else echo "WARN  cli_tests: pytest-xdist missing; running serial unittest fallback (pip install pytest==9.1.1 pytest-xdist==3.8.0)"
+    python3 -m unittest -q sync_test check_lock_cli_test drift_cli_test; fi); }
+[ -f scripts/sync_test.py ] && selftest cli_tests scripts/sync_test.py @kit-tree scripts/*_cli_test.py scripts/sync_baseline.py \
+  scripts/sync_merge.py scripts/drift.py scripts/check_lock.py scripts/check_blocks.py scripts/kit_config.py \
+  scripts/build_site.py -- cli_tests
+# This script's own self-test (not inside that self-test: it runs this script in temporary repos): scripts/check_sh_test.sh.
+[ -z "${CHECK_IN_TEST:-}" ] && [ -f scripts/check_sh_test.sh ] && selftest check.sh scripts/check.sh scripts/check_sh_test.sh -- bash scripts/check_sh_test.sh
 selftest stop_check scripts/stop_check.py -- python3 scripts/stop_check.py --test
 [ -f scripts/worker_guard_scan_samples.json ] && selftest worker_guard scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/check_content_scan.py \
   -- python3 scripts/worker_guard.py --test
@@ -284,7 +340,7 @@ extension code_standard_gate scripts/code_standard_gate.py scripts/code_standard
 extension check_instructions_local scripts/check_instructions_local.py scripts/check_instructions.py
 selftest skill_use scripts/skill_use.py -- python3 scripts/skill_use.py --test
 selftest deliver scripts/deliver.py scripts/deliver_test.py scripts/check_review_record.py -- python3 scripts/deliver.py --test
-selftest fleet_harvest scripts/fleet_harvest.py scripts/fleet_harvest_test.py scripts/fleet_harvest_parse.py -- python3 scripts/fleet_harvest.py --test
+selftest fleet_harvest scripts/fleet_harvest.py scripts/fleet_harvest_test.py -- python3 scripts/fleet_harvest.py --test
 selftest check_blocks scripts/check_blocks.py .claude/settings.json -- python3 scripts/check_blocks.py --test
 selftest check_lock scripts/check_lock.py -- python3 scripts/check_lock.py --test
 selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs/brand/fulcrum.css -- python3 scripts/fulcrum_palette.py --test
@@ -302,23 +358,14 @@ selftest drift scripts/drift.py @kit-tree scripts/sync_baseline.py scripts/sync_
 selftest pre-push scripts/git-hooks/pre-push -- scripts/git-hooks/pre-push --test
 selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_checkin.sh --test
 [ -f kit.config.json ] && selftest kit_config scripts/kit_config.py kit.config.json -- python3 scripts/kit_config.py --test  # kit only
-# Kit only: the command-line tests of the sync, drift and lock scripts (a sync never copies them to a project).
-# With pytest-xdist installed they run in parallel (38 s to 10 s on 4 cores, 2026-12-03); else serially with unittest.
-cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; then
-  python3 -m pytest -q -n auto -p no:cacheprovider sync_test.py check_lock_cli_test.py drift_cli_test.py
-  else echo "WARN  cli_tests: pytest-xdist missing; running serial unittest fallback (pip install pytest==9.1.1 pytest-xdist==3.8.0)"
-    python3 -m unittest -q sync_test check_lock_cli_test drift_cli_test; fi); }
-[ -f scripts/sync_test.py ] && selftest cli_tests scripts/sync_test.py @kit-tree scripts/*_cli_test.py scripts/sync_baseline.py \
-  scripts/sync_merge.py scripts/drift.py scripts/check_lock.py scripts/check_blocks.py scripts/kit_config.py \
-  scripts/build_site.py -- cli_tests
-# This script's own self-test (not inside that self-test: it runs this script in temporary repos): scripts/check_sh_test.sh.
-[ -z "${CHECK_IN_TEST:-}" ] && [ -f scripts/check_sh_test.sh ] && selftest check.sh scripts/check.sh scripts/check_sh_test.sh -- bash scripts/check_sh_test.sh
 if [ "$untested" -gt 0 ]; then
+  # Not through skip(): the count is this run's own (a shard's share), so the line must not take a round-robin slot.
   if [ "$docs_only" = 1 ]; then
-    skip "$untested self-tests" "docs-only change: no code, scripts, settings, or brand files changed; set CHECK_ALL=1 to run all"
+    skips+=("SKIP  $untested self-tests (docs-only change: no code, scripts, settings, or brand files changed; set CHECK_ALL=1 to run all)")
   else
-    skip "$untested self-tests" "fast lane: those scripts did not change; the full lane runs them"
+    skips+=("SKIP  $untested self-tests (fast lane: those scripts did not change; the full lane runs them)")
   fi
+  skip=$((skip + 1))
 fi
 
 # The code standard (docs/code-standard.md), both lanes: it takes about 0.1 s. A repo that has not adopted it skips.
@@ -347,10 +394,24 @@ if [ -z "$ruff_cfg" ]; then
   [ -n "$_cdir" ] && [ -f "$_cdir/archimedes_kit/ruff.toml" ] && ruff_cfg="$_cdir/archimedes_kit/ruff.toml"
 fi
 # Run ruff against the repo's Python files using repo or cached lint config.
+# One Python process writes the line cap and both file lists (the same functions as code_standard.py --python-files).
 python_lint() {
   local cap files=() long=() f rc=0
-  cap=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import check_settings as s; print(s.code_config(".")["caps"].get("max_line_chars") or 0)') || return 1
-  python3 scripts/code_standard.py --python-files all >"$tmp/lint.all" && python3 scripts/code_standard.py --python-files line >"$tmp/lint.line" || return 1
+  cap=$(python3 - "$tmp/lint.all" "$tmp/lint.line" <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+import check_settings
+import code_standard
+try:
+    config, _ = code_standard.load()
+except ValueError as err:
+    sys.exit("CODE-STANDARD fail: %s" % err)
+for path, kind in ((sys.argv[1], "all"), (sys.argv[2], "line")):
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(code_standard.python_files(config, kind))
+print(check_settings.code_config(".")["caps"].get("max_line_chars") or 0)
+PY
+) || return 1
   while IFS= read -r -d '' f; do files+=("$f"); done <"$tmp/lint.all"
   while IFS= read -r -d '' f; do long+=("$f"); done <"$tmp/lint.line"
   [ "${#files[@]}" -gt 0 ] || return 0
@@ -367,10 +428,16 @@ fi
 
 # The shell lint on the files the code standard covers (the plan's decision 6: WARN first, so a finding never fails the step;
 # a tool that fails to run is a WARN line too). Never a silent pass: a missing shellcheck is a SKIP line.
+# The fast lane checks only the shell files that changed (S8, plan 2026-12-05); the full lane checks them all.
 shell_lint() {
   local files=() f out rc
   python3 scripts/code_standard.py --shell-files >"$tmp/shell.all" || return 1
-  while IFS= read -r -d '' f; do files+=("$f"); done <"$tmp/shell.all"
+  while IFS= read -r -d '' f; do
+    if [ "$lane" = fast ] && [ "$changed" != "*all*" ]; then
+      case "$nl$changed$nl" in *"$nl$f$nl"*) ;; *) continue ;; esac
+    fi
+    files+=("$f")
+  done <"$tmp/shell.all"
   [ "${#files[@]}" -gt 0 ] || return 0
   out="$(shellcheck -f gcc -- "${files[@]}" 2>&1)"; rc=$?
   [ "$rc" -le 1 ] || echo "WARN  shellcheck stopped with exit code $rc; a warning only"
@@ -523,9 +590,11 @@ done
 
 slow="$(printf '%s' "$times" | sort -rn | head -n 3 | while read -r us name; do printf '%s %s s, ' "$name" "$(secs "$us")"; done)"
 wall=$(( $(now) - t0 ))
-timeline="TIME  $lane lane $(secs "$wall") s wall; slowest: ${slow%, }"
+lanename="$lane lane"; [ "$shard_n" = 0 ] || lanename="$lane lane shard $shard_i/$shard_n"
+timeline="TIME  $lanename $(secs "$wall") s wall; slowest: ${slow%, }"
 echo "$timeline"
-[ "$lane" = full ] && [ "$docs_only" = 0 ] && items=("check=$(secs "$wall")" ${items[@]+"${items[@]}"})
+# The lane total only for a run of every step (a shard's wall time is not the lane's).
+[ "$lane" = full ] && [ "$docs_only" = 0 ] && [ "$shard_n" = 0 ] && items=("check=$(secs "$wall")" ${items[@]+"${items[@]}"})
 if [ -f scripts/bloat_check.py ] && [ "${#items[@]}" -gt 0 ]; then  # warn only: .claude/skills/audit/SKILL.md "A slow run"
   rec=""; [ "$record" = 1 ] && [ "$fail" -eq 0 ] && rec=--record
   python3 scripts/bloat_check.py --compare "${items[@]}" $rec 2>&1 | tail -n 1
@@ -534,8 +603,9 @@ echo "$timeline ($(date '+%Y-%m-%d %H:%M'), ${head:0:7})" >"$gitdir/check-last" 
 
 total=$((pass + fail + skip))
 if [ "$fail" -eq 0 ]; then
-  # The stamp says "every check of this lane passed here": not written when the caller scans personal data itself.
-  if [ "$pii" = 1 ] && [ "$head" = "$(git rev-parse HEAD 2>/dev/null)" ] && clean; then echo "$lane $head" >"$stamp"; fi
+  # The stamp says "every check of this lane passed here": not written when the caller scans personal data itself,
+  # nor by a shard (it ran only its share of the steps).
+  if [ "$pii" = 1 ] && [ "$shard_n" = 0 ] && [ "$head" = "$(git rev-parse HEAD 2>/dev/null)" ] && clean; then echo "$lane $head" >"$stamp"; fi
   echo "CHECK PASS: $pass passed, $skip skipped, of $total"
 else
   rm -f "$stamp"

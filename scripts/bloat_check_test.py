@@ -236,7 +236,16 @@ def compare_cases(bloat, root):
     """
     tc = {"timings": {"check": {"seconds": 4.0, "steps": {"a": 2.0, "tiny": 0.1}}}}
     line, slow = bloat.compare_times(json.loads(json.dumps(tc)), [("check", 4.4), ("check:a", 2.4), ("check:tiny", 0.3)])
-    assert not slow and line.startswith("TIME  baseline: 3 of 3"), "within +25%, or under 0.5 s slower: ok"
+    assert not slow and line.startswith("TIME  baseline: 1 of 1") and "2 step(s) not compared" in line, \
+        "a total within +25%: its steps are not compared"
+    line, slow = bloat.compare_times(json.loads(json.dumps(tc)), [("check:a", 2.4), ("check:tiny", 0.3)])
+    assert not slow and line.startswith("TIME  baseline: 2 of 2"), "no total: within +25%, or under 0.5 s slower: ok"
+    line, slow = bloat.compare_times(json.loads(json.dumps(tc)), [("check", 4.4), ("check:a", 9.0)])
+    assert not slow and "1 step(s) not compared" in line, "S15: a slow step under a total within the limit: no alarm"
+    line, slow = bloat.compare_times(json.loads(json.dumps(tc)), [("check:a", 9.0)])
+    assert slow == ["a 9.0 s (baseline 2.0 s, +350%)"], "no total (fast lane): a slow step warns"
+    line, slow = bloat.compare_times(json.loads(json.dumps(tc)), [("check", 6.0), ("check:a", 9.0)])
+    assert len(slow) == 2, "a slow total: its steps are compared too"
     line, slow = bloat.compare_times(json.loads(json.dumps(tc)), [("check", 5.2), ("check:a", 2.0), ("check:new", 1.0)])
     assert slow == ["check 5.2 s (baseline 4.0 s, +30%)"] and line.startswith("WARN") and "skills/audit/SKILL.md" in line, \
         "a slowdown warns and names the skill"

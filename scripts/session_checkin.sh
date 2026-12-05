@@ -37,51 +37,11 @@ fix_hooks() {
   fi
 }
 
-# Session names (AGENTS.md "Start of session"; steps: .claude/skills/handoff/SKILL.md "Session names").
-# header_value FILE KEY: the value of the "- KEY: value" line in FILE, or nothing; a {{PLACEHOLDER}} counts as nothing
-header_value() {
-  local v
-  v=$({ tr -d '\r' < "$1"; } 2>/dev/null | sed -n "s/^- $2: *\(.*[^[:space:]]\)[[:space:]]*\$/\1/p" | head -n 1)  # no CR, no end spaces
-  case "$v" in '{{'*) v= ;; esac
-  printf '%s' "$v"
-}
-# title_lines FILE: print the TITLE and SESSIONS lines from the AGENTS.md header in FILE. The short name is the
-# "- Short name:" value, else the first word of the project name, else "Kit" (the kit clone keeps its placeholders).
-title_lines() {
-  local short name tz day tag
-  short=$(header_value "$1" "Short name")
-  name=$(sed -n 's/^# \(.*\): agent instructions$/\1/p' "$1" 2>/dev/null | head -n 1)
-  case "$name" in '{{'*) name= ;; esac
-  [ -n "$short" ] || short=${name%% *}
-  [ -n "$short" ] || short=Kit
-  tz=$(header_value "$1" "Time zone")
-  day=$(TZ="${tz:-UTC}" date +%F)
-  tag="project:$(printf '%s' "$short" | tr '[:upper:]' '[:lower:]')"
-  echo "TITLE:       $short · <task, 2-6 words> · $day (tag $tag); keep a title that already has this form; steps: .claude/skills/handoff/SKILL.md \"Session names\""
-  echo "SESSIONS:    where the session tools exist, list the sessions tagged $tag that wait on the Administrator"
-}
-
 # merge_driver_line: set the git merge driver "rows" (scripts/merge_rows.py, used by .gitattributes for docs/DECISIONS.md) when
 # the script exists; the same value each time, so a repeat run changes nothing. Prints one line, or nothing without the script.
 merge_driver_line() {
   [ -f scripts/merge_rows.py ] || return 0
   git config merge.rows.driver 'python3 scripts/merge_rows.py %O %A %B' && echo "merge:       rows driver set (docs/DECISIONS.md merges by row)"
-}
-
-# kit_line: in package mode a fresh clone lacks the kit scripts that .check.lock lists (scripts/check.sh --kit-install
-# writes them); without them the check-in lines below skip with no word. Prints one KIT line with the count, or nothing.
-kit_line() {
-  [ -f .check.lock ] || return 0
-  python3 -c 'import json, os
-d = json.load(open(".check.lock"))
-f = [p for p in d.get("files", {}) if p.startswith("scripts/") and not os.path.exists(p)]
-if f:
-    if d.get("mode") == "cached":
-        print("KIT:         %d kit scripts that .check.lock lists are missing (a fresh clone in package mode): run "
-              "scripts/check.sh --kit-install, then this check-in again" % len(f))
-    else:
-        print("KIT:         %d tracked kit scripts that .check.lock lists are missing: restore them or run "
-              "scripts/sync_baseline.py" % len(f))' 2>/dev/null || echo "KIT:         .check.lock cannot be read"
 }
 
 # token_log_line HOOKS_DIR: the TOKEN LOG lines of the installed token log hook (scripts/token_log.py) in HOOKS_DIR:
@@ -133,13 +93,30 @@ ag_vm_wait() {
   fi
 }
 
+# psa_ready PWSH: true when the PSScriptAnalyzer module is in a PowerShell module folder: $PSModulePath, the user folder,
+# the all-users folder (AG_PS_MODULES_ALL; default /usr/local/share/powershell/Modules) and the folder of pwsh itself.
+# A look at the folders, not a pwsh start (that takes seconds).
+psa_ready() {
+  local d dirs=()
+  IFS=: read -ra dirs <<<"${PSModulePath:-}"
+  dirs+=("$HOME/.local/share/powershell/Modules" "${AG_PS_MODULES_ALL:-/usr/local/share/powershell/Modules}"
+         "$(dirname "$(readlink -f "$1" 2>/dev/null || printf '%s' "$1")")/Modules")
+  for d in "${dirs[@]}"; do
+    [ -n "$d" ] || continue
+    [ -f "$d/PSScriptAnalyzer/PSScriptAnalyzer.psd1" ] && return 0
+    compgen -G "$d/PSScriptAnalyzer/*/PSScriptAnalyzer.psd1" >/dev/null && return 0
+  done
+  return 1
+}
+
 # ag_vm_line: in an Antigravity VM (/opt/antigravity), check each preinstalled check tool truthfully and print status.
 ag_vm_line() {
   [ -d "${AG_VM_MARKER:-/opt/antigravity}" ] || return 0
-  local check_path="$HOME/go/bin:$HOME/.local/bin:$PATH" missing=() tool
+  local check_path="$HOME/go/bin:$HOME/.local/bin:$PATH" missing=() tool pw
   for tool in pwsh ruff shellcheck bandit gitleaks; do
     PATH="$check_path" command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
   done
+  if ! pw=$(PATH="$check_path" command -v pwsh 2>/dev/null) || ! psa_ready "$pw"; then missing+=("PSScriptAnalyzer"); fi
   if [ "${#missing[@]}" -eq 0 ]; then
     echo "ag-tools:    pwsh, PSScriptAnalyzer, ruff, shellcheck, bandit, gitleaks ready (do not ask to install check tools)"
   else
@@ -177,41 +154,44 @@ if [ "${1:-}" = "--test" ]; then
   eq "a linked worktree: the main clone's path" "$(cd "$t/wt" && fix_hooks >/dev/null; hp "$t/r")" "$t/r/scripts/git-hooks"
   git init -q -b main "$t/bare-of-hooks"
   eq "no scripts/git-hooks folder: nothing set" "$(cd "$t/bare-of-hooks" && fix_hooks; echo " $(hp "$t/bare-of-hooks")")" "none "
-  # Session names: the TITLE line takes the short name, else the project name's first word, else "Kit"
-  today=$(TZ=UTC date +%F)
-  printf '# Anax: agent instructions\n\n- Time zone: UTC\n- Short name: Anax\n' > "$t/a1.md"
-  eq "TITLE: the short name" "$(title_lines "$t/a1.md" | head -n 1)" \
-    "TITLE:       Anax · <task, 2-6 words> · $today (tag project:anax); keep a title that already has this form; steps: .claude/skills/handoff/SKILL.md \"Session names\""
-  printf '# ICF Companion: agent instructions\n\n- Time zone: UTC\n- Short name: {{SHORT_NAME}}\n' > "$t/a2.md"
-  eq "TITLE: a placeholder falls back to the name" "$(title_lines "$t/a2.md" | grep -c '^TITLE:       ICF · ')" "1"
-  printf '# R: agent instructions\r\n\r\n- Time zone: UTC\r\n- Short name: Anax  \r\n' > "$t/a4.md"
-  eq "TITLE: CRLF and end spaces trimmed" "$(title_lines "$t/a4.md" | grep -c '(tag project:anax);')" "1"
-  printf '# {{PROJECT_NAME}}: agent instructions\n\n- Time zone: {{TIMEZONE}}\n- Short name: {{SHORT_NAME}}\n' > "$t/a3.md"
-  eq "TITLE: the kit clone is Kit" "$(title_lines "$t/a3.md" | tail -n 1 | grep -o 'project:kit')" "project:kit"
-  # The KIT line: a lock-listed kit script missing on disk is named; all present, or no lock: no line
+  # Live checkin (TITLE and KIT lines via inline Python): reuse one temporary repo $t/k
+  self_script="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
   mkdir -p "$t/k/scripts"
-  printf '{"commit": "x", "files": {"scripts/a.py": "1", "scripts/b.py": "2", "AGENTS.md": "3"}}' > "$t/k/.check.lock"
-  touch "$t/k/scripts/a.py"
-  eq "KIT: vendored missing script names tracked scripts" "$(cd "$t/k" && kit_line | grep -c '^KIT:         1 tracked kit scripts that .check.lock lists are missing')" "1"
-  printf '{"commit": "x", "mode": "cached", "files": {"scripts/a.py": "1", "scripts/b.py": "2", "AGENTS.md": "3"}}' > "$t/k/.check.lock"
-  eq "KIT: cached missing script names package mode" "$(cd "$t/k" && kit_line | grep -c '^KIT:         1 kit scripts that .check.lock lists are missing (a fresh clone in package mode)')" "1"
-  touch "$t/k/scripts/b.py"
-  eq "KIT: all kit scripts present: no line" "$(cd "$t/k" && kit_line)" ""
-  printf '[]\n' > "$t/k/.check.lock"
-  eq "KIT: non-dict .check.lock reports unreadable" "$(cd "$t/k" && kit_line)" "KIT:         .check.lock cannot be read"
   git init -q -b main "$t/k"
   printf '# Demo: agent instructions\n\n- Time zone: UTC\n- Short name: Demo\n' > "$t/k/AGENTS.md"
   git -C "$t/k" add -A; git -C "$t/k" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q -m init
   printf 'TIME  2026-01-01 pass\n' > "$t/k/.git/check-last"
-  self_script="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
-  live_out=$(cd "$t/k" && TOKEN_LOG=off AG_VM_MARKER="$t/no-ag" bash "$self_script" 2>&1)
+  # run_live: run this script inside $t/k without network token-log or AG VM checks
+  run_live() { (cd "$t/k" && TOKEN_LOG=off AG_VM_MARKER="$t/no-ag" bash "$self_script" 2>&1); }
+  # Session names: the TITLE line takes the short name, else the project name's first word, else "Kit"
+  today=$(TZ=UTC date +%F)
+  printf '# Anax: agent instructions\n\n- Time zone: UTC\n- Short name: Anax\n' > "$t/k/AGENTS.md"
+  eq "TITLE: the short name" "$(run_live | grep '^TITLE:')" \
+    "TITLE:       Anax · <task, 2-6 words> · $today (tag project:anax); keep a title that already has this form; steps: .claude/skills/handoff/SKILL.md \"Session names\""
+  printf '# ICF Companion: agent instructions\n\n- Time zone: UTC\n- Short name: {{SHORT_NAME}}\n' > "$t/k/AGENTS.md"
+  eq "TITLE: a placeholder falls back to the name" "$(run_live | grep -c '^TITLE:       ICF · ')" "1"
+  printf '# R: agent instructions\r\n\r\n- Time zone: UTC\r\n- Short name: Anax  \r\n' > "$t/k/AGENTS.md"
+  eq "TITLE: CRLF and end spaces trimmed" "$(run_live | grep -c '(tag project:anax);')" "1"
+  printf '# {{PROJECT_NAME}}: agent instructions\n\n- Time zone: {{TIMEZONE}}\n- Short name: {{SHORT_NAME}}\n' > "$t/k/AGENTS.md"
+  eq "TITLE: the kit clone is Kit" "$(run_live | grep '^SESSIONS:' | grep -o 'project:kit')" "project:kit"
+  # The KIT line: a lock-listed kit script missing on disk is named; all present, or no lock: no line
+  printf '{"commit": "x", "files": {"scripts/a.py": "1", "scripts/b.py": "2", "AGENTS.md": "3"}}' > "$t/k/.check.lock"
+  touch "$t/k/scripts/a.py"
+  eq "KIT: vendored missing script names tracked scripts" "$(run_live | grep -c '^KIT:         1 tracked kit scripts that .check.lock lists are missing')" "1"
+  printf '{"commit": "x", "mode": "cached", "files": {"scripts/a.py": "1", "scripts/b.py": "2", "AGENTS.md": "3"}}' > "$t/k/.check.lock"
+  eq "KIT: cached missing script names package mode" "$(run_live | grep -c '^KIT:         1 kit scripts that .check.lock lists are missing (a fresh clone in package mode)')" "1"
+  touch "$t/k/scripts/b.py"
+  eq "KIT: all kit scripts present: no line" "$(run_live | grep '^KIT:' || true)" ""
+  printf '[]\n' > "$t/k/.check.lock"
+  live_out=$(run_live)
+  eq "KIT: non-dict .check.lock reports unreadable" "$(printf '%s\n' "$live_out" | grep '^KIT:')" "KIT:         .check.lock cannot be read"
   eq "live checkin: non-dict .check.lock prints unreadable without traceback" "$(printf '%s\n' "$live_out" | grep -c '^KIT:         \.check\.lock cannot be read$')" "1"
   eq "live checkin: non-dict .check.lock preserves subsequent lines" "$(printf '%s\n' "$live_out" | grep -c '^check:       2026-01-01 pass$')" "1"
   eq "live checkin: non-dict .check.lock has no AttributeError" "$(printf '%s\n' "$live_out" | grep -c 'AttributeError')" "0"
-  rm "$t/k/.check.lock"; eq "KIT: no lock: no line" "$(cd "$t/k" && kit_line)" ""
+  rm "$t/k/.check.lock"; eq "KIT: no lock: no line" "$(run_live | grep '^KIT:' || true)" ""
   # TOKEN LOG: an installed hook whose private log repo cannot be reached, then can; an ALARM line in push.log
   unset TOKEN_LOG TOKEN_LOG_REPO  # the host's settings must not change the cases
-  cd "$t"  # a folder with no kit.config.json: the drift line reads the current folder
+  cd "$t" || exit 1  # a folder with no kit.config.json: the drift line reads the current folder
   mkdir -p "$t/h"; touch "$t/h/token_log.py"; printf '{"token_log_repo": "file://%s/none.git"}' "$t" > "$t/h/kit.config.json"
   eq "TOKEN LOG: private repo not reachable: attach line" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h" | grep -c 'add_repo file://')" "1"
   git init -q --bare "$t/none.git"
@@ -245,11 +225,14 @@ t0=$(date +%s%N 2>/dev/null)  # reset after cold-boot wait so VM setup time does
 top=$(git rev-parse --show-toplevel) && cd "$top" || exit 1  # paths below are repo-relative; a run from a subfolder must still find them
 git_dir=$(git rev-parse --git-dir)
 py_tmp="$git_dir/checkin-py.$$"
-trap 'rm -f "$py_tmp"' EXIT
+trap 'rm -f "$py_tmp" "$git_dir/checkin-token.$$"' EXIT
 
 # Overlap git fetch, consolidated Python checks, and bash hooks/status checks.
 git fetch --quiet origin main >/dev/null 2>&1 &
 fetch_pid=$!
+token_out="$git_dir/checkin-token.$$"
+token_log_line "$HOME/.claude/hooks" >"$token_out" 2>&1 &
+token_pid=$!
 
 origin=$(git remote get-url origin 2>/dev/null || true); origin=${origin%/}; origin=${origin%.git}; origin=${origin##*/}
 is_kit=0; [ "${origin,,}" = "archimedes_lever" ] && is_kit=1
@@ -319,16 +302,18 @@ if (root / "scripts/check_lock.py").is_file() and lock_path.is_file():
     sys.argv = ["check_lock.py", "--status"]
     try:
         check_lock.main()
-    except SystemExit:
-        pass
+    except SystemExit as err:
+        if err.code not in (None, 0):
+            print("warning: %s exited with code %s" % (sys.argv[0], err.code))
 
 if ((root / ".check").is_file() or (root / ".pii-guard").is_file()) and (root / "scripts/check_content.py").is_file():
     import check_content
     sys.argv = ["check_content.py", "--status"]
     try:
         check_content.main()
-    except SystemExit:
-        pass
+    except SystemExit as err:
+        if err.code not in (None, 0):
+            print("warning: %s exited with code %s" % (sys.argv[0], err.code))
 
 if not is_kit and (root / "scripts/check_blocks.py").is_file():
     import check_blocks
@@ -383,7 +368,8 @@ else
   echo "uncommitted: 0"
 fi
 ag_vm_line
-token_log_line "$HOME/.claude/hooks"
+wait "$token_pid" 2>/dev/null || true
+cat "$token_out"
 wait "$py_pid" 2>/dev/null || true
 [ -s "$py_tmp" ] && cat "$py_tmp"
 exit 0
