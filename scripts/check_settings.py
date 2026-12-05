@@ -204,44 +204,36 @@ def not_migrated(root, name):
                          f"state into {STATE})")
 
 
-def dod_security(root, ref=None):
-    """True when `.check` of root has `dod-security: on` (or `preset: dod` and no `dod-security: off`); else False.
+def feature_on(root, key, ref=None):
+    """True when `.check` of root has `<key>: on` for a key of FEATURE_KEYS (after `preset:` expansion; an explicit
+    line wins); False with no such line or with `off`.
 
     Args:
         root: the repository folder that holds `.check`.
+        key: "dod-security" or "nipr-safe".
         ref: optional git ref to read `.check` from.
     Returns:
-        True only for `dod-security: on`.
+        True only for `<key>: on`.
     Raises:
         ValueError: for any other value, a second line or an unknown `preset:` (fail closed).
     """
     data = read(root, CHECK, ref)
     text = data.decode("utf-8-sig", "replace") if data is not None else ""
-    found = [re.match(r"(?i)^dod-security\s*:\s*(.*)$", line.strip()) for line in expand_preset(text.splitlines())]
+    found = [re.match(r"(?i)^" + re.escape(key) + r"\s*:\s*(.*)$", line.strip()) for line in expand_preset(text.splitlines())]
     values = [m.group(1) for m in found if m]
     if len(values) > 1 or any(v not in ("on", "off") for v in values):
-        raise ValueError(f"{CHECK}: `dod-security:` takes one line, `on` or `off`")
+        raise ValueError(f"{CHECK}: `{key}:` takes one line, `on` or `off`")
     return values == ["on"]
+
+
+def dod_security(root, ref=None):
+    """True when `.check` of root has `dod-security: on` (or `preset: dod` and no `dod-security: off`) (feature_on)."""
+    return feature_on(root, "dod-security", ref)
 
 
 def nipr_safe(root, ref=None):
-    """Return True when the `.check` of root has `nipr-safe: on`; False with no such line or with `off`.
-
-    Args:
-        root: the repository folder that holds `.check`.
-        ref: optional git ref to read `.check` from.
-    Returns:
-        True only for `nipr-safe: on`.
-    Raises:
-        ValueError: for any other value or a second line.
-    """
-    data = read(root, CHECK, ref)
-    text = data.decode("utf-8-sig", "replace") if data is not None else ""
-    found = [re.match(r"(?i)^nipr-safe\s*:\s*(.*)$", line.strip()) for line in expand_preset(text.splitlines())]
-    values = [m.group(1) for m in found if m]
-    if len(values) > 1 or any(v not in ("on", "off") for v in values):
-        raise ValueError(f"{CHECK}: `nipr-safe:` takes one line, `on` or `off`")
-    return values == ["on"]
+    """True when `.check` of root has `nipr-safe: on` (or `preset: dod` and no `nipr-safe: off`) (feature_on)."""
+    return feature_on(root, "nipr-safe", ref)
 
 
 def code_settings(found):
