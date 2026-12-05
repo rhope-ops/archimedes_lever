@@ -92,11 +92,26 @@ import signal
 import subprocess
 import sys
 
+LOAD_DEFAULT_S = 8
+
+
+def load_seconds(value):
+    """Seconds the hook may spend loading: LOAD_DEFAULT_S, or the one character "1" to "7" that a test sets.
+
+    No number is parsed, so no value can raise.
+
+    Args:
+        value: the text of CHECK_HOOK_LOAD_S, or None.
+    Returns:
+        The number of seconds for the load timer.
+    """
+    return {"1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7}.get(value, LOAD_DEFAULT_S)
+
+
 if "--hook" in sys.argv[1:]:   # before the scanner (and a project's own module) loads: a load that hangs must block
     if hasattr(signal, "SIGALRM"):
         signal.signal(signal.SIGALRM, lambda *_: os._exit(2))   # exit 2 blocks the tool call
-        # Seconds: 8, or the one character "1" to "7" that a test sets. No number is parsed, so no value can raise.
-        signal.alarm({"1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7}.get(os.environ.get("CHECK_HOOK_LOAD_S"), 8))
+        signal.alarm(load_seconds(os.environ.get("CHECK_HOOK_LOAD_S")))
 
 
 def missing_part(err):
