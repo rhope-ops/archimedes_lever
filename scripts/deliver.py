@@ -9,14 +9,17 @@ Output (stdout): what each step ran and found; exit 0 when the step passed, 1 wh
 Run:        python3 scripts/deliver.py status
             python3 scripts/deliver.py commit --message-file FILE PATH [PATH ...]
             python3 scripts/deliver.py merge PR_NUMBER
+            python3 scripts/deliver.py check-fallback PR_NUMBER
 Self-test:  python3 scripts/deliver.py --test
 Standard library only; needs git and gh on the path.
 Prevents: an agent types the same delivery commands by hand in every session (deliver steps 0, 1, 5-6), which costs
-  tokens, and a merge without a "Review:" or "Hand steps:" line in the pull request text
+  tokens, and a merge without a "Review:" or "Hand steps:" line in the pull request text; and a minutes-cap stall
+  that blocks a merge because Actions cannot post the required status (T7 fallback, docs/plans/2026-12-05-fleet-standard-text.md)
 Network: github.com through git (fetch of the default branch) and `gh api` (REST: read a pull request, list open
-  pull requests, merge one). No other host.
+  pull requests, merge one, post a commit status, add a label, post a comment). No other host.
 Writes: `commit`: the git index and one commit on the current branch. `merge`: merges one pull request on GitHub with
   a merge commit; updates the remote-tracking default branch. `status`: none.
+  `check-fallback`: posts a commit status and a PR comment/label on GitHub; runs scripts/check.sh locally.
 Credentials: none of its own; git and gh use the credentials already configured.
 """
 import argparse
@@ -25,7 +28,17 @@ import re
 import subprocess
 import sys
 
-from check_review_record import has_record  # the same "Review:" test as the pull-request Action (deliver step 3)
+# Inlined from check_review_record.py (deleted D4): the same "Review:" test as the pull-request Action (deliver step 3)
+_REVIEW_LINE = re.compile(r"(?im)^[ \t>*_-]*review[*_]*:[*_]*[ \t]*(?P<rest>\S.*)$")
+_REVIEW_FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*$|\Z)")
+_REVIEW_PLACEHOLDER = re.compile(r"(?i)^(todo|tbd|pending|n/?a|<[^>]*>|\.\.\.|-+)\s*\.?$")
+
+
+def has_record(body):
+    """Say whether a pull request text holds a filled-in Review: line."""
+    text = _REVIEW_FENCE.sub("", body or "")
+    return any(not _REVIEW_PLACEHOLDER.match(m.group("rest").strip("*_ \t")) for m in _REVIEW_LINE.finditer(text))
+
 
 DEFAULT_BRANCH = "main"  # the kit's default branch (AGENTS.md "Git history": never push to it directly)
 HAND_STEPS_LINE = re.compile(r"(?im)^[ \t>*_-]*hand steps[*_]*:[*_]*[ \t]*\S")  # deliver step 5
@@ -151,6 +164,63 @@ def subprocess_ok(runner, cmd):
         return False
 
 
+def check_fallback(runner, out, number):
+    """T7 CI minutes-cap fallback: when Actions cannot start for billing, run check.sh locally and post the status.
+
+    Args:
+        runner: the command runner (run, or a fake in the self-test).
+        out: the print function.
+        number: the pull request number.
+    Returns:
+        0 when the local run passed and the status was posted, else 1.
+    """
+    slug = repo_slug(runner)
+    pr = json.loads(runner(["gh", "api", f"repos/{slug}/pulls/{number}"]))
+    if pr.get("state") != "open":
+        out(f"REFUSED: pull request #{number} is not open")
+        return 1
+    head = pr["head"]["sha"]
+    # Check that no Actions run is in progress or successful for this head (billing cap: no run started).
+    runs_raw = runner(["gh", "api", f"repos/{slug}/actions/runs?head_sha={head}&per_page=5"], check=False)
+    try:
+        runs = json.loads(runs_raw).get("workflow_runs", [])
+    except (ValueError, AttributeError):
+        runs = []
+    active = [r for r in runs if r.get("status") in ("in_progress", "queued") or r.get("conclusion") == "success"]
+    if active:
+        out(f"REFUSED: Actions runs are active or succeeded for {head[:7]}; T7 fallback is only for a billing cap stall")
+        return 1
+    # Safety: working tree must be clean and .check + check.sh must match origin/main.
+    dirty = runner(["git", "status", "--porcelain"], check=False)
+    if dirty:
+        out("REFUSED: working tree is not clean; commit or stash first")
+        return 1
+    diff = runner(["git", "diff", f"origin/{DEFAULT_BRANCH}", "--", ".check", "scripts/check.sh"], check=False)
+    if diff:
+        out("REFUSED: .check or scripts/check.sh differ from origin/main; they must match for the fallback")
+        return 1
+    # Run the full lane locally.
+    import subprocess as _sp
+    proc = _sp.run(["bash", "scripts/check.sh"], capture_output=True, text=True)
+    check_out = (proc.stdout + proc.stderr).strip()
+    state = "success" if proc.returncode == 0 else "failure"
+    out(f"local check.sh: {state}")
+    summary_lines = [line for line in check_out.splitlines() if line.startswith(("PASS", "FAIL", "SKIP", "TIME", "CHECK"))]
+    summary = "\n".join(summary_lines[-20:]) if summary_lines else check_out[-500:]
+    # Post the commit status so the ruleset's required `checks` context is satisfied.
+    runner(["gh", "api", "-X", "POST", f"repos/{slug}/statuses/{head}",
+            "-f", f"state={state}", "-f", "context=checks",
+            "-f", "description=local run, Actions minutes cap"])
+    out(f"posted status checks={state} on {head[:7]}")
+    # Add label and post a comment.
+    runner(["gh", "api", "-X", "POST", f"repos/{slug}/issues/{number}/labels",
+            "-f", "labels[]=local-checks"], check=False)
+    body = f"**T7 local check run** (Actions minutes cap)\n\nResult: **{state}**\n\n```\n{summary}\n```"
+    runner(["gh", "api", "-X", "POST", f"repos/{slug}/issues/{number}/comments", "-f", f"body={body}"], check=False)
+    out(f"added label local-checks and posted comment on #{number}")
+    return 0 if state == "success" else 1
+
+
 def parse(argv):
     """Read the command line.
 
@@ -167,6 +237,8 @@ def parse(argv):
     com.add_argument("paths", nargs="+")
     mer = sub.add_parser("merge", help="steps 5-6: merge a pull request with a merge commit and verify")
     mer.add_argument("number", type=int)
+    cf = sub.add_parser("check-fallback", help="T7: run check.sh locally and post the status when Actions cannot start")
+    cf.add_argument("number", type=int)
     return parser.parse_args(argv)
 
 
@@ -186,7 +258,9 @@ def main(argv, runner=run, out=print):
             return status(runner, out)
         if args.step == "commit":
             return commit(runner, out, args.message_file, args.paths)
-        return merge(runner, out, args.number)
+        if args.step == "merge":
+            return merge(runner, out, args.number)
+        return check_fallback(runner, out, args.number)
     except (RuntimeError, ValueError, KeyError, TypeError, AttributeError) as e:  # bad or unexpected JSON from gh
         out(f"FAILED: {e}")
         return 1

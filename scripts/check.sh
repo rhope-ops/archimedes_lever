@@ -46,10 +46,7 @@
 # At most CHECK_JOBS steps run at once (default: the core count). CHECK_SHARD=i/n runs only shard i of n of the steps
 # (the CI matrix of .github/workflows/check.yml; the n shards together run each step once; a shard writes no stamp).
 # Prints one PASS/FAIL/SKIP line per check, the output of each failed check, a TIME line (wall time and the 3 slowest
-# checks), a line that compares the times with the baselines in .check.state.json (scripts/bloat_check.py --compare:
-# the full lane and each step; the fast lane only its steps, as its total depends on what changed; a slowdown is a
-# WARN line, never a failure) and "CHECK PASS" or "CHECK FAIL" last.
-# --record (full lane only): after a pass, store this run's times as the new baselines (commit the change).
+# checks), and "CHECK PASS" or "CHECK FAIL" last.
 # Exit 0 only when no check failed. Needs bash, git and python3.
 # Network: none itself; a project's scripts/check.local.sh may use the network for its own tests.
 # Writes: .git/check-pass and .git/check-last (the stamp and the last TIME line); with --record the time baselines in
@@ -80,18 +77,16 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 [ -f scripts/check.sh ] || { echo "CHECK FAIL: $(pwd) is not the top folder of a repo with scripts/check.sh" >&2; exit 1; }
 
 
-lane=full cached=0 pii=1 record=0 kitinstall=0
+lane=full cached=0 pii=1 kitinstall=0
 for a in "$@"; do
   case "$a" in
     --fast) lane=fast ;;
     --cached) cached=1 ;;
     --no-content) pii=0 ;;
-    --record) record=1 ;;
     --kit-install) kitinstall=1 ;;
-    *) echo "usage: scripts/check.sh [--fast] [--cached] [--no-content] [--record] | --kit-install | --content ARGS... | --status | --hook" >&2; exit 2 ;;
+    *) echo "usage: scripts/check.sh [--fast] [--cached] [--no-content] | --kit-install | --content ARGS... | --status | --hook" >&2; exit 2 ;;
   esac
 done
-[ "$record" = 1 ] && [ "$lane" = fast ] && { echo "usage: --record needs the full lane" >&2; exit 2; }
 # CHECK_SHARD=i/n (S2, plan 2026-12-05): run only shard i of n of the steps (the CI matrix); unset: every step.
 shard_i=0 shard_n=0
 if [ -n "${CHECK_SHARD:-}" ]; then
@@ -214,7 +209,6 @@ elif [ "${CHECK_ALL:-}" != 1 ]; then
     while IFS= read -r f; do kit_doc "$f" || kittree=1; done <<<"$out"
   fi
 fi
-[ "$record" = 1 ] && [ "$docs_only" = 1 ] && { echo "usage: --record needs every self-test: run CHECK_ALL=1 scripts/check.sh --record" >&2; exit 2; }
 # true when the lane is full, the base is unknown, or one of the named files (or this script) changed
 # (a bash pattern match on the newline-framed list: no process per file)
 nl=$'\n'
@@ -305,8 +299,6 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 # A script whose cases or parts live in sibling modules lists them, so the fast lane reruns its self-test when they change.
 [ -f scripts/check_settings_test.py ] && selftest check_settings scripts/check_settings.py scripts/check_settings_test.py scripts/check_content_scan.py \
   -- python3 scripts/check_settings.py --test
-[ -f scripts/bloat_check_test.py ] && selftest bloat_check scripts/bloat_check.py scripts/bloat_check_test.py scripts/log_check.py scripts/check_lock.py \
-  scripts/check_settings.py scripts/check_content_scan.py -- python3 scripts/bloat_check.py --test
 [ -f scripts/token_log_test.py ] && selftest token_log scripts/token_log.py scripts/token_log_test.py scripts/skill_use.py -- python3 scripts/token_log.py --test
 [ -f scripts/skill_slice_guard_test.py ] && selftest skill_slice_guard scripts/skill_slice_guard.py scripts/skill_slice_guard_test.py .claude/settings.json \
   -- python3 scripts/skill_slice_guard_test.py
@@ -323,7 +315,6 @@ selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py
 # The NIPR guard (AGENTS.md "NIPR code safety"; DEC-NIPR): its self-test always; its scan where .check has
 # `nipr-safe: on` or `dod-security: on`, also through `preset: dod` (below).
 selftest nipr_guard scripts/nipr_guard.py -- python3 scripts/nipr_guard.py --test
-selftest review_record scripts/check_review_record.py -- python3 scripts/check_review_record.py --test
 # A project's own extension files (the kit has none): each proves itself when it has a self-test. The deps are the
 # file, its sibling files (for example its test cases: scripts/check_content_local_test.py) and the kit files it extends.
 # extension NAME FILE [KIT FILES IT EXTENDS...]: run "python3 FILE --test" when its code names "--test" (not only a comment); else a SKIP line
@@ -339,7 +330,7 @@ extension code_standard_gate scripts/code_standard_gate.py scripts/code_standard
   scripts/check_content_scan.py -- python3 scripts/check_instructions.py --test
 extension check_instructions_local scripts/check_instructions_local.py scripts/check_instructions.py
 selftest skill_use scripts/skill_use.py -- python3 scripts/skill_use.py --test
-selftest deliver scripts/deliver.py scripts/deliver_test.py scripts/check_review_record.py -- python3 scripts/deliver.py --test
+selftest deliver scripts/deliver.py scripts/deliver_test.py -- python3 scripts/deliver.py --test
 selftest fleet_harvest scripts/fleet_harvest.py scripts/fleet_harvest_test.py -- python3 scripts/fleet_harvest.py --test
 selftest check_blocks scripts/check_blocks.py .claude/settings.json -- python3 scripts/check_blocks.py --test
 selftest check_lock scripts/check_lock.py -- python3 scripts/check_lock.py --test
@@ -464,12 +455,31 @@ if [ "$lane" = full ] && [ -d scripts ]; then
   else skip "gitleaks" "gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1"; fi
 fi
 
-# Rule caps, paths, the lint of changed rule lines, and (full lane) the conflict-check record for changed rule lines.
-if [ -f scripts/bloat_check.py ]; then
-  if [ "$lane" = full ]; then run "rule caps and pointers" python3 scripts/bloat_check.py --rules --gate
-  else run "rule caps and pointers" python3 scripts/bloat_check.py --rules; fi
-  run "skills well-formed" python3 scripts/bloat_check.py --skills
-fi
+# skills well-formed: every .claude/skills/*/SKILL.md starts with --- YAML frontmatter, has name: matching the folder, and has a non-empty description:
+run "skills well-formed" python3 - <<'PY'
+import re, sys
+from pathlib import Path
+ok = True
+for skill_md in sorted(Path(".claude/skills").glob("*/SKILL.md")):
+    folder = skill_md.parent.name
+    text = skill_md.read_text(encoding="utf-8", errors="replace")
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        print(f"FAIL skills/{folder}/SKILL.md: does not start with --- frontmatter"); ok = False; continue
+    end = next((i for i, l in enumerate(lines[1:], 1) if l.strip() == "---"), None)
+    if end is None:
+        print(f"FAIL skills/{folder}/SKILL.md: no closing --- in frontmatter"); ok = False; continue
+    front = "\n".join(lines[1:end])
+    nm = re.search(r"(?m)^name:\s*(.+)$", front)
+    desc = re.search(r"(?m)^description:\s*(.+)$", front)
+    if not nm or nm.group(1).strip() != folder:
+        print(f"FAIL skills/{folder}/SKILL.md: name: '{nm.group(1).strip() if nm else ''}' does not match folder '{folder}'"); ok = False
+    if not desc or not desc.group(1).strip():
+        print(f"FAIL skills/{folder}/SKILL.md: description: is missing or empty"); ok = False
+if ok:
+    print("SKILLS PASS")
+sys.exit(0 if ok else 1)
+PY
 # The git-safety and key-file deny rules (scripts/check_blocks.py) are all in .claude/settings.json.
 [ -f scripts/check_blocks.py ] && [ -f .claude/settings.json ] && run "deny rules" python3 scripts/check_blocks.py --settings
 # The kit files of a project are as the last sync wrote them (scripts/check_lock.py; the kit itself has no lock).
@@ -597,10 +607,6 @@ timeline="TIME  $lanename $(secs "$wall") s wall; slowest: ${slow%, }"
 echo "$timeline"
 # The lane total only for a run of every step (a shard's wall time is not the lane's).
 [ "$lane" = full ] && [ "$docs_only" = 0 ] && [ "$shard_n" = 0 ] && items=("check=$(secs "$wall")" ${items[@]+"${items[@]}"})
-if [ -f scripts/bloat_check.py ] && [ "${#items[@]}" -gt 0 ]; then  # warn only: .claude/skills/audit/SKILL.md "A slow run"
-  rec=""; [ "$record" = 1 ] && [ "$fail" -eq 0 ] && rec=--record
-  python3 scripts/bloat_check.py --compare "${items[@]}" $rec 2>&1 | tail -n 1
-fi
 echo "$timeline ($(date '+%Y-%m-%d %H:%M'), ${head:0:7})" >"$gitdir/check-last" 2>/dev/null || true
 
 total=$((pass + fail + skip))

@@ -106,7 +106,6 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".claude/agents/reviewer.md",
     ".claude/agents/scout.md",
     ".claude/agents/worker.md",
-    ".claude/rule-tests.md",
     ".claude/skills/audit/SKILL.md",
     ".claude/skills/cleanroom/SKILL.md",
     ".claude/skills/data-change/SKILL.md",
@@ -118,13 +117,11 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".claude/skills/personal-data/SKILL.md",
     ".claude/skills/project-log/SKILL.md",
     ".claude/skills/round/SKILL.md",
-    ".claude/skills/rule-change/SKILL.md",
     ".claude/skills/verify/SKILL.md",
     ".claude/skills/verify/measure.mjs",
     ".github/workflows/branch-cleanup.yml",
     ".github/workflows/reusable-branch-cleanup.yml",   # branch-cleanup.yml calls it by a local path
     ".github/workflows/check.yml",
-    ".github/workflows/review-record.yml",
     "docs/brand/fulcrum.css",
     "docs/brand/fulcrum.json",
     "docs/brand/tiles.json",
@@ -134,14 +131,12 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/standards/app-ui-standard.md",
     "ruff.toml",
     "scripts/ag_setup.sh",
-    "scripts/bloat_check.py",
     "scripts/check.sh",
     "scripts/check_blocks.py",
     "scripts/check_content.py",
     "scripts/check_content_scan.py",
     "scripts/check_instructions.py",
     "scripts/check_lock.py",
-    "scripts/check_review_record.py",
     "scripts/check_settings.py",
     "scripts/code_standard.py",
     "scripts/first_use_check.py",
@@ -175,31 +170,34 @@ BASELINE_OWNER = "the Administrator"  # role word in baseline text; no real name
 ADVANCED_FILES = [  # one path on each line, sorted (see COPY_FILES)
     ".claude/agents/scout.md",
     ".claude/agents/worker.md",
-    ".claude/rule-tests.md",
     ".claude/skills/audit/SKILL.md",
     ".claude/skills/cleanroom/SKILL.md",
     ".claude/skills/delegate/SKILL.md",
     ".claude/skills/project-log/SKILL.md",
     ".claude/skills/round/SKILL.md",
     "docs/LOG.md",
-    "scripts/bloat_check.py",
     "scripts/log_check.py",
 ]
 # Moved or renamed in the kit (to .claude/skills/ on 2026-11-16; the guard to check_content on 2026-11-18; run-verify
 # and ui-verify merged into verify, and port renamed kit-update, on 2026-11-18; efficiency merged into audit in
-# kit 6.0.0): a project synced before then still
+# kit 6.0.0; D4 removals in kit-v1.0.0): a project synced before then still
 # has the old copies.
 MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
     ".claude/bloat-audit.md",
     ".claude/orchestration.md",
     ".claude/project-log.md",
+    ".claude/rule-tests.md",
     ".claude/skills/efficiency/SKILL.md",
     ".claude/skills/port/SKILL.md",
+    ".claude/skills/rule-change/SKILL.md",
     ".claude/skills/run-verify/SKILL.md",
     ".claude/skills/ui-verify/SKILL.md",
     ".claude/skills/ui-verify/measure.mjs",
     ".github/workflows/pii-guard.yml",
+    ".github/workflows/review-record.yml",
     ".pylintrc",
+    "scripts/bloat_check.py",
+    "scripts/check_review_record.py",
     "scripts/fulcrum_tokens.py",  # renamed to fulcrum_palette.py in 11.0.0
     "scripts/pii_guard.py",
     "scripts/pii_guard_hook.py",
@@ -218,7 +216,6 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # Kit-only scripts that a project must not keep (Kit v24.0.0 DEC 1a: kit self-tests and kit-only utilities stay in the kit):
 # bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand.
 KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
-    "scripts/bloat_check_test.py",
     "scripts/build_site.py",
     "scripts/check_content_test.py",
     "scripts/check_instructions_test.py",
@@ -234,8 +231,6 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/merge_rows_test.py",
     "scripts/preview_guard_test.py",
     "scripts/release_guard.py",
-    "scripts/rule_ablation.py",
-    "scripts/rule_ablation_cases.json",
     "scripts/skill_slice_guard_test.py",
     "scripts/skill_use.py",
     "scripts/synced_hooks_test.py",

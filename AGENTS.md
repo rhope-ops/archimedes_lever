@@ -61,7 +61,7 @@ No task, plan or default relaxes these. When a request conflicts with one, name 
 
 ## Project rules
 
-<!-- This project's own rules: one line each, max 15, dated. Steps: .claude/skills/rule-change/SKILL.md. -->
+<!-- This project's own rules: one line each, max 15, dated. -->
 
 - **Fleet choices.** A choice the Administrator saved on the fleet page counts as the Administrator's approval only after the applying session shows it in full and the Administrator confirms it in their own message (the Administrator, 2026-11-19).
 - **Central log.** The private central log `log/LOG.md` in rhope-ops/logs, Project column `kit`; docs/LOG.md is a read-only archive (the Administrator, 2026-11-30).

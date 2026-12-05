@@ -117,7 +117,57 @@ def case_merge_failures(mod, lines):
     return ok and mod.main(["merge", "7"], other_host, lines.append) == 1 and lines[-1].startswith("FAILED")
 
 
-CASES = [case_status, case_commit, case_merge, case_merge_refusals, case_merge_failures]
+def case_check_fallback(mod, lines):
+    """check-fallback posts the commit status and PR comment when no active run exists and the tree is clean.
+
+    Args:
+        mod: the deliver module.
+        lines: the list that collects the printed lines.
+    Returns:
+        True when every check holds.
+    """
+    no_runs = json.dumps({"workflow_runs": []})
+    pr = {"state": "open", "head": {"sha": HEAD_SHA, "ref": "claude/x"}, "body": GOOD_BODY}
+    good = Fake([
+        (("git", "remote", "get-url"), SLUG_URL),
+        (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr)),
+        (("gh", "api", "repos/example-owner/example-repo/actions/runs"), no_runs),
+        (("git", "status", "--porcelain"), ""),    # clean
+        (("git", "diff"), ""),                      # .check and check.sh match main
+    ])
+    # check-fallback calls bash scripts/check.sh; in the fake runner that returns "" (exit 0).
+    # We patch subprocess.run so it doesn't actually run check.sh.
+    import unittest.mock as mock
+    fake_proc = mock.MagicMock()
+    fake_proc.returncode = 0
+    fake_proc.stdout = "CHECK PASS: 5 passed, 0 skipped, of 5\n"
+    fake_proc.stderr = ""
+    with mock.patch("deliver.subprocess") as mock_sp:
+        mock_sp.run.return_value = fake_proc
+        code = mod.main(["check-fallback", "7"], good, lines.append)
+    ok = code == 0
+    ok = ok and good.ran(("gh", "api", "-X", "POST", "repos/example-owner/example-repo/statuses/" + HEAD_SHA))
+    ok = ok and good.ran(("gh", "api", "-X", "POST", "repos/example-owner/example-repo/issues/7/labels"))
+    # Refused when Actions runs are active
+    active_run = json.dumps({"workflow_runs": [{"status": "in_progress", "conclusion": None}]})
+    pr2 = {"state": "open", "head": {"sha": HEAD_SHA}, "body": GOOD_BODY}
+    blocked = Fake([
+        (("git", "remote", "get-url"), SLUG_URL),
+        (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr2)),
+        (("gh", "api",), active_run),
+    ])
+    code2 = mod.main(["check-fallback", "7"], blocked, lines.append)
+    ok = ok and code2 == 1 and lines[-1].startswith("REFUSED")
+    # Refused when closed PR
+    closed = Fake([
+        (("git", "remote", "get-url"), SLUG_URL),
+        (("gh", "api",), json.dumps({"state": "closed", "head": {"sha": HEAD_SHA}})),
+    ])
+    ok = ok and mod.main(["check-fallback", "7"], closed, lines.append) == 1
+    return ok
+
+
+CASES = [case_status, case_commit, case_merge, case_merge_refusals, case_merge_failures, case_check_fallback]
 
 
 def run(mod):

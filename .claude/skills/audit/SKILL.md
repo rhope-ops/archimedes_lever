@@ -19,25 +19,22 @@ A slowdown that nobody looks at grows: agents add steps, and each one seems smal
 | `scripts/check.sh --fast` | Each step (its total depends on what changed) | `timings.check.steps` |
 | `scripts/session_checkin.sh` | Its run time | `timings.checkin.seconds` |
 | Pre-push hook | The content check run | `timings.push-guard.seconds` |
-| `python3 scripts/bloat_check.py --time` | Each timing with a `cmd` | `timings.<name>.seconds` |
 
 Slower means both: over `max_slowdown` (default +25%) and over `min_slowdown_seconds` (default 0.5 s), per timing. The second limit stops noise on a step of 0.1 s.
 
 ### Steps
 
-1. Confirm. Get 3 runs of the slow process. A run the hook makes next counts as one: do not run a lane by hand that the hook runs next (AGENTS.md "Checks"). A slowdown in 1 of 3 runs is noise (a shared CPU): say so in the report and stop. `CHECK_SERIAL=1 scripts/check.sh` times each step alone.
+1. Confirm. Get 3 runs of the slow process. A run the hook makes next counts as one: do not run a lane by hand that the hook runs next. A slowdown in 1 of 3 runs is noise (a shared CPU): say so in the report and stop. `CHECK_SERIAL=1 scripts/check.sh` times each step alone.
 2. Find the cause. List what changed since the baseline: `git log --stat <baseline commit>..HEAD -- <files of the slow step>`. Profile the slow step (`time`, `python3 -X importtime`, `python3 -m cProfile -s cumtime`) and name the top 3 costs. Compare with a scratch worktree at the baseline commit (`git worktree add <scratch dir> <commit>`).
-3. Fix the cause. A skipped test, a removed check or a raised limit is not a fix (AGENTS.md "Guards and checks").
+3. Fix the cause. A skipped test, a removed check or a raised limit is not a fix.
 4. Prove it. Give the median of 3 runs before and after, the command and the machine (cores) in the report.
-5. Record a baseline (below), in the same branch as the fix.
+5. Record a baseline in `.check.state.json`, in the same branch as the fix.
 
 When the cause is spread over many files (layers of small additions), stop and propose the full audit (below) to the Administrator.
 
 ### Record a baseline
 
-- Check lanes: run the full lane 3 times; `scripts/check.sh --record` after the 3rd pass stores each step; then `python3 scripts/bloat_check.py --compare check=<median wall time> --record` sets the wall time to the median of the 3 runs.
-- One time: `python3 scripts/bloat_check.py --compare NAME=SECONDS --record` (NAME as in the table; `check:<step>` for one step). Use the median of 3 runs.
-- Commands with a `cmd`: `python3 scripts/bloat_check.py --time --record`.
+- Check lanes: run the full lane 3 times and record the median wall time and step timings in `.check.state.json`.
 - Commit the change to `.check.state.json`, with the before and after numbers, the 3 run times and the machine (`nproc` cores) in the commit message.
 - Record only on a quiet machine: a run while other agents or lanes share the CPU is not a measurement. When a lane gains or loses a step, record its baseline again in the same pull request.
 - A new baseline after a fix, or for a new step, is routine. A slower baseline with no fix (accepting the cost) needs the Administrator's approval: put it under Suggest, with the numbers.
@@ -45,7 +42,6 @@ When the cause is spread over many files (layers of small additions), stop and p
 ### Time a new repeatable process
 
 - A command people or hooks run: add a timing with its `cmd` to `timings` in `.check.state.json`, then record it.
-- A script that runs itself (a hook, the check-in): measure the run and call `bloat_check.py --compare NAME=SECONDS`, as `scripts/session_checkin.sh` does.
 - An agent procedure (deliver, a review, an audit): write its phase times in the report (deliver step 8). Deliver steps 5 and 8 say when a delivery step gets a Suggest item for a script; a review or an audit lists its hand steps in its report the same way and uses the same test against the latest report of the same kind in docs/reviews/.
 
 ## The full audit: bloat, drift and assumptions

@@ -285,11 +285,6 @@ if lock_path.is_file():
     except (OSError, ValueError):
         print("KIT:         .check.lock cannot be read")
 
-bc = None
-if (root / "scripts/bloat_check.py").is_file():
-    import bloat_check as bc
-    bc.report(root, argparse.Namespace(brief=True, time=False, record=False, strict=False))
-
 last = (root / git_dir / "check-last") if not git_dir.is_absolute() else (git_dir / "check-last")
 if last.is_file():
     txt = last.read_text(encoding="utf-8", errors="replace").strip()
