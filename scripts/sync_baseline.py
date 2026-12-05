@@ -397,11 +397,11 @@ def dod_files(base, root, rels):
 
 
 def check_placeholders(root):
-    """Stop when AGENTS.md, README.md or docs/*.md still holds a {{PLACEHOLDER}} (bootstrap has not run)."""
+    """Stop when AGENTS.md, README.md or docs/*.md still holds a {{PLACEHOLDER}} (the project was never filled in)."""
     for f in [root / "AGENTS.md", root / "README.md", *sorted(root.glob("docs/*.md"))]:
         rel = f.relative_to(root)
         if f.is_file() and check_blocks.placeholders([f]):
-            die(f"{rel} still has template placeholders; run scripts/bootstrap.sh first")
+            die(f"{rel} still has template placeholders; replace each {{{{...}}}} value by hand first")
 
 
 def report_leftovers(root, tier, advanced, moved, kit_only=()):
@@ -498,7 +498,7 @@ def kit_commit_here(root, given=None):
         given: a commit named on the command line (--kit-commit), or None.
 
     Returns:
-        The full hash of `given`, else of the branch kit-main (docs/FIRST_USE.md step 2), else "unknown" (for example
+        The full hash of `given`, else of the branch kit-main, else "unknown" (for example
         a repo made with GitHub's "Use this template", which has no kit history; the first sync writes the kit commit).
     """
     for ref in ([given] if given else []) + ["refs/heads/kit-main"]:
@@ -804,10 +804,10 @@ def parse_args():
     ap.add_argument("--tier", choices=TIERS, help="kit tier (default: the project's - Tier: line, else full)")
     ap.add_argument("--mode", choices=("vendored", "cached"),
                     help="kit script delivery mode (default: keep existing .check.lock mode)")
-    ap.add_argument("--set-tier", choices=TIERS, help="bootstrap only: apply the tier to this repo in place")
-    ap.add_argument("--lock-here", action="store_true", help="bootstrap only: write the kit lock for this repo as it is")
+    ap.add_argument("--set-tier", choices=TIERS, help="apply the tier to this repo in place")
+    ap.add_argument("--lock-here", action="store_true", help="write the kit lock for this repo as it is")
     ap.add_argument("--kit-commit", help="with --lock-here: the kit commit these files came from (default: the branch "
-                    "kit-main of docs/FIRST_USE.md step 2, else unknown)")
+                    "kit-main, else unknown)")
     args = ap.parse_args()
     if not args.baseline:
         ap.error("no --baseline given and no \"kit_url\" in kit.config.json (scripts/kit_config.py)")

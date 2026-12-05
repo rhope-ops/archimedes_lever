@@ -15,7 +15,7 @@ The kit has two check lanes. The fast lane runs the self-tests of the scripts th
 3. Before a merge, in the terminal, run `scripts/check.sh`. You see the full lane run. Wait until the last line shows.
 4. Make sure the last line is `CHECK PASS`. You see the words `CHECK PASS`. The task is complete.
 
-To run the command-line tests of the sync, drift, lock and bootstrap scripts, run
+To run the command-line tests of the sync, drift and lock scripts, run
 `python3 -m unittest discover -s scripts -p '*_cli_test.py' -v`. The last lines are `Ran N tests` and `OK`.
 
 ## Cut a kit release
