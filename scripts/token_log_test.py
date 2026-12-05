@@ -492,9 +492,8 @@ def case_steps(fx):
 
 
 def case_slice_rule(fx):
-    """The slice rule of token_log.py equals the one of scripts/skill_slice_guard.py (a project has only the guard):
-    the same constants, and the same command_word() and sliced_skills() results on each sample command. The guard
-    module must import: no import is a failure, not a skip.
+    """token_log.py imports sliced_skills() and SKILL_PATH directly from scripts/skill_slice_guard.py (one source of
+    truth). The guard module must import: no import is a failure, not a skip.
 
     Args:
         fx: the shared test fixture (Fixture).
@@ -505,18 +504,14 @@ def case_slice_rule(fx):
     except ImportError as e:
         fx.expect("slice rule: scripts/skill_slice_guard.py imports", str(e), "")
         return
-    names = ("SKILL_PATH", "SLICE_COMMANDS", "SIMPLE_COMMANDS", "ENV_ASSIGNMENT", "SHELL_WORDS", "REDIRECT", "IN_PLACE", "HEREDOC")
-    fx.expect("slice rule: the constants of token_log.py and skill_slice_guard.py are equal",
-              [n for n in names if getattr(getattr(fx.rows, n), "pattern", getattr(fx.rows, n))
-               != getattr(getattr(skill_slice_guard, n), "pattern", getattr(skill_slice_guard, n))], [])
+    fx.expect("slice rule: token_log imports SKILL_PATH and sliced_skills from skill_slice_guard",
+              (fx.rows.SKILL_PATH is skill_slice_guard.SKILL_PATH,
+               fx.rows.sliced_skills is skill_slice_guard.sliced_skills), (True, True))
     cmds = [c for c, _ in SLICE_CASES]
     fx.expect("slice rule: skill_slice_guard.sliced_skills on the sample commands",
               [skill_slice_guard.sliced_skills(c) for c in cmds], [w for _, w in SLICE_CASES])
     fx.expect("slice rule: token_log.sliced_skills gives the same results",
               [fx.rows.sliced_skills(c) for c in cmds], [w for _, w in SLICE_CASES])
-    fx.expect("slice rule: command_word and without_heredocs are equal in both copies",
-              [(fx.rows.command_word(c), fx.rows.without_heredocs(c)) for c in cmds],
-              [(skill_slice_guard.command_word(c), skill_slice_guard.without_heredocs(c)) for c in cmds])
 
 
 def case_agent_type_bad_input(fx):
