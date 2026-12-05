@@ -19,25 +19,22 @@ A slowdown that nobody looks at grows: agents add steps, and each one seems smal
 | `scripts/check.sh --fast` | Each step (its total depends on what changed) | `timings.check.steps` |
 | `scripts/session_checkin.sh` | Its run time | `timings.checkin.seconds` |
 | Pre-push hook | The content check run | `timings.push-guard.seconds` |
-| `python3 scripts/bloat_check.py --time` | Each timing with a `cmd` | `timings.<name>.seconds` |
 
 Slower means both: over `max_slowdown` (default +25%) and over `min_slowdown_seconds` (default 0.5 s), per timing. The second limit stops noise on a step of 0.1 s.
 
 ### Steps
 
-1. Confirm. Get 3 runs of the slow process. A run the hook makes next counts as one: do not run a lane by hand that the hook runs next (AGENTS.md "Checks"). A slowdown in 1 of 3 runs is noise (a shared CPU): say so in the report and stop. `CHECK_SERIAL=1 scripts/check.sh` times each step alone.
+1. Confirm. Get 3 runs of the slow process. A run the hook makes next counts as one: do not run a lane by hand that the hook runs next. A slowdown in 1 of 3 runs is noise (a shared CPU): say so in the report and stop. `CHECK_SERIAL=1 scripts/check.sh` times each step alone.
 2. Find the cause. List what changed since the baseline: `git log --stat <baseline commit>..HEAD -- <files of the slow step>`. Profile the slow step (`time`, `python3 -X importtime`, `python3 -m cProfile -s cumtime`) and name the top 3 costs. Compare with a scratch worktree at the baseline commit (`git worktree add <scratch dir> <commit>`).
-3. Fix the cause. A skipped test, a removed check or a raised limit is not a fix (AGENTS.md "Guards and checks").
+3. Fix the cause. A skipped test, a removed check or a raised limit is not a fix.
 4. Prove it. Give the median of 3 runs before and after, the command and the machine (cores) in the report.
-5. Record a baseline (below), in the same branch as the fix.
+5. Record a baseline in `.check.state.json`, in the same branch as the fix.
 
 When the cause is spread over many files (layers of small additions), stop and propose the full audit (below) to the Administrator.
 
 ### Record a baseline
 
-- Check lanes: run the full lane 3 times; `scripts/check.sh --record` after the 3rd pass stores each step; then `python3 scripts/bloat_check.py --compare check=<median wall time> --record` sets the wall time to the median of the 3 runs.
-- One time: `python3 scripts/bloat_check.py --compare NAME=SECONDS --record` (NAME as in the table; `check:<step>` for one step). Use the median of 3 runs.
-- Commands with a `cmd`: `python3 scripts/bloat_check.py --time --record`.
+- Check lanes: run the full lane 3 times and record the median wall time and step timings in `.check.state.json`.
 - Commit the change to `.check.state.json`, with the before and after numbers, the 3 run times and the machine (`nproc` cores) in the commit message.
 - Record only on a quiet machine: a run while other agents or lanes share the CPU is not a measurement. When a lane gains or loses a step, record its baseline again in the same pull request.
 - A new baseline after a fix, or for a new step, is routine. A slower baseline with no fix (accepting the cost) needs the Administrator's approval: put it under Suggest, with the numbers.
@@ -45,7 +42,6 @@ When the cause is spread over many files (layers of small additions), stop and p
 ### Time a new repeatable process
 
 - A command people or hooks run: add a timing with its `cmd` to `timings` in `.check.state.json`, then record it.
-- A script that runs itself (a hook, the check-in): measure the run and call `bloat_check.py --compare NAME=SECONDS`, as `scripts/session_checkin.sh` does.
 - An agent procedure (deliver, a review, an audit): write its phase times in the report (deliver step 8). Deliver steps 5 and 8 say when a delivery step gets a Suggest item for a script; a review or an audit lists its hand steps in its report the same way and uses the same test against the latest report of the same kind in docs/reviews/.
 
 ## The full audit: bloat, drift and assumptions
@@ -62,7 +58,7 @@ At each kit release, or 14 days after the last fleet audit (AUDIT DUE (fleet) at
 
 ## The archive step
 
-Item 16 in Step 2 finds the candidates; this step archives them. Run it when the check-in says ARCHIVE DUE and the Administrator says yes. ARCHIVE DUE prints when the archivable files reach 20 files or 200 KB (decimal KB; code: `archive_due` in `scripts/bloat_check.py`). The total size of docs/reviews/ does not count: files that a check reads stay there.
+Item 16 in Step 2 finds the candidates; this step archives them. Run it when the archivable files in docs/reviews/ reach 20 files or 200 KB (decimal KB) and the Administrator says yes. The total size of docs/reviews/ does not count: files that a check reads stay there.
 
 The retention schedule (the Administrator, 2026-11-25; source: the kit's archival inventory report of 2026-11-25 in its docs/reviews folder):
 
@@ -73,12 +69,12 @@ The retention schedule (the Administrator, 2026-11-25; source: the kit's archiva
 | Audit reports (per repo and parent) | when the open questions of the parent close, or at the next audit of the same scope; keep the last audit in `.check.state.json` "audit" | person |
 | Test fixtures and one-off notes (folders) | 14 days after they are added, if no live file links them | script |
 | Handoff archives (`*-kit-handoff-archive.md`) | the older ones; keep the newest | script (the handoff links the newest) |
-| Conflict and debt records | when the change whose hash it records is on the default branch: the gate looks up only the hash of the open branch's diff (the Administrator, 2026-12-04) | person: the change merged (the script skips these files: `CHECK_READ` in `scripts/bloat_check.py`) |
+| Conflict and debt records | when the change whose hash it records is on the default branch: the gate looks up only the hash of the open branch's diff (the Administrator, 2026-12-04) | person: the change merged (skip files read by checks) |
 | DECISIONS, LOG, CHANGELOG, scripts, skills, instruction files, docs outside docs/reviews/ | never | script (not in docs/reviews/; docs/reviews/README.md is kept) |
 
 Exceptions, always kept: a plan that is open and approved, a file that a check reads (a `*-coverage.md` list, the fixed paths of the checks), and a conflict or debt record of a change that is not merged yet. A live link is a link from a tracked file outside docs/reviews/, DECISIONS.md, LOG.md and CHANGELOG.md, or from an open plan in docs/reviews/.
 
-The script (`archivable` in `scripts/bloat_check.py`) makes these tests: the age, a live link, a check reads the file, and a plan with a checked box and no open box (`[ ]`, `[~`) is closed. It counts a plan with no box as open, and a shallow clone as age unknown. The script cannot make the person tests, so its count is an upper bound: the dry run removes the files that fail a person test. The 7 days of a plan also count from the last change of the handoff, so in a repo whose handoff changes each week the script seldom lists a plan: a person adds a closed plan to the dry run by the close tests of the schedule (a release row, or every box checked and the handoff does not name it), 7 days after the close. A person makes these tests: a plan closed by a release row in CHANGELOG, the evidence of a closed plan, that a candidate is not the evidence of an open plan (an open plan does not always link its evidence), the close of an audit report, and a coverage list that check.sh no longer runs.
+Check the age, live links, whether a check reads the file, and whether a plan has a checked box and no open box (`[ ]`, `[~`). Count a plan with no box as open, and a shallow clone as age unknown. Also apply the person tests: a plan closed by a release row in CHANGELOG, the evidence of a closed plan, that a candidate is not the evidence of an open plan (an open plan does not always link its evidence), the close of an audit report, and a coverage list that check.sh no longer runs.
 
 1. Make the list: the units that pass every test, with path, bytes and reason. This is the dry run: change no file. Send the list and the totals (files, bytes) to the Administrator.
 2. For each file, record the last commit on main before you delete it: `git log -1 --format=%H origin/main -- <path>`.
@@ -102,8 +98,8 @@ The script (`archivable` in `scripts/bloat_check.py`) makes these tests: the age
 
 ## Step 1: inventory and baseline (measure before)
 
-1. `python3 scripts/bloat_check.py --time` (full report) and `python3 scripts/bloat_check.py --rules` (rule counts). Copy the numbers into the report. Run `scripts/check.sh` and copy its `TIME` line (wall time and the 3 slowest steps).
-2. If `.check.state.json` has no `timings`, add the 2–4 operations people run most (tests, build, session check-in, the main user task) and run `--time --record` once to set a baseline. Record the machine type: times compare only on the same kind of machine.
+1. Run `scripts/check.sh` and copy its `TIME` line (wall time and the 3 slowest steps). Count the rules in `AGENTS.md` (Hard rules, Defaults, Project rules) and copy the numbers into the report.
+2. If `.check.state.json` has no `timings`, record the 2–4 operations people run most (tests, build, session check-in, the main user task) and note the machine type: times compare only on the same kind of machine.
 3. List tracked files by size and by last change (`git ls-files`, `git log -1 --format=%cs -- <file>`). Mark files with no change in 90+ days and no reference from any other file.
 4. Count what every session loads: instruction files, imported files, the handoff, the decision log, host prompts, personal preferences, hook output. Express it in tokens (bytes / 4).
 
@@ -129,7 +125,7 @@ Every item below finds; it does not fix. A fix that removes, shortens, rewords, 
 
 12. Instruction bloat: AGENTS.md, CLAUDE.md, host prompts, project instructions and personal preferences. Find rules that repeat, conflict, are already enforced by a hook or test (keep the hook, shorten the rule to a pointer), or describe one past incident. Every rule needs a reason a reader can check. One line per rule: AGENTS.md "Lean instructions".
 13. Context cost: everything loaded at session start costs tokens on every turn of every session. Move reference text (long tables, history, evidence) out of start-read files into files read on demand. The decision log is a record, not a start-read file: check that no start-read file imports it or tells agents to read it at start, and that a decision that must bind every session is one line in "Project rules".
-14. Rule census: count the rules (`bloat_check.py --rules`) and compare with the last audit. Run `bloat_check.py --lint` and put each flag (near-duplicate, vague, untested) in the census. "The rule has a reason" is not a pass: every rule has one. For each rule in AGENTS.md and "Project rules", write one of: enforced by a hook or test (shorten it to a pointer); a procedure (move it to a skill); the model does it without the rule (retire); evidence that it changed an outcome since the last audit (a log row, a review, a corrected turn: keep); no evidence (retire, or give it a review date). Report the count for each class.
+14. Rule census: count the rules in `AGENTS.md` and compare with the last audit, flagging any near-duplicate, vague, or untested rule. "The rule has a reason" is not a pass: every rule has one. For each rule in AGENTS.md and "Project rules", write one of: enforced by a hook or test (shorten it to a pointer); a procedure (move it to a skill); the model does it without the rule (retire); evidence that it changed an outcome since the last audit (a log row, a review, a corrected turn: keep); no evidence (retire, or give it a review date). Report the count for each class.
 15. Cross-host duplication: the same rule in the repo, a claude.ai Project, personal preferences and memory. The repo is the source; other places hold a pointer only. Personal preferences hold personal style, not project rules.
 16. Handoff and memory rot: NEXT_PROMPT.md, memory files and review folders that keep closed items, old links and repeated status. Keep the handoff at its line budget; archive review files with the archive step (section "The archive step").
 17. Agent-made helpers: one-off scripts, debug files, scratch copies, "_v2"/"_new"/"_old" files and extra wrappers left by agents. Each needs a caller or a recorded reason; if it has neither, propose its removal.
@@ -152,7 +148,7 @@ Assumptions that nobody checked are drift that has not happened yet.
 
 1. Make only the fixes in the exceptions list in "Rules for the auditor". Every other removal, shortening or rewording is a proposal for the Administrator (Step 5.4); make it only after the Administrator approves.
 2. Run the project's checks (AGENTS.md "Commands"). All must pass as before.
-3. Run `python3 scripts/bloat_check.py --time` again. Report before → after for each number.
+3. Re-run `scripts/check.sh` and report before → after for each number (wall time, slowest steps, rule count, tracked files/size).
 4. AGENTS.md "Delivery" and "Fresh review" say which changes need the fresh review and who merges.
 
 ## Step 5: record

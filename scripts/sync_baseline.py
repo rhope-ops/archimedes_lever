@@ -107,7 +107,6 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".claude/agents/reviewer.md",
     ".claude/agents/scout.md",
     ".claude/agents/worker.md",
-    ".claude/rule-tests.md",
     ".claude/skills/audit/SKILL.md",
     ".claude/skills/cleanroom/SKILL.md",
     ".claude/skills/data-change/SKILL.md",
@@ -119,29 +118,26 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".claude/skills/personal-data/SKILL.md",
     ".claude/skills/project-log/SKILL.md",
     ".claude/skills/round/SKILL.md",
-    ".claude/skills/rule-change/SKILL.md",
     ".claude/skills/verify/SKILL.md",
     ".claude/skills/verify/measure.mjs",
     ".github/workflows/branch-cleanup.yml",
     ".github/workflows/reusable-branch-cleanup.yml",   # branch-cleanup.yml calls it by a local path
     ".github/workflows/check.yml",
-    ".github/workflows/review-record.yml",
     "docs/brand/fulcrum.css",
     "docs/brand/fulcrum.json",
     "docs/brand/tiles.json",
     "docs/brand/usaf.css",
     "docs/brand/usaf.json",
     "docs/code-standard.md",
+    "docs/standards/app-ui-standard.md",
     "ruff.toml",
     "scripts/ag_setup.sh",
-    "scripts/bloat_check.py",
     "scripts/check.sh",
     "scripts/check_blocks.py",
     "scripts/check_content.py",
     "scripts/check_content_scan.py",
     "scripts/check_instructions.py",
     "scripts/check_lock.py",
-    "scripts/check_review_record.py",
     "scripts/check_settings.py",
     "scripts/code_standard.py",
     "scripts/first_use_check.py",
@@ -155,6 +151,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/skill_slice_guard.py",
     "scripts/stop_check.py",
     "scripts/tile_check.py",
+    "scripts/usaf_palette.py",
     "scripts/worker_guard.py",
 ]
 # A file a project may tune: added when missing, replaced when the project's copy is an earlier kit version, else kept
@@ -175,31 +172,34 @@ BASELINE_OWNER = "the Administrator"  # role word in baseline text; no real name
 ADVANCED_FILES = [  # one path on each line, sorted (see COPY_FILES)
     ".claude/agents/scout.md",
     ".claude/agents/worker.md",
-    ".claude/rule-tests.md",
     ".claude/skills/audit/SKILL.md",
     ".claude/skills/cleanroom/SKILL.md",
     ".claude/skills/delegate/SKILL.md",
     ".claude/skills/project-log/SKILL.md",
     ".claude/skills/round/SKILL.md",
     "docs/LOG.md",
-    "scripts/bloat_check.py",
     "scripts/log_check.py",
 ]
 # Moved or renamed in the kit (to .claude/skills/ on 2026-11-16; the guard to check_content on 2026-11-18; run-verify
 # and ui-verify merged into verify, and port renamed kit-update, on 2026-11-18; efficiency merged into audit in
-# kit 6.0.0): a project synced before then still
+# kit 6.0.0; D4 removals in kit-v1.0.0): a project synced before then still
 # has the old copies.
 MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
     ".claude/bloat-audit.md",
     ".claude/orchestration.md",
     ".claude/project-log.md",
+    ".claude/rule-tests.md",
     ".claude/skills/efficiency/SKILL.md",
     ".claude/skills/port/SKILL.md",
+    ".claude/skills/rule-change/SKILL.md",
     ".claude/skills/run-verify/SKILL.md",
     ".claude/skills/ui-verify/SKILL.md",
     ".claude/skills/ui-verify/measure.mjs",
     ".github/workflows/pii-guard.yml",
+    ".github/workflows/review-record.yml",
     ".pylintrc",
+    "scripts/bloat_check.py",
+    "scripts/check_review_record.py",
     "scripts/fulcrum_tokens.py",  # renamed to fulcrum_palette.py in 11.0.0
     "scripts/pii_guard.py",
     "scripts/pii_guard_hook.py",
@@ -218,7 +218,6 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # Kit-only scripts that a project must not keep (Kit v24.0.0 DEC 1a: kit self-tests and kit-only utilities stay in the kit):
 # bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand.
 KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
-    "scripts/bloat_check_test.py",
     "scripts/build_site.py",
     "scripts/check_content_test.py",
     "scripts/check_instructions_test.py",
@@ -234,13 +233,10 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/merge_rows_test.py",
     "scripts/preview_guard_test.py",
     "scripts/release_guard.py",
-    "scripts/rule_ablation.py",
-    "scripts/rule_ablation_cases.json",
     "scripts/skill_slice_guard_test.py",
     "scripts/skill_use.py",
     "scripts/synced_hooks_test.py",
     "scripts/timeline.py",
-    "scripts/usaf_palette.py",
     "scripts/worker_guard_scan_samples.json",
 ]
 TIERS = ("starter", "full")
@@ -800,17 +796,19 @@ def parse_args():
     ap.add_argument("--purpose")
     ap.add_argument("--owner")
     ap.add_argument("--timezone", help="IANA time zone for project log times, for example Europe/Berlin")
-    ap.add_argument("--short-name", help="the first part of each session title, for example RADE (default: the project's "
+    ap.add_argument("--short-name", help="the first part of each session title, for example Anax (default: the project's "
                     "- Short name: line, else the first word of the project name)")
     ap.add_argument("--tier", choices=TIERS, help="kit tier (default: the project's - Tier: line, else full)")
     ap.add_argument("--mode", choices=("vendored", "cached"),
                     help="kit script delivery mode (default: keep existing .check.lock mode)")
+    ap.add_argument("--fleet", action="store_true",
+                    help="sync every sibling fleet repo listed in kit.config.json that is cloned next to the kit")
     ap.add_argument("--set-tier", choices=TIERS, help="apply the tier to this repo in place")
     ap.add_argument("--lock-here", action="store_true", help="write the kit lock for this repo as it is")
     ap.add_argument("--kit-commit", help="with --lock-here: the kit commit these files came from (default: the branch "
                     "kit-main, else unknown)")
     args = ap.parse_args()
-    if not args.baseline:
+    if not args.baseline and not args.fleet:
         ap.error("no --baseline given and no \"kit_url\" in kit.config.json (scripts/kit_config.py)")
     if args.timezone and not valid_timezone(args.timezone):
         die(f"time zone {args.timezone!r} is not a known IANA name (for example UTC, Europe/Berlin)")
@@ -927,13 +925,47 @@ def planned_files(base, root, args):
     return new, tier
 
 
+def run_fleet(kit_root, args):
+    """Run sync_baseline.py across every sibling fleet repo listed in kit.config.json.
+
+    Args:
+        kit_root: path to the local kit repository.
+        args: parsed CLI arguments (--apply and --mode are forwarded).
+    Returns:
+        Exit code 0 if all present repos succeeded, 1 if any failed.
+    """
+    sources = kit_config.value("token_log_sources") or []
+    parent = kit_root.parent
+    failed = []
+    for url in sources:
+        name = url.rstrip("/").rsplit("/", 1)[-1]
+        repo = parent / name
+        if not (repo / ".git").exists():
+            print(f"SKIP  {name}: not cloned at {repo}")
+            continue
+        cmd = [sys.executable, str(kit_root / "scripts/sync_baseline.py"), "--baseline", str(kit_root)]
+        if args.mode:
+            cmd += ["--mode", args.mode]
+        if args.apply:
+            cmd.append("--apply")
+        print(f"=== {name} ===")
+        res = subprocess.run(cmd, cwd=repo, check=False)
+        if res.returncode != 0:
+            failed.append(name)
+    if failed:
+        die(f"fleet sync failed for: {', '.join(failed)}")
+
+
 def main():
-    """Sync the project: show the diff (dry run) or write it (--apply); or apply --set-tier or --lock-here in place."""
+    """Sync the project: show the diff (dry run) or write it (--apply); or apply --set-tier, --lock-here, or --fleet."""
     args = parse_args()
     try:
         root = Path(git("rev-parse", "--show-toplevel"))
     except subprocess.CalledProcessError:
         die("run this inside the project git repo")
+    if args.fleet:
+        run_fleet(root, args)
+        return
     if args.set_tier:
         set_tier(root, args.set_tier)
         return

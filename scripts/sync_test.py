@@ -284,7 +284,7 @@ class SyncBaselineCli(unittest.TestCase):
 
     def test_unchanged_older_kit_copy_is_no_stop(self):
         """Prove: a file that is an earlier kit version, with no project change, is replaced and does not stop the sync."""
-        old = {".claude/skills/audit/SKILL.md": "8ad5448", "scripts/bloat_check.py": "239cdfd"}
+        old = {".claude/skills/audit/SKILL.md": "8ad5448"}
         for sha in old.values():
             if run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], KIT).returncode != 0:
                 self.skipTest("the kit history has no " + sha)

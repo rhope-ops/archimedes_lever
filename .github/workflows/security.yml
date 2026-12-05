@@ -4,6 +4,9 @@ name: security
 # check covers secrets on each push, and bandit runs only on a manual run there.
 on:
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
   workflow_dispatch:
 permissions:
   contents: read

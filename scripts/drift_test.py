@@ -184,8 +184,8 @@ def tier_cases(proj, base, results):
     expect(results, "starter: advanced file not expected", get(("file", ".claude/skills/delegate/SKILL.md")), "absent")
     expect(results, "starter: no log row", get(("log", "docs/LOG.md")), "absent")
     full = sb.apply_dod(sb.apply_tier(text.replace("- Tier: starter", "- Tier: full"), "full"), is_dod=True)
-    good = "<!--" not in full.replace("<!-- Fill in", "").replace("<!-- This project", "") and ("## Project log" in full or "**Project log.**" in full)
-    print(("ok   " if good else "FAIL ") + "apply_tier full: markers gone, Project log kept")
+    good = "<!--" not in full.replace("<!-- Fill in", "").replace("<!-- This project", "") and "**Two lanes.**" in full
+    print(("ok   " if good else "FAIL ") + "apply_tier full: markers gone, Defaults kept")
     results.append(good)
     good = sb.header_tier("- Tier: Starter\n") == "starter" and sb.header_tier("# old\n") == "full"
     print(("ok   " if good else "FAIL ") + "header_tier: any case; no line = full")
@@ -273,7 +273,7 @@ def short_name_cases(base, results):
         results: the list that gets one bool per case.
     """
     cases = (
-        ("the line wins", sb.header_short_name("- Short name: RADE\n", "Other"), "RADE"),
+        ("the line wins", sb.header_short_name("- Short name: Anax\n", "Other"), "Anax"),
         ("a placeholder falls back to the name", sb.header_short_name("- Short name: {{SHORT_NAME}}\n", "ICF Companion"), "ICF"),
         ("no line: the first word of the name", sb.header_short_name("# x\n", "SEC2 (Security+ Companion)"), "SEC2"),
         ("no line and no name", sb.header_short_name(None, None), None),

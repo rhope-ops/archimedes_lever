@@ -426,7 +426,7 @@ def main(argv):
             print(json.dumps([{"sessions": count, "steps": list(gram)} for count, gram in found], indent=1))
         else:
             print(f"repeated command sequences in {len(paths)} session(s), {min_sessions} or more sessions each "
-                  f"(script candidates: deliver step 8, rule-change \"Where it belongs\" item 2)")
+                  f"(script candidates: deliver step 8)")
             print("\n".join(f"  {count:3}  {' -> '.join(gram)}" for count, gram in found[:20]) or "  none")
         return 0
     try:

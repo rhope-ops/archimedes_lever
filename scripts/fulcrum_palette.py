@@ -75,17 +75,8 @@ a{color:var(--fm-page-link)}
 """
 
 
-def luminance(hex_colour):
-    """Return the WCAG relative luminance of a #RRGGBB colour."""
-    channels = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-    linear = [c / 12.92 if c <= SRGB_LINEAR_LIMIT else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
-    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
-
-
-def contrast(fore, back):
-    """Return the WCAG contrast ratio of two #RRGGBB colours."""
-    light, dark = sorted((luminance(fore), luminance(back)), reverse=True)
-    return (light + FLARE) / (dark + FLARE)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from usaf_palette import contrast  # noqa: E402  (one home for the WCAG maths)
 
 
 def palette(tokens):

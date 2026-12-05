@@ -71,11 +71,6 @@ with tempfile.TemporaryDirectory() as d:
 print("fake self-test")
 PY
   printf '%s\n' 'print("fake self-test")' > "$t/r/scripts/log_check.py"
-  # A fake bloat_check.py: its --test and --rules pass; --compare writes its arguments down.
-  printf '%s\n' 'import subprocess, sys' 'if "--compare" in sys.argv:' \
-    '    d = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True, text=True).stdout.strip()' \
-    '    open(d + "/compare-args", "w").write("\n".join(sys.argv[2:]) + "\n"); print("TIME  baseline: fake")' \
-    'if "--rules" in sys.argv:' '    print("WARN  fake lint" + (" gate" if "--gate" in sys.argv else ""))' > "$t/r/scripts/bloat_check.py"
   cp "$t/r/scripts/log_check.py" "$t/r/scripts/timeline.py"
   # the fake check.local.sh expands its own $1 when it runs
   # shellcheck disable=SC2016
@@ -101,13 +96,6 @@ group_lanes() {
   ok "full lane: check.local.sh gets no argument" "$(cat "$t/r/.git/local-arg")" "arg=none"
   ok "a pass on a clean tree writes the full stamp" "$(cut -d' ' -f1 "$t/r/.git/check-pass")" full
   ok "a TIME line names the lane" "$(printf '%s\n' "$out" | grep -c '^TIME  full lane ')" 1
-  ok "the full lane compares its wall time with the baseline" "$(grep -c '^check=' "$t/r/.git/compare-args")" 1
-  ok "the full lane compares each step" "$(grep -c '^check:stop_check self-test=' "$t/r/.git/compare-args")" 1
-  ok "the comparison line is printed" "$(printf '%s\n' "$out" | grep -c '^TIME  baseline: fake')" 1
-  ok "a passing check shows its WARN lines; the full lane gates" "$(printf '%s\n' "$out" | grep -c '^      WARN  fake lint gate$')" 1
-  ok "no --record unless asked" "$(grep -c -- '--record' "$t/r/.git/compare-args")" 0
-  c --record >/dev/null; ok "--record after a full pass" "$(grep -c -- '--record' "$t/r/.git/compare-args")" 1
-  c --fast --record >/dev/null 2>&1; ok "--record with --fast exits 2" "$?" 2
   ok "--cached uses the full stamp" "$(c --cached | head -n 1 | cut -c1-18)" "CHECK PASS (cached"
   ok "--cached --fast uses the full stamp" "$(c --cached --fast | head -n 1 | cut -c1-18)" "CHECK PASS (cached"
   echo x > "$t/r/new.txt"
@@ -117,8 +105,6 @@ group_lanes() {
   ok "a new commit is not cached" "$(c --cached --fast | grep -c 'cached')" 0
   ok "fast lane: check.local.sh gets --fast" "$(cat "$t/r/.git/local-arg")" "arg=--fast"
   ok "fast lane skips the self-test of an unchanged script" "$(c --fast | grep -c 'stop_check self-test')" 0
-  ok "the fast lane does not gate" "$(c --fast | grep -c '^      WARN  fake lint$')" 1
-  ok "the fast lane compares no wall time (it depends on what changed)" "$(grep -c '^check=' "$t/r/.git/compare-args")" 0
   ok "a fast stamp does not pass a full run" "$(c --cached | grep -c 'cached')" 0
   echo "# changed" >> "$t/r/scripts/stop_check.py"
   ok "fast lane runs the self-test of a changed script" "$(c --fast | grep -c '^PASS  stop_check self-test')" 1
@@ -304,8 +290,6 @@ group_docs() {
   mkdir -p "$t/r/docs/reviews"; printf '# Review\n' > "$t/r/docs/reviews/r.md"
   out="$(c)"
   ok "a kit-only doc runs no @kit-tree self-test" "$(printf '%s\n' "$out" | grep -c 'drift self-test')" 0
-  ok "docs-only full lane compares no wall time" "$(grep -c '^check=' "$t/r/.git/compare-args")" 0
-  c --record >/dev/null 2>&1; ok "docs-only full lane refuses --record" "$?" 2
   printf '# Note\n' > "$t/r/docs/note.md"
   ok "a doc that a project keeps runs the @kit-tree self-tests" "$(c | grep -c '^PASS  drift self-test')" 1
   rm -rf "$t/r/docs/note.md" "$t/r/docs/reviews"
@@ -328,7 +312,6 @@ group_shard() {
   ok "a shard names its shard in the TIME line" "$(CHECK_SHARD=2/3 c | grep -c '^TIME  full lane shard 2/3 ')" 1
   rm -f "$t/r/.git/check-pass"; CHECK_SHARD=1/3 c >/dev/null
   ok "a shard writes no stamp" "$( [ -f "$t/r/.git/check-pass" ] && echo stamp || echo none)" none
-  ok "a shard compares no lane total" "$(grep -c '^check=' "$t/r/.git/compare-args")" 0
   CHECK_SHARD=4/3 c >/dev/null 2>&1; ok "CHECK_SHARD out of range exits 2" "$?" 2
   CHECK_SHARD=x c >/dev/null 2>&1; ok "a bad CHECK_SHARD exits 2" "$?" 2
   CHECK_SHARD=1/3 c --record >/dev/null 2>&1; ok "--record with CHECK_SHARD exits 2" "$?" 2

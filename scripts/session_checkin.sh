@@ -285,11 +285,6 @@ if lock_path.is_file():
     except (OSError, ValueError):
         print("KIT:         .check.lock cannot be read")
 
-bc = None
-if (root / "scripts/bloat_check.py").is_file():
-    import bloat_check as bc
-    bc.report(root, argparse.Namespace(brief=True, time=False, record=False, strict=False))
-
 last = (root / git_dir / "check-last") if not git_dir.is_absolute() else (git_dir / "check-last")
 if last.is_file():
     txt = last.read_text(encoding="utf-8", errors="replace").strip()
@@ -322,15 +317,6 @@ if not is_kit and (root / "scripts/check_blocks.py").is_file():
         rc = check_blocks.main(["--placeholders"])
     if rc != 0:
         print("warning: template placeholders remain; replace each {{...}} value by hand")
-
-if bc is not None and t0_str.isdigit():
-    elapsed = max(0.0, (time.time_ns() - int(t0_str)) / 1e9)
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-        bc.main_compare(root, [f"checkin={elapsed:.1f}"], False)
-    lines = buf.getvalue().splitlines()
-    if lines:
-        print(lines[-1])
 PYEOF
 py_pid=$!
 

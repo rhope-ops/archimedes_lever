@@ -44,7 +44,7 @@ ValueError: the check that reads it fails with that message (a typo must not rel
 
 Inputs:  `.check` and `.check.state.json` in the working tree or at a git ref (`git show <ref>:<file>`); for --migrate
          also the old files `.code-standard.json`, `.bloat-audit.json` and `.pii-guard`.
-Outputs: settings as dicts for scripts/code_standard.py and scripts/bloat_check.py; `.check.state.json` on a write.
+Outputs: settings as dicts for scripts/code_standard.py and scripts/check_instructions.py; `.check.state.json` on a write.
 Usage:   python3 scripts/check_settings.py            print the settings and the state that the checks read (JSON)
          python3 scripts/check_settings.py --migrate  move the old files of this repo into the three files: append
                                                       the settings that are not defaults to `.check` (existing lines
@@ -81,7 +81,8 @@ MIGRATE = "python3 scripts/check_settings.py --migrate"
 # max_file_lines: None by default (no hard cap, retired under DEC-LINES); max_file_lines_paste: the C4 cap of a script a
 # person pastes into another tool (the `code-paste:` files), where one file is one paste, so it keeps 600 (DEC 6).
 CODE_DEFAULTS = {"caps": {"max_file_lines": None, "max_function_lines": 60, "max_file_lines_paste": 600}, "include": ["*"],
-                 "exclude": [], "generated": [], "paste": [], "c1_safety": False, "c2": "lean", "strict_gate": False}
+                 "exclude": [], "generated": [], "paste": [], "c1_safety": False, "c2": "lean", "strict_gate": False,
+                 "header_dod": False}
 OPT_IN_CAPS = ("max_line_chars",)   # caps that are off (no key in "caps") until `.check` has their line; a gate enforces them
 STRICT = "strict"                   # the value of "c1_safety" for `code-c1-safety: strict` (False = off, True = on)
 AUDIT_DEFAULTS = {"every_days": 14, "every_commits": 300, "start_read": [], "ignore": [], "duplicate_ignore": [],
@@ -99,12 +100,13 @@ KIT_CAPS = ("session_load_tokens", "session_load_warn_tokens", "rules_file_lines
 CODE_LISTS = ("include", "exclude", "generated", "paste")
 AUDIT_LISTS = ("ignore", "start_read", "duplicate_ignore", "third_party", "instructions")
 FEATURE_KEYS = ("dod-security", "nipr-safe")
-SETTING_LINE = re.compile(r"(?i)^((?:code|audit)-[A-Za-z0-9_-]+)\s*:\s*(.*)$")
+SETTING_LINE = re.compile(r"(?i)^((?:code|audit)-[A-Za-z0-9_-]+|instructions-tone)\s*:\s*(.*)$")
 # A line that was meant as a setting: a known key written with `_`, with `=` in place of `:`, or with no colon.
 # An allowed string that only starts with those letters ("code-name Bluebird", "code-included in price") is not one.
 _KEY = (r"(?:code[-_](?:max[-_]file[-_]lines(?:[-_]paste)?|max[-_]function[-_]lines|max[-_]line[-_]chars|include|exclude|generated"
-        r"|paste|c1[-_]safety|c2|strict[-_]gate)"
-        r"|audit[-_](?:every[-_]days|every[-_]commits|ignore|duplicate[-_]ignore|start[-_]read|budget[-_][a-z_]+))")
+        r"|paste|c1[-_]safety|c2|strict[-_]gate|header[-_]dod)"
+        r"|audit[-_](?:every[-_]days|every[-_]commits|ignore|duplicate[-_]ignore|start[-_]read|budget[-_][a-z_]+)"
+        r"|instructions[-_]tone)")
 LOOKS_LIKE_SETTING = re.compile(r"(?i)^" + _KEY + r"(?:\s*[:=]|\s+\S)")
 # A docs/DECISIONS.md row "names .check" with the file name itself, not .check.lock or .check.state.json.
 NAMES_CHECK = re.compile(r"(?<![\w.])\.check(?!\.(?:lock|state)|\w)")
@@ -236,10 +238,25 @@ def nipr_safe(root, ref=None):
     return feature_on(root, "nipr-safe", ref)
 
 
+def instructions_tone(root, ref=None):
+    """Return the `instructions-tone:` setting of `.check`: "ste" (default) or "office".
+
+    Args:
+        root: the repository folder that holds `.check`.
+        ref: optional git ref to read `.check` from.
+    Returns:
+        "ste" or "office".
+    Raises:
+        ValueError: for an unknown value or duplicate line.
+    """
+    got = collect(pairs(read(root, CHECK, ref)), "instructions-", ["instructions-tone"], [])
+    return choice("instructions-tone", got.get("instructions-tone", "ste"), ("ste", "office"))
+
+
 def code_settings(found):
     """The code standard settings from setting pairs: {"caps": {...}, "include": [...], "exclude": [...],
     "generated": [...], "paste": [...], "c1_safety": False|True|"strict", "c2": "lean"|"full",
-    "strict_gate": False|True}. An opt-in cap
+    "strict_gate": False|True, "header_dod": False|True}. An opt-in cap
     (OPT_IN_CAPS) is in
     "caps" only when its line is there. Lists are sorted, so two equal settings compare equal. ValueError for a line
     that is not valid.
@@ -249,7 +266,8 @@ def code_settings(found):
         The settings dict.
     """
     caps = tuple(CODE_DEFAULTS["caps"]) + OPT_IN_CAPS
-    got = collect(found, "code-", ["code-" + dash(c) for c in caps] + ["code-c1-safety", "code-c2", "code-strict-gate"],
+    got = collect(found, "code-", ["code-" + dash(c) for c in caps] + ["code-c1-safety", "code-c2", "code-strict-gate",
+                                                                       "code-header-dod"],
                   ["code-" + n for n in CODE_LISTS])
     cfg = json.loads(json.dumps(CODE_DEFAULTS))
     for cap in caps:
@@ -262,6 +280,7 @@ def code_settings(found):
     cfg["c1_safety"] = STRICT if safety == STRICT else safety == "on"
     cfg["c2"] = choice("code-c2", got.get("code-c2", "lean"), ("full", "lean"))
     cfg["strict_gate"] = choice("code-strict-gate", got.get("code-strict-gate", "off"), ("on", "off")) == "on"
+    cfg["header_dod"] = choice("code-header-dod", got.get("code-header-dod", "off"), ("on", "off")) == "on"
     return cfg
 
 

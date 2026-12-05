@@ -80,8 +80,24 @@ def _highest_note_level(root, base, deleted):
     return best
 
 
+def _is_v1_reset(old_v, new_v):
+    """True only for the one-time approved kit-v1.0.0 version series reset (26.0.0 -> 1.0.0)."""
+    return old_v == (26, 0, 0) and new_v == (1, 0, 0)
+
+
 def _bump_ok(old_v, new_v, level):
-    """True when new_v is strictly greater than old_v and satisfies the required semver level."""
+    """True when new_v is strictly greater than old_v and satisfies the required semver level.
+
+    Args:
+        old_v: base semver tuple (major, minor, patch).
+        new_v: new semver tuple (major, minor, patch).
+        level: required bump level ("MAJOR", "MINOR", or "PATCH").
+
+    Returns:
+        True when the version change is allowed, else False.
+    """
+    if _is_v1_reset(old_v, new_v):
+        return True
     if new_v <= old_v:
         return False
     if level == "MAJOR":
@@ -106,8 +122,12 @@ def _check_release(root, base, changed, touched):
     deleted = [r for r, s in changed.items() if s == "D" and is_note(r)]
     left = sorted(str(p.relative_to(root).as_posix()) for p in (root / NOTES).glob("*.md")
                   if is_note(p.relative_to(root).as_posix()))
+    new_text = (root / "KIT_VERSION").read_text(encoding="utf-8").strip() if (root / "KIT_VERSION").is_file() else ""
+    old_text = git(root, "show", f"{base}:KIT_VERSION")
+    old_v, new_v = _semver(old_text), _semver(new_text)
+    v1_reset = bool(old_v and new_v and _is_v1_reset(old_v, new_v))
     out = []
-    if not deleted:
+    if not deleted and not v1_reset:
         out.append(f"{', '.join(touched)} changed, but no note in {NOTES}/ is deleted: only a release changes them; add a note "
                    f"in {NOTES}/ instead (deliver skill \"Change notes\")")
         return out
@@ -116,9 +136,6 @@ def _check_release(root, base, changed, touched):
     missing = [g for g in GUARDED if g not in touched]
     if missing:
         out.append(f"release: {', '.join(missing)} must be updated together with {', '.join(touched)}")
-    new_text = (root / "KIT_VERSION").read_text(encoding="utf-8").strip() if (root / "KIT_VERSION").is_file() else ""
-    old_text = git(root, "show", f"{base}:KIT_VERSION")
-    old_v, new_v = _semver(old_text), _semver(new_text)
     if not old_v or not new_v:
         out.append(f"release: invalid semver in KIT_VERSION (base={old_text!r}, new={new_text!r})")
     else:
@@ -296,6 +313,18 @@ def selftest():
                                            _test_commit(r, write=rel_major, delete=[f"{NOTES}/a.md", f"{NOTES}/b.md"])), 0),
         ("release stale toolchain.json", lambda r: (_two_notes_on_main(r),
                                                     _test_commit(r, write=rel_ok[:2], delete=[f"{NOTES}/a.md", f"{NOTES}/b.md"])), 1),
+        ("one-time 26.0.0 -> 1.0.0 reset", lambda r: (
+            _test_commit(r, write=[("KIT_VERSION", "26.0.0\n"), ("toolchain.json", '{"kit_version": "26.0.0"}\n')]),
+            git(r, "update-ref", "refs/remotes/origin/main", "HEAD"),
+            _test_commit(r, write=[("KIT_VERSION", "1.0.0\n"), ("docs/CHANGELOG.md", "| 1.0.0 | reset |\n"),
+                                   ("toolchain.json", '{"kit_version": "1.0.0"}\n')]),
+        ), 0),
+        ("other downgrade 2.0.0 -> 1.0.0 rejected", lambda r: (
+            _test_commit(r, write=[("KIT_VERSION", "2.0.0\n"), ("toolchain.json", '{"kit_version": "2.0.0"}\n')]),
+            git(r, "update-ref", "refs/remotes/origin/main", "HEAD"),
+            _test_commit(r, write=[("KIT_VERSION", "1.0.0\n"), ("docs/CHANGELOG.md", "| 1.0.0 | bad |\n"),
+                                   ("toolchain.json", '{"kit_version": "1.0.0"}\n')]),
+        ), 1),
         ("no notes folder", _no_notes_folder, None),
         ("no merge base", lambda r: git(r, "update-ref", "-d", "refs/remotes/origin/main"), 1),
     ]

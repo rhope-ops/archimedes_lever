@@ -65,7 +65,7 @@ Take the highest lane that any file or effect of the pull request falls in.
 | Full | `scripts/check.sh` | Everything: all self-tests and `scripts/check.local.sh` with no argument | The pull-request Action; before a merge (step 4) where the Action did not run |
 
 - Steps of a lane run in parallel. Each run ends with a `TIME` line and a line that compares the times with their baselines. A `WARN  slower than the baseline` line (full tier) starts "A slow run" in the `audit` skill; it does not fail the lane.
-- A passing step can print `WARN` lines (rule lint). When rule lines changed, the full lane fails until the conflict check of `.claude/skills/rule-change/SKILL.md` has a record.
+- A passing step can print `WARN` lines (lint warnings).
 - `scripts/check.local.sh` gets `--fast` as its first argument in the fast lane. A fast project lane still checks each changed file in full and that generated files are not stale.
 - A lane that passed on a clean tree leaves a stamp in `.git/`; the hook skips a repeat run on the same commit. The stamp is written by the lane only.
 - The fast lane can miss a defect in a file that did not change, so the full lane is the gate for a merge.

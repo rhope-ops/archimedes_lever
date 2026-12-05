@@ -1,5 +1,0 @@
-MINOR
-Token log: a push to the private log repo now runs from the hook's own folder (home()/no-repo), so a red check lane in the session repo (a shallow cloud clone always runs it) no longer holds the log back. The hook applies the session repo's guards itself: noreply author and committer e-mails and, in a repo with `.check`, the content check with `--require-denylist` on every pushed file.
-New Antigravity rule `.agents/rules/token-log.md` (synced): at the end of each turn, Antigravity logs the turn with `token_log.py --push-turn` and the exact model id (estimates: characters ÷ 4). Untested in Antigravity.
-Antigravity rule, second change: `<input characters>` now counts the full context of each model call (system prompt, rules, conversation, files and tool output), not only the person's message, and the rule names where to find the exact model id before it falls back to `gemini-unknown`. The first rows logged only the prompt text (for example 112 input tokens for a whole turn).
-A project must do nothing: the installed hook updates itself from the next release tag, and the next kit sync copies the rule.

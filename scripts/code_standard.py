@@ -97,7 +97,8 @@ MIN_HEADER_CHARS = 60      # a header shorter than this does not say what the fi
 SAFETY_LABELS = ('Network:', 'Writes:', 'Credentials:')   # C1 safety: what a reviewer must find before a run
 # The opt-in rules: the debt kind of each and its level in a config (0 = off). Only these can be adopted later.
 OPT_IN = {'docs': lambda c: int(c.get('c2') == 'full'),
-          'safety': lambda c: 2 if c.get('c1_safety') == settings.STRICT else int(bool(c.get('c1_safety')))}
+          'safety': lambda c: 2 if c.get('c1_safety') == settings.STRICT else int(bool(c.get('c1_safety'))),
+          'header_dod': lambda c: int(bool(c.get('header_dod')))}
 # C1: the defect a check stops, 3+ words, no placeholder
 PREVENTS = re.compile(r'^[ \t]*Prevents:[ \t]*(?!(?:unclear|unknown|tbd|todo|none|n/?a|see|tba)\b|\?)\S+(?:[ \t]+\S+){2}', re.M | re.I)
 ENTRY_FILES = ('scripts/check.sh', '.claude/settings.json')   # plus scripts/git-hooks/* and .github/workflows/*: what runs a check
@@ -118,7 +119,15 @@ RULE = {'header': ('C1 no header comment', None), 'comment': ('C2 function witho
         'generated': ('C6 generated file without a GENERATED banner', None),
         'parse': ('C10 PowerShell or Python file that does not parse', None),
         'safety': ('C1 safety: header without the Network:, Writes: and Credentials: lines', None),
+        'header_dod': ('C1 DoD header: missing T3 UNCLASSIFIED / 17 U.S.C. 105 / metadata lines', None),
         'docs': ('C2 full: function without full docs (--report names the missing parts)', None)}
+
+DOD_HEADER_NOTICES = (
+    'UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.',
+    'Use of this script implies it is within the scope of your official duties.',
+    'License: U.S. Government work (17 U.S.C. 105). See LICENSE.',
+)
+DOD_HEADER_LABELS = ('File:', 'Purpose:', 'Version:', 'Inputs:', 'Outputs:', 'Run:', 'Network:', 'Writes:', 'Credentials:')
 
 # Strict-gate constants (formerly code_standard_strict.py): active when `code-strict-gate: on` and no project gate exists.
 NOT_OWNER = ('scripts/', '.py', 'agent', 'delegation')
@@ -660,6 +669,21 @@ def safety_ok(head):
     return all(any(re.match(r'^[\s#/*]*' + re.escape(x) + r'\s*\S', line) for line in lines) for x in SAFETY_LABELS)
 
 
+def header_dod_ok(head):
+    """C1 DoD header (T3): exact UNCLASSIFIED / duty / 17 U.S.C. 105 notices and all 9 metadata labels with values.
+
+    Args:
+        head: the header text, one header line per text line.
+
+    Returns:
+        True when all 3 T3 notice lines and all 9 metadata labels (each with a value) are present.
+    """
+    lines = head.split('\n')
+    notices_ok = all(notice in head for notice in DOD_HEADER_NOTICES)
+    labels_ok = all(any(re.match(r'^[\s#/*]*' + re.escape(lbl) + r'\s*\S', line) for line in lines) for lbl in DOD_HEADER_LABELS)
+    return notices_ok and labels_ok
+
+
 def longest_line(lines, skip):
     """Return the length in characters of the longest line outside the generated blocks (non-Python files).
 
@@ -1043,6 +1067,8 @@ def file_rules(v, p, lines, head, config, skip):
         v['header'][p] = 1
     if config.get('c1_safety') and not all(x in head for x in SAFETY_LABELS):
         v['safety'][p] = 1
+    if config.get('header_dod') and lang_of(p) == 'powershell' and not header_dod_ok(head):
+        v['header_dod'][p] = 1
     if GATE:
         GATE.file_rules(v, p, lines, head, config, skip)
 
