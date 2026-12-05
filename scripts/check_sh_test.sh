@@ -312,7 +312,6 @@ group_shard() {
   ok "a shard names its shard in the TIME line" "$(CHECK_SHARD=2/3 c | grep -c '^TIME  full lane shard 2/3 ')" 1
   rm -f "$t/r/.git/check-pass"; CHECK_SHARD=1/3 c >/dev/null
   ok "a shard writes no stamp" "$( [ -f "$t/r/.git/check-pass" ] && echo stamp || echo none)" none
-  ok "a shard compares no lane total" "$(grep -c '^check=' "$t/r/.git/compare-args")" 0
   CHECK_SHARD=4/3 c >/dev/null 2>&1; ok "CHECK_SHARD out of range exits 2" "$?" 2
   CHECK_SHARD=x c >/dev/null 2>&1; ok "a bad CHECK_SHARD exits 2" "$?" 2
   CHECK_SHARD=1/3 c --record >/dev/null 2>&1; ok "--record with CHECK_SHARD exits 2" "$?" 2

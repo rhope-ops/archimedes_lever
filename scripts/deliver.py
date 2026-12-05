@@ -199,11 +199,13 @@ def check_fallback(runner, out, number):
     if diff:
         out("REFUSED: .check or scripts/check.sh differ from origin/main; they must match for the fallback")
         return 1
-    # Run the full lane locally.
-    import subprocess as _sp
-    proc = _sp.run(["bash", "scripts/check.sh"], capture_output=True, text=True)
-    check_out = (proc.stdout + proc.stderr).strip()
-    state = "success" if proc.returncode == 0 else "failure"
+    # Run the full lane locally through runner so self-tests never spawn recursive check.sh runs.
+    try:
+        check_out = runner(["bash", "scripts/check.sh"]).strip()
+        state = "success"
+    except (RuntimeError, subprocess.CalledProcessError) as err:
+        check_out = str(err).strip()
+        state = "failure"
     out(f"local check.sh: {state}")
     summary_lines = [line for line in check_out.splitlines() if line.startswith(("PASS", "FAIL", "SKIP", "TIME", "CHECK"))]
     summary = "\n".join(summary_lines[-20:]) if summary_lines else check_out[-500:]

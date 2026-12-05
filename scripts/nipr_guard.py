@@ -870,23 +870,13 @@ def _review_test_cases() -> list[tuple[str, str, str, str]]:
     ]
 
 
-def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
-    """Build the NIPR-AMSI test cases covering all scanned sources (engine/, paste/, app/, and tests/ exempt).
+def _amsi_zero_exempt_cases() -> list[tuple[str, str, str, str]]:
+    """Build zero-exemption NIPR-AMSI test cases (runspaces, here-strings, split-base64, Assembly::Load, Bypass, pastes).
 
     Returns:
         List of (label, relative_path, content, expected_code) tuples.
     """
-    cnw, cmd, hidden = "Create" + "NoWindow", "-Com" + "mand", "-WindowStyle " + "Hidden"
-    np_flag = "[Reflection.BindingFlags]'Non" + "Public,Instance'"
-    at, md, td = "Add-" + "Type", "-Member" + "Definition", "-Type" + "Definition"
-    dll = "[Dll" + "Import(\"user32.dll\")]"
-    b64 = "[System.Convert]::FromBase64" + "String($s)"
-    dpi = (f"{at} -Namespace Anax -Name Dpi {md} "
-           "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'")
-    other = f"{at} -Namespace Foo -Name Bar {md} '{dll} public static extern int F();'"
-    # anax-ui markers are now plain comments; no exemption
-    block = "# >>> anax-ui\n{}\n# <<< anax-ui"
-    app, gov = "src/app/WebBridge.ps1", "scripts/gov/App.ps1"
+    app = "src/app/WebBridge.ps1"
     rogue1 = "RunspaceFactory]::CreateRunspace()"
     rogue2 = "$ps = [powershell]::Create()"
     anax_helper = (
@@ -906,6 +896,42 @@ def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
     bypass_split = "$ep = 'By" + "' + 'pass'"
     hidden_txt_line = "Start-Process powershell -WindowStyle " + "Hidden -File x.ps1"
     return [
+        ("AMSI catches RunspaceFactory in app source", app, rogue1, "NIPR-AMSI"),
+        ("AMSI catches [powershell]::Create in app source", app, rogue2, "NIPR-AMSI"),
+        ("AMSI catches RunspaceFactory in engine/ (no longer exempt)", "engine/run.ps1", rogue1, "NIPR-AMSI"),
+        ("AMSI allows runspace in Invoke-AnaxRunspace helper file", "engine/ps/runspace.ps1", anax_helper, ""),
+        ("AMSI catches PowerShell code in here-string", app, here_code, "NIPR-AMSI"),
+        ("AMSI allows prose here-string", app, here_prose, ""),
+        ("AMSI catches concatenated base64 in FromBase64String", app, split_b64, "NIPR-AMSI"),
+        ("AMSI catches -join base64 in FromBase64String", app, split_b64_join, "NIPR-AMSI"),
+        ("AMSI allows variable-arg FromBase64String", app, normal_b64, ""),
+        ("AMSI catches Assembly::Load in app source", app, asm_load, "NIPR-AMSI"),
+        ("AMSI catches Assembly::LoadFrom in engine/", "engine/run.ps1", asm_load2, "NIPR-AMSI"),
+        ("AMSI catches literal 'Bypass' string", app, bypass_lit, "NIPR-AMSI"),
+        ("AMSI catches split 'By'+'pass' string", app, bypass_split, "NIPR-AMSI"),
+        ("AMSI catches -WindowStyle Hidden in txt paste", "paste/bundle.txt", hidden_txt_line, "NIPR-AMSI"),
+        ("AMSI catches -WindowStyle Hidden in txt even with reviewer comment",
+         "paste/bundle.txt", "# SECURITY-REVIEWER: hides the console\n" + hidden_txt_line, "NIPR-AMSI"),
+    ]
+
+
+def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build the NIPR-AMSI test cases covering all scanned sources (engine/, paste/, app/, and tests/ exempt).
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    cnw, cmd, hidden = "Create" + "NoWindow", "-Com" + "mand", "-WindowStyle " + "Hidden"
+    np_flag = "[Reflection.BindingFlags]'Non" + "Public,Instance'"
+    at, md, td = "Add-" + "Type", "-Member" + "Definition", "-Type" + "Definition"
+    dll = "[Dll" + "Import(\"user32.dll\")]"
+    b64 = "[System.Convert]::FromBase64" + "String($s)"
+    dpi = (f"{at} -Namespace Anax -Name Dpi {md} "
+           "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'")
+    other = f"{at} -Namespace Foo -Name Bar {md} '{dll} public static extern int F();'"
+    block = "# >>> anax-ui\n{}\n# <<< anax-ui"
+    app, gov = "src/app/WebBridge.ps1", "scripts/gov/App.ps1"
+    return [
         ("AMSI catches CreateNoWindow in app source", app, f"$psi.{cnw} = $true", "NIPR-AMSI"),
         ("AMSI catches CreateNoWindow in gov script", gov, f"$psi.{cnw} = $true", "NIPR-AMSI"),
         ("AMSI catches powershell.exe -Command", app, f"Start-Process powershell.exe {cmd} 'Get-Date'", "NIPR-AMSI"),
@@ -914,8 +940,7 @@ def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
         ("AMSI catches Hidden paired with -Command", app, f"$a = '{hidden} {cmd} x'", "NIPR-AMSI"),
         ("AMSI catches -w Hidden paired with -Command", app, f"$a = '-w Hidden {cmd} x'", "NIPR-AMSI"),
         ("AMSI catches -win Hidden paired with -c", gov, "$a = '-win Hidden -c x'", "NIPR-AMSI"),
-        ("AMSI catches Hidden and -Command on a backtick-continued line", gov,
-         f"$a = '{hidden}' `\n    '{cmd} x'", "NIPR-AMSI"),
+        ("AMSI catches Hidden and -Command on a backtick-continued line", gov, f"$a = '{hidden}' `\n    '{cmd} x'", "NIPR-AMSI"),
         ("AMSI allows Hidden without -Command in app ps1", app,
          "# SECURITY-REVIEWER: hides the console behind the visible GUI host.\n"
          f"Start-Process powershell.exe -ArgumentList '{hidden} -File a.ps1'", ""),
@@ -941,31 +966,7 @@ def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
         ("AMSI catches code after an anax-ui comment block", app, block.format("$x = 1") + f"\n$psi.{cnw} = $true", "NIPR-AMSI"),
         ("AMSI catches code before an anax-ui comment block", app, f"$psi.{cnw} = $true\n" + block.format("$x = 1"), "NIPR-AMSI"),
         ("AMSI does not scan .py files", "scripts/tool.py", f"x = '{cnw}'", ""),
-        # Rogue runspace
-        ("AMSI catches RunspaceFactory in app source", app, rogue1, "NIPR-AMSI"),
-        ("AMSI catches [powershell]::Create in app source", app, rogue2, "NIPR-AMSI"),
-        ("AMSI catches RunspaceFactory in engine/ (no longer exempt)", "engine/run.ps1", rogue1, "NIPR-AMSI"),
-        ("AMSI allows runspace in Invoke-AnaxRunspace helper file", "engine/ps/runspace.ps1", anax_helper, ""),
-        # Here-string with PS code
-        ("AMSI catches PowerShell code in here-string", app, here_code, "NIPR-AMSI"),
-        ("AMSI allows prose here-string", app, here_prose, ""),
-        # Split-base64
-        ("AMSI catches concatenated base64 in FromBase64String", app, split_b64, "NIPR-AMSI"),
-        ("AMSI catches -join base64 in FromBase64String", app, split_b64_join, "NIPR-AMSI"),
-        ("AMSI allows variable-arg FromBase64String", app, normal_b64, ""),
-        # Assembly::Load
-        ("AMSI catches Assembly::Load in app source", app, asm_load, "NIPR-AMSI"),
-        ("AMSI catches Assembly::LoadFrom in engine/", "engine/run.ps1", asm_load2, "NIPR-AMSI"),
-        # Bypass literal
-        ("AMSI catches literal 'Bypass' string", app, bypass_lit, "NIPR-AMSI"),
-        ("AMSI catches split 'By'+'pass' string", app, bypass_split, "NIPR-AMSI"),
-        # -WindowStyle Hidden in txt paste bundles
-        ("AMSI catches -WindowStyle Hidden in txt paste", "paste/bundle.txt", hidden_txt_line, "NIPR-AMSI"),
-        ("AMSI catches -WindowStyle Hidden in txt even with reviewer comment",
-         "paste/bundle.txt",
-         "# SECURITY-REVIEWER: hides the console\n" + hidden_txt_line,
-         "NIPR-AMSI"),
-    ]
+    ] + _amsi_zero_exempt_cases()
 
 
 def _recon_test_cases() -> list[tuple[str, str, str, str]]:

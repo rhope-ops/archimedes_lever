@@ -317,15 +317,6 @@ if not is_kit and (root / "scripts/check_blocks.py").is_file():
         rc = check_blocks.main(["--placeholders"])
     if rc != 0:
         print("warning: template placeholders remain; replace each {{...}} value by hand")
-
-if bc is not None and t0_str.isdigit():
-    elapsed = max(0.0, (time.time_ns() - int(t0_str)) / 1e9)
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-        bc.main_compare(root, [f"checkin={elapsed:.1f}"], False)
-    lines = buf.getvalue().splitlines()
-    if lines:
-        print(lines[-1])
 PYEOF
 py_pid=$!
 

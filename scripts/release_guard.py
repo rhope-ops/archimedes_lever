@@ -86,7 +86,16 @@ def _is_v1_reset(old_v, new_v):
 
 
 def _bump_ok(old_v, new_v, level):
-    """True when new_v is strictly greater than old_v and satisfies the required semver level."""
+    """True when new_v is strictly greater than old_v and satisfies the required semver level.
+
+    Args:
+        old_v: base semver tuple (major, minor, patch).
+        new_v: new semver tuple (major, minor, patch).
+        level: required bump level ("MAJOR", "MINOR", or "PATCH").
+
+    Returns:
+        True when the version change is allowed, else False.
+    """
     if _is_v1_reset(old_v, new_v):
         return True
     if new_v <= old_v:

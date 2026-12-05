@@ -513,6 +513,12 @@ class CheckSettingsTest(unittest.TestCase):
     def test_header_dod_and_instructions_tone(self):
         """`code-header-dod: on|off` and `instructions-tone: office|ste` parse and reject invalid values."""
         def case(root, _git):
+            """Verify code-header-dod and instructions-tone settings in a temporary repo.
+
+            Args:
+                root: temporary git repo path.
+                _git: git runner helper (unused).
+            """
             from check_settings import instructions_tone
             (root / CHECK).write_text("")
             assert code_config(root)["header_dod"] is False
