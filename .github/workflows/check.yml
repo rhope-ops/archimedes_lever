@@ -1,7 +1,7 @@
 name: checks
 # Repo checks and content check run in separate isolated jobs (B2 secret isolation), gated by `checks`.
 # The full lane of scripts/check.sh. Pull requests and manual runs only, never on push (.claude/skills/deliver/SKILL.md: Actions minutes).
-# A private repo skips the pull-request run (Actions minutes; its merge gate is the local full lane, AGENTS.md "Checks"); a manual run still works.
+# Private repos run the pull-request checks too (the Administrator, 2026-12-05). repo-checks is a 3-shard matrix (CHECK_SHARD, scripts/check.sh).
 on:
   pull_request:
   workflow_dispatch:
@@ -15,25 +15,37 @@ concurrency:
 
 jobs:
   repo-checks:
-    name: repo-checks
-    if: github.event_name != 'pull_request' || github.event.repository.private == false
+    name: repo-checks (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install the linters
-        run: pip install -q ruff==0.17.6 shellcheck-py==0.9.0.6 pytest==9.1.1 pytest-xdist==3.8.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.x"
+          cache: pip
+          cache-dependency-path: toolchain.json
+      - name: Install the linters (versions from toolchain.json)
+        run: |
+          specs="$(python3 -I -c 'import json; t = json.load(open("toolchain.json"))["python_tools"]; print(" ".join(f"{k}=={t[k]}" for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist")))')"
+          # shellcheck disable=SC2086  # the specs are split on purpose
+          pip install -q $specs
       - name: Kit package (package mode only; else it prints "not used")
         run: scripts/check.sh --kit-install
       - name: Repo checks (self-tests, project log in the full tier, project tests)
+        env:
+          CHECK_SHARD: ${{ matrix.shard }}/3
         run: scripts/check.sh
 
   content-check:
     name: content-check
-    if: github.event_name != 'pull_request' || github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -72,10 +84,11 @@ jobs:
           fi
 
   checks:
-    # Branch protection requires "checks"; this gate enforces both repo-checks and content-check.
+    # Branch protection requires "checks"; this gate enforces every repo-checks shard and content-check.
+    # needs.repo-checks.result is "success" only when all 3 shards passed (failure, cancelled or skipped otherwise).
     name: checks
     needs: [repo-checks, content-check]
-    if: ${{ always() && !(needs.repo-checks.result == 'skipped' && needs.content-check.result == 'skipped') }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

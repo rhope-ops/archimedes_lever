@@ -18,9 +18,13 @@ on:
 
 jobs:
   repo-checks:
-    name: repo-checks
+    name: repo-checks (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     permissions:
       contents: read
     steps:
@@ -28,13 +32,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install linters
-        run: pip install -q ruff==0.17.6 shellcheck-py==0.9.0.6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.x"
+      # A consumer repo has no toolchain.json (the kit does not sync it), so there is no pip cache key here and the
+      # pins below are the fallback; a repo that has the file gets its versions from it.
+      - name: Install linters (versions from toolchain.json when present)
+        run: |
+          specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; print(" ".join(f"{k}=={t[k]}" for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if k in t))')"
+          # shellcheck disable=SC2086  # the specs are split on purpose
+          pip install -q $specs
       - name: Kit package (cached/package mode)
         run: scripts/check.sh --kit-install
       - name: Repo checks
         env:
           GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
+          CHECK_SHARD: ${{ matrix.shard }}/3
         run: scripts/check.sh
 
   content-check:

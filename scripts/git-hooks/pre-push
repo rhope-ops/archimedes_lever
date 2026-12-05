@@ -61,9 +61,9 @@ is_noreply() {
 # from any ref of REMOTE or from the remote's old tip) both e-mails must be noreply addresses. It prints the short hash
 # and "author" or "committer", and the length of the address, never the address. Returns 1 on a block.
 check_identity() {
-  local remote="${1:-origin}" blocked=0 lref lsha rref rsha h ae ce side addr
+  local remote="${1:-origin}" blocked=0 lsha rref rsha h ae ce side addr
   local refs="--remotes"; git remote get-url "$remote" >/dev/null 2>&1 && refs="--remotes=$remote"
-  while read -r lref lsha rref rsha; do
+  while read -r _ lsha rref rsha; do
     [ -z "${rref:-}" ] && continue
     is_zero "$lsha" && continue
     local not=("$refs")
@@ -94,13 +94,13 @@ log_only() {  # log_only: reads the same lines; true when every pushed ref is th
              # diff-tree: no porcelain config such as log.diffMerges or diff.ignoreSubmodules), no replace refs, no
              # commit-graph; grafts, a shallow file, an object that is not a commit, or one git cannot list, fail closed. A TOKEN_LOG_BRANCH override runs the
              # normal checks.
-  local n=0 lref lsha rref rsha range list c ps p out e
+  local n=0 lsha rref rsha range list c ps p out e
   # grafts (GIT_GRAFT_FILE, info/grafts) can fake parents and a shallow file (GIT_SHALLOW_FILE, shallow) can hide
   # them: fail closed; the commit-graph file is not read either
   [ -z "${GIT_GRAFT_FILE:-}${GIT_SHALLOW_FILE:-}" ] && [ ! -e "$(git rev-parse --git-path info/grafts)" ] \
     && [ ! -e "$(git rev-parse --git-path shallow)" ] || return 1
   e=$(git hash-object -t tree /dev/null) || return 1
-  while read -r lref lsha rref rsha; do
+  while read -r _ lsha rref rsha; do
     [ -z "${rref:-}" ] && continue
     [ "$rref" = refs/heads/claude/token-usage ] || return 1
     n=1; is_zero "$lsha" && continue
@@ -223,7 +223,7 @@ refs/heads/y $c refs/heads/y $zero"
   logs "a shallow file: not"               no  "refs/heads/x $l refs/heads/claude/token-usage $a"
   rm -f "$(git rev-parse --git-path shallow)"
   # a commit-graph file present does not change the result (a forged parent in it needs a binary edit: not tested)
-  git checkout -q -b cg "$l"; echo y > code.py; git add code.py; cm cx; cx=$(git rev-parse HEAD)
+  git checkout -q -b cg "$l"; echo y > code.py; git add code.py; cm cx
   git rm -q code.py; echo q > sessions/q.csv; git add sessions/q.csv; cm cq; cq=$(git rev-parse HEAD)
   git -c core.commitGraph=true commit-graph write --reachable 2>/dev/null
   logs "with a commit-graph file present, code in the range is still found: not" no \
@@ -235,19 +235,24 @@ refs/heads/y $c refs/heads/y $zero"
   # eq NAME GOT WANT: print ok or FAIL, and remember a failure
   eq() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (got '$2', want '$3')"; fails=1; fi; }
   eq "no origin/HEAD, no config: no extra default branch" "$(default_branches origin)" ""
+  # shellcheck disable=SC2046  # the branch names are split on purpose
   eq "a branch named trunk is fast then" "$(printf '%s\n' "refs/heads/x $c refs/heads/trunk $a" | lane_of $(default_branches origin))" fast
   git update-ref refs/remotes/origin/trunk "$a"; git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
   eq "origin/HEAD names the default branch" "$(default_branches origin)" "trunk"
+  # shellcheck disable=SC2046  # the branch names are split on purpose
   eq "push to that default branch: full lane" "$(printf '%s\n' "refs/heads/x $c refs/heads/trunk $a" | lane_of $(default_branches origin))" full
   git update-ref refs/remotes/team/fork/rel/1.0 "$a"; git symbolic-ref refs/remotes/team/fork/HEAD refs/remotes/team/fork/rel/1.0
   eq "a remote and a branch with a slash" "$(default_branches team/fork)" "rel/1.0"
   git config check.fullLaneBranch release
+  # shellcheck disable=SC2046  # the branch names are split on purpose
   eq "check.fullLaneBranch adds a name" "$(printf '%s\n' "refs/heads/x $c refs/heads/release $a" | lane_of $(default_branches https://example.invalid/r.git))" full
   git config --add check.fullLaneBranch hotfix
   eq "check.fullLaneBranch: every value counts" "$(default_branches https://example.invalid/r.git)" "release hotfix"
+  # shellcheck disable=SC2046  # the branch names are split on purpose
   eq "push to the second value: full lane" "$(printf '%s\n' "refs/heads/x $c refs/heads/hotfix $a" | lane_of $(default_branches https://example.invalid/r.git))" full
   git config --unset-all check.fullLaneBranch; git config init.defaultBranch dev
   eq "init.defaultBranch adds a name" "$(default_branches https://example.invalid/r.git)" "dev"
+  # shellcheck disable=SC2046  # the branch names are split on purpose
   eq "push to init.defaultBranch: full lane" "$(printf '%s\n' "refs/heads/x $c refs/heads/dev $a" | lane_of $(default_branches https://example.invalid/r.git))" full
   git config --unset init.defaultBranch
   # Commit identity: the e-mails are built from parts so no address is written out in this file.
@@ -315,6 +320,7 @@ printf '%s\n' "$input" | log_only && logs=1
 if [ -f "$top/scripts/check.sh" ] && [ "$carries" = 1 ] && [ "$logs" = 0 ]; then
   args=(--cached)
   # shellcheck disable=SC2046  # the names are split on purpose
+  # shellcheck disable=SC2046  # the branch names are split on purpose
   [ "$(printf '%s\n' "$input" | lane_of $(default_branches "${1:-origin}"))" = fast ] && args+=(--fast)
   { [ -f "$top/.check" ] || [ -f "$top/.pii-guard" ]; } && args+=(--no-content)
   cout=$(bash "$top/scripts/check.sh" "${args[@]}" 2>&1); crc=$?

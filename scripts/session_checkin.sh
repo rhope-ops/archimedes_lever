@@ -133,13 +133,30 @@ ag_vm_wait() {
   fi
 }
 
+# psa_ready PWSH: true when the PSScriptAnalyzer module is in a PowerShell module folder: $PSModulePath, the user folder,
+# the all-users folder (AG_PS_MODULES_ALL; default /usr/local/share/powershell/Modules) and the folder of pwsh itself.
+# A look at the folders, not a pwsh start (that takes seconds).
+psa_ready() {
+  local d dirs=()
+  IFS=: read -ra dirs <<<"${PSModulePath:-}"
+  dirs+=("$HOME/.local/share/powershell/Modules" "${AG_PS_MODULES_ALL:-/usr/local/share/powershell/Modules}"
+         "$(dirname "$(readlink -f "$1" 2>/dev/null || printf '%s' "$1")")/Modules")
+  for d in "${dirs[@]}"; do
+    [ -n "$d" ] || continue
+    [ -f "$d/PSScriptAnalyzer/PSScriptAnalyzer.psd1" ] && return 0
+    compgen -G "$d/PSScriptAnalyzer/*/PSScriptAnalyzer.psd1" >/dev/null && return 0
+  done
+  return 1
+}
+
 # ag_vm_line: in an Antigravity VM (/opt/antigravity), check each preinstalled check tool truthfully and print status.
 ag_vm_line() {
   [ -d "${AG_VM_MARKER:-/opt/antigravity}" ] || return 0
-  local check_path="$HOME/go/bin:$HOME/.local/bin:$PATH" missing=() tool
+  local check_path="$HOME/go/bin:$HOME/.local/bin:$PATH" missing=() tool pw
   for tool in pwsh ruff shellcheck bandit gitleaks; do
     PATH="$check_path" command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
   done
+  if ! pw=$(PATH="$check_path" command -v pwsh 2>/dev/null) || ! psa_ready "$pw"; then missing+=("PSScriptAnalyzer"); fi
   if [ "${#missing[@]}" -eq 0 ]; then
     echo "ag-tools:    pwsh, PSScriptAnalyzer, ruff, shellcheck, bandit, gitleaks ready (do not ask to install check tools)"
   else
@@ -211,7 +228,7 @@ if [ "${1:-}" = "--test" ]; then
   rm "$t/k/.check.lock"; eq "KIT: no lock: no line" "$(cd "$t/k" && kit_line)" ""
   # TOKEN LOG: an installed hook whose private log repo cannot be reached, then can; an ALARM line in push.log
   unset TOKEN_LOG TOKEN_LOG_REPO  # the host's settings must not change the cases
-  cd "$t"  # a folder with no kit.config.json: the drift line reads the current folder
+  cd "$t" || exit 1  # a folder with no kit.config.json: the drift line reads the current folder
   mkdir -p "$t/h"; touch "$t/h/token_log.py"; printf '{"token_log_repo": "file://%s/none.git"}' "$t" > "$t/h/kit.config.json"
   eq "TOKEN LOG: private repo not reachable: attach line" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h" | grep -c 'add_repo file://')" "1"
   git init -q --bare "$t/none.git"
@@ -245,11 +262,14 @@ t0=$(date +%s%N 2>/dev/null)  # reset after cold-boot wait so VM setup time does
 top=$(git rev-parse --show-toplevel) && cd "$top" || exit 1  # paths below are repo-relative; a run from a subfolder must still find them
 git_dir=$(git rev-parse --git-dir)
 py_tmp="$git_dir/checkin-py.$$"
-trap 'rm -f "$py_tmp"' EXIT
+trap 'rm -f "$py_tmp" "$git_dir/checkin-token.$$"' EXIT
 
 # Overlap git fetch, consolidated Python checks, and bash hooks/status checks.
 git fetch --quiet origin main >/dev/null 2>&1 &
 fetch_pid=$!
+token_out="$git_dir/checkin-token.$$"
+token_log_line "$HOME/.claude/hooks" >"$token_out" 2>&1 &
+token_pid=$!
 
 origin=$(git remote get-url origin 2>/dev/null || true); origin=${origin%/}; origin=${origin%.git}; origin=${origin##*/}
 is_kit=0; [ "${origin,,}" = "archimedes_lever" ] && is_kit=1
@@ -319,16 +339,18 @@ if (root / "scripts/check_lock.py").is_file() and lock_path.is_file():
     sys.argv = ["check_lock.py", "--status"]
     try:
         check_lock.main()
-    except SystemExit:
-        pass
+    except SystemExit as err:
+        if err.code not in (None, 0):
+            print("warning: %s exited with code %s" % (sys.argv[0], err.code))
 
 if ((root / ".check").is_file() or (root / ".pii-guard").is_file()) and (root / "scripts/check_content.py").is_file():
     import check_content
     sys.argv = ["check_content.py", "--status"]
     try:
         check_content.main()
-    except SystemExit:
-        pass
+    except SystemExit as err:
+        if err.code not in (None, 0):
+            print("warning: %s exited with code %s" % (sys.argv[0], err.code))
 
 if not is_kit and (root / "scripts/check_blocks.py").is_file():
     import check_blocks
@@ -383,7 +405,8 @@ else
   echo "uncommitted: 0"
 fi
 ag_vm_line
-token_log_line "$HOME/.claude/hooks"
+wait "$token_pid" 2>/dev/null || true
+cat "$token_out"
 wait "$py_pid" 2>/dev/null || true
 [ -s "$py_tmp" ] && cat "$py_tmp"
 exit 0
