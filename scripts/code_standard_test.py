@@ -845,6 +845,7 @@ def check_lines(cs, root, g):
         assert now == {'long.sh': 256, 'blk2.py': 256}, \
             'a non-Python file, and a .py with a generated block, fail on hand-written lines: %s' % now
         cs.LINTERS = False
+        cs._NO_RUFF.clear()
         now = cs.measure(config)['violations']['line']
         assert now == {'long.sh': 256, 'blk2.py': 256}, \
             'without ruff a long .py line is not measured here (SKIP, ruff checks it in scripts/check.sh): %s' % now
@@ -854,6 +855,7 @@ def check_lines(cs, root, g):
                 done = subprocess.run(['ruff', 'check', '--isolated', '--select', 'E501', '--line-length', '40', '--no-cache',
                                        '--output-format', 'concise', '--stdin-filename', 'x.py', '-'],
                                       input=text, capture_output=True, text=True, check=False)
+                assert done.returncode in (0, 1), 'ruff error (%d): %s' % (done.returncode, done.stderr)
                 assert (done.returncode == 1) == want, 'ruff E501 at 40 for %r...: over the cap should be %s: %s' % (
                     text[:20], want, done.stdout)
         else:
