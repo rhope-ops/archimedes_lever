@@ -102,6 +102,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".agents/rules/git-and-prs.md",
     ".agents/rules/powershell-dod365.md",
     ".agents/rules/security-and-pii.md",
+    ".agents/rules/token-log.md",
     ".agents/rules/ui-and-html.md",
     ".claude/agents/reviewer.md",
     ".claude/agents/scout.md",
