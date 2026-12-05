@@ -35,3 +35,9 @@ Verified by Claude on kit main (2026-12-05): tag `v1.0.0` exists (`git ls-remote
 4. Ion Constrained pilot, then other apps.
 
 Rollback: each step is a PR; revert the PR. Next kit change after 1.0.0 is MINOR or PATCH; a MAJOR needs the Administrator first.
+
+## Decisions (the Administrator, 2026-12-05 12:10 CT)
+
+- D1 A, D3 A, D5 A (merged RECs).
+- D2 C: one door. Only one reviewed helper in the anax engine creates a runspace; the guard blocks runspaces elsewhere, here-strings with code, base64, and the engine/paste AMSI skip.
+- D4: delete `rule_ablation.py`, `rule-tests.md`, the `rule-change` skill, `check_review_record.py` (+ workflow) and `bloat_check.py` (+ test); keep a ~10-line skill-format check in `check.sh`; keep "Role titles" as one default line.
