@@ -43,7 +43,7 @@ Each rule here comes from a thing that went wrong in a real project. The reason 
 | Check for bloat on a schedule, and measure before you cut | One operation went from 116.6 s to 23.4 s after an audit | The kit's `scripts/bloat_check.py` |
 | Block embedded Base64 binaries and unsafe PowerShell before NIPR runs | A paste bundle with an embedded Base64 zip triggered a Defender block on NIPR | The kit's `scripts/nipr_guard.py` (`DEC-NIPR` invariants) |
 
-Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867) (see [the gap review](docs/reviews/archive-index.md#2026-11-13-agentic-gap-review-md)). The other numbers come from the administrator's own project logs, which are private.
+Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867) (see [the gap review](docs/reviews/archive-index.md#2026-11-13-agentic-gap-review-md)). The other numbers come from the Administrator's own project logs, which are private.
 
 ## Update a fleet repo
 
@@ -95,7 +95,7 @@ A kit file that the Administrator wants different in one project is recorded wit
 
 - A project doesn't update when the kit does: someone runs the sync and merges its pull request. What each kit version changes, and what a MAJOR version asks of a project: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 - The hooks run on your computer or in the agent's container. Server-side protection (a ruleset on main, secret scanning) is a GitHub setting that only you can turn on: [docs/github/](docs/github/README.md).
-- With the guard on, the pull-request check needs the `PII_GUARD_DENYLIST` secret (and `CHECK_TERMS` when you use a list of blocked terms). GitHub doesn't give secrets to pull requests from forks, so a pull request from a fork always fails the check. The administrator checks it by hand, or copies it to a branch in the repo.
+- With the guard on, the pull-request check needs the `PII_GUARD_DENYLIST` secret (and `CHECK_TERMS` when you use a list of blocked terms). GitHub doesn't give secrets to pull requests from forks, so a pull request from a fork always fails the check. The Administrator checks it by hand, or copies it to a branch in the repo.
 - The pull-request check runs the scripts from the pull request itself, so a pull request that edits `scripts/check_content.py` or `scripts/check.sh` can change the result. Review changes to those files by hand.
 - Hooks are seat belts, not locks: Claude Code hooks only apply to Claude Code, and `--no-verify` skips git hooks.
 - The Claude Code sandbox (the network allowlist in .claude/settings.json) needs bubblewrap and socat on Linux. Without them, Claude Code warns you and runs commands outside the sandbox; the deny rules and git hooks still apply. Claude cloud containers don't have them, but they sit behind their own network proxy. macOS needs nothing extra.
