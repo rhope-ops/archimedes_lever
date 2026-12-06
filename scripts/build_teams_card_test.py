@@ -142,6 +142,8 @@ class BuildTeamsCardTest(unittest.TestCase):
         """Prefers <!-- teams:highlights --> and falls back to filtered Summary table rows."""
         self._write("README.md", "# PlainTool\n\n<table><tr><td><b>Scan:</b></td><td>Scans folders fast.</td></tr>"
                     "<tr><td><b>Docs:</b></td><td>See [README.md](https://github.com/org/repo)</td></tr>"
+                    "<tr><td><b>Owner:</b></td><td>Managed by the Administrator.</td></tr>"
+                    "<tr><td><b>Kit:</b></td><td>Kit v1.2.0 baseline note.</td></tr>"
                     "<tr><td><b>Verifiable:</b></td><td>open go.md</td></tr></table>\n\nRun local checks.\n")
         self._write("KIT_VERSION", "1.2.0\n")
         card = build_teams_card.render_teams_card(self.root)
@@ -149,6 +151,8 @@ class BuildTeamsCardTest(unittest.TestCase):
         self.assertNotIn("Verifiable", card)
         self.assertNotIn("github.com", card)
         self.assertNotIn("README.md", card)
+        self.assertNotIn("Administrator", card)
+        self.assertNotIn("Kit v1.2.0", card)
 
         self._write("README.md", "# PlainTool\n\n<!-- teams:pitch -->Finish work in one click.<!-- /teams:pitch -->\n"
                     "<!-- teams:highlights -->\n- **One click:** Runs automatically.\n<!-- /teams:highlights -->\n")

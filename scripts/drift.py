@@ -280,7 +280,7 @@ def print_report(project, rows, not_same):
 
 
 RE_WF_USES = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^'\"\s#]+)")
-RE_VALID_PIN = re.compile(r"^(?:\./.*|.+@(?:[0-9a-f]{40}|(?:kit|engine|schima)-v\d+\.\d+\.\d+))$")
+RE_VALID_PIN = re.compile(r"^(?:\./.*|.+@(?:[0-9a-f]{40}|(?:(?:kit|engine|schima)-)?v\d+\.\d+\.\d+))$")
 LOCK_COLS = ("repo", ".check.lock", "anax.lock", "schima.lock", "workflows", "app-html", "teams-card", "clean")
 
 

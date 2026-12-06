@@ -204,8 +204,8 @@ def _write_meta_and_workflows(dest: pathlib.Path, cfg: dict[str, str]) -> None:
     _write_text(dest / "AGENTS.md", _render_agents(cfg["name"], cfg["repo"], cfg["subtitle"]))
     check_tpl = (KIT_ROOT / "docs/templates/workflows/check.yml").read_text(encoding="utf-8")
     ps51_tpl = (KIT_ROOT / "docs/templates/workflows/ps51.yml").read_text(encoding="utf-8")
-    _write_text(dest / ".github/workflows/check.yml", check_tpl.replace("@kit-v1.2.0", f"@{cfg['kit_tag']}"))
-    _write_text(dest / ".github/workflows/ps51.yml", ps51_tpl.replace("@kit-v1.2.0", f"@{cfg['kit_tag']}"))
+    _write_text(dest / ".github/workflows/check.yml", re.sub(r"@(?:kit-)?v\d+\.\d+\.\d+", f"@{cfg['kit_tag']}", check_tpl))
+    _write_text(dest / ".github/workflows/ps51.yml", re.sub(r"@(?:kit-)?v\d+\.\d+\.\d+", f"@{cfg['kit_tag']}", ps51_tpl))
     lock_doc = _resolve_anax_lock(cfg)
     if lock_doc is not None:
         _write_text(dest / "scripts/anax.lock.json", json.dumps(lock_doc, indent=2) + "\n")
@@ -413,7 +413,7 @@ def _run_self_tests() -> int:
         dest = pathlib.Path(tmpdir) / "starter_demo"
         cfg = {
             "name": "Demo", "camel": "Demo", "slug": "demo", "prefix": "DEMO",
-            "subtitle": "Starter Workspace", "mark": "alpha", "repo": "rhope-ops/demo", "kit_tag": "kit-v1.2.0",
+            "subtitle": "Starter Workspace", "mark": "alpha", "repo": "rhope-ops/demo", "kit_tag": "v1.2.0",
         }
         scaffold_app(cfg, dest)
         _validate_generated_repo(dest)
@@ -441,7 +441,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--subtitle", default="Workspace Console", help="Short subtitle shown in top band")
     parser.add_argument("--mark", default="alpha", help="Brand mark folder under docs/brand/marks/")
     parser.add_argument("--repo", help="GitHub owner/repo (default: rhope-ops/<slug>)")
-    parser.add_argument("--kit-tag", default="kit-v1.2.0", help="Reusable workflow pin tag")
+    parser.add_argument("--kit-tag", default="v1.2.0", help="Reusable workflow pin tag")
     parser.add_argument("--anax-commit", default="", help="Optional pinned rhope-ops/anax commit SHA")
     parser.add_argument("--anax-sha256", default="", help="Optional SHA-256 of locked tools/anax_app.py")
     parser.add_argument("--out", type=pathlib.Path, help="Output directory for generated repository")

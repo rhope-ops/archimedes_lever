@@ -83,6 +83,8 @@ RE_BAD_BUNDLE_TITLE = re.compile(
     r"(?i)(?:\b(?:engine-v\d+|kit-v\d+|shell\s+v\d|rest\s+fix|pre-pilot|platform\s+check|computer\s+check|probe)\b"
     r"|\bauto-open\s+app/|\bround\s+[a-z]?\d+\b)"
 )
+RE_ADMIN_TITLE = re.compile(r"\bthe\s+administrator\b", re.I)
+RE_JS_LINE_COMMENT = re.compile(r"(?m)(^|[ \t;{}()>])//[^\n]*")
 TEAMS_EXT_FORBIDDEN = (
     (re.compile(r"(?:https?://[^\s)>]*)?\b(?:github\.com|raw\.githubusercontent\.com)\b", re.I), "GitHub URL"),
     (re.compile(r"\b(?:go|README)\.md\b", re.I), "internal repository doc reference"),
@@ -95,10 +97,11 @@ TEAMS_EXT_FORBIDDEN = (
         r"(?i:\bpaste/[A-Za-z0-9._-]+\.(?:txt|ps1)\b)"
         r"|(?!(?:Anax/bundles/[A-Z][A-Za-z0-9._-]*\.txt\b))(?i:\bAnax/bundles/[A-Za-z0-9._-]+\.(?:txt|ps1)\b)"
     ), "internal paste path or invalid bundle name"),
-    (re.compile(r"\b(?:engine|kit)-v\d+(?:\.\d+)*\b", re.I), "internal engine/kit version tag"),
+    (re.compile(r"\b(?:engine-v\d+|kit[-\s]+v\d+(?:\.\d+)*)\b", re.I), "internal engine/kit version tag"),
     (re.compile(r"\b(?:test\s+round|round\s+[a-z]?\d+|fake\s+data|synthetic\s+(?:test\s+)?data"
                 r"|pre-pilot|phase\s*0|not\s+tested\s+yet)\b", re.I), "internal test-round or dev jargon"),
     (re.compile(r"\bexternal(?:[- ]end[- ]user)?[- ]safe\b", re.I), "internal meta-label"),
+    (RE_ADMIN_TITLE, 'internal role title ("the Administrator")'),
     (re.compile(r"🔺"), "decorative triangle emoji"),
     (re.compile(
         r"<(?:table|tr|td|th|thead|tbody|tfoot)\b|"
@@ -110,6 +113,8 @@ README_CLUTTER_FORBIDDEN = (
     (re.compile(r"🔺"), "decorative triangle emoji"),
     (re.compile(r"\b(?:pre-pilot|phase\s*0|fake\s+data|not\s+tested\s+yet)\b", re.I), "stale pre-pilot or fake-data chatter"),
     (re.compile(r"(?:focus\s+more\s+on\s+the\s+mission|keep\s+your\s+eyes\s+on)", re.I), "promotional fluff"),
+    (RE_ADMIN_TITLE, 'internal role title ("the Administrator")'),
+    (re.compile(r"\b(?:kit[-\s]+v\d+(?:\.\d+)*|kit\s+kit\b|PRIVACY_GATE|synthetic\s+(?:test\s+)?data)\b", re.I), "internal kit/test jargon"),
 )
 
 ACTION_BAR_CLASSES = frozenset({
@@ -319,8 +324,20 @@ def _scan_script_blocks(rel_path: str, text: str) -> list[str]:
     return findings
 
 
+def _strip_script_line_comments(text: str) -> str:
+    """Strip single-line // JS comments inside script tags without disturbing https:// URLs.
+
+    Args:
+        text: HTML text already stripped of HTML and CSS block comments.
+
+    Returns:
+        Text with single-line // comments removed inside <script> blocks.
+    """
+    return RE_SCRIPT_BLOCK.sub(lambda m: RE_JS_LINE_COMMENT.sub(r"\1", m.group(0)), text)
+
+
 def scan_html(rel_path: str, text: str) -> list[str]:
-    """Audit one HTML app file against UI-1 through UI-14 and return finding strings.
+    """Audit one HTML app file against UI-1 through UI-16 and return finding strings.
 
     Args:
         rel_path: repository-relative POSIX path to the HTML file.
@@ -364,6 +381,8 @@ def scan_html(rel_path: str, text: str) -> list[str]:
         findings.append(f"{rel_path}:1: UI-13 standalone banner must not use reserved --chip yellow")
     if RE_DATA_BTN_STYLE_DRIFT.search(no_comments):
         findings.append(f"{rel_path}:1: UI-14 use canonical data-button-style attribute (not data-btn-style)")
+    if RE_ADMIN_TITLE.search(_strip_script_line_comments(no_comments)):
+        findings.append(f'{rel_path}:1: UI-16 internal role title ("the Administrator") forbidden in external app UI')
     return findings
 
 
@@ -581,7 +600,7 @@ def _scan_external_docs(root: pathlib.Path, has_manifest: bool) -> list[str]:
             if pat.search(card_text):
                 findings.append(f"docs/TEAMS_CARD.md:1: UI-16 Teams card must be written for Teams users; found {desc}")
     readme_path = root / "README.md"
-    if has_manifest and readme_path.is_file():
+    if (has_manifest or card_path.is_file()) and readme_path.is_file():
         readme_text = readme_path.read_text(encoding="utf-8", errors="replace")
         for pat, desc in README_CLUTTER_FORBIDDEN:
             if pat.search(readme_text):
@@ -801,6 +820,35 @@ def _ui16_checks() -> list[tuple[str, bool]]:
     ]
 
 
+def _ui16_admin_jargon_checks(clean: str) -> list[tuple[str, bool]]:
+    """Verify UI-16 rejects internal role titles and kit/test jargon in UI and docs.
+
+    Args:
+        clean: valid Option C baseline HTML string.
+
+    Returns:
+        List of (label, passed) boolean test pairs.
+    """
+    html_bad = scan_html("app/demo.html", clean.replace("</body>", "<p>Ask the Administrator</p></body>"))
+    html_js_ok = scan_html("app/demo.html", clean.replace("</body>", "<script>// note for the Administrator\n</script></body>"))
+    with tempfile.TemporaryDirectory() as tmp:
+        r = pathlib.Path(tmp)
+        (r / "docs").mkdir()
+        (r / "docs/TEAMS_CARD.md").write_text("# Demo\n\nAsk the Administrator about Kit v1.2.0 first.\n", encoding="utf-8")
+        (r / "README.md").write_text("# Demo\n\nAsk the Administrator about Kit kit Kit v1.2.0 PRIVACY_GATE.\n", encoding="utf-8")
+        doc_f, _, _ = scan_repo(r)
+    return [
+        ("UI-16 catches 'the Administrator' in app HTML UI", any("UI-16" in f and "Administrator" in f for f in html_bad)),
+        ("UI-16 ignores JS // comments mentioning 'the Administrator'", html_js_ok == []),
+        ("UI-16 catches 'the Administrator' and Kit v1.2.0 in TEAMS_CARD.md",
+         any("TEAMS_CARD.md" in f and "Administrator" in f for f in doc_f)
+         and any("TEAMS_CARD.md" in f and "version tag" in f for f in doc_f)),
+        ("UI-16 catches 'the Administrator' and kit/privacy jargon in README.md",
+         any("README.md" in f and "Administrator" in f for f in doc_f)
+         and any("README.md" in f and "jargon" in f for f in doc_f)),
+    ]
+
+
 def _ui15_checks(clean: str) -> list[tuple[str, bool]]:
     """Return UI-15 unit tests verifying Proper-Case paths, clean titles, and README/go.md links.
 
@@ -859,7 +907,7 @@ def _ui15_checks(clean: str) -> list[tuple[str, bool]]:
         ("UI-15 catches ./paste lowercase stem, lowercase prod_word, and auto-open app/ in title",
          any("Proper Case" in f for f in meta_findings) and any("lowercase 'ion'" in f for f in meta_findings)
          and any("jargon" in f for f in meta_findings)),
-    ] + _ui16_checks()
+    ] + _ui16_checks() + _ui16_admin_jargon_checks(clean)
 
 
 def _manifest_and_repo_checks(clean: str) -> list[tuple[str, bool]]:
