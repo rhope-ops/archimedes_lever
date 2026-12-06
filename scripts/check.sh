@@ -505,6 +505,19 @@ pkg_mode && run "kit package" kit_package
   && run "readme scripts" python3 scripts/readme_script_check.py
 # Only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), in the kit (docs/changes/ exists).
 [ -f scripts/release_guard.py ] && [ -d docs/changes ] && run "release guard" python3 scripts/release_guard.py
+# Lightweight dual cap on AGENTS.md: max 120 lines and max 1,500 tokens (~bytes/4; warn >1,200).
+[ -f AGENTS.md ] && run "AGENTS.md cap" python3 -c '
+import pathlib, sys
+text = pathlib.Path("AGENTS.md").read_text(encoding="utf-8")
+lines = len(text.splitlines())
+tokens = len(text.encode("utf-8")) // 4
+if lines > 120 or tokens > 1500:
+    print(f"FAIL  AGENTS.md cap: {lines} lines (max 120), ~{tokens} tokens (max 1500)")
+    sys.exit(1)
+if tokens > 1200:
+    print(f"WARN  AGENTS.md ~{tokens} tokens is over warning (1200)")
+print(f"AGENTS.md cap: {lines} lines (max 120), ~{tokens} tokens (max 1500)")
+'
 
 if [ ! -f scripts/log_check.py ]; then
   :  # starter tier: no project log
