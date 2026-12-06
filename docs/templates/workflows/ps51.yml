@@ -4,7 +4,7 @@ permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   run-ps51:
-    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@kit-v1.2.0
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v1.2.0
   ps51:
     needs: run-ps51
     if: ${{ always() && needs.run-ps51.result != 'skipped' }}

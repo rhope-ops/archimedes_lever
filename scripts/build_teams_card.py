@@ -66,6 +66,7 @@ INTERNAL_ROW_NOISE_RE = re.compile(
     r"(?i)(?:github\.com|raw\.githubusercontent\.com|\b(?:go|README)\.md\b|"
     r"docs/(?:SPEC|PRIVACY_GATE|MAINTAINER)|\bpaste/[A-Za-z0-9._-]+\.(?:txt|ps1)\b|"
     r"synthetic\s+(?:test\s+)?data|test\s+round|\bround\s+[a-z]?\d+\b|"
+    r"\bthe\s+administrator\b|\bkit\s+kit\b|"
     r"not\s+tested\s+yet|fake\s+data|pre-pilot|anax\.lock|paste_bundles|"
     r"external(?:[- ]end[- ]user)?[- ]safe|engine-v\d+|kit-v\d+|Phase\s*0|PRIVACY_GATE|🔺)"
 )

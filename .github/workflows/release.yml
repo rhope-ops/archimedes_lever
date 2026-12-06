@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. kit-v1.0.0)"
+        description: "Release tag (e.g. v1.2.0)"
         required: true
         type: string
 
@@ -35,8 +35,8 @@ jobs:
         run: |
           set -euo pipefail
           kit_ver="$(tr -d '[:space:]' < KIT_VERSION)"
-          expected="kit-v${kit_ver}"
-          if [ "$INPUT_TAG" != "$expected" ] && [ "$INPUT_TAG" != "v${kit_ver}" ]; then
+          expected="v${kit_ver}"
+          if [ "$INPUT_TAG" != "$expected" ]; then
             echo "ERROR: tag '$INPUT_TAG' does not match KIT_VERSION '$expected'"
             exit 1
           fi
@@ -48,7 +48,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, pathlib, re
-          ver = re.sub(r"^(?:kit-)?v", "", os.environ["INPUT_TAG"])
+          ver = re.sub(r"^v", "", os.environ["INPUT_TAG"])
           text = pathlib.Path("docs/CHANGELOG.md").read_text(encoding="utf-8")
           m = re.search(rf"^\|\s*{re.escape(ver)}\s*\|.*\|\s*$", text, re.M)
           if not m:
@@ -56,7 +56,7 @@ jobs:
           cells = [c.strip() for c in re.split(r"(?<!\\)\|", m.group(0).strip().strip("|"))]
           if len(cells) < 3:
               raise SystemExit(f"CHANGELOG.md row for {ver} malformed")
-          notes = f"## Kit v{ver}\n\n{cells[1]}\n\n### Upgrade\n\n{cells[2]}\n"
+          notes = f"## v{ver}\n\n{cells[1]}\n\n### Upgrade\n\n{cells[2]}\n"
           pathlib.Path("release_notes.md").write_text(notes, encoding="utf-8")
           PY
       - name: Create GitHub Release and tag
@@ -66,6 +66,6 @@ jobs:
         run: |
           gh release create "$INPUT_TAG" \
             --target "$GITHUB_SHA" \
-            --title "Kit $INPUT_TAG" \
+            --title "$INPUT_TAG" \
             --notes-file release_notes.md \
             --latest

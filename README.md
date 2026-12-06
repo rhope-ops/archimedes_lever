@@ -2,9 +2,9 @@
 
 ![archimedes_lever: Central project management to help you leverage agentic workflows.](docs/assets/social-preview.png)
 
-The Administrator's command repo for the rhope-ops fleet. It holds the shared rules, guards, checks and skills that each fleet repo takes by a kit sync.
+Maintainer command repo for the rhope-ops fleet. It holds the shared rules, guards, checks and skills that each fleet repo takes by a kit sync.
 
-This is not a starter kit or a template. It is built for one person's own repos and their setup (Claude Code cloud sessions and a private central log). You can read it and copy ideas under the MIT license, but nothing here is made for, or supported in, another person's project. Issues and pull requests from outside the fleet are not reviewed.
+This is not a starter kit or a template. It is built for one maintainer's own repos and their setup (Claude Code cloud sessions and a private central log). You can read it and copy ideas under the MIT license, but nothing here is made for, or supported in, another person's project. Issues and pull requests from outside the fleet are not reviewed.
 
 The name comes from Archimedes: "Give me a place to stand, and I will move the world." Here, the place to stand is a set of files that every agent in the fleet reads, so the rules, decisions and history stay put instead of disappearing with each chat.
 
@@ -17,16 +17,16 @@ The name comes from Archimedes: "Give me a place to stand, and I will move the w
 | Checks | `scripts/check.sh` (full lane: self-tests, `code_standard.py`, `ruff`, `shellcheck`, `bandit`, `gitleaks`, guards), `scripts/check.sh --fast` (fast lane), and `scripts/check.sh --kit-install` (cached package mode) |
 | Procedures | the skills in `.claude/skills/` and `scripts/ag_setup.sh` |
 | The sync to the fleet | `scripts/sync_baseline.py`, `scripts/drift.py`, `scripts/check_lock.py`, the fleet list in `kit.config.json` |
-| The Administrator's account preferences | [PREFERENCES.md](PREFERENCES.md) and `docs/account-skills/` |
+| Account preferences | [PREFERENCES.md](PREFERENCES.md) and `docs/account-skills/` |
 | Shared design tokens, App UI Standard and marks | `docs/standards/app-ui-standard.md`, `docs/templates/app-shell/` (`build_app_html.py` Option C HTML shell assembler + `scripts/check_app_ui.py`), `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `workspace-shell.md`, `marks/`, `tiles.json`) |
 | Teams Start Here card | [docs/templates/TEAMS_CARD.md](docs/templates/TEAMS_CARD.md) and `scripts/build_teams_card.py` (`--repo-root`, `--output`, `--check`) to render a Microsoft Teams pinned post or SharePoint Start Here card from any fleet repo's `README.md` and `VERSION` |
 | Records | [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md), `docs/reviews/` |
 
-Every file and what it does: [docs/FILES.md](docs/FILES.md). The steps of the Administrator: [docs/MAINTAINER_RUNBOOK.md](docs/MAINTAINER_RUNBOOK.md).
+Every file and what it does: [docs/FILES.md](docs/FILES.md). Maintainer setup and release steps: [docs/MAINTAINER_RUNBOOK.md](docs/MAINTAINER_RUNBOOK.md).
 
 ## Why the rules exist
 
-Each rule here comes from a thing that went wrong in a real project. The reason for every preference rule is in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists); distilled kit and NIPR/platform lessons are in [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md); the Administrator's decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); active project-log entries live in the private central log `rhope-ops/logs` (historical public entries remain in git history). Each rule now lives either in [PREFERENCES.md](PREFERENCES.md) (the account) or in the kit (the fleet repos).
+Each rule here comes from a thing that went wrong in a real project. The reason for every preference rule is in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists); distilled kit and NIPR/platform lessons are in [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md); recorded project decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); active project-log entries live in the private central log `rhope-ops/logs` (historical public entries remain in git history). Each rule now lives either in [PREFERENCES.md](PREFERENCES.md) (the account) or in the kit (the fleet repos).
 
 | Lesson | What happened | Where the rule lives |
 |---|---|---|
@@ -44,7 +44,7 @@ Each rule here comes from a thing that went wrong in a real project. The reason 
 | Check for bloat on a schedule, and measure before you cut | One operation went from 116.6 s to 23.4 s after an audit | The kit's `scripts/code_standard.py` and `audit` skill |
 | Block embedded Base64 binaries and unsafe PowerShell before NIPR runs | A paste bundle with an embedded Base64 zip triggered a Defender block on NIPR | The kit's `scripts/nipr_guard.py` (`DEC-NIPR` invariants) |
 
-Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867). The other numbers come from the Administrator's own project logs, which are private.
+Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867). The other numbers come from internal project logs, which are private.
 
 ## Update a fleet repo
 
@@ -56,7 +56,7 @@ The sync command takes these options:
 |---|---|
 | `--tier full` | You move a fleet repo from the starter tier to the full tier. It adds the full-tier skills and checks. To make the name guard block, delete the line `denylist: warn` in `.check`. |
 | `--name`, `--repo`, `--purpose` | The project's AGENTS.md has no title line (`--name`), no `- Repo:` line or no `- Purpose:` line. |
-| `--owner NAME` | AGENTS.md has no `- Owner:` line, or you change the role word. For the fleet standard, type `--owner "the Administrator"`. The sync then writes that word in the `- Owner:` line and in the kit text. |
+| `--owner NAME` | AGENTS.md has no `- Owner:` line, or you change the owner role word. The sync then writes that word in the `- Owner:` line and in the kit text. |
 | `--timezone ZONE` | AGENTS.md has no `- Time zone:` line (ZONE is an IANA name). |
 
 1. In an editor, open the file `AGENTS.md` of the project. You see its header lines at the top.
@@ -87,16 +87,16 @@ The sync replaces every kit file, so a project keeps its own code in its own fil
 
 - `scripts/check.local.sh`: the project's own tests (`scripts/check.sh` runs it last).
 - `scripts/check_content_local.py`: its own finders for the content check, for example its own pattern for a kind of finding (the interface: the header of `scripts/check_content_scan.py`).
-- `scripts/check_instructions_local.py`: its own words, lower limits, a parser for another file type or more checks for the steps a person follows (the interface: the header of `scripts/check_instructions.py`).
+- `scripts/check_instructions_local.py`: its own words, limits, a parser for another file type or more checks for the steps a person follows (the interface: the header of `scripts/check_instructions.py`).
 - `scripts/code_standard_gate.py`: its own stricter code-standard rules (the interface: the header of `scripts/code_standard.py`; [docs/code-standard.md](docs/code-standard.md) "A project's own gate").
 
-A kit file that the Administrator wants different in one project is recorded with `python3 scripts/check_lock.py --relock <file>` on the Administrator's request, and each check run lists it. The steps, the approval of changed rule lines and the before and after proof: [.claude/skills/kit-update/SKILL.md](.claude/skills/kit-update/SKILL.md).
+A kit file that the project owner wants different in one project is recorded with `python3 scripts/check_lock.py --relock <file>` on request, and each check run lists it. The steps, the approval of changed rule lines and the before and after proof: [.claude/skills/kit-update/SKILL.md](.claude/skills/kit-update/SKILL.md).
 
 ## Limits
 
 - A project doesn't update when the kit does: someone runs the sync and merges its pull request. What each kit version changes, and what a MAJOR version asks of a project: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 - The hooks run on your computer or in the agent's container. Server-side protection (a ruleset on main, secret scanning) is a GitHub setting that only you can turn on: [docs/github/](docs/github/README.md).
-- With the guard on, the pull-request check needs the `PII_GUARD_DENYLIST` secret (and `CHECK_TERMS` when you use a list of blocked terms). GitHub doesn't give secrets to pull requests from forks, so a pull request from a fork always fails the check. The Administrator checks it by hand, or copies it to a branch in the repo.
+- With the guard on, the pull-request check needs the `PII_GUARD_DENYLIST` secret (and `CHECK_TERMS` when you use a list of blocked terms). GitHub doesn't give secrets to pull requests from forks, so a pull request from a fork always fails the check. Maintainers check it by hand, or copy it to a branch in the repo.
 - The `content-check` CI job runs the guard from the repository's base ref in isolation (`git archive "$BASE_SHA"`), while `repo-checks` runs branch scripts (`scripts/check.sh`). Review pull request edits to CI checks and guard scripts carefully by hand.
 - Hooks are seat belts, not locks: Claude Code hooks only apply to Claude Code, and `--no-verify` skips git hooks.
 - The Claude Code sandbox (the network allowlist in .claude/settings.json) needs bubblewrap and socat on Linux. Without them, Claude Code warns you and runs commands outside the sandbox; the deny rules and git hooks still apply. Claude cloud containers don't have them, but they sit behind their own network proxy. macOS needs nothing extra.

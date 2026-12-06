@@ -45,7 +45,7 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 6. **Round e-mail cleanup.** Trash processed round e-mails and `rhope-ops` notifications after intake; report counts (standing approval, 2026-12-04).
 7. **Save in repo.** Plans in `docs/plans/`, reviews in `docs/reviews/`, handoff in `docs/NEXT_PROMPT.md` (≤40 lines).
 8. **Claim first.** Check open PRs and `claude/*` / `antigravity/*` branches first; skip covered topics.
-9. **Role titles.** Use "the Administrator", never a job title.
+9. **Role titles.** Use "the Administrator" only in internal rules/logs—never in external READMEs, Teams cards, or app UI (say "you", "site owner", or "maintainers").
 10. **App UI & Teams cards.** Follow `docs/standards/app-ui-standard.md` and `.claude/skills/app-ui/SKILL.md`; pass `scripts/check_app_ui.py` and `scripts/build_teams_card.py --check`.
 
 ## Commands
