@@ -42,6 +42,37 @@ jobs:
           specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; print(" ".join(f"{k}=={t[k]}" for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if k in t))')"
           # shellcheck disable=SC2086  # the specs are split on purpose
           pip install -q $specs
+      - name: Install PSScriptAnalyzer 1.23.0 (when repo has PowerShell files)
+        if: matrix.shard == 1
+        run: |
+          if git ls-files '*.ps1' '*.psm1' | grep -q . && command -v pwsh >/dev/null 2>&1; then
+            pwsh -NoProfile -NonInteractive -Command '
+              $ErrorActionPreference = "Stop"
+              $ver = "1.23.0"
+              if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer | Where-Object { $_.Version -eq [version]$ver })) {
+                $dest = Join-Path $HOME ".local/share/powershell/Modules/PSScriptAnalyzer/$ver"
+                New-Item -ItemType Directory -Path $dest -Force | Out-Null
+                $tmpPkg = Join-Path ([IO.Path]::GetTempPath()) "pssa-$ver.nupkg.zip"
+                Invoke-WebRequest -Uri "https://www.powershellgallery.com/api/v2/package/PSScriptAnalyzer/$ver" -OutFile $tmpPkg -UseBasicParsing -ErrorAction Stop
+                $tmpDir = Join-Path ([IO.Path]::GetTempPath()) "pssa-$ver-extract"
+                if (Test-Path -LiteralPath $tmpDir) { Remove-Item -LiteralPath $tmpDir -Recurse -Force }
+                Expand-Archive -LiteralPath $tmpPkg -DestinationPath $tmpDir -Force
+                Get-ChildItem -LiteralPath $tmpDir -Force | Where-Object { $_.Name -notin @("_rels", "package", "[Content_Types].xml", "PSScriptAnalyzer.nuspec") } | Copy-Item -Destination $dest -Recurse -Force
+                Remove-Item -LiteralPath $tmpPkg, $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+              }'
+          fi
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+        if: matrix.shard == 1
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.65.2
+      - name: Install Playwright Chromium (shard 1 when UI gate present)
+        if: matrix.shard == 1
+        run: |
+          if [ -f scripts/check_app_playwright.py ]; then
+            pip install -q playwright==1.65.2
+            python3 -m playwright install chromium
+          fi
       - name: Kit package (cached/package mode)
         run: scripts/check.sh --kit-install
       - name: Repo checks
@@ -49,6 +80,13 @@ jobs:
           GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
           CHECK_SHARD: ${{ matrix.shard }}/3
         run: scripts/check.sh
+      - name: Playwright WebUI matrix & stress gate
+        if: matrix.shard == 1
+        run: |
+          if [ -f scripts/check_app_playwright.py ]; then
+            python3 scripts/check_app_playwright.py --test
+            python3 scripts/check_app_playwright.py
+          fi
 
   content-check:
     name: content-check

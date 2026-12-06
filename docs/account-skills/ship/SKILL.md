@@ -69,7 +69,7 @@ Each step ends in a gate. Do not start the next step until the gate passes. With
 
 **Report when not merged:** `Not merged:` PR link and state (red / pending / waiting for your answer), then `Checks:` with the failing or pending names, then `Next:` one line (what you do on pass, what you need from the Administrator).
 
-**Lane C question** (one message, then stop): the PR link, why it is lane C, the check result, the review result ("none yet" if none ran), and "Merge? yes/no".
+**Lane B question** (one message, then stop): the PR link, why it is lane B, the check result, the review result ("none yet" if none ran), and "Merge? yes/no".
 
 Example (lane A, docs):
 

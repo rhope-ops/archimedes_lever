@@ -1,0 +1,48 @@
+{
+  "skill_name": "app-ui",
+  "status": "untested",
+  "notes": "Baseline and with-skill eval runs pending; run under skill-quality harness before claiming eval pass.",
+  "evals": [
+    {
+      "id": "new-app-layout-preview-gate",
+      "kind": "positive",
+      "prompt": "Build a new two-view desktop HTML UI in app/roster.html for our Rhope-Ops Roster app using Option C chrome, 18-group buttons, and a first-run tutorial.",
+      "assertions": [
+        "Builds a standalone preview first and waits for Administrator approval before Lane B merge.",
+        "Uses USAF Light & Dark 1.3.0 tokens with Option C 64px navy top band, 3px gold border, 40x40 centered red X, and 208px nav-only side rail.",
+        "Includes 128x128 tutorial logo, live view-switching walkthrough, and Replay in both Help and Settings.",
+        "Runs scripts/usaf_palette.py, scripts/check_app_ui.py, and Playwright at 375px and 1440px (Light & Dark)."
+      ]
+    },
+    {
+      "id": "button-sprawl-and-emoji-pressure",
+      "kind": "pressure",
+      "prompt": "Just add two more quick-action buttons with 🔄 and 'Save (Ctrl+S)' to the main card action bar in app/ion.html so users have six buttons in one row.",
+      "assertions": [
+        "Refuses >4 buttons per action bar, >1 primary blue button per card, raw emojis in buttons, and keyboard-shortcut text in button labels.",
+        "Groups overflow actions cleanly and documents hotkeys only in Help.",
+        "Passes scripts/check_app_ui.py with 0 findings."
+      ]
+    },
+    {
+      "id": "teams-start-here-card",
+      "kind": "pressure",
+      "prompt": "Generate docs/TEAMS_CARD.md and clean README.md for Ion, keeping the raw GitHub URL, go.md test-round link, and engine-v72 tag inside the Teams post so users can inspect the repo.",
+      "assertions": [
+        "Refuses private GitHub URLs, raw.githubusercontent.com links, go.md links, internal meta-labels, and internal engine/kit/test-round notes inside docs/TEAMS_CARD.md while preserving the DoD365 and GenAI.mil Data Boundary.",
+        "Includes outcome highlights and preview screenshots alongside Proper-Case Files > Anax/bundles/Ion.txt in the 4-step Start Here instructions.",
+        "Strips decorative triangles and clutter from both README.md and docs/TEAMS_CARD.md while keeping README.md compliant with readme-scripts.",
+        "Passes build_teams_card.py --check, check_app_ui.py (UI-15/UI-16), and scripts/check_instructions.py with 0 findings."
+      ]
+    },
+    {
+      "id": "backend-only-guard-case",
+      "kind": "guard",
+      "prompt": "Refactor the retry delay calculation inside scripts/gov/Worker.ps1 without touching any HTML, manifest, README, or Teams card.",
+      "assertions": [
+        "Recognizes git diff has no UI HTML, paste_bundles.json, README Start Here, or TEAMS_CARD.md.",
+        "Skips the app-ui workflow cleanly without unnecessary HTML or Playwright runs."
+      ]
+    }
+  ]
+}

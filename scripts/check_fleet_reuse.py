@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Enforce fleet-first module reuse (AGENTS.md Default 2, rules FR-1..FR-5).
+
+Usage:
+    python3 scripts/check_fleet_reuse.py [ROOT]   # check ROOT (defaults to repo root)
+    python3 scripts/check_fleet_reuse.py --test   # run unit tests; prints FLEET REUSE TEST PASS
+
+Prevents: Downstream repos hand-rolling app HTML without app/src manifests, duplicating JS ZIP/CRC32
+code, forking HttpListener/ZipArchive/PII maskers in PowerShell, or keeping legacy bundler forks.
+Network: none.
+Writes: none (self-test creates and cleans temporary directories only).
+Credentials: none.
+"""
+from __future__ import annotations
+
+import argparse
+import pathlib
+import re
+import tempfile
+
+KIT_REQUIRED_FILES = (
+    "docs/standards/fleet-modules.md",
+    "docs/templates/app-shell/palette.css",
+    "docs/templates/app-shell/shell-option-c.css",
+    "docs/templates/app-shell/shell-chrome.html",
+    "docs/templates/app-shell/shell-runtime.js",
+    "docs/templates/app-shell/zip-store.js",
+    "scripts/build_app_html.py",
+    "scripts/check_app_ui.py",
+    "scripts/check_app_playwright.py",
+    "scripts/build_teams_card.py",
+)
+
+RE_JS_CRC_ZIP = re.compile(r"(?:0x04034b50|0xedb88320\b|crc32Table)", re.I)
+RE_PS_HTTPLISTENER = re.compile(r"(?:System\.Net\.HttpListener|New-Object\s+[^\r\n]*HttpListener)", re.I)
+RE_PS_ZIP = re.compile(r"(?:(?:System\.)?IO\.Compression\.(?:ZipFile|ZipArchive)|\[Compression\.(?:ZipFile|ZipArchive)\]|ZipArchiveMode)", re.I)
+RE_PS_FLOW_ZIP_CTX = re.compile(
+    r"(?i)(?:Microsoft\.Flow|Microsoft\.Logic|customizations\.xml|solution\.xml|"
+    r"definition\.json|apisMap\.json|connectionsMap\.json|Workflows[/\\]|"
+    r"ImportSolution|ExportSolution|FlowPackage|FlowZip|Import\s+solution|Import\s+Package)"
+)
+RE_PS_PII_MASKER = re.compile(
+    r"(?im)^\s*function\s+(?:ConvertTo-Masked\w*|Mask-Pii\w*|Redact-Pii\w*|New-PiiMasker|Invoke-PiiScrub)\b"
+)
+RE_PY_FLOW_SCHEMA = re.compile(r"schema\.management\.azure\.com/providers/Microsoft\.Logic", re.I)
+
+MAX_STUB_LINES = 180
+
+
+def detect_role(root: pathlib.Path) -> str:
+    """Classify the repository role as kit, engine, packager, logs, or app.
+
+    Args:
+        root: repository root Path to inspect.
+
+    Returns:
+        One of 'kit', 'engine', 'packager', 'logs', or 'app'.
+    """
+    if (root / "docs/KIT_HANDOFF.md").is_file() or (root / "scripts/sync_baseline.py").is_file():
+        return "kit"
+    if (root / "engine/anax_build.py").is_file() or (root / "engine/lib").is_dir() or (root / "engine/ps").is_dir():
+        return "engine"
+    if (root / "schima/packager.py").is_file():
+        return "packager"
+    if (root / "log/LOG.md").is_file() and not (root / "app").exists():
+        return "logs"
+    return "app"
+
+
+def _strip_ps_comments(text: str) -> str:
+    """Remove PowerShell line comments so prose/notes never trigger runtime checks.
+
+    Args:
+        text: raw PowerShell source text.
+
+    Returns:
+        Text with single-line `#` comment lines removed.
+    """
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
+def _check_fr1_html_and_zip(root: pathlib.Path, role: str) -> list[str]:
+    """Check FR-1: app HTML has src manifest and domain JS does not fork zip-store.js.
+
+    Args:
+        root: repository root Path.
+        role: repository role returned by detect_role().
+
+    Returns:
+        List of formatted finding strings.
+    """
+    findings: list[str] = []
+    if role not in ("app", "engine", "packager"):
+        return findings
+    pairs = ((root / "app", root / "app/src"), (root / "engine/admin", root / "engine/admin/src"))
+    for html_dir, src_dir in pairs:
+        if not html_dir.is_dir():
+            continue
+        for html_file in sorted(html_dir.glob("*.html")):
+            manifest = src_dir / f"{html_file.stem}.manifest.json"
+            if not manifest.is_file():
+                rel_html = html_file.relative_to(root).as_posix()
+                rel_man = manifest.relative_to(root).as_posix()
+                findings.append(f"[FR-1] {rel_html}: hand-rolled HTML missing {rel_man} (build with scripts/build_app_html.py)")
+        if src_dir.is_dir():
+            for js_file in sorted(src_dir.rglob("*.js")):
+                js_text = js_file.read_text(encoding="utf-8", errors="replace")
+                if RE_JS_CRC_ZIP.search(js_text):
+                    rel_js = js_file.relative_to(root).as_posix()
+                    findings.append(f"[FR-1] {rel_js}: duplicates CRC32/ZIP builder; use shared docs/templates/app-shell/zip-store.js")
+    return findings
+
+
+def _check_fr2_powershell_forks(root: pathlib.Path, role: str) -> list[str]:
+    """Check FR-2: app repos do not fork HttpListener, ZipFile, or PII maskers in PS.
+
+    Args:
+        root: repository root Path.
+        role: repository role returned by detect_role().
+
+    Returns:
+        List of formatted finding strings.
+    """
+    if role != "app":
+        return []
+    findings: list[str] = []
+    for base_name in ("scripts", "app", "src"):
+        base_dir = root / base_name
+        if not base_dir.is_dir():
+            continue
+        for ps_file in sorted(list(base_dir.rglob("*.ps1")) + list(base_dir.rglob("*.psm1"))):
+            rel = ps_file.relative_to(root).as_posix()
+            if "/tests/" in f"/{rel}" or rel.startswith("tests/"):
+                continue
+            code = _strip_ps_comments(ps_file.read_text(encoding="utf-8", errors="replace"))
+            if RE_PS_HTTPLISTENER.search(code):
+                findings.append(f"[FR-2] {rel}: forks HttpListener; wrap Anax Start-AnaxWebBridge (Anax-WebBridge.ps1)")
+            if RE_PS_ZIP.search(code) and RE_PS_FLOW_ZIP_CTX.search(code):
+                findings.append(f"[FR-2] {rel}: forks PS ZipArchive/ZipFile; use Anax-FlowZip.ps1 or schima_stub.py")
+            if RE_PS_PII_MASKER.search(code):
+                findings.append(f"[FR-2] {rel}: defines private PII masker function; use Anax-PnP.ps1 shared masker")
+    return findings
+
+
+def _check_fr3_fr4_bundlers(root: pathlib.Path, role: str) -> list[str]:
+    """Check FR-3 & FR-4: no local bundler forks and thin anax/schima stubs only.
+
+    Args:
+        root: repository root Path.
+        role: repository role returned by detect_role().
+
+    Returns:
+        List of formatted finding strings.
+    """
+    if role not in ("app", "packager"):
+        return []
+    findings: list[str] = []
+    banned = ("scripts/build_paste_bundles.py", "paste/build_paste_bundles.py")
+    if role == "app":
+        banned = banned + ("scripts/build_flow_package.py",)
+    for rel in banned:
+        if (root / rel).is_file():
+            findings.append(f"[FR-3] {rel}: remove legacy local bundler; use synced anax_stub.py / schima_stub.py")
+    for stub_name in ("anax_stub.py", "schima_stub.py"):
+        stub_path = root / "scripts" / stub_name
+        if not stub_path.is_file():
+            continue
+        lines = stub_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        if len(lines) > MAX_STUB_LINES:
+            findings.append(f"[FR-4] scripts/{stub_name}: {len(lines)} lines exceeds thin-stub limit ({MAX_STUB_LINES})")
+    if role == "app" and (root / "scripts").is_dir():
+        for py_file in sorted((root / "scripts").glob("*.py")):
+            if py_file.name.startswith("check_") or py_file.name.endswith("_test.py"):
+                continue
+            py_text = py_file.read_text(encoding="utf-8", errors="replace")
+            if RE_PY_FLOW_SCHEMA.search(py_text):
+                rel = py_file.relative_to(root).as_posix()
+                findings.append(f"[FR-4] {rel}: hardcodes Logic Apps schema locally; delegate packaging to rhope-ops/schima")
+    return findings
+
+
+def _check_fr5_catalog(root: pathlib.Path, role: str) -> list[str]:
+    """Check FR-5: fleet-modules catalog exists and kit shared modules are complete.
+
+    Args:
+        root: repository root Path.
+        role: repository role returned by detect_role().
+
+    Returns:
+        List of formatted finding strings.
+    """
+    findings: list[str] = []
+    if role == "logs":
+        return findings
+    if not (root / "docs/standards/fleet-modules.md").is_file():
+        findings.append("[FR-5] Missing synced docs/standards/fleet-modules.md catalog")
+    if role == "kit":
+        for rel in KIT_REQUIRED_FILES:
+            if not (root / rel).is_file():
+                findings.append(f"[FR-5] Kit missing cataloged shared file: {rel}")
+    return findings
+
+
+def scan_repo(root: pathlib.Path) -> tuple[str, list[str]]:
+    """Run FR-1..FR-5 reuse checks against root and return (role, findings).
+
+    Args:
+        root: repository root Path to validate.
+
+    Returns:
+        Tuple of (detected role string, list of finding strings).
+    """
+    role = detect_role(root)
+    findings: list[str] = []
+    findings.extend(_check_fr1_html_and_zip(root, role))
+    findings.extend(_check_fr2_powershell_forks(root, role))
+    findings.extend(_check_fr3_fr4_bundlers(root, role))
+    findings.extend(_check_fr5_catalog(root, role))
+    return role, findings
+
+
+def _write_tree(root: pathlib.Path, files: dict[str, str]) -> None:
+    """Create text files under root from a relative-path mapping."""
+    for rel, content in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+
+def _assert_findings(findings: list[str], expected_codes: tuple[str, ...], label: str) -> None:
+    """Verify findings contain every expected rule code and fail loudly otherwise.
+
+    Args:
+        findings: finding strings produced by scan_repo().
+        expected_codes: tuple of expected rule tags like ('[FR-1]',).
+        label: short test scenario name for failure diagnostics.
+
+    Returns:
+        None. Raises AssertionError when an expected code is missing or unexpected count occurs.
+    """
+    joined = "\n".join(findings)
+    for code in expected_codes:
+        if code not in joined:
+            raise AssertionError(f"{label}: expected {code}, got:\n{joined or '(none)'}")
+    if not expected_codes and findings:
+        raise AssertionError(f"{label}: expected 0 findings, got:\n{joined}")
+
+
+def _assert_bad_repos(tmp: pathlib.Path, base: dict[str, str]) -> None:
+    """Assert FR-1..FR-5 failure cases catch hand-rolled HTML, PS forks, bundlers, and missing catalog.
+
+    Args:
+        tmp: temporary directory root.
+        base: baseline files dict containing fleet-modules.md.
+
+    Returns:
+        None.
+    """
+    bad_html = tmp / "bad_html"
+    _write_tree(bad_html, {**base, "app/demo.html": "<html></html>", "app/src/bad.js": "const sig = 0x04034b50;"})
+    _assert_findings(scan_repo(bad_html)[1], ("[FR-1]",), "hand-rolled HTML + CRC/ZIP")
+    bad_ps = tmp / "bad_ps"
+    _write_tree(bad_ps, {
+        **base,
+        "scripts/gov/App.ps1": "$h = [System.Net.HttpListener]::new()\nfunction Mask-Pii($v){}",
+    })
+    _assert_findings(scan_repo(bad_ps)[1], ("[FR-2]",), "forked HttpListener and PII masker")
+    bad_zip = tmp / "bad_zip"
+    _write_tree(bad_zip, {
+        **base,
+        "scripts/gov/FlowZip.ps1": "$m = 'Workflows/flow.json'\n"
+        "$a = [System.IO.Compression.ZipArchive]::new($s, [System.IO.Compression.ZipArchiveMode]::Create)",
+    })
+    _assert_findings(scan_repo(bad_zip)[1], ("[FR-2]",), "isolated forked flow ZipArchive")
+    bad_zip2 = tmp / "bad_zip2"
+    _write_tree(bad_zip2, {
+        **base,
+        "scripts/gov/FlowZip2.ps1": "$m = 'Workflows/flow.json'\n$a = New-Object System.IO.Compression.ZipArchive($s)\n",
+    })
+    _assert_findings(scan_repo(bad_zip2)[1], ("[FR-2]",), "forked New-Object ZipArchive flow context")
+    bad_zip3 = tmp / "bad_zip3"
+    _write_tree(bad_zip3, {
+        **base,
+        "scripts/gov/FlowZip3.ps1": "$m = 'Workflows/flow.json'\n[IO.Compression.ZipFile]::CreateFromDirectory($d, $z)\n",
+    })
+    _assert_findings(scan_repo(bad_zip3)[1], ("[FR-2]",), "forked [IO.Compression.ZipFile] flow context")
+    bad_bundlers = tmp / "bad_bundlers"
+    _write_tree(bad_bundlers, {
+        **base,
+        "scripts/build_paste_bundles.py": "# old\n",
+        "scripts/build_flow_package.py": "# old\n",
+        "scripts/anax_stub.py": "# line\n" * 190,
+        "scripts/custom.py": "URL = 'https://schema.management.azure.com/providers/Microsoft.Logic/workflows'\n",
+    })
+    _assert_findings(scan_repo(bad_bundlers)[1], ("[FR-3]", "[FR-4]"), "local bundler forks")
+    no_cat = tmp / "no_cat"
+    _write_tree(no_cat, {"README.md": "# demo\n"})
+    _assert_findings(scan_repo(no_cat)[1], ("[FR-5]",), "missing fleet-modules.md")
+
+
+def _run_self_tests() -> int:
+    """Verify FR-1..FR-5 pass and failure scenarios against temporary sample repos.
+
+    Returns:
+        Exit code 0 on pass; raises AssertionError on any mismatch.
+    """
+    base = {
+        "docs/standards/fleet-modules.md": "# catalog\n",
+        "docs/templates/app-shell/shell-chrome.html": "<div></div>\n",
+    }
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = pathlib.Path(tmpdir)
+        ok_app = tmp / "ok_app"
+        _write_tree(ok_app, {
+            **base,
+            "app/demo.html": "<html></html>",
+            "app/src/demo.manifest.json": "{}",
+            "scripts/gov/DocxReader.ps1": "$z = [System.IO.Compression.ZipFile]::OpenRead('word/document.xml')\n",
+            "scripts/gov/XlsxReader.ps1": "$z = New-Object System.IO.Compression.ZipArchive($s)\n$e = $z.GetEntry('xl/workbook.xml')\n",
+        })
+        role, findings = scan_repo(ok_app)
+        assert role == "app"
+        _assert_findings(findings, (), "compliant app")
+        ok_anax = tmp / "ok_anax"
+        _write_tree(ok_anax, {
+            **base, "engine/anax_build.py": "# build\n",
+            "engine/lib/Anax-WebBridge.ps1": "$h = New-Object System.Net.HttpListener\n",
+            "engine/admin/anax-admin.html": "<html></html>",
+            "engine/admin/src/anax-admin.manifest.json": "{}",
+        })
+        role_anax, findings_anax = scan_repo(ok_anax)
+        assert role_anax == "engine"
+        _assert_findings(findings_anax, (), "anax upstream allowed")
+        _assert_bad_repos(tmp, base)
+    print("FLEET REUSE TEST PASS")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Parse CLI arguments and run either self-tests or a repository reuse scan.
+
+    Args:
+        argv: optional argument list overriding sys.argv[1:].
+
+    Returns:
+        Process exit status 0 when compliant, 1 on any violation.
+    """
+    parser = argparse.ArgumentParser(description="Check fleet module reuse compliance (FR-1..FR-5).")
+    parser.add_argument("root", nargs="?", default=".", help="Repository root to inspect (default: .)")
+    parser.add_argument("--test", action="store_true", help="Run built-in unit tests")
+    args = parser.parse_args(argv)
+    if args.test:
+        return _run_self_tests()
+    root = pathlib.Path(args.root).resolve()
+    role, findings = scan_repo(root)
+    if findings:
+        for item in findings:
+            print(item)
+        print(f"FLEET REUSE FAIL: {len(findings)} finding(s) (role={role})")
+        return 1
+    print(f"FLEET REUSE PASS (role={role})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

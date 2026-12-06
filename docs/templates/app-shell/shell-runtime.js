@@ -1,0 +1,561 @@
+/* Canonical Shared Runtime (window.RhopeShell) for all Rhope-Ops HTML WebUI apps.
+ * Network: localhost loopback only (http://127.0.0.1:<port>/api/* via same-origin fetch when hosted by WebBridge).
+ * Writes: localStorage UI preferences only (theme and buttonStyle).
+ * Credentials: reads ephemeral session X-Anax-Token provided by local WebBridge.
+ */
+(function (global) {
+  'use strict';
+
+  var PREF_KEY = 'rhope_ui_prefs_v1';
+  var cfg = { appName: 'App', slug: 'app', tutorialSteps: [], hooks: {} };
+  var state = {
+    theme: 'system', buttonStyle: 'default', activeView: 'home', tutorialIdx: 0,
+    tutorialDone: false, modalStack: [], lastOpener: null, bridgeToken: '',
+    bridgeAvailable: false, initialized: false, lastConfig: null,
+    toastTimer: 0, popTimer: 0, pingTimer: 0
+  };
+
+  // Shorthand element lookup by DOM id.
+  function el(id) { return document.getElementById(id); }
+
+  // Escape HTML special characters before markup insertion.
+  function esc(val) {
+    return String(val == null ? '' : val)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  // Load app metadata and tutorial steps from inline JSON script tag.
+  function loadManifest() {
+    var tag = el('rhopeManifestData');
+    if (!tag) return;
+    try {
+      var parsed = JSON.parse(tag.textContent || '{}');
+      cfg.appName = parsed.appName || cfg.appName;
+      cfg.slug = parsed.slug || cfg.slug;
+      cfg.tutorialSteps = Array.isArray(parsed.tutorialSteps) ? parsed.tutorialSteps : [];
+    } catch (_) { /* ignore malformed inline JSON fallback */ }
+  }
+
+  // Return localStorage completion key scoped by app slug.
+  function tutKey() { return 'rhope_tut_done_' + cfg.slug + '_v1'; }
+
+  /**
+   * Restore saved theme, button style, and tutorial completion from localStorage.
+   * @returns {void}
+   */
+  function readPrefs() {
+    try {
+      var raw = localStorage.getItem(PREF_KEY);
+      if (raw) {
+        var obj = JSON.parse(raw);
+        if (obj && (obj.theme === 'light' || obj.theme === 'dark' || obj.theme === 'system')) state.theme = obj.theme;
+        if (obj && (obj.buttonStyle === 'default' || obj.buttonStyle === 'icons')) state.buttonStyle = obj.buttonStyle;
+      }
+      state.tutorialDone = localStorage.getItem(tutKey()) === '1';
+    } catch (_) { /* storage blocked fallback */ }
+  }
+
+  // Persist user theme and button style preferences locally and to WebBridge.
+  function writePrefs() {
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify({ theme: state.theme, buttonStyle: state.buttonStyle }));
+    } catch (_) { /* ignore storage failure */ }
+    if (state.bridgeAvailable) apiPost('/api/prefs', { theme: state.theme, buttonStyle: state.buttonStyle }).catch(function () {});
+  }
+
+  /**
+   * Apply selected color theme ('light', 'dark', or 'system') and sync button pressed state.
+   * @param {string} next - Theme choice name.
+   * @returns {void}
+   */
+  function applyTheme(next) {
+    state.theme = (next === 'light' || next === 'dark') ? next : 'system';
+    var root = document.documentElement;
+    if (state.theme === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', state.theme);
+    var segMap = { system: el('btnThemeSystem'), light: el('btnThemeLight'), dark: el('btnThemeDark') };
+    Object.keys(segMap).forEach(function (k) {
+      if (segMap[k]) segMap[k].setAttribute('aria-pressed', String(state.theme === k));
+    });
+    var railBtn = el('btnRailTheme');
+    if (railBtn) {
+      var effectiveDark = state.theme === 'dark' || (state.theme === 'system' && global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches);
+      railBtn.setAttribute('aria-label', effectiveDark ? 'Switch to light theme' : 'Switch to dark theme');
+    }
+  }
+
+  // Switch global button presentation between 'default' and 'icons'.
+  function applyButtonStyle(next) {
+    state.buttonStyle = (next === 'icons') ? 'icons' : 'default';
+    document.documentElement.setAttribute('data-button-style', state.buttonStyle);
+    var dBtn = el('btnStyleDefault');
+    var iBtn = el('btnStyleIcons');
+    if (dBtn) dBtn.setAttribute('aria-pressed', String(state.buttonStyle === 'default'));
+    if (iBtn) iBtn.setAttribute('aria-pressed', String(state.buttonStyle === 'icons'));
+  }
+
+  // Display transient accessible notification banner.
+  function toast(msg) {
+    var box = el('toastEl');
+    if (!box) return;
+    clearTimeout(state.toastTimer);
+    box.textContent = String(msg || '');
+    box.hidden = false;
+    state.toastTimer = setTimeout(function () { box.hidden = true; }, 4000);
+  }
+
+  /**
+   * Show or hide a wrapping inline alert box inside a section or modal.
+   * @param {string} id - Target alert DOM element id.
+   * @param {string} msg - Alert text (empty hides box).
+   * @param {string} kind - Modifier ('error', 'warn', or 'ok').
+   * @returns {void}
+   */
+  function setInlineAlert(id, msg, kind) {
+    var box = el(id);
+    if (!box) return;
+    if (!msg) {
+      box.hidden = true;
+      box.textContent = '';
+      return;
+    }
+    box.className = 'inline-alert inline-alert--' + (kind || 'error');
+    box.textContent = String(msg);
+    box.hidden = false;
+  }
+
+  /**
+   * Anchor and show explanatory popover next to an aria-disabled control.
+   * @param {Element} target - Clicked aria-disabled element.
+   * @param {string} reason - User-facing explanation text.
+   * @returns {void}
+   */
+  function showDisabledPopover(target, reason) {
+    var pop = el('disabledPopover');
+    if (!pop) return;
+    clearTimeout(state.popTimer);
+    pop.textContent = reason || 'This action is locked. Complete setup first.';
+    pop.hidden = false;
+    var rect = target.getBoundingClientRect();
+    var left = Math.max(12, Math.min(rect.left, global.innerWidth - 332));
+    var top = (rect.bottom + 8 + pop.offsetHeight < global.innerHeight) ? rect.bottom + 8 : Math.max(12, rect.top - pop.offsetHeight - 8);
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+    state.popTimer = setTimeout(hideDisabledPopover, 5000);
+  }
+
+  // Dismiss the disabled-control explanation popover.
+  function hideDisabledPopover() {
+    var pop = el('disabledPopover');
+    if (pop) pop.hidden = true;
+    clearTimeout(state.popTimer);
+  }
+
+  /**
+   * Activate a primary workspace view and synchronize navigation rail state.
+   * @param {string} viewId - Target view slug (e.g. 'home', 'settings').
+   * @returns {void}
+   */
+  function switchView(viewId) {
+    state.activeView = viewId;
+    var views = document.querySelectorAll('.view-section');
+    for (var i = 0; i < views.length; i++) {
+      var v = views[i];
+      var match = (v.id === 'view' + viewId.charAt(0).toUpperCase() + viewId.slice(1)) || (v.getAttribute('data-view') === viewId);
+      v.hidden = !match;
+    }
+    var navBtns = document.querySelectorAll('.rail-nav-btn');
+    for (var j = 0; j < navBtns.length; j++) {
+      var nb = navBtns[j];
+      var isCur = nb.getAttribute('data-view') === viewId;
+      nb.classList.toggle('is-active', isCur);
+      if (isCur) nb.setAttribute('aria-current', 'page');
+      else nb.removeAttribute('aria-current');
+    }
+    var setBtn = el('btnRailSettings');
+    if (setBtn) {
+      var inSet = viewId === 'settings';
+      setBtn.classList.toggle('is-active', inSet);
+      setBtn.setAttribute('aria-pressed', String(inSet));
+    }
+    if (typeof cfg.hooks.onViewChange === 'function') cfg.hooks.onViewChange(viewId);
+  }
+
+  // Return ordered focusable visible elements inside a modal dialog.
+  function getFocusable(container) {
+    var list = container.querySelectorAll('a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])');
+    var visible = [];
+    for (var i = 0; i < list.length; i++) {
+      var node = list[i];
+      if (!node.hidden && !node.disabled && node.offsetParent !== null) visible.push(node);
+    }
+    return visible;
+  }
+
+  // Open a modal dialog onto the focus stack and focus its first interactive control.
+  function openModal(modalId, opener) {
+    var modal = el(modalId);
+    if (!modal) return;
+    if (state.modalStack.indexOf(modalId) === -1) state.modalStack.push(modalId);
+    state.lastOpener = opener || document.activeElement;
+    modal.hidden = false;
+    var focusables = getFocusable(modal);
+    if (focusables.length) focusables[0].focus();
+  }
+
+  /**
+   * Close top or specified modal and restore keyboard focus to its opener.
+   * @param {string} [modalId] - Optional modal element id to close.
+   * @returns {void}
+   */
+  function closeModal(modalId) {
+    var id = modalId || state.modalStack[state.modalStack.length - 1];
+    if (!id || id === 'sessionEndedVeil') return;
+    var modal = el(id);
+    if (modal) modal.hidden = true;
+    state.modalStack = state.modalStack.filter(function (x) { return x !== id; });
+    if (state.modalStack.length === 0 && state.lastOpener && typeof state.lastOpener.focus === 'function') {
+      state.lastOpener.focus();
+      state.lastOpener = null;
+    } else if (state.modalStack.length > 0) {
+      var top = el(state.modalStack[state.modalStack.length - 1]);
+      var f = top ? getFocusable(top) : [];
+      if (f.length) f[0].focus();
+    }
+  }
+
+  /**
+   * Trap Tab and Shift+Tab keyboard focus inside the active top modal dialog.
+   * @param {KeyboardEvent} e - Keydown event object.
+   * @returns {void}
+   */
+  function handleFocusTrap(e) {
+    if (!state.modalStack.length) return;
+    var modal = el(state.modalStack[state.modalStack.length - 1]);
+    if (!modal || modal.hidden) return;
+    var focusables = getFocusable(modal);
+    if (!focusables.length) return;
+    var first = focusables[0];
+    var last = focusables[focusables.length - 1];
+    if (e.key === 'Tab') {
+      if (e.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  }
+
+  /**
+   * Render current tutorial walkthrough step, show 128px logo on step 0, and switch underlying view.
+   * @returns {void}
+   */
+  function renderTutorialStep() {
+    var steps = cfg.tutorialSteps.length ? cfg.tutorialSteps : [{
+      view: 'home',
+      heading: 'This is ' + cfg.appName + '. Let\'s get started.',
+      body: 'Use the left navigation rail to move across views, check Settings, and validate packages.',
+      hint: 'Workspace overview is active.'
+    }];
+    if (state.tutorialIdx < 0) state.tutorialIdx = 0;
+    if (state.tutorialIdx >= steps.length) state.tutorialIdx = steps.length - 1;
+    var step = steps[state.tutorialIdx];
+    var hero = el('tutHeroWrap');
+    if (hero) hero.hidden = (state.tutorialIdx !== 0);
+    if (el('tutStepHeading')) el('tutStepHeading').textContent = step.heading || ('Step ' + (state.tutorialIdx + 1));
+    if (el('tutStepBody')) el('tutStepBody').textContent = step.body || '';
+    if (el('tutViewHint')) el('tutViewHint').textContent = step.hint || ('Viewing: ' + (step.view || 'home'));
+    if (el('tutStepCount')) el('tutStepCount').textContent = 'Step ' + (state.tutorialIdx + 1) + ' of ' + steps.length;
+    var backBtn = el('btnTutBack');
+    if (backBtn) backBtn.setAttribute('aria-disabled', state.tutorialIdx === 0 ? 'true' : 'false');
+    if (backBtn && state.tutorialIdx === 0) backBtn.setAttribute('data-disabled-reason', 'You are on Step 1. Click Next to continue the walkthrough.');
+    var lbl = el('btnTutNextLbl');
+    if (lbl) lbl.textContent = (state.tutorialIdx === steps.length - 1) ? 'Finish' : 'Next';
+    if (step.view) switchView(step.view);
+  }
+
+  // Mark tutorial completed in localStorage and close walkthrough modal.
+  function finishTutorial(opener) {
+    state.tutorialDone = true;
+    try { localStorage.setItem(tutKey(), '1'); } catch (_) {}
+    closeModal('tutorialModal');
+    if (typeof cfg.hooks.onTutorialComplete === 'function') cfg.hooks.onTutorialComplete(opener);
+  }
+
+  // Open walkthrough modal starting at step 0.
+  function openTutorial(isReplay, opener) {
+    state.tutorialIdx = 0;
+    renderTutorialStep();
+    openModal('tutorialModal', opener);
+  }
+
+  // Read WebBridge auth token from global var, cookie, or query string.
+  function readToken() {
+    if (global.__RHOPE_TOKEN__) return String(global.__RHOPE_TOKEN__);
+    var m = document.cookie.match(/(?:^|;\s*)anax_token=([^;]+)/);
+    if (m) return decodeURIComponent(m[1]);
+    var q = new URLSearchParams(global.location.search || '');
+    return q.get('t') || '';
+  }
+
+  // Build fetch headers with JSON content type and ephemeral X-Anax-Token.
+  function apiHeaders(extra) {
+    var h = { 'Content-Type': 'application/json' };
+    if (state.bridgeToken) h['X-Anax-Token'] = state.bridgeToken;
+    if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
+    return h;
+  }
+
+  // Send same-origin GET JSON request to WebBridge API endpoint.
+  function apiGet(path) {
+    return fetch(path, { method: 'GET', headers: apiHeaders(), credentials: 'same-origin' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  /**
+   * Send same-origin POST JSON payload to a WebBridge API endpoint.
+   * @param {string} path - Relative API endpoint path starting with '/api/'.
+   * @param {object} payload - Serializable JSON request body.
+   * @returns {Promise} Resolves with parsed JSON response object.
+   */
+  function apiPost(path, payload) {
+    return fetch(path, {
+      method: 'POST', headers: apiHeaders(), credentials: 'same-origin', body: JSON.stringify(payload || {})
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json().catch(function () { return {}; });
+    });
+  }
+
+  /**
+   * Probe local WebBridge /api/health, load shared config/update state, and schedule heartbeat pings.
+   * @returns {void}
+   */
+  function initWebBridge() {
+    state.bridgeToken = readToken();
+    if (!global.location || !/^https?:$/.test(global.location.protocol)) {
+      if (el('standaloneBanner')) el('standaloneBanner').hidden = false;
+      if (el('railStatus')) el('railStatus').textContent = 'Standalone preview';
+      return;
+    }
+    apiGet('/api/health').then(function (h) {
+      state.bridgeAvailable = true;
+      if (el('standaloneBanner')) el('standaloneBanner').hidden = true;
+      if (el('railStatus')) el('railStatus').textContent = h && h.statusText ? h.statusText : 'Bridge connected';
+      apiGet('/api/prefs').then(function (p) {
+        if (!p) return;
+        if (p.theme === 'light' || p.theme === 'dark' || p.theme === 'system') applyTheme(p.theme);
+        if (p.buttonStyle === 'default' || p.buttonStyle === 'icons') applyButtonStyle(p.buttonStyle);
+      }).catch(function () {});
+      apiGet('/api/config').then(function (c) {
+        state.lastConfig = c || {};
+        if (c && c.wingPrefix && el('cfgWingPrefix')) el('cfgWingPrefix').value = c.wingPrefix;
+        if (c && c.siteUrl && el('cfgSiteUrl')) el('cfgSiteUrl').value = c.siteUrl;
+        if (typeof cfg.hooks.onConfig === 'function') cfg.hooks.onConfig(state.lastConfig);
+      }).catch(function () {});
+      apiGet('/api/update-check').then(function (u) {
+        if (u && u.updateAvailable) {
+          if (el('updateBannerText')) el('updateBannerText').textContent = 'Update available (' + (u.latestVersion || 'newer') + '). Select Update to install safely from Teams.';
+          if (el('updateBanner')) el('updateBanner').hidden = false;
+          if (el('topUpdateChip')) el('topUpdateChip').hidden = false;
+        }
+      }).catch(function () {});
+    }).catch(function () {
+      if (el('standaloneBanner')) el('standaloneBanner').hidden = false;
+      if (el('railStatus')) el('railStatus').textContent = 'Bridge unavailable';
+    });
+    state.pingTimer = setInterval(function () { if (state.bridgeAvailable) apiPost('/api/ping', {}).catch(function () {}); }, 30000);
+    global.addEventListener('pagehide', function () {
+      if (state.bridgeAvailable && navigator.sendBeacon) {
+        navigator.sendBeacon('/api/ping', new Blob([JSON.stringify({ bye: true, token: state.bridgeToken })], { type: 'application/json' }));
+      }
+    });
+  }
+
+  // Trigger clean WebBridge shutdown and show session-ended veil.
+  function endSession() {
+    closeModal('endSessionModal');
+    if (state.bridgeAvailable) {
+      apiPost('/api/shutdown', {}).catch(function () {});
+      state.bridgeAvailable = false;
+    }
+    clearInterval(state.pingTimer);
+    openModal('sessionEndedVeil');
+  }
+
+  /**
+   * Register keyboard shortcuts, aria-disabled popover triggers, and focus trap handlers.
+   * @returns {void}
+   */
+  function bindGlobalKeyAndFocusHandlers() {
+    document.addEventListener('click', function (e) {
+      var dis = e.target && e.target.closest ? e.target.closest('[aria-disabled="true"]') : null;
+      if (dis) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        showDisabledPopover(dis, dis.getAttribute('data-disabled-reason'));
+        return;
+      }
+      var pop = el('disabledPopover');
+      if (pop && !pop.hidden && !pop.contains(e.target)) hideDisabledPopover();
+    }, true);
+    document.addEventListener('focusin', function (e) {
+      if (!state.modalStack.length) return;
+      var modal = el(state.modalStack[state.modalStack.length - 1]);
+      if (modal && !modal.hidden && !modal.contains(e.target)) {
+        var f = getFocusable(modal);
+        if (f.length) f[0].focus();
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      handleFocusTrap(e);
+      if (e.key === 'Escape') { hideDisabledPopover(); if (state.modalStack.length) closeModal(); return; }
+      if (state.modalStack.length > 0) return;
+      if (e.key === 'F1') { e.preventDefault(); openModal('helpModal', document.activeElement); return; }
+      if (e.key === 'F5') {
+        e.preventDefault();
+        if (typeof cfg.hooks.onRefresh === 'function') cfg.hooks.onRefresh();
+        else toast('Workspace refreshed.');
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); switchView('settings'); return; }
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+        var srch = document.querySelector('[data-search-input]');
+        if (srch) { e.preventDefault(); srch.focus(); }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(e.key)) {
+        var navs = document.querySelectorAll('.rail-nav-btn');
+        var idx = parseInt(e.key, 10) - 1;
+        if (navs[idx]) { e.preventDefault(); switchView(navs[idx].getAttribute('data-view')); }
+      }
+    });
+  }
+
+  /**
+   * Bind navigation rail, modal action buttons, and tutorial walkthrough controls.
+   * @returns {void}
+   */
+  function bindRailAndModalControls() {
+    var navs = document.querySelectorAll('.rail-nav-btn');
+    for (var i = 0; i < navs.length; i++) {
+      (function (btn) { btn.addEventListener('click', function () { switchView(btn.getAttribute('data-view')); }); })(navs[i]);
+    }
+    if (el('btnRailSettings')) el('btnRailSettings').addEventListener('click', function () { switchView('settings'); });
+    if (el('btnRailHelp')) el('btnRailHelp').addEventListener('click', function (e) { openModal('helpModal', e.currentTarget); });
+    if (el('btnRailTheme')) el('btnRailTheme').addEventListener('click', function () {
+      var darkNow = document.documentElement.getAttribute('data-theme') === 'dark' || (state.theme === 'system' && global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches);
+      applyTheme(darkNow ? 'light' : 'dark');
+      writePrefs();
+    });
+    if (el('btnRailRefresh')) el('btnRailRefresh').addEventListener('click', function () {
+      if (typeof cfg.hooks.onRefresh === 'function') cfg.hooks.onRefresh();
+      else toast('Workspace refreshed.');
+    });
+    if (el('btnBandClose')) el('btnBandClose').addEventListener('click', function (e) { openModal('endSessionModal', e.currentTarget); });
+    if (el('btnEndCancel')) el('btnEndCancel').addEventListener('click', function () { closeModal('endSessionModal'); });
+    if (el('btnEndCancelIcon')) el('btnEndCancelIcon').addEventListener('click', function () { closeModal('endSessionModal'); });
+    if (el('btnEndConfirm')) el('btnEndConfirm').addEventListener('click', endSession);
+    if (el('btnHelpDone')) el('btnHelpDone').addEventListener('click', function () { closeModal('helpModal'); });
+    if (el('btnHelpCloseIcon')) el('btnHelpCloseIcon').addEventListener('click', function () { closeModal('helpModal'); });
+    if (el('btnReplayTutorialSettings')) el('btnReplayTutorialSettings').addEventListener('click', function (e) { openTutorial(true, e.currentTarget); });
+    if (el('btnReplayTutorialHelp')) el('btnReplayTutorialHelp').addEventListener('click', function (e) { closeModal('helpModal'); openTutorial(true, e.currentTarget); });
+    if (el('btnTutBack')) el('btnTutBack').addEventListener('click', function () { state.tutorialIdx--; renderTutorialStep(); });
+    if (el('btnTutSkip')) el('btnTutSkip').addEventListener('click', function () { finishTutorial(); });
+    if (el('btnTutCloseIcon')) el('btnTutCloseIcon').addEventListener('click', function () { finishTutorial(); });
+    if (el('btnTutNext')) el('btnTutNext').addEventListener('click', function () {
+      var maxIdx = Math.max(0, (cfg.tutorialSteps.length || 1) - 1);
+      if (state.tutorialIdx >= maxIdx) finishTutorial();
+      else { state.tutorialIdx++; renderTutorialStep(); }
+    });
+    if (el('btnAttemptWinClose')) el('btnAttemptWinClose').addEventListener('click', function () { global.close(); toast('You can now close this tab.'); });
+  }
+
+  /**
+   * Bind update banner, theme/button-style segmented toggles, and shared settings save controls.
+   * @returns {void}
+   */
+  function bindPreferenceControls() {
+    if (el('btnDismissUpdate')) el('btnDismissUpdate').addEventListener('click', function () { if (el('updateBanner')) el('updateBanner').hidden = true; });
+    if (el('btnApplyUpdate')) el('btnApplyUpdate').addEventListener('click', function () {
+      if (state.bridgeAvailable) apiPost('/api/update-launch', {}).then(function () { toast('Update launcher opened.'); }).catch(function (err) { toast('Update launch failed: ' + err.message); });
+    });
+    if (el('topUpdateChip')) el('topUpdateChip').addEventListener('click', function () {
+      if (el('updateBanner')) { el('updateBanner').hidden = false; el('updateBanner').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    });
+    ['btnThemeSystem', 'btnThemeLight', 'btnThemeDark'].forEach(function (id) {
+      var b = el(id);
+      if (b) b.addEventListener('click', function () { applyTheme(b.getAttribute('data-theme-choice')); writePrefs(); });
+    });
+    ['btnStyleDefault', 'btnStyleIcons'].forEach(function (id) {
+      var b = el(id);
+      if (b) b.addEventListener('click', function () { applyButtonStyle(b.getAttribute('data-style-choice')); writePrefs(); });
+    });
+    if (el('btnSaveSharedSettings')) el('btnSaveSharedSettings').addEventListener('click', function () {
+      var wp = el('cfgWingPrefix') ? el('cfgWingPrefix').value.trim().toUpperCase() : '';
+      var su = el('cfgSiteUrl') ? el('cfgSiteUrl').value.trim() : '';
+      if (wp && !/^[A-Z0-9]{3,10}$/.test(wp)) {
+        setInlineAlert('settingsAlert', 'Wing Prefix must be 3 to 10 uppercase letters or digits (example: 9999ABW).', 'error');
+        return;
+      }
+      setInlineAlert('settingsAlert', '', 'ok');
+      writePrefs();
+      if (state.bridgeAvailable) {
+        apiPost('/api/config', { wingPrefix: wp, siteUrl: su }).then(function () { toast('Settings saved.'); }).catch(function (err) {
+          setInlineAlert('settingsAlert', 'Failed to save configuration: ' + err.message, 'error');
+        });
+      } else {
+        toast('Preferences saved locally.');
+      }
+    });
+  }
+
+  /**
+   * Initialize shared Option C shell state, DOM bindings, initial view, and walkthrough.
+   * @param {object} [hooks] - App-defined callback hooks (onViewChange, onConfig, onRefresh, onTutorialComplete).
+   * @returns {void}
+   */
+  function init(hooks) {
+    if (hooks && typeof hooks === 'object') {
+      Object.keys(hooks).forEach(function (k) {
+        if (typeof hooks[k] === 'function') cfg.hooks[k] = hooks[k];
+      });
+    }
+    if (state.initialized) {
+      if (state.lastConfig && hooks && typeof hooks.onConfig === 'function') hooks.onConfig(state.lastConfig);
+      return;
+    }
+    state.initialized = true;
+    loadManifest();
+    readPrefs();
+    applyTheme(state.theme);
+    applyButtonStyle(state.buttonStyle);
+    bindGlobalKeyAndFocusHandlers();
+    bindRailAndModalControls();
+    bindPreferenceControls();
+    var firstNav = document.querySelector('.rail-nav-btn');
+    if (firstNav) switchView(firstNav.getAttribute('data-view'));
+    initWebBridge();
+    if (!state.tutorialDone) openTutorial(false);
+  }
+
+  global.RhopeShell = {
+    init: init, esc: esc, toast: toast, setInlineAlert: setInlineAlert,
+    switchView: switchView, openModal: openModal, closeModal: closeModal,
+    openTutorial: openTutorial, applyTheme: applyTheme, applyButtonStyle: applyButtonStyle,
+    apiGet: apiGet, apiPost: apiPost, getState: function () { return state; }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () {
+      if (!global.__RHOPE_MANUAL_INIT__ && !state.initialized) init({});
+    });
+  } else if (!global.__RHOPE_MANUAL_INIT__ && !state.initialized) {
+    init({});
+  }
+})(window);

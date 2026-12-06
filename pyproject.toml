@@ -19,7 +19,7 @@ package-dir = { "archimedes_kit" = "scripts" }
 packages = ["archimedes_kit"]
 
 [tool.setuptools.package-data]
-archimedes_kit = ["*.sh", "*.json", "git-hooks/*"]
+archimedes_kit = ["*.sh", "*.js", "*.json", "kit", "git-hooks/*"]
 
 [tool.setuptools.dynamic]
 version = { file = "KIT_VERSION" }

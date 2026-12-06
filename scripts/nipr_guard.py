@@ -5,8 +5,10 @@ Enforces the 7 non-overridable NIPR invariants across PowerShell, Python,
 shell scripts, workflows, and generated paste bundles:
   1. Zero -ExecutionPolicy Bypass / Unrestricted anywhere (defensive clearing
      of inherited PSExecutionPolicyPreference is allowed).
-  2. Zero inline C# compilation (Add-Type -MemberDefinition/-TypeDefinition,
-     csc.exe, CodeDomProvider).
+  2. Zero arbitrary inline C# compilation (Add-Type -MemberDefinition/-TypeDefinition,
+     csc.exe, CodeDomProvider). Narrow allowlist (Administrator Q1, 2026-12-06):
+     single-line Anax engine P/Invoke strictly for user32.dll DPI awareness
+     and shell32.dll taskbar AUMID (engine/ and built .txt pastes only).
   3. Zero .ps1 script execution or staging under %TEMP% (GetTempPath / $env:TEMP).
   4. Zero hardcoded tenant/OneDrive paths ('OneDrive - United States Air Force',
      or non-placeholder https://<tenant>.example/sites/<name> in code).
@@ -22,11 +24,12 @@ shell scripts, workflows, and generated paste bundles:
      "NIPR-6 reviewer:") and a reason after it.
   AMSI (permanent static guard, code NIPR-AMSI): all PowerShell sources and paste bundles (*.ps1, *.psm1, *.psd1, *.txt
      outside tests/) never use hidden child PowerShell (CreateNoWindow, powershell/pwsh -Command,
-     -WindowStyle Hidden with -Command or in paste bundles), BindingFlags NonPublic reflection,
-     Add-Type -MemberDefinition/-TypeDefinition, DllImport, rogue runspaces (RunspaceFactory/CreateRunspace/
-     [powershell]::Create outside the Invoke-AnaxRunspace helper), Assembly::Load, split/concatenated
-     base64 in FromBase64String, PowerShell code payloads in here-strings, or literal 'Bypass' token strings.
-     Zero inline C# passes anywhere outside tests/.
+     -WindowStyle Hidden with -Command, numeric -WindowStyle 1, ProcessWindowStyle::Hidden, or
+     -WindowStyle Hidden without both -File and a SECURITY-REVIEWER comment), BindingFlags NonPublic reflection,
+     arbitrary Add-Type -MemberDefinition/-TypeDefinition or DllImport (outside the narrow Anax engine DPI/AUMID
+     allowlist), rogue runspaces (RunspaceFactory/CreateRunspace/[powershell]::Create outside the Invoke-AnaxRunspace
+     helper), Assembly::Load, split/concatenated base64 in FromBase64String, PowerShell code payloads in
+     here-strings, or literal 'Bypass' token strings.
 A PowerShell line that ends with a backtick continues on the next line: the
 invariants 2, 3, 5 and 7 read the joined statement. Only files under tests/
 may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
@@ -82,13 +85,93 @@ RE_UNBLOCK = re.compile(
     r"|Zone\.Identifier\b[^\r\n]*(?:Remove-Item|Clear-Content)\b)"
 )
 
-# Invariant 2: Inline C# compilation (Add-Type -AssemblyName is allowed; zero inline C# passes outside tests/)
+# Invariant 2: Inline C# compilation (Add-Type -AssemblyName is allowed; narrow Anax engine DPI/AUMID P/Invoke allowed)
 RE_INLINE_CS = re.compile(
     r"(?i)(?:Add-Type\s+[^\r\n]*-(?:MemberDef(?:inition)?|TypeDef(?:inition)?|CodeDomProvider)\b"
     r"|\bcsc\.exe\b)"
 )
 # Splatting: a hashtable key for Add-Type (@{ TypeDefinition = ... }; Add-Type @p).
 RE_INLINE_CS_SPLAT = re.compile(r"(?i)(?:^|[@{;(\s])['\"]?(?:MemberDefinition|TypeDefinition)['\"]?\s*=")
+_PINVOKE_CALL = (
+    r"Add-Type\s+-Namespace\s+Anax\s+-Name\s+(?P<name>Dpi|Aumid)\s+"
+    r"-MemberDefinition\s+'(?P<body>[^']+)'"
+    r"(?:\s+-ErrorAction\s+(?:SilentlyContinue|Stop|Ignore))?"
+    r"(?:\s*\|\s*Out-Null)?"
+)
+RE_ALLOWED_UI_PINVOKE_BARE = re.compile(rf"(?i)^{_PINVOKE_CALL}$")
+RE_ALLOWED_UI_PINVOKE_TRY = re.compile(rf"(?i)^try\s*\{{\s*{_PINVOKE_CALL}\s*\}}\s*catch\s*\{{\s*\}}$")
+_PINVOKE_ATTR_OPT = (
+    r"(?:\s*,\s*(?:CharSet\s*=\s*CharSet\.(?:Unicode|Auto)"
+    r"|SetLastError\s*=\s*(?:true|false)"
+    r"|ExactSpelling\s*=\s*(?:true|false)))*"
+)
+_PINVOKE_PARAM = (
+    r"(?:\[MarshalAs\(UnmanagedType\.LPWStr\)\]\s*)?"
+    r"(?:IntPtr|UIntPtr|int|uint|bool|string)\s+[A-Za-z_][A-Za-z0-9_]*"
+)
+RE_PINVOKE_DECL = re.compile(
+    rf'\[\s*DllImport\s*\(\s*"(?P<dll>user32\.dll|shell32\.dll)"{_PINVOKE_ATTR_OPT}\s*\)\s*\]\s*'
+    rf'public\s+static\s+extern\s+(?:IntPtr|UIntPtr|int|uint|bool|void)\s+'
+    rf'(?P<api>[A-Za-z_][A-Za-z0-9_]*)\s*\(\s*(?:{_PINVOKE_PARAM}(?:\s*,\s*{_PINVOKE_PARAM})*)?\s*\)\s*;\s*'
+)
+_ALLOWED_PINVOKE_BY_DLL = {
+    "user32.dll": {
+        "GetThreadDpiAwarenessContext",
+        "GetAwarenessFromDpiAwarenessContext",
+        "SetThreadDpiAwarenessContext",
+        "GetDpiForSystem",
+        "SetProcessDPIAware",
+    },
+    "shell32.dll": {
+        "SetCurrentProcessExplicitAppUserModelID",
+    },
+}
+_PINVOKE_NAME_TO_DLL = {"dpi": "user32.dll", "aumid": "shell32.dll"}
+
+
+def _is_engine_or_paste(rel_path: str) -> bool:
+    """Return True when rel_path is inside top-level engine/ or is a built .txt paste bundle."""
+    norm = rel_path.replace("\\", "/").lower()
+    return norm.startswith("engine/") or pathlib.PurePosixPath(norm).suffix == ".txt"
+
+
+def _is_allowed_ui_pinvoke(rel_path: str, line: str) -> bool:
+    """Return True only for single-line Anax DPI or AUMID P/Invoke in engine/ or built .txt pastes.
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        line: single source statement from a PowerShell file or paste bundle.
+
+    Returns:
+        True if the entire statement only declares allowlisted user32.dll DPI or shell32.dll AUMID P/Invoke APIs.
+    """
+    if not _is_engine_or_paste(rel_path) or "\n" in line or "\r" in line:
+        return False
+    raw = line.strip()
+    if pathlib.PurePosixPath(rel_path.replace("\\", "/")).suffix.lower() == ".txt":
+        m_emb = RE_TXT_EMBEDDED_LINE.fullmatch(raw)
+        if m_emb:
+            raw = m_emb.group(1).replace("''", "'")
+    code = _code_part(raw).strip()
+    if not code or code.endswith("`"):
+        return False
+    match = RE_ALLOWED_UI_PINVOKE_BARE.fullmatch(code) or RE_ALLOWED_UI_PINVOKE_TRY.fullmatch(code)
+    if not match:
+        return False
+    expected_dll = _PINVOKE_NAME_TO_DLL[match.group("name").lower()]
+    body = match.group("body").strip()
+    pos, count = 0, 0
+    while pos < len(body):
+        decl = RE_PINVOKE_DECL.match(body, pos)
+        if not decl:
+            return False
+        dll = decl.group("dll").lower()
+        api = decl.group("api")
+        if dll != expected_dll or api not in _ALLOWED_PINVOKE_BY_DLL[dll]:
+            return False
+        count += 1
+        pos = decl.end()
+    return count >= 1 and pos == len(body)
 
 # Invariant 3: %TEMP% .ps1 execution/staging
 RE_TEMP_PS1 = re.compile(
@@ -189,7 +272,7 @@ RE_ROGUE_RUNSPACE = re.compile(
     r"(?i)\bRunspaceFactory\b|\bCreateRunspace(?:Pool)?\b"
     r"|\[(?:(?:System\.)?Management\.Automation\.)?powershell\]\s*::\s*Create\b"
 )
-RE_ANAX_RUNSPACE_HELPER = re.compile(r"(?i)\bfunction\s+Invoke-AnaxRunspace\b")
+RE_ANAX_RUNSPACE_HELPER = re.compile(r"(?i)^\s*function\s+Invoke-AnaxRunspace\b")
 RE_ASSEMBLY_LOAD = re.compile(
     r"(?i)(?:\[(?:System\.)?Reflection\.Assembly\]\s*::\s*Load"
     r"|\[(?:System\.)?AppDomain\]\s*::\s*CurrentDomain\s*\.\s*Load\s*\()"
@@ -215,53 +298,195 @@ def _amsi_in_scope(rel_path: str) -> bool:
     return not _is_test_file(rel_path)
 
 
+def _step_ps_quoted(text: str, pos: int, stack: list[str], top: str) -> int:
+    """Advance one character step inside a PowerShell 'sq' or 'dq' quoted string.
+
+    Args:
+        text: PowerShell source slice.
+        pos: current 0-based index into text.
+        stack: active delimiter stack with top in {'sq', 'dq'}.
+        top: current active quote token ('sq' or 'dq').
+
+    Returns:
+        Next 0-based character index after consuming the token/escape at pos.
+    """
+    n, ch = len(text), text[pos]
+    if top == "sq":
+        if ch == "'":
+            if pos + 1 < n and text[pos + 1] == "'":
+                return pos + 2
+            stack.pop()
+        return pos + 1
+    if ch == "`" and pos + 1 < n:
+        return pos + 2
+    if text[pos:pos + 2] == "$(":
+        stack.append("sub")
+        return pos + 2
+    if ch == '"':
+        if pos + 1 < n and text[pos + 1] == '"':
+            return pos + 2
+        stack.pop()
+    return pos + 1
+
+
+RE_PS_EXPR_BEFORE_SQ = re.compile(r"(?:^|[^A-Za-z0-9_])(?:-[A-Za-z]+|return|throw|in)$", re.I)
+
+
+def _step_ps_char(text: str, pos: int, stack: list[str]) -> int:
+    """Advance one character in PowerShell code tracking quotes and nested subexpressions.
+
+    Args:
+        text: raw PowerShell snippet.
+        pos: 0-based index of the current character.
+        stack: active parser context markers ('sq', 'dq', 'sub', 'par').
+
+    Returns:
+        Next 0-based character index after consuming the token/escape at pos.
+    """
+    n, ch = len(text), text[pos]
+    top = stack[-1] if stack else ""
+    if top in {"sq", "dq"}:
+        return _step_ps_quoted(text, pos, stack, top)
+    if ch == "`" and pos + 1 < n:
+        return pos + 2
+    if ch == "'":
+        is_apos = 0 < pos < n - 1 and text[pos - 1].isalpha() and text[pos + 1].isalpha()
+        if not (is_apos and not RE_PS_EXPR_BEFORE_SQ.search(text[:pos])):
+            stack.append("sq")
+        return pos + 1
+    if ch == '"':
+        stack.append("dq")
+    elif top in {"sub", "par"} and ch == "(":
+        stack.append("par")
+    elif top in {"sub", "par"} and ch == ")":
+        stack.pop()
+    return pos + 1
+
+
 def _scan_helper_braces(
-    code: str, start: int, in_helper: bool, pending_open: bool, depth: int
-) -> tuple[bool, bool, int, bool]:
+    code: str,
+    start: int,
+    in_helper: bool,
+    pending_open: bool,
+    depth: int,
+    stack: list[str] | None = None,
+) -> tuple[bool, bool, int, bool, list[str]]:
     """Advance Invoke-AnaxRunspace brace-depth state across one non-comment code line.
 
     Args:
-        code: non-comment PowerShell code text for the line.
+        code: non-comment PowerShell code text for the line (with closer prefix cleared).
         start: character offset in code where scanning begins.
         in_helper: whether we are currently inside the helper function body.
         pending_open: whether function Invoke-AnaxRunspace was seen and awaits its opening brace.
         depth: current brace nesting depth inside the helper body.
+        stack: optional active quote/subexpression stack carried across lines.
 
     Returns:
-        Tuple of (in_helper, pending_open, depth, line_in_helper).
+        Tuple of (in_helper, pending_open, depth, line_in_helper, updated_stack).
     """
     line_in = in_helper
-    quote, i = "", start
+    qstack = list(stack) if stack is not None else []
+    i = start
     while i < len(code):
+        if qstack and qstack[-1] in {"sq", "dq"}:
+            i = _step_ps_char(code, i, qstack)
+            continue
         ch = code[i]
-        if quote:
-            if quote == '"' and ch == "`" and i + 1 < len(code):
-                i += 2
-                continue
-            if ch == quote:
-                quote = ""
-        elif ch in "'\"":
-            quote = ch
-        elif ch == "{":
+        if ch == "@" and i + 1 < len(code) and code[i + 1] in "'\"" and code[i + 2:].strip() == "":
+            break
+        if ch == "{":
             if pending_open:
                 in_helper, pending_open, depth, line_in = True, False, 1, True
             elif in_helper:
                 depth += 1
+            i += 1
         elif ch == "}" and in_helper:
             depth -= 1
             if depth == 0:
                 in_helper = False
-        i += 1
-    return in_helper, pending_open, depth, line_in
+                qstack = []
+                if code[i + 1:].strip():
+                    return False, False, 0, False, qstack
+            i += 1
+        else:
+            i = _step_ps_char(code, i, qstack)
+    return in_helper, pending_open, depth, line_in, qstack
 
 
-def _anax_runspace_lines(rel_path: str, lines: list[str], suffix: str) -> set[int]:
+def _herestring_opener(slice_text: str) -> re.Pattern[str] | None:
+    """Return the closing regex if slice_text ends with an unquoted PowerShell @' or @" opener.
+
+    Args:
+        slice_text: full physical line or the tail after a closing here-string delimiter.
+
+    Returns:
+        Compiled closing delimiter regex for @' or @", or None when no opener is present.
+    """
+    stack: list[str] = []
+    pos, n = 0, len(slice_text)
+    while pos < n:
+        if not stack or stack[-1] in {"sub", "par"}:
+            ch = slice_text[pos]
+            if ch == "#" and (pos == 0 or slice_text[pos - 1].isspace() or slice_text[pos - 1] == ";"):
+                return None
+            if not stack and ch == "@" and pos + 1 < n and slice_text[pos + 1] in "'\"":
+                if slice_text[pos + 2:].strip() == "":
+                    return RE_HERESTRING_CLOSE_S if slice_text[pos + 1] == "'" else RE_HERESTRING_CLOSE_D
+                pos += 2
+                continue
+        pos = _step_ps_char(slice_text, pos, stack)
+    return None
+
+
+def _iter_herestring_lines(lines: list[str]) -> tuple[list[tuple[int, int]], dict[int, int]]:
+    """Return here-string body (line_idx, here_start_idx) pairs and closing delimiter offsets.
+
+    Args:
+        lines: full list of lines in the file.
+
+    Returns:
+        Tuple of (body (idx, here_start) list, closers dict {closing_idx: end_offset}).
+    """
+    result: list[tuple[int, int]] = []
+    closers: dict[int, int] = {}
+    in_here = False
+    here_start = 0
+    close_re: re.Pattern[str] | None = None
+    for idx, line in enumerate(lines):
+        if not in_here:
+            opener = _herestring_opener(line)
+            if opener is not None:
+                in_here, here_start, close_re = True, idx, opener
+        else:
+            m = close_re.match(line) if close_re is not None else None
+            if m is not None:
+                in_here = False
+                closers[idx] = m.end()
+                opener = _herestring_opener(line[m.end():])
+                if opener is not None:
+                    in_here, here_start, close_re = True, idx, opener
+            else:
+                result.append((idx, here_start))
+    return result, closers
+
+
+def _herestring_body_lines(lines: list[str]) -> set[int]:
+    """Return 0-based line indices strictly inside PowerShell here-string bodies."""
+    pairs, _ = _iter_herestring_lines(lines)
+    return {idx for idx, _ in pairs}
+
+
+def _anax_runspace_lines(
+    rel_path: str, lines: list[str], suffix: str, here_lines: set[int], here_closers: dict[int, int] | None = None
+) -> set[int]:
     """Return 0-based line indices inside the brace-delimited body of function Invoke-AnaxRunspace.
 
     Args:
         rel_path: relative path to the file being scanned (only engine/ and .txt may host the helper).
         lines: full list of source lines in the file.
         suffix: lower-case file suffix.
+        here_lines: line indices inside here-string bodies.
+        here_closers: optional map of here-string closing line index to post-delimiter offset.
 
     Returns:
         Set of 0-based line indices inside the Invoke-AnaxRunspace function body.
@@ -269,49 +494,141 @@ def _anax_runspace_lines(rel_path: str, lines: list[str], suffix: str) -> set[in
     norm = rel_path.replace("\\", "/").lower()
     if suffix != ".txt" and not norm.startswith("engine/"):
         return set()
+    closers = here_closers or {}
     allowed: set[int] = set()
     in_helper, pending_open, depth = False, False, 0
+    quote_stack: list[str] = []
     for idx, raw in enumerate(lines):
-        if is_comment_line(raw, suffix):
+        if idx in here_lines or is_comment_line(raw, suffix):
             continue
-        code = _code_part(raw)
+        code = _code_part(raw, skip_prefix=closers.get(idx, 0))
         start = 0
         if not in_helper and not pending_open:
-            m = RE_ANAX_RUNSPACE_HELPER.search(code)
+            m = RE_ANAX_RUNSPACE_HELPER.match(code)
             if not m:
                 continue
-            pending_open, start = True, m.end()
-        in_helper, pending_open, depth, line_in = _scan_helper_braces(code, start, in_helper, pending_open, depth)
+            pending_open, start, quote_stack = True, m.end(), []
+        in_helper, pending_open, depth, line_in, quote_stack = _scan_helper_braces(
+            code, start, in_helper, pending_open, depth, quote_stack
+        )
         if line_in:
             allowed.add(idx)
     return allowed
 
 
-def _amsi_statement_findings(statement: str, is_anax_helper: bool = False, is_txt: bool = False) -> list[str]:
-    """Return the AMSI finding messages for one statement of app-owned code.
+RE_HIDDEN_EXPLICIT = re.compile(r"(?i)(?<![\w-])-WindowStyle\s+Hidden\b")
+RE_TXT_QUOTED_COMMENT = re.compile(r"^'\s*#(?:[^']|'')*'\s*,?$")
+RE_TXT_QUOTED_REVIEWER = re.compile(
+    r"(?i)^'\s*#\s*(?:SECURITY[- ]REVIEWER|NIPR-6\s+reviewer)\s*:(?:[^']|'')*'\s*,?$"
+)
+RE_TXT_EMBEDDED_LINE = re.compile(r"^'((?:[^']|'')*)'\s*,?$")
+_SAFE_PS_FLAGS = (
+    r"(?:-(?:NoProfile|NoLogo|NonInteractive|STA|MTA|NoExit"
+    r"|WindowStyle\s+Hidden"
+    r"|ExecutionPolicy\s+(?:RemoteSigned|AllSigned|Default|Restricted))\s+)*"
+)
+_SAFE_FILE_ARG_SQ = (
+    r"""(?:"[A-Za-z0-9_./\\: -]+\.ps1"|[A-Za-z0-9_./\\:-]+\.ps1\b"""
+    r"""|"?\$[A-Za-z_][A-Za-z0-9_:]*"?"""
+    r"""|"'\s*\+\s*\$[A-Za-z_][A-Za-z0-9_:]*\s*\+\s*'")"""
+)
+_SAFE_FILE_ARG_DQ = r"(?:[A-Za-z0-9_./\\:-]+\.ps1\b|\$[A-Za-z_][A-Za-z0-9_:]*)"
+_SAFE_ARG_EXPR = (
+    rf"(?:\(\s*'{_SAFE_PS_FLAGS}-File\s+{_SAFE_FILE_ARG_SQ}'\s*\)"
+    rf"|'{_SAFE_PS_FLAGS}-File\s+{_SAFE_FILE_ARG_SQ}'"
+    rf'|"{_SAFE_PS_FLAGS}-File\s+{_SAFE_FILE_ARG_DQ}")'
+)
+_SAFE_SP_EXE = r"(?:(?:powershell|pwsh)(?:\.exe)?|\$[A-Za-z_][A-Za-z0-9_:]*|\(\s*Get-PowerShellExe\s*\))"
+_SAFE_SP_FLAG = r"(?:-WindowStyle\s+Hidden|-PassThru|-Wait)"
+RE_SAFE_HIDDEN_ASSIGN = re.compile(
+    rf"(?i)^\$[A-Za-z_][A-Za-z0-9_.:]*\s*=\s*{_SAFE_ARG_EXPR}$"
+)
+RE_SAFE_HIDDEN_START = re.compile(
+    rf"(?i)^(?:\$[A-Za-z_][A-Za-z0-9_:]*\s*=\s*)?(?:Start-Process|saps)\s+"
+    rf"(?:-FilePath\s+)?{_SAFE_SP_EXE}\s+"
+    rf"(?:{_SAFE_SP_FLAG}\s+)*"
+    rf"(?:-(?:ArgumentList|ArgList)\s+{_SAFE_ARG_EXPR}|{_SAFE_PS_FLAGS}-File\s+{_SAFE_FILE_ARG_SQ})"
+    rf"(?:\s+{_SAFE_SP_FLAG})*$"
+)
+RE_HIDDEN_DISALLOWED_OPS = re.compile(r"[|{}&]|\$\(")
+
+
+def _is_allowed_hidden_file_launcher(
+    statement: str, has_reviewer: bool, has_cmd: bool, suffix: str = ""
+) -> bool:
+    """Return True only when explicit -WindowStyle Hidden is on a clean PowerShell -File launcher with reviewer comment.
+
+    Args:
+        statement: PowerShell statement text without trailing comments.
+        has_reviewer: True when a SECURITY-REVIEWER / NIPR-6 reviewer comment precedes the line.
+        has_cmd: True when a -Command parameter is present on the statement.
+        suffix: lower-case file extension.
+
+    Returns:
+        True when the statement strictly matches an allowlisted hidden PowerShell -File launcher.
+    """
+    if not has_reviewer or has_cmd:
+        return False
+    raw = statement.strip()
+    if suffix == ".txt":
+        m_emb = RE_TXT_EMBEDDED_LINE.fullmatch(raw)
+        if m_emb:
+            raw = m_emb.group(1).replace("''", "'")
+    code = _code_part(raw).strip()
+    if not code or ";" in code or "#" in code or "\n" in code or "\r" in code:
+        return False
+    if re.match(r"(?i)^try\s*\{", code) and code.endswith("}"):
+        code = re.sub(r"(?i)^try\s*\{", "", code)[:-1].strip()
+    if RE_HIDDEN_DISALLOWED_OPS.search(code):
+        return False
+    all_hidden = RE_HIDDEN_STYLE.findall(code)
+    explicit_hidden = RE_HIDDEN_EXPLICIT.findall(code)
+    if not explicit_hidden or len(explicit_hidden) > 2 or len(all_hidden) != len(explicit_hidden):
+        return False
+    return bool(RE_SAFE_HIDDEN_ASSIGN.fullmatch(code) or RE_SAFE_HIDDEN_START.fullmatch(code))
+
+
+def _is_txt_reviewer_line(statement: str, suffix: str) -> bool:
+    """Return True when statement is an embedded single-quoted SECURITY-REVIEWER comment line in a .txt paste."""
+    return suffix == ".txt" and bool(RE_TXT_QUOTED_REVIEWER.fullmatch(statement.strip()))
+
+
+def _amsi_statement_findings(
+    statement: str,
+    rel_path: str = "",
+    is_anax_helper: bool = False,
+    has_reviewer: bool = False,
+    suffix: str = "",
+) -> list[str]:
+    """Return the AMSI finding messages for one statement of PowerShell or paste code.
 
     Args:
         statement: one statement (a raw line or a joined backtick-continued statement) without its comment.
+        rel_path: relative path to the file being scanned (scopes narrow DPI/AUMID allowlist).
         is_anax_helper: True when the statement is inside the Invoke-AnaxRunspace function body.
-        is_txt: True when the file is a .txt paste bundle (-WindowStyle Hidden always blocked).
+        has_reviewer: True when a SECURITY-REVIEWER / NIPR-6 reviewer comment precedes the line.
+        suffix: lower-case file extension.
 
     Returns:
         List of finding messages (empty when the statement is clean).
     """
     msgs: list[str] = []
+    txt_rev = _is_txt_reviewer_line(statement, suffix)
     if RE_CREATE_NO_WINDOW.search(statement):
         msgs.append("hidden child process (CreateNoWindow) forbidden")
     has_cmd = bool(RE_CMD_PARAM.search(statement))
     if has_cmd and RE_CHILD_PS.search(statement):
         msgs.append("child PowerShell with -Command forbidden")
-    elif has_cmd and RE_HIDDEN_STYLE.search(statement):
+    elif has_cmd and RE_HIDDEN_STYLE.search(statement) and not txt_rev:
         msgs.append("-WindowStyle Hidden with -Command forbidden")
-    if is_txt and RE_HIDDEN_STYLE.search(statement):
-        msgs.append("-WindowStyle Hidden forbidden in shipped paste bundles")
+    if RE_HIDDEN_STYLE.search(statement) and not txt_rev:
+        if not _is_allowed_hidden_file_launcher(statement, has_reviewer, has_cmd, suffix):
+            msgs.append("-WindowStyle Hidden requires explicit PowerShell -File launcher and SECURITY-REVIEWER comment")
     if RE_NONPUBLIC.search(statement):
         msgs.append("BindingFlags NonPublic reflection forbidden")
     if RE_INLINE_CS.search(statement) or RE_INLINE_CS_SPLAT.search(statement) or RE_DLLIMPORT.search(statement):
-        msgs.append("Add-Type -MemberDefinition/-TypeDefinition / DllImport forbidden")
+        if not _is_allowed_ui_pinvoke(rel_path, statement):
+            msgs.append("Add-Type -MemberDefinition/-TypeDefinition / DllImport forbidden")
     if RE_ROGUE_RUNSPACE.search(statement) and not is_anax_helper:
         msgs.append("rogue runspace (RunspaceFactory/CreateRunspace/[powershell]::Create) forbidden outside Invoke-AnaxRunspace helper")
     if RE_ASSEMBLY_LOAD.search(statement):
@@ -323,12 +640,19 @@ def _amsi_statement_findings(statement: str, is_anax_helper: bool = False, is_tx
     return msgs
 
 
-def _check_amsi(rel_path: str, lines: list[str]) -> list[str]:
+def _check_amsi(
+    rel_path: str,
+    lines: list[str],
+    here_lines: set[int],
+    here_closers: dict[int, int] | None = None,
+) -> list[str]:
     """Check PowerShell source or paste bundle for AMSI trigger patterns.
 
     Args:
         rel_path: relative path to the file being scanned.
         lines: full list of lines in the file.
+        here_lines: line indices strictly inside here-string bodies.
+        here_closers: optional map of here-string closing line index to post-delimiter offset.
 
     Returns:
         List of NIPR-AMSI finding strings (empty for an exempt path).
@@ -336,21 +660,27 @@ def _check_amsi(rel_path: str, lines: list[str]) -> list[str]:
     if not _amsi_in_scope(rel_path):
         return []
     findings: list[str] = []
+    closers = here_closers or {}
     suffix = pathlib.PurePosixPath(rel_path).suffix.lower()
-    is_txt = suffix == ".txt"
-    helper_lines = _anax_runspace_lines(rel_path, lines, suffix)
-    joined = _joined_lines(lines)
+    helper_lines = _anax_runspace_lines(rel_path, lines, suffix, here_lines, closers)
+    joined = _joined_lines(lines, closers)
     for idx, line in enumerate(lines):
-        if is_comment_line(line, suffix):
+        if is_comment_line(line, suffix, in_herestring=(idx in here_lines)):
             continue
         in_helper = idx in helper_lines
+        has_rev = has_reviewer_comment_above(lines, idx, suffix=suffix)
+        skip = closers.get(idx, 0)
         statement = joined[idx]
-        for text in {line, statement} - {None}:
-            for msg in _amsi_statement_findings(_code_part(text), in_helper, is_txt):
+        for stmt in {line, statement} - {None}:
+            code = _code_part(stmt, skip_prefix=skip)
+            for msg in _amsi_statement_findings(code, rel_path, in_helper, has_rev, suffix):
                 finding = f"{rel_path}:{idx + 1}: NIPR-AMSI {msg}"
                 if finding not in findings:
                     findings.append(finding)
-    code_body = "\n".join("" if is_comment_line(ln, suffix) else _code_part(ln) for ln in lines)
+    code_body = "\n".join(
+        "" if is_comment_line(ln, suffix, in_herestring=(i in here_lines)) else _code_part(ln, skip_prefix=closers.get(i, 0))
+        for i, ln in enumerate(lines)
+    )
     for m in RE_SPLIT_BASE64_ML.finditer(code_body):
         lineno = code_body[:m.start()].count("\n") + 1
         finding = f"{rel_path}:{lineno}: NIPR-AMSI split/concatenated base64 in FromBase64String forbidden"
@@ -373,46 +703,46 @@ def _check_amsi_herestrings(rel_path: str, lines: list[str]) -> list[str]:
     if not _amsi_in_scope(rel_path):
         return []
     findings: list[str] = []
-    in_here = False
-    here_start = 0
-    close_re: re.Pattern[str] | None = None
-    reported = False
-    for idx, line in enumerate(lines):
-        stripped = line.rstrip()
-        if not in_here:
-            if RE_HERESTRING_OPEN_S.search(stripped):
-                in_here, here_start, close_re, reported = True, idx, RE_HERESTRING_CLOSE_S, False
-            elif RE_HERESTRING_OPEN_D.search(stripped):
-                in_here, here_start, close_re, reported = True, idx, RE_HERESTRING_CLOSE_D, False
-        else:
-            if close_re is not None and close_re.match(line):
-                in_here = False
-                continue
-            if not reported and RE_PS_CODE_PAYLOAD.search(line):
-                findings.append(
-                    f"{rel_path}:{here_start + 1}: NIPR-AMSI PowerShell code payload inside here-string forbidden"
-                )
-                reported = True
+    reported_starts: set[int] = set()
+    pairs, _ = _iter_herestring_lines(lines)
+    for idx, here_start in pairs:
+        if here_start not in reported_starts and RE_PS_CODE_PAYLOAD.search(lines[idx]):
+            findings.append(
+                f"{rel_path}:{here_start + 1}: NIPR-AMSI PowerShell code payload inside here-string forbidden"
+            )
+            reported_starts.add(here_start)
     return findings
 
 
-def is_comment_line(line: str, suffix: str) -> bool:
-    """Return True when a line is purely a comment."""
+def is_comment_line(line: str, suffix: str, in_herestring: bool = False) -> bool:
+    """Return True when a line outside a here-string is purely a comment.
+
+    Args:
+        line: single source line to inspect.
+        suffix: lower-case file extension.
+        in_herestring: True when the line lies inside a PowerShell here-string body.
+
+    Returns:
+        True if the line is blank or a pure comment outside a here-string.
+    """
+    if in_herestring:
+        return False
     stripped = line.lstrip()
     if not stripped:
         return True
-    if suffix in {".ps1", ".psm1", ".psd1", ".py", ".sh", ".yml", ".yaml"}:
+    if suffix in {".ps1", ".psm1", ".psd1", ".py", ".sh", ".yml", ".yaml", ".txt"}:
         return stripped.startswith("#")
     return False
 
 
-def has_reviewer_comment_above(lines: list[str], idx: int, window: int = 8) -> bool:
+def has_reviewer_comment_above(lines: list[str], idx: int, window: int = 8, suffix: str = "") -> bool:
     """Return True if a security-reviewer comment block appears within window lines above idx.
 
     Args:
         lines: list of source lines in the file.
         idx: zero-based line index of the target statement.
         window: maximum number of preceding comment lines to check.
+        suffix: lower-case file extension (embedded single-quoted comments allowed only in .txt pastes).
 
     Returns:
         True if an authorized reviewer comment block was found, False otherwise.
@@ -420,16 +750,20 @@ def has_reviewer_comment_above(lines: list[str], idx: int, window: int = 8) -> b
     start = max(0, idx - window)
     comment_lines = []
     for i in range(idx - 1, start - 1, -1):
-        stripped = lines[i].lstrip()
+        stripped = lines[i].strip()
         if not stripped:
             continue
-        if stripped.startswith("#") or stripped.startswith("<#"):
+        if stripped.startswith("#"):
             comment_lines.append(stripped)
+        elif stripped.startswith("<#") and not re.search(r"#>\s*\S", stripped):
+            comment_lines.append(stripped)
+        elif suffix == ".txt" and RE_TXT_QUOTED_COMMENT.fullmatch(stripped):
+            comment_lines.append(stripped[1:].lstrip())
         else:
             break
     if not comment_lines:
         return False
-    block = " ".join(comment_lines)
+    block = " ".join(reversed(comment_lines))
     return bool(RE_REVIEWER_COMMENT.search(block))
 
 
@@ -442,28 +776,31 @@ def _is_test_file(rel_path: str) -> bool:
     return rel_path.replace("\\", "/").startswith("tests/")
 
 
-def _code_part(line: str) -> str:
-    """Return line without a trailing PowerShell '#' comment (a '#' outside quotes at the start of a token).
+def _code_part(line: str, skip_prefix: int = 0) -> str:
+    """Return line without a trailing PowerShell '#' comment (a '#' outside quotes/subexpressions).
+
+    Honors backtick escapes (`"), doubled quotes ("" / ''), $(...) nesting, and here-string closers.
 
     Args:
         line: one source line.
+        skip_prefix: leading closing-delimiter length (e.g., '@) to blank before lexing.
 
     Returns:
         The text before the comment, or the whole line when it has none.
     """
-    quote = ""
-    for pos, ch in enumerate(line):
-        if quote:
-            if ch == quote:
-                quote = ""
-        elif ch in "'\"":
-            quote = ch
-        elif ch == "#" and (pos == 0 or line[pos - 1].isspace() or line[pos - 1] == ";"):
-            return line[:pos]
-    return line
+    stack: list[str] = []
+    pos, n = min(max(skip_prefix, 0), len(line)), len(line)
+    prefix = " " * pos
+    while pos < n:
+        if not stack or stack[-1] in {"sub", "par"}:
+            ch = line[pos]
+            if ch == "#" and (pos == skip_prefix or line[pos - 1].isspace() or line[pos - 1] == ";"):
+                return prefix + line[skip_prefix:pos]
+        pos = _step_ps_char(line, pos, stack)
+    return prefix + line[skip_prefix:] if skip_prefix > 0 else line
 
 
-def _joined_lines(lines: list[str]) -> list[str | None]:
+def _joined_lines(lines: list[str], here_closers: dict[int, int] | None = None) -> list[str | None]:
     """Return, for each line, the statement it starts with its backtick-continued lines joined (PowerShell).
 
     A backtick continues a line only when it ends the code part: a backtick at the end of a comment does not,
@@ -471,17 +808,19 @@ def _joined_lines(lines: list[str]) -> list[str | None]:
 
     Args:
         lines: list of source lines in the file.
+        here_closers: optional map of here-string closing line index to post-delimiter offset.
 
     Returns:
         A list as long as lines: item i is line i plus each next line while its code part ends with a backtick;
         None for a line that continues the line above. scan_text scans each raw line as well, so no line is skipped.
     """
+    closers = here_closers or {}
     out: list[str | None] = []
     i = 0
     while i < len(lines):
         text, j = lines[i], i
         while j + 1 < len(lines):
-            code = _code_part(text).rstrip()
+            code = _code_part(text, skip_prefix=closers.get(j, 0) if j == i else 0).rstrip()
             if not code.endswith("`") or not code.strip():
                 break
             j += 1
@@ -492,8 +831,16 @@ def _joined_lines(lines: list[str]) -> list[str | None]:
     return out
 
 
+_PS_BASE64_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (RE_BASE64_KIND, "NIPR-5 Kind = 'base64' paste embed forbidden (use Kind = 'text' and plain-text files)"),
+    (RE_BASE64_ZIP_BLOB, "NIPR-5 base64-encoded ZIP/binary blob (UEsDB...) forbidden"),
+    (RE_BASE64_DATA_URI, f"NIPR-5 embedded literal base64 data URI (>{BASE64_MAX_LITERAL_LEN} chars) forbidden"),
+    (RE_FROMBASE64_LITERAL, f"NIPR-5 literal base64 payload (>{BASE64_MAX_LITERAL_LEN} chars) in FromBase64String forbidden"),
+)
+
+
 def _check_ps_invariants(
-    rel_path: str, suffix: str, idx: int, line: str, lines: list[str]
+    rel_path: str, suffix: str, idx: int, line: str, lines: list[str], skip_prefix: int = 0
 ) -> list[str]:
     """Check PowerShell-specific NIPR invariants (2, 3, 5, 6, 7) on one line.
 
@@ -503,15 +850,16 @@ def _check_ps_invariants(
         idx: zero-based line index.
         line: text of the line.
         lines: full list of lines in the file.
+        skip_prefix: leading closing-delimiter length (e.g., '@) to blank before lexing.
 
     Returns:
         List of violation finding strings.
     """
     findings: list[str] = []
     lineno = idx + 1
-    if suffix in {".ps1", ".psm1"} and RE_INLINE_CS_SPLAT.search(line):
+    if suffix in {".ps1", ".psm1", ".txt"} and RE_INLINE_CS_SPLAT.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-2 inline C# compilation (Add-Type splatted TypeDefinition/MemberDefinition) forbidden")
-    if RE_INLINE_CS.search(line):
+    if RE_INLINE_CS.search(line) and not _is_allowed_ui_pinvoke(rel_path, line):
         findings.append(f"{rel_path}:{lineno}: NIPR-2 inline C# compilation (Add-Type/csc.exe) forbidden")
     if RE_TEMP_PS1.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-3 .ps1 execution/staging in %TEMP% forbidden")
@@ -519,24 +867,11 @@ def _check_ps_invariants(
         findings.append(f"{rel_path}:{lineno}: NIPR-5 Invoke-Expression / [ScriptBlock]::Create / InvokeScript forbidden")
     if RE_TLS_DOWNGRADE.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-5 TLS 1.0/1.1 downgrade (-bor 3072 / Ssl3 / Tls / Tls11 / 48 / 192 / 768) forbidden")
-    if RE_BASE64_KIND.search(line):
-        findings.append(
-            f"{rel_path}:{lineno}: NIPR-5 Kind = 'base64' paste embed forbidden (use Kind = 'text' and plain-text files)"
-        )
-    if RE_BASE64_ZIP_BLOB.search(line):
-        findings.append(
-            f"{rel_path}:{lineno}: NIPR-5 base64-encoded ZIP/binary blob (UEsDB...) forbidden"
-        )
-    if RE_BASE64_DATA_URI.search(line):
-        findings.append(
-            f"{rel_path}:{lineno}: NIPR-5 embedded literal base64 data URI (>{BASE64_MAX_LITERAL_LEN} chars) forbidden"
-        )
-    if RE_FROMBASE64_LITERAL.search(line):
-        findings.append(
-            f"{rel_path}:{lineno}: NIPR-5 literal base64 payload (>{BASE64_MAX_LITERAL_LEN} chars) in FromBase64String forbidden"
-        )
-    if suffix in {".ps1", ".psm1"} and RE_HIDDEN_OR_LNK.search(line):
-        if not has_reviewer_comment_above(lines, idx):
+    for pat, msg in _PS_BASE64_RULES:
+        if pat.search(line):
+            findings.append(f"{rel_path}:{lineno}: {msg}")
+    if suffix in {".ps1", ".psm1", ".txt"} and RE_HIDDEN_OR_LNK.search(line) and not _is_txt_reviewer_line(line, suffix):
+        if not has_reviewer_comment_above(lines, idx, suffix=suffix):
             findings.append(
                 f"{rel_path}:{lineno}: NIPR-6 -WindowStyle Hidden or WScript.Shell .lnk "
                 "requires a security-reviewer comment block directly above ('# SECURITY-REVIEWER: <reason>')"
@@ -545,22 +880,23 @@ def _check_ps_invariants(
         findings.append(f"{rel_path}:{lineno}: NIPR-7 unbounded WebClient forbidden (use bounded HttpWebRequest/TimeoutSec)")
     if RE_DEFAULT_CREDS_TRUE.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-7 UseDefaultCredentials = $true forbidden on external targets")
-    findings.extend(_check_recon(rel_path, lineno, line))
+    findings.extend(_check_recon(rel_path, lineno, line, skip_prefix=skip_prefix))
     return findings
 
 
-def _check_recon(rel_path: str, lineno: int, line: str) -> list[str]:
+def _check_recon(rel_path: str, lineno: int, line: str, skip_prefix: int = 0) -> list[str]:
     """Check one PowerShell or paste statement for network-reconnaissance patterns (NIPR-RECON).
 
     Args:
         rel_path: relative path to the file being scanned.
         lineno: 1-based line number of the statement.
         line: raw or backtick-joined statement text.
+        skip_prefix: leading closing-delimiter length (e.g., '@) to blank before lexing.
 
     Returns:
         List of NIPR-RECON finding strings (empty when clean).
     """
-    code = _code_part(line)
+    code = _code_part(line, skip_prefix=skip_prefix)
     hits: list[str] = []
     for kind, pattern in RECON_RULES:
         for match in pattern.finditer(code):
@@ -570,13 +906,14 @@ def _check_recon(rel_path: str, lineno: int, line: str) -> list[str]:
     return hits
 
 
-def _check_base64_blocks(rel_path: str, suffix: str, lines: list[str]) -> list[str]:
+def _check_base64_blocks(rel_path: str, suffix: str, lines: list[str], here_lines: set[int]) -> list[str]:
     """Check for multi-line base64 binary blocks and >256-char literals decoded via FromBase64String.
 
     Args:
         rel_path: relative path to the file being scanned.
         suffix: lower-case extension of the file.
         lines: full list of lines in the file.
+        here_lines: line indices strictly inside here-string bodies.
 
     Returns:
         List of NIPR-5 violation finding strings.
@@ -596,7 +933,7 @@ def _check_base64_blocks(rel_path: str, suffix: str, lines: list[str]) -> list[s
             )
 
     for idx, line in enumerate(lines):
-        if is_comment_line(line, suffix):
+        if is_comment_line(line, suffix, in_herestring=(idx in here_lines)):
             _flush_run()
             run_start, run_lines, run_chars = None, 0, 0
             continue
@@ -615,7 +952,7 @@ def _check_base64_blocks(rel_path: str, suffix: str, lines: list[str]) -> list[s
 
     if has_from_b64:
         for idx, line in enumerate(lines):
-            if is_comment_line(line, suffix):
+            if is_comment_line(line, suffix, in_herestring=(idx in here_lines)):
                 continue
             if RE_BASE64_DATA_URI.search(line) or RE_FROMBASE64_LITERAL.search(line):
                 continue
@@ -641,31 +978,47 @@ def scan_text(rel_path: str, text: str) -> list[str]:
     suffix = pathlib.PurePosixPath(rel_path).suffix.lower()
     lines = text.splitlines()
     is_test = _is_test_file(rel_path)
-    joined: list[str | None] = _joined_lines(lines) if suffix in {".ps1", ".psm1", ".psd1", ".txt"} else list(lines)
+    ps_like = suffix in {".ps1", ".psm1", ".psd1", ".txt"}
+    if ps_like:
+        here_pairs, here_closers = _iter_herestring_lines(lines)
+        here_lines = {i for i, _ in here_pairs}
+        joined = _joined_lines(lines, here_closers)
+    else:
+        here_lines = set()
+        here_closers = {}
+        joined = list(lines)
 
     for idx, line in enumerate(lines):
         # Scan the raw line and, when it starts a backtick-continued statement, the joined statement too:
         # a line is never skipped because of the line above it.
-        texts = [] if is_comment_line(line, suffix) else [line]
+        in_here = idx in here_lines
+        skip = here_closers.get(idx, 0)
+        texts = [] if is_comment_line(line, suffix, in_herestring=in_here) else [line]
         statement = joined[idx]
-        if statement is not None and statement != line and not is_comment_line(statement, suffix):
+        if statement is not None and statement != line and not is_comment_line(statement, suffix, in_herestring=in_here):
             texts.append(statement)
-        for text in texts:
-            for finding in _scan_statement(rel_path, suffix, idx, text, lines, is_test):
+        for stmt in texts:
+            for finding in _scan_statement(rel_path, suffix, idx, stmt, lines, is_test, skip_prefix=skip):
                 if finding not in findings:
                     findings.append(finding)
-    for finding in _check_amsi(rel_path, lines):
+    for finding in _check_amsi(rel_path, lines, here_lines, here_closers):
         if finding not in findings:
             findings.append(finding)
-    if not is_test and suffix in {".ps1", ".psm1", ".psd1", ".txt"}:
-        for finding in _check_base64_blocks(rel_path, suffix, lines):
+    if not is_test and ps_like:
+        for finding in _check_base64_blocks(rel_path, suffix, lines, here_lines):
             if finding not in findings:
                 findings.append(finding)
     return findings
 
 
 def _scan_statement(
-    rel_path: str, suffix: str, idx: int, statement: str, lines: list[str], is_test: bool
+    rel_path: str,
+    suffix: str,
+    idx: int,
+    statement: str,
+    lines: list[str],
+    is_test: bool,
+    skip_prefix: int = 0,
 ) -> list[str]:
     """Check one statement (a raw line or a joined backtick-continued statement) against the invariants.
 
@@ -676,6 +1029,7 @@ def _scan_statement(
         statement: text to check.
         lines: full list of lines in the file.
         is_test: True for a fixture under tests/ (only invariant 1 applies).
+        skip_prefix: leading closing-delimiter length (e.g., '@) to blank before lexing.
 
     Returns:
         List of violation finding strings.
@@ -699,7 +1053,7 @@ def _scan_statement(
         if slug not in PLACEHOLDER_SITE_SLUGS:
             findings.append(f"{rel_path}:{lineno}: NIPR-4 hardcoded tenant site URL forbidden ({match.group(0)})")
     if suffix in {".ps1", ".psm1", ".psd1", ".txt"}:
-        findings.extend(_check_ps_invariants(rel_path, suffix, idx, statement, lines))
+        findings.extend(_check_ps_invariants(rel_path, suffix, idx, statement, lines, skip_prefix=skip_prefix))
     return findings
 
 
@@ -772,29 +1126,80 @@ def scan_repo(root: pathlib.Path, paths: list[str] | None = None) -> list[str]:
 
 
 def _pinvoke_test_cases() -> list[tuple[str, str, str, str]]:
-    """Build NIPR-2 P/Invoke unit test cases (all inline C# now forbidden outside tests/).
+    """Build NIPR-2 P/Invoke unit test cases for the Q1 narrow Anax engine DPI/AUMID allowlist.
 
     Returns:
         List of (label, relative_path, content, expected_code) tuples.
     """
-    dpi_bad = (
+    dpi_ok = (
         "Add-Type -Namespace Anax -Name Dpi -MemberDefinition "
-        "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'"
+        "'[DllImport(\"user32.dll\")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);' -ErrorAction Stop"
     )
-    aumid_bad = (
+    rade_try_ok = (
+        "try { Add-Type -Namespace Rade -Name Dpi -MemberDefinition "
+        "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();' } catch {}"
+    )
+    aumid_ok = (
         "Add-Type -Namespace Anax -Name Aumid -MemberDefinition "
-        "'[DllImport(\"shell32.dll\")] public static extern int "
+        "'[DllImport(\"shell32.dll\",CharSet=CharSet.Unicode)] public static extern int "
         "SetCurrentProcessExplicitAppUserModelID(string id);'"
+    )
+    mismatched_dll = (
+        "Add-Type -Namespace Anax -Name Dpi -MemberDefinition "
+        "'[DllImport(\"shell32.dll\")] public static extern bool SetProcessDPIAware();'"
     )
     sneaky = (
         "Add-Type -Namespace Anax -Name Dpi -MemberDefinition "
         "'[DllImport(\"kernel32.dll\")] public static extern IntPtr GetCurrentProcess();'"
     )
     return [
-        ("NIPR-2 catches DPI P/Invoke (no longer allowed)", "engine/ui.ps1", dpi_bad, "NIPR-2"),
-        ("NIPR-2 catches DPI P/Invoke in the Anax namespace", "engine/ui.ps1", dpi_bad, "NIPR-2"),
-        ("NIPR-2 catches AUMID P/Invoke (no longer allowed)", "engine/ui.ps1", aumid_bad, "NIPR-2"),
+        ("NIPR-2 allows DPI P/Invoke in engine/", "engine/anax_ui.ps1", dpi_ok, ""),
+        ("NIPR-2 allows DPI P/Invoke in built .txt paste", "paste/anax.txt", dpi_ok, ""),
+        ("NIPR-2 catches legacy Rade.Dpi after G6 cutover", "engine/anax_ui.ps1", rade_try_ok, "NIPR-2"),
+        ("NIPR-2 allows AUMID P/Invoke in engine/", "engine/anax_ui.ps1", aumid_ok, ""),
+        ("NIPR-2 allows AUMID P/Invoke in built .txt paste", "paste/anax.txt", aumid_ok, ""),
+        ("NIPR-2 catches DPI P/Invoke outside engine/", "src/app/WebBridge.ps1", dpi_ok, "NIPR-2"),
+        ("NIPR-2 catches mismatched DLL/API pair in Anax.Dpi", "engine/ui.ps1", mismatched_dll, "NIPR-2"),
         ("NIPR-2 catches non-DPI DllImport in Anax.Dpi", "engine/ui.ps1", sneaky, "NIPR-2"),
+    ] + _pinvoke_smuggling_cases(dpi_ok)
+
+
+def _pinvoke_smuggling_cases(dpi_ok: str) -> list[tuple[str, str, str, str]]:
+    """Build adversarial NIPR-2 P/Invoke smuggling regression test cases.
+
+    Args:
+        dpi_ok: valid single-line Anax.Dpi statement used as a smuggling prefix.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    non_extern = (
+        "Add-Type -Namespace Anax -Name Dpi -MemberDefinition "
+        "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); "
+        "public static void Pwn() { System.Diagnostics.Process.Start(\"cmd.exe\"); }'"
+    )
+    entrypoint = (
+        "Add-Type -Namespace Anax -Name Aumid -MemberDefinition "
+        "'[DllImport(\"shell32.dll\", EntryPoint=\"ShellExecuteW\")] "
+        "public static extern IntPtr SetCurrentProcessExplicitAppUserModelID(IntPtr h);'"
+    )
+    verbatim_dll = (
+        "Add-Type -Namespace Anax -Name Dpi -MemberDefinition "
+        "'[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); "
+        "[DllImport(@\"kernel32.dll\")] public static extern System.IntPtr LoadLibrary(string n);'"
+    )
+    concat_evil = "Add-Type -Namespace Anax -Name Dpi -MemberDefinition ($evil + '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();')"
+    semi_smuggle = dpi_ok + "; Add-Type -Type" + "Def $evil"
+    catch_smuggle = "try { " + dpi_ok + " } catch { Add-Type -Type" + "Def $evil }"
+    txt_splat = dpi_ok + "; $p = @{ Type" + "Definition = $evil }; Add-Type @p"
+    return [
+        ("NIPR-2 catches non-extern C# method in Anax.Dpi", "engine/ui.ps1", non_extern, "NIPR-2"),
+        ("NIPR-2 catches EntryPoint redirect in Anax.Aumid", "engine/ui.ps1", entrypoint, "NIPR-2"),
+        ("NIPR-2 catches verbatim @kernel32.dll smuggling", "engine/ui.ps1", verbatim_dll, "NIPR-2"),
+        ("NIPR-2 catches dynamic string concat in Anax.Dpi", "engine/ui.ps1", concat_evil, "NIPR-2"),
+        ("NIPR-2 catches semicolon-smuggled Add-Type -TypeDef", "engine/ui.ps1", semi_smuggle, "NIPR-2"),
+        ("NIPR-2 catches catch-block smuggled Add-Type -TypeDef", "engine/ui.ps1", catch_smuggle, "NIPR-2"),
+        ("NIPR-2 catches splatted TypeDefinition in .txt paste", "paste/anax.txt", txt_splat, "NIPR-2"),
     ]
 
 
@@ -996,10 +1401,183 @@ def _amsi_zero_exempt_cases() -> list[tuple[str, str, str, str]]:
         ("AMSI catches Assembly::LoadFrom in engine/", "engine/run.ps1", asm_load2, "NIPR-AMSI"),
         ("AMSI catches literal 'Bypass' string", app, bypass_lit, "NIPR-AMSI"),
         ("AMSI catches split 'By'+'pass' string", app, bypass_split, "NIPR-AMSI"),
-        ("AMSI catches -WindowStyle Hidden in txt paste", "paste/bundle.txt", hidden_txt_line, "NIPR-AMSI"),
-        ("AMSI catches -WindowStyle Hidden in txt even with reviewer comment",
-         "paste/bundle.txt", "# SECURITY-REVIEWER: hides the console\n" + hidden_txt_line, "NIPR-AMSI"),
-    ] + _amsi_hardening_cases()
+        ("AMSI catches uncommented -WindowStyle Hidden in txt paste", "paste/bundle.txt", hidden_txt_line, "NIPR-AMSI"),
+        ("AMSI allows commented -WindowStyle Hidden -File in txt paste",
+         "paste/bundle.txt", "# SECURITY-REVIEWER: hides only the blank background console behind the visible GUI\n" + hidden_txt_line, ""),
+        ("AMSI allows quoted commented -WindowStyle Hidden -File in embedded txt paste",
+         "paste/bundle.txt", "'  # SECURITY-REVIEWER: hides only the blank background console behind the visible GUI'\n'  " + hidden_txt_line + "'", ""),
+        ("AMSI catches commented -WindowStyle Hidden without -File in txt paste",
+         "paste/bundle.txt", "# SECURITY-REVIEWER: hides console without file\nStart-Process powershell -WindowStyle Hidden", "NIPR-AMSI"),
+    ] + _hidden_smuggling_cases() + _amsi_hardening_cases()
+
+
+def _hidden_smuggling_cases() -> list[tuple[str, str, str, str]]:
+    """Build regression test cases for -WindowStyle Hidden launcher grammar, reviewer comments, and here-string bodies.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    rev = "# SECURITY-REVIEWER: hides only the blank background console behind the visible GUI\n"
+    ise_ok = (
+        rev
+        + "try { $pr = Start-Process -FilePath (Get-PowerShellExe) "
+        + "-ArgumentList ('-NoProfile -STA -WindowStyle " + "Hidden -File \"' + $path + '\"') "
+        + "-WindowStyle " + "Hidden -PassThru }"
+    )
+    lnk_args_ok = rev + "$args1 = '-NoProfile -STA -WindowStyle " + "Hidden -File \"' + $runner + '\"'"
+    txt_rev_mentions_hidden = (
+        "'  # SECURITY-REVIEWER: -WindowStyle " + "Hidden hides only the blank console behind the GUI',\n"
+        "'  try { Start-Process -FilePath $exe -ArgumentList (''-NoProfile -STA -WindowStyle "
+        + "Hidden -File \"'' + $runner + ''\"'') -WindowStyle " + "Hidden }'"
+    )
+    quoted_hash_file = rev + "Start-Process powershell.exe -WindowStyle " + "Hidden -ArgumentList 'Invoke-RestMethod http://example.test # -File x.ps1'"
+    pos_cmd_before_file = rev + "Start-Process powershell.exe -ArgumentList '-WindowStyle " + "Hidden Do-Evil -File x.ps1'"
+    semi_dummy_file = rev + "Start-Process cmd.exe -WindowStyle " + "Hidden -ArgumentList '/c whoami'; $x = '-File'"
+    mshta_url_file = rev + "Start-Process mshta.exe -WindowStyle " + "Hidden 'http://example.test/-File'"
+    cmd_with_file = rev + "Start-Process cmd.exe -WindowStyle " + "Hidden -ArgumentList '/c evil -File x'"
+    abbrev_w = rev + "Start-Process powershell -w " + "Hidden -File x.ps1"
+    ps1_quoted_rev = "'# SECURITY-REVIEWER: fake string literal not a real comment'\nStart-Process powershell -WindowStyle " + "Hidden -File x.ps1"
+    txt_rev_trailing = "'# SECURITY-REVIEWER: valid text'; Invoke-Evil\nStart-Process powershell -WindowStyle " + "Hidden -File x.ps1"
+    block_rev_trailing = "<# SECURITY-REVIEWER: hides console #> Invoke-Evil\nStart-Process powershell -WindowStyle " + "Hidden -File x.ps1"
+    here_css_b64 = "$css = @'\n#logo { background: url('data:image/png;base64," + ("A" * 280) + "'); }\n'@"
+    here_css_site = "$css = @'\n#banner { background: url('https://usaf.dps." + "mil/sites/my-real-wing/x.png'); }\n'@"
+    return [
+        ("AMSI allows Anax Invoke-IseWindow hidden -File launch", "engine/ps/05-installed.ps1", ise_ok, ""),
+        ("AMSI allows Anax shortcut -WindowStyle Hidden -File args", "engine/ps/05-installed.ps1", lnk_args_ok, ""),
+        ("AMSI allows embedded .txt reviewer comment mentioning Hidden", "paste/app.txt", txt_rev_mentions_hidden, ""),
+        ("AMSI catches quoted # -File smuggling", "engine/run.ps1", quoted_hash_file, "NIPR-AMSI"),
+        ("AMSI catches positional command before -File", "engine/run.ps1", pos_cmd_before_file, "NIPR-AMSI"),
+        ("AMSI catches semicolon-chained cmd.exe + dummy -File", "engine/run.ps1", semi_dummy_file, "NIPR-AMSI"),
+        ("AMSI catches mshta.exe with /-File URL", "engine/run.ps1", mshta_url_file, "NIPR-AMSI"),
+        ("AMSI catches cmd.exe with -File in args", "engine/run.ps1", cmd_with_file, "NIPR-AMSI"),
+        ("AMSI catches abbreviated -w Hidden even with -File", "engine/run.ps1", abbrev_w, "NIPR-AMSI"),
+        ("NIPR-6 catches single-quoted string reviewer spoof in .ps1", "engine/run.ps1", ps1_quoted_rev, "NIPR-6"),
+        ("NIPR-6 catches quoted reviewer line with trailing code in .txt", "paste/app.txt", txt_rev_trailing, "NIPR-6"),
+        ("NIPR-6 catches block reviewer comment with trailing code", "engine/run.ps1", block_rev_trailing, "NIPR-6"),
+        ("NIPR-5 catches #logo CSS base64 data URI inside .txt here-string", "paste/app.txt", here_css_b64, "NIPR-5"),
+        ("NIPR-4 catches #banner hardcoded site URL inside .txt here-string", "paste/app.txt", here_css_site, "NIPR-4"),
+    ] + _parser_bypass_cases(rev)
+
+
+def _parser_bypass_cases(rev: str) -> list[tuple[str, str, str, str]]:
+    """Build regression tests for parser/grammar edge cases found in independent review.
+
+    Args:
+        rev: valid '# SECURITY-REVIEWER: ...\\n' header prefix.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    dq_breakout = (
+        rev + '$x = "-WindowStyle Hidden -File " | ForEach-Object '
+        '{ Start-Process cmd.exe -WindowStyle Hidden -ArgumentList /c,whoami } | Write-Output a.ps1""'
+    )
+    subexpr = rev + 'Start-Process powershell -WindowStyle Hidden -File "$(Start-Process cmd.exe -WindowStyle Hidden)a.ps1"'
+    reopen_b64 = "$a = @'\nok\n'@; $b = @'\n#logo { url('data:image/png;base64," + ("A" * 280) + "'); }\n'@"
+    reopen_site = "$a = @'\nok\n'@; $b = @'\n#banner { url('https://usaf.dps." + "mil/sites/my-real-wing/x.png'); }\n'@"
+    reopen_ps = "$a = @'\nok\n'@; $b = @'\nStart-Process powershell\n'@"
+    comment_open = "# comment ending with @'\n$psi.Create" + "NoWindow = $true"
+    txt_css_b64 = "'#logo { background: url(\"data:image/png;base64," + ("A" * 280) + "\"); }',"
+    txt_css_site = "'#banner { url(\"https://usaf.dps." + "mil/sites/my-real-wing/x.png\"); }',"
+    txt_hash_byp = "'# powershell -Execution" + "Policy By" + "pass -File x.ps1',"
+    bt_amsi = '$x = " `" # "; $psi.Create' + 'NoWindow = $true'
+    bt_recon = '$x = " `" # "; Get-AD' + 'User -Filter *'
+    here_brace_leak = (
+        "function Invoke-AnaxRunspace {\n"
+        "    $msg = @'\n    # unclosed { brace in prose\n'@\n"
+        "    $ps = [powershell]::Create()\n}\n"
+        "function Start-Rogue { $ps = [powershell]::Create() }\n"
+    )
+    multiline_rev = (
+        "# SECURITY-REVIEWER:\n# hides only the blank background console behind the GUI\n"
+        "Start-Process powershell -WindowStyle Hidden -File x.ps1"
+    )
+    txt_trail_ws = (
+        "'# SECURITY-REVIEWER: hides console behind GUI'   \n"
+        "'Start-Process powershell -WindowStyle Hidden -File x.ps1'"
+    )
+    quoted_token = "$h = '@@HELP@@'   # placeholder ending in @'\nfunction Get-Ok { return 1 }\n"
+    return [
+        ("AMSI catches double-quote breakout in _SAFE_FILE_ARG", "engine/run.ps1", dq_breakout, "NIPR-AMSI"),
+        ("AMSI catches $(...) subexpression in hidden -File", "engine/run.ps1", subexpr, "NIPR-AMSI"),
+        ("NIPR-5 catches base64 in '@; $b = @' reopened here-string", "paste/app.txt", reopen_b64, "NIPR-5"),
+        ("NIPR-4 catches gov site in '@; $b = @' reopened here-string", "paste/app.txt", reopen_site, "NIPR-4"),
+        ("AMSI catches PS payload in '@; $b = @' reopened here-string", "paste/app.txt", reopen_ps, "NIPR-AMSI"),
+        ("AMSI ignores @' inside # comment", "engine/run.ps1", comment_open, "NIPR-AMSI"),
+        ("NIPR-5 catches single-quoted #logo base64 in .txt", "paste/app.txt", txt_css_b64, "NIPR-5"),
+        ("NIPR-4 catches single-quoted #banner site URL in .txt", "paste/app.txt", txt_css_site, "NIPR-4"),
+        ("NIPR-1 catches single-quoted # Bypass payload in .txt", "paste/app.txt", txt_hash_byp, "NIPR-1"),
+        ("AMSI catches CreateNoWindow after backtick-escaped quote", "engine/run.ps1", bt_amsi, "NIPR-AMSI"),
+        ("RECON catches Get-ADUser after backtick-escaped quote", "engine/run.ps1", bt_recon, "NIPR-RECON"),
+        ("AMSI blocks here-string brace leak past Invoke-AnaxRunspace", "engine/ps/run.ps1", here_brace_leak, "NIPR-AMSI"),
+        ("AMSI allows top-to-bottom multi-line SECURITY-REVIEWER", "engine/run.ps1", multiline_rev, ""),
+        ("AMSI allows .txt SECURITY-REVIEWER line with trailing spaces", "paste/app.txt", txt_trail_ws, ""),
+        ("AMSI does not treat quoted '@@HELP@@' as here-string opener", "engine/ps/09-start.ps1", quoted_token, ""),
+    ] + _lexer_edge_cases()
+
+
+def _lexer_edge_cases() -> list[tuple[str, str, str, str]]:
+    """Build regression tests for stacked PS lexer, here-string closer tails, and helper-brace escapes.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    sub_amsi = '$x = "$( "#" )"; $psi.Create' + 'NoWindow = $true'
+    sub_recon = '$x = "$( "#" )"; Get-AD' + 'User -Filter *'
+    sub_here = '$x = "$( \'#\' )"; $b = @\'\nStart-Process powershell\n\'@'
+    closer_tail = "$a = @'\nok\n'@; $b = ' # '; $psi.Create" + "NoWindow = $true"
+    unq_bt = 'Write-Output `"; $x = " # "; $psi.Create' + 'NoWindow = $true'
+    apostrophe = "Write-Host don't; $x = ' # '; $psi.Create" + "NoWindow = $true"
+    closer_brace = (
+        "function Invoke-AnaxRunspace {\n    $s = @'\nhi\n'@ }\n"
+        "$ps = [powershell]::Create()\n"
+    )
+    sub_brace = (
+        'function Invoke-AnaxRunspace {\n    $s = "$( "{" )"\n'
+        '    $ps = [powershell]::Create()\n}\n'
+        '$bad = [powershell]::Create()\n'
+    )
+    trail_helper = "function Invoke-AnaxRunspace { $x = 1 } ; $ps = [powershell]::Create()"
+    str_spoof = '$s = "function Invoke-AnaxRunspace {"\n$ps = [powershell]::Create()\n}'
+    return [
+        ("AMSI catches $( '#' ) comment spoof before CreateNoWindow", "engine/run.ps1", sub_amsi, "NIPR-AMSI"),
+        ("RECON catches $( '#' ) comment spoof before Get-ADUser", "engine/run.ps1", sub_recon, "NIPR-RECON"),
+        ("AMSI catches $( '#' ) before reopened @' here-string", "paste/app.txt", sub_here, "NIPR-AMSI"),
+        ("AMSI catches CreateNoWindow after '@; $b = ' # ' tail", "engine/run.ps1", closer_tail, "NIPR-AMSI"),
+        ("AMSI catches CreateNoWindow after unquoted backtick quote", "engine/run.ps1", unq_bt, "NIPR-AMSI"),
+        ("AMSI survives mid-word apostrophe don't before quoted #", "engine/run.ps1", apostrophe, "NIPR-AMSI"),
+        ("AMSI stops Invoke-AnaxRunspace on '@ } brace closer", "engine/ps/run.ps1", closer_brace, "NIPR-AMSI"),
+        ("AMSI ignores nested brace in $( '{' ) inside Invoke-AnaxRunspace", "engine/ps/run.ps1", sub_brace, "NIPR-AMSI"),
+        ("AMSI rejects trailing code after Invoke-AnaxRunspace }", "engine/ps/run.ps1", trail_helper, "NIPR-AMSI"),
+        ("AMSI rejects spoofed Invoke-AnaxRunspace inside string literal", "engine/ps/run.ps1", str_spoof, "NIPR-AMSI"),
+    ]
+
+
+def _recheck_quote_cases() -> list[tuple[str, str, str, str]]:
+    """Build regression cases for apostrophe bypass, multiline quote stack, and .txt P/Invoke unwrapping.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    op_sq = "if ($x -eq'a # ') { $psi.Create" + "NoWindow = $true }"
+    kw_sq = "return'a # '; Get-AD" + "User -Filter *"
+    ml_sq_brace = (
+        "function Invoke-AnaxRunspace {\n"
+        "    $msg = \"\n    {\n    \"\n"
+        "    $ps = [powershell]::Create()\n}\n"
+        "$rogue = [powershell]::Create()\n"
+    )
+    txt_dpi_ok = (
+        "'try { Add-" + "Type -Namespace Anax -Name Dpi -MemberDefinition "
+        "''[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();''"
+        " -ErrorAction SilentlyContinue } catch {}',"
+    )
+    return [
+        ("AMSI catches -eq'a # ' operator-string comment bypass", "engine/run.ps1", op_sq, "NIPR-AMSI"),
+        ("RECON catches return'a # ' keyword-string comment bypass", "engine/run.ps1", kw_sq, "NIPR-RECON"),
+        ("AMSI tracks multiline quote brace inside Invoke-AnaxRunspace", "engine/ps/run.ps1", ml_sq_brace, "NIPR-AMSI"),
+        ("AMSI allows embedded .txt line wrapping Anax.Dpi P/Invoke", "paste/app.txt", txt_dpi_ok, ""),
+    ]
 
 
 def _amsi_hardening_cases() -> list[tuple[str, str, str, str]]:
@@ -1047,7 +1625,7 @@ def _amsi_hardening_cases() -> list[tuple[str, str, str, str]]:
         ("AMSI catches ProcessWindowStyle::Hidden in paste bundle", "paste/app.txt", ws_enum, "NIPR-AMSI"),
         ("AMSI catches spaced Assembly :: Load", app, asm_sp, "NIPR-AMSI"),
         ("AMSI catches multiline split base64 in FromBase64String", app, ml_b64, "NIPR-AMSI"),
-    ]
+    ] + _recheck_quote_cases()
 
 
 def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
@@ -1094,7 +1672,7 @@ def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
         ("AMSI skips a trailing comment", app, f"$a = 1 # {cnw}", ""),
         ("AMSI catches CreateNoWindow in engine/ (no longer exempt)", "engine/ps/03-files.ps1", f"$psi.{cnw} = $true", "NIPR-AMSI"),
         ("AMSI catches CreateNoWindow in nested engine/ (no longer exempt)", "src/engine/run.ps1", f"$psi.{cnw} = $true", "NIPR-AMSI"),
-        ("AMSI catches Anax.Dpi in engine/ (no longer exempt)", "engine/ui.ps1", dpi, "NIPR-2"),
+        ("AMSI allows Anax.Dpi in engine/ (Q1 narrow DPI allowlist)", "engine/ui.ps1", dpi, ""),
         ("AMSI catches CreateNoWindow in paste/ (no longer exempt)", "paste/Run.ps1", f"$psi.{cnw} = $true", "NIPR-AMSI"),
         ("AMSI skips tests/ fixtures", "tests/Run-Tests.ps1", f"$psi.{cnw} = $true", ""),
         ("AMSI catches code inside anax-ui comment block (no longer exempt)", app, block.format(dpi + f"\n$psi.{cnw} = $true"), "NIPR-AMSI"),

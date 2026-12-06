@@ -20,8 +20,7 @@
 #       a SKIP line when one is missing),
 #   1e. the kit package (scripts/kit_package.py --verify), when .check.lock sets "mode": "cached"
 #       (scripts/check.sh --kit-install installs it at the lock commit),
-#   2. the rule caps and the paths AGENTS.md names, the lint of changed rule lines (WARN lines), and in the full lane
-#      the conflict-check record for changed rule lines (scripts/bloat_check.py --rules [--gate]; full tier),
+#   2. AGENTS.md cap: kit rules section <=1,500 tokens, whole file <=120 lines and <=2,000 tokens,
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
 #      workflow's content step does it; with --no-content the caller does it: the pre-push hook scans files and pushed
@@ -29,6 +28,8 @@
 #   5. the fleet format (scripts/fleet_harvest.py --check), when .check has the line `fleet: on`,
 #   5b. the site's shared parts (scripts/build_site.py --check: index.html says what README.md's site sections say;
 #      a project's own kinds in scripts/build_site_local.py), when README.md has a `<!-- site:` mark,
+#   5b2. USAF palette (usaf_palette.py), Option C app HTML build (build_app_html.py --check), App UI Standard v2.0
+#      (check_app_ui.py), fleet-first reuse (check_fleet_reuse.py), and Teams card freshness (build_teams_card.py --check),
 #   5c. the steps a person follows (scripts/check_instructions.py), both lanes, when .check has `audit-instructions:`
 #      lines (else on README.md); a project's own module: scripts/check_instructions_local.py,
 #   5d. the app tiles (scripts/tile_check.py: each tile file is the kit's, the repo of a mark holds every tile a role
@@ -338,6 +339,20 @@ selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scrip
 selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
 [ -f scripts/release_guard.py ] && selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
 selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
+selftest check_app_ui scripts/check_app_ui.py -- python3 scripts/check_app_ui.py --test
+selftest build_app_html scripts/build_app_html.py docs/templates/app-shell/palette.css docs/templates/app-shell/shell-option-c.css \
+  docs/templates/app-shell/shell-chrome.html docs/templates/app-shell/shell-runtime.js docs/templates/app-shell/zip-store.js \
+  -- python3 scripts/build_app_html.py --test
+[ -f scripts/build_teams_card_test.py ] && selftest build_teams_card scripts/build_teams_card.py scripts/build_teams_card_test.py docs/templates/TEAMS_CARD.md \
+  -- python3 scripts/build_teams_card.py --test
+[ -f scripts/check_fleet_reuse.py ] && selftest check_fleet_reuse scripts/check_fleet_reuse.py docs/standards/fleet-modules.md \
+  -- python3 scripts/check_fleet_reuse.py --test
+[ -f scripts/check_app_playwright.py ] && selftest check_app_playwright scripts/check_app_playwright.py scripts/check_app_playwright_probe.js \
+  -- python3 scripts/check_app_playwright.py --test
+[ -f scripts/anax_stub.py ] && selftest anax_stub scripts/anax_stub.py -- python3 scripts/anax_stub.py --test
+[ -f scripts/schima_stub.py ] && selftest schima_stub scripts/schima_stub.py -- python3 scripts/schima_stub.py --test
+[ -f scripts/new_app.py ] && selftest new_app scripts/new_app.py -- python3 scripts/new_app.py --test
+[ -f scripts/stage_teams_bundles.py ] && selftest stage_teams_bundles scripts/stage_teams_bundles.py -- python3 scripts/stage_teams_bundles.py --test
 selftest build_site scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/build_site.py --test
 extension build_site_local scripts/build_site_local.py scripts/build_site.py
 selftest first_use_check scripts/first_use_check.py scripts/check_blocks.py scripts/check_content.py scripts/check_content_scan.py \
@@ -496,6 +511,24 @@ pkg_mode && run "kit package" kit_package
 [ -f scripts/build_site.py ] && grep -qs -- '<!-- site:' README.md && run "site from README" python3 scripts/build_site.py --check
 # USAF 1.3.0 token file + app-fulcrum check: docs/brand/usaf.json tokens are valid and no app CSS/HTML references fulcrum.
 [ -f scripts/usaf_palette.py ] && [ -f docs/brand/usaf.json ] && run "usaf palette" python3 scripts/usaf_palette.py
+# Option C HTML shell build check: assembled app/*.html and engine/admin/*.html match manifests and partials.
+if [ -f scripts/build_app_html.py ] && { compgen -G 'app/src/*.manifest.json' >/dev/null || compgen -G 'engine/admin/src/*.manifest.json' >/dev/null; }; then
+  run "app html build" python3 scripts/build_app_html.py --check
+fi
+# App UI Standard v2.0 check (docs/standards/app-ui-standard.md): runs when app HTML or paste_bundles.json exists.
+if [ -f scripts/check_app_ui.py ] && { compgen -G 'app/*.html' >/dev/null || compgen -G 'engine/admin/*.html' >/dev/null || [ -f scripts/paste_bundles.json ]; }; then
+  run "app ui standard" python3 scripts/check_app_ui.py
+fi
+# Headless Chromium matrix & long-text stress gate when assembled HTML apps exist (strict mode in CI).
+if [ -f scripts/check_app_playwright.py ] && { compgen -G 'app/*.html' >/dev/null || compgen -G 'engine/admin/*.html' >/dev/null; }; then
+  run "app playwright" python3 scripts/check_app_playwright.py --allow-missing
+fi
+# Fleet-first module reuse check (AGENTS.md Default 2, FR-1..FR-5).
+[ -f scripts/check_fleet_reuse.py ] && run "fleet reuse" python3 scripts/check_fleet_reuse.py
+# Microsoft Teams Start Here card check (Standard Q4): runs when docs/TEAMS_CARD.md exists.
+if [ -f scripts/build_teams_card.py ] && [ -f docs/TEAMS_CARD.md ]; then
+  run "teams card" python3 scripts/build_teams_card.py --repo-root . --output docs/TEAMS_CARD.md --check
+fi
 # The app tiles are the kit's current ones (scripts/tile_check.py; docs/brand/tiles.json), when the sync has brought them.
 [ -f scripts/tile_check.py ] && [ -f docs/brand/tiles.json ] && run "app tiles" python3 scripts/tile_check.py
 # Each generated mark is what scripts/marks.py writes from its master, so the next --write changes nothing (the kit holds the masters).
