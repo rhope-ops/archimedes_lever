@@ -62,6 +62,24 @@ class DriftCli(unittest.TestCase):
         after = (run(["git", "status", "--short"], self.path).stdout, (self.path / ".check.lock").read_text())
         self.assertEqual(before, after)
 
+    def test_locks_matrix(self):
+        """Prove: --locks reports sibling lock/workflow/card status and exits 1 under --strict when unclean."""
+        with tempfile.TemporaryDirectory() as fleet_dir:
+            fleet = Path(fleet_dir)
+            app = fleet / "demo"
+            app.mkdir()
+            new_repo(app)
+            self.assertEqual(sync(app).returncode, 0)
+            (app / "scripts/anax.lock.json").write_text(
+                '{"repo":"rhope-ops/anax","commit":"' + ("a" * 40) + '","files":[{"path":"tools/anax_app.py","sha256":"' + ("b" * 64) + '"}]}\n',
+                encoding="utf-8",
+            )
+            (app / ".github/workflows/extra.yml").write_text("jobs:\n  t:\n    steps:\n      - uses: actions/checkout@main\n", encoding="utf-8")
+            p_bad = py("drift.py", "--locks", "--fleet-root", str(fleet), "--baseline", str(KIT), "--strict", cwd=KIT)
+            self.assertEqual(p_bad.returncode, 1, p_bad.stdout + p_bad.stderr)
+            self.assertIn("unpinned(1)", p_bad.stdout)
+            self.assertIn("FLEET LOCKS: 0/1 clean", p_bad.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

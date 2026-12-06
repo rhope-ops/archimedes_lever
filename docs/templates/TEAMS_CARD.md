@@ -2,11 +2,15 @@
 
 > Template: run `python3 scripts/build_teams_card.py --repo-root <repo>` to fill in the `{{...}}` values and remove this line.
 
-**Version:** `{{VERSION}}`
+**Version:** `{{VERSION}}` · **Engine:** `{{ENGINE}}` · **Authority:** {{AUTHORITY}}
 
 ## Purpose
 
 {{PURPOSE}}
+
+## Requirements
+
+{{REQUIREMENTS}}
 
 ## Quick Start
 

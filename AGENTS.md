@@ -38,7 +38,7 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 ## Defaults
 
 1. **Act.** Run `scripts/session_checkin.sh` and read the handoff. Make reversible choices and report in one line; ask only on hard rules (2–3 options, REC first).
-2. **Reuse or delete first.** Prefer platform tools, existing code and deletion over new code.
+2. **Fleet-first reuse or delete.** Prefer platform tools, existing code and deletion over new code. Check docs/standards/fleet-modules.md first: change shared defaults upstream (archimedes_lever, anax, schima) or wrap them with a thin app module; pass scripts/check_fleet_reuse.py.
 3. **Two lanes.** Lane A (docs, code, checks): merge when green (code gets 1 fresh review). Lane B (hard rules, weaker guard, unrequested guard edit, unapproved UI, unfixed MAJOR, self-review): Administrator merges. PR includes `Review:`.
 4. **Text people read.** ASD-STE100 + office tone (`.claude/skills/instructions/SKILL.md`, `scripts/check_instructions.py`).
 5. **Versions.** Releases are MINOR/PATCH; ask before MAJOR.
@@ -46,6 +46,7 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 7. **Save in repo.** Plans in `docs/plans/`, reviews in `docs/reviews/`, handoff in `docs/NEXT_PROMPT.md` (≤40 lines).
 8. **Claim first.** Check open PRs and `claude/*` / `antigravity/*` branches first; skip covered topics.
 9. **Role titles.** Use "the Administrator", never a job title.
+10. **App UI & Teams cards.** Follow `docs/standards/app-ui-standard.md` and `.claude/skills/app-ui/SKILL.md`; pass `scripts/check_app_ui.py` and `scripts/build_teams_card.py --check`.
 
 ## Commands
 

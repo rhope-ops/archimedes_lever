@@ -13,6 +13,7 @@ Credentials: none.
 """
 import hashlib
 import json
+import random
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,9 @@ import unittest
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(KIT / "scripts"))
+import check_blocks  # noqa: E402
+import sync_merge  # noqa: E402
 TABLE = ("# D\n\n## Decisions\n\nNewest first.\n\n| Date | Decision | By |\n|---|---|---|\n"
          "| 2026-11-22 | Newest row | the Administrator |\n| 2026-11-21 | Older row | the Administrator |\n")
 GIT = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
@@ -96,6 +100,8 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertIn("scripts/check.sh", lock["files"])
         self.assertIn("version", lock)
         self.assertIn("- Owner: the administrator", (self.synced / "AGENTS.md").read_text())
+        ph = py("check_blocks.py", "--placeholders", cwd=self.synced)
+        self.assertEqual(ph.returncode, 0, ph.stdout + ph.stderr)
 
     def test_second_run_changes_nothing(self):
         """Prove: second run changes nothing."""
@@ -588,6 +594,85 @@ class SyncMergeCli(unittest.TestCase):
                 if len(line) > 200:
                     long_lines.append(f"{rel}:{lineno} ({len(line)} chars)")
         self.assertEqual(long_lines, [], f"C4 line length > 200: {long_lines}")
+
+    def _assert_fuzz_settings(self, tmp, rng, idx):
+        """Check merge_settings, own_part, and merge_lines invariants on one seeded case.
+
+        Args:
+            tmp: temporary directory Path for fixture JSON/ignore files.
+            rng: seeded random.Random generator.
+            idx: integer seed case index.
+
+        Returns:
+            Number of deterministic assertion evaluations executed.
+        """
+        b_deny = rng.sample(check_blocks.DENY, k=rng.randint(1, 3))
+        p_deny = [f"Bash(proj_{idx}*)"]
+        b_hooks = {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 scripts/check_content.py --hook"}]}]}
+        p_hooks = {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "scripts/stop_check.py"}]},
+                                  {"matcher": f"M_{idx}", "hooks": [{"type": "command", "command": f"echo {idx}"}]}]}
+        bp, pp = tmp / f"sb_{idx}.json", tmp / f"sp_{idx}.json"
+        bp.write_text(json.dumps({"permissions": {"deny": b_deny}, "hooks": b_hooks, "sandbox": {"enabled": True}}), encoding="utf-8")
+        pp.write_text(json.dumps({"permissions": {"deny": p_deny}, "hooks": p_hooks}), encoding="utf-8")
+        sync_merge.REPLACED_HOOKS.clear()
+        merged = json.loads(sync_merge.merge_settings(bp, pp))
+        self.assertEqual(merged["sandbox"], {"enabled": True})
+        self.assertEqual(merged["permissions"]["deny"][:len(check_blocks.DENY)], check_blocks.DENY)
+        self.assertIn(f"Bash(proj_{idx}*)", merged["permissions"]["deny"])
+        self.assertEqual(sync_merge.changed_matchers(sync_merge.REPLACED_HOOKS, bp), [])
+        gb, gp = tmp / f"gb_{idx}", tmp / f"gp_{idx}"
+        gb.write_text("*.bak\n\n", encoding="utf-8")
+        gp.write_text(f"build_{idx}/\n*.bak\n", encoding="utf-8")
+        lines = sync_merge.merge_lines(gb, gp).splitlines()
+        self.assertLessEqual(lines.count("*.bak"), 1)
+        self.assertIn(f"build_{idx}/", lines)
+        return 6
+
+    def _assert_fuzz_markdown(self, rng, idx):
+        """Check migrate_arcs and AGENTS.md header/tier/dod helpers on one seeded case.
+
+        Args:
+            rng: seeded random.Random generator.
+            idx: integer seed case index.
+
+        Returns:
+            Number of deterministic assertion evaluations executed.
+        """
+        arc_in = f"# Log\n\n| Arc | Span | Summary | Outcome |\n| --- | --- | --- | --- |\n| A{idx} | D{idx} | work \\| x | ok |\n"
+        arc_out = sync_merge.migrate_arcs(arc_in)
+        self.assertIn("| Problem | Turning point | Outcome | Lesson |", arc_out)
+        self.assertIn(f"| A{idx} | D{idx} | work \\| x | - | - | ok | - |", arc_out)
+        tz = rng.choice(["UTC", "America/Chicago", "Europe/Berlin"])
+        tier = rng.choice(["starter", "full", "Full"])
+        short = rng.choice(["ShortA", "{{SHORT_NAME}}"])
+        ag = (f"# App{idx} One: agent instructions\n- Repo: rhope-ops/app{idx}\n- Purpose: Demo {idx}\n"
+              f"- Time zone: {tz}\n- Short name: {short}\n- Tier: {tier}\n```md\n## Fenced\n```\n"
+              f"## Rules\n<!-- starter -->\nSTARTER_BODY\n<!-- /starter -->\n<!-- full -->\nFULL_BODY\n<!-- /full -->\n"
+              f"<!-- dod -->\nDOD_BODY\n<!-- /dod -->\n## End\nx\n")
+        self.assertEqual(sync_merge.find_heading(ag, "## Fenced"), -1)
+        self.assertEqual(sync_merge.header_values(ag), (f"App{idx} One", f"rhope-ops/app{idx}", f"Demo {idx}"))
+        self.assertTrue(sync_merge.valid_timezone(sync_merge.header_timezone(ag)))
+        self.assertEqual(sync_merge.header_short_name(ag, f"App{idx} One"), f"App{idx}" if short.startswith("{{") else short)
+        self.assertEqual(sync_merge.header_tier(ag), tier.lower())
+        t_out = sync_merge.apply_tier(ag, tier.lower())
+        self.assertNotIn(f"<!-- {tier.lower()} -->", t_out)
+        self.assertNotIn("STARTER_BODY\n" if tier.lower() == "full" else "FULL_BODY\n", t_out)
+        d_out = sync_merge.apply_dod(t_out, idx % 2 == 0)
+        self.assertNotIn("<!-- dod -->", d_out)
+        if idx % 2 != 0:
+            self.assertNotIn("DOD_BODY\n", d_out)
+        return 10
+
+    def test_sync_merge_deterministic_fuzz(self):
+        """Prove: sync_merge helpers hold behavioral invariants across 1,600 seeded evaluations."""
+        rng = random.Random(20261206)
+        evals = 0
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for idx in range(100):
+                evals += self._assert_fuzz_settings(tmp, rng, idx)
+                evals += self._assert_fuzz_markdown(rng, idx)
+        self.assertGreaterEqual(evals, 1000)
 
 
 if __name__ == "__main__":

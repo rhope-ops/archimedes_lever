@@ -18,7 +18,7 @@ The name comes from Archimedes: "Give me a place to stand, and I will move the w
 | Procedures | the skills in `.claude/skills/` and `scripts/ag_setup.sh` |
 | The sync to the fleet | `scripts/sync_baseline.py`, `scripts/drift.py`, `scripts/check_lock.py`, the fleet list in `kit.config.json` |
 | The Administrator's account preferences | [PREFERENCES.md](PREFERENCES.md) and `docs/account-skills/` |
-| Shared design tokens, App UI Standard and marks | `docs/standards/app-ui-standard.md`, `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `shell-v2.css`, `shell-v2-spec.html`, `workspace-shell.md`, `marks/`, `tiles.json`) and [docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md](docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md) |
+| Shared design tokens, App UI Standard and marks | `docs/standards/app-ui-standard.md`, `docs/templates/app-shell/` (`build_app_html.py` Option C HTML shell assembler + `scripts/check_app_ui.py`), `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `workspace-shell.md`, `marks/`, `tiles.json`) |
 | Teams Start Here card | [docs/templates/TEAMS_CARD.md](docs/templates/TEAMS_CARD.md) and `scripts/build_teams_card.py` (`--repo-root`, `--output`, `--check`) to render a Microsoft Teams pinned post or SharePoint Start Here card from any fleet repo's `README.md` and `VERSION` |
 | Records | [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md), `docs/reviews/` |
 
@@ -97,7 +97,7 @@ A kit file that the Administrator wants different in one project is recorded wit
 - A project doesn't update when the kit does: someone runs the sync and merges its pull request. What each kit version changes, and what a MAJOR version asks of a project: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 - The hooks run on your computer or in the agent's container. Server-side protection (a ruleset on main, secret scanning) is a GitHub setting that only you can turn on: [docs/github/](docs/github/README.md).
 - With the guard on, the pull-request check needs the `PII_GUARD_DENYLIST` secret (and `CHECK_TERMS` when you use a list of blocked terms). GitHub doesn't give secrets to pull requests from forks, so a pull request from a fork always fails the check. The Administrator checks it by hand, or copies it to a branch in the repo.
-- The pull-request check runs the scripts from the pull request itself, so a pull request that edits `scripts/check_content.py` or `scripts/check.sh` can change the result. Review changes to those files by hand.
+- The `content-check` CI job runs the guard from the repository's base ref in isolation (`git archive "$BASE_SHA"`), while `repo-checks` runs branch scripts (`scripts/check.sh`). Review pull request edits to CI checks and guard scripts carefully by hand.
 - Hooks are seat belts, not locks: Claude Code hooks only apply to Claude Code, and `--no-verify` skips git hooks.
 - The Claude Code sandbox (the network allowlist in .claude/settings.json) needs bubblewrap and socat on Linux. Without them, Claude Code warns you and runs commands outside the sandbox; the deny rules and git hooks still apply. Claude cloud containers don't have them, but they sit behind their own network proxy. macOS needs nothing extra.
 - The guard finds patterns and the names on your list. It can't find a name you didn't list, or personal details written out in sentences. Read everything before you publish.

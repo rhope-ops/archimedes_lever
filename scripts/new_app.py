@@ -1,0 +1,471 @@
+#!/usr/bin/env python3
+"""Scaffold a Day-0 compliant DoD365 Rhope-Ops application repository from kit defaults.
+
+Usage:
+    python3 scripts/new_app.py --name "App" --slug app --prefix APP --subtitle "Workspace" --out /path/to/repo
+    python3 scripts/new_app.py --test
+
+Prevents: New app repos starting with duplicated HTML/WebBridge/bundler boilerplate or failing fleet gates.
+Network: none.
+Writes: Target repository directory when --out is given (self-test writes temporary folders only).
+Credentials: none.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import shutil
+import sys
+import tempfile
+
+SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
+KIT_ROOT = SCRIPT_DIR.parent
+sys.path.insert(0, str(SCRIPT_DIR))
+
+import build_app_html  # noqa: E402
+import build_teams_card  # noqa: E402
+import check_app_playwright  # noqa: E402
+import check_app_ui  # noqa: E402
+import check_fleet_reuse  # noqa: E402
+import check_instructions  # noqa: E402
+import nipr_guard  # noqa: E402
+import sync_baseline as sb  # noqa: E402
+import usaf_palette  # noqa: E402
+
+KIT_SYNC_FILES = tuple(dict.fromkeys((
+    *sb.COPY_FILES,
+    "docs/brand/tiles.json",
+    "docs/brand/usaf.css",
+    "docs/brand/usaf.json",
+    "docs/standards/app-ui-standard.md",
+    "docs/standards/fleet-modules.md",
+    "docs/templates/TEAMS_CARD.md",
+    "docs/templates/app-shell/shell-chrome.html",
+    "docs/templates/app-shell/shell-option-c.css",
+    "docs/templates/app-shell/shell-runtime.js",
+    "docs/templates/app-shell/palette.css",
+    "docs/templates/app-shell/zip-store.js",
+    "scripts/anax_stub.py",
+    "scripts/build_app_html.py",
+    "scripts/build_teams_card.py",
+    "scripts/check_app_playwright.py",
+    "scripts/check_app_playwright_probe.js",
+    "scripts/check_app_ui.py",
+    "scripts/check_fleet_reuse.py",
+    "scripts/nipr_guard.py",
+    "scripts/schima_stub.py",
+)))
+
+TILE_SUFFIXES = (
+    "app-blue.svg",
+    "app-white.svg",
+    "app-element-blue.svg",
+    "app-element-white.svg",
+    "app-hc-black.svg",
+    "app-hc-white.svg",
+)
+
+
+def _write_text(path: pathlib.Path, content: str) -> None:
+    """Create parent directories and write UTF-8 text to path."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def _copy_kit_assets(dest: pathlib.Path, mark: str) -> None:
+    """Copy synced kit baseline scripts, templates, standards, and mark SVGs to dest.
+
+    Args:
+        dest: generated repository root Path.
+        mark: Greek mark folder name under docs/brand/marks/ (e.g., alpha).
+
+    Returns:
+        None.
+    """
+    for rel in KIT_SYNC_FILES:
+        src = KIT_ROOT / rel
+        if not src.is_file():
+            continue
+        dst = dest / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        text = src.read_text(encoding="utf-8")
+        if rel not in sb.NO_OWNER_RENAME:
+            text = sb.apply_owner(text, sb.BASELINE_OWNER)
+        dst.write_text(text, encoding="utf-8")
+    mark_dir = KIT_ROOT / "docs/brand/marks" / mark
+    for suffix in TILE_SUFFIXES:
+        src_svg = mark_dir / f"{mark}-{suffix}"
+        if src_svg.is_file():
+            dst_svg = dest / "assets/logo" / src_svg.name
+            dst_svg.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_svg, dst_svg)
+
+
+def _render_agents(name: str, repo_slug: str, subtitle: str) -> str:
+    """Render filled AGENTS.md from kit baseline keeping fleet-first Default 2.
+
+    Args:
+        name: display product name.
+        repo_slug: GitHub owner/repo string.
+        subtitle: short workspace description.
+
+    Returns:
+        Complete filled AGENTS.md text.
+    """
+    base_text = (KIT_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    args = argparse.Namespace(
+        name=name, repo=repo_slug, purpose=f"{name}: {subtitle}.", timezone="America/Chicago", short_name=name
+    )
+    stub_proj = "\n## Project rules\n\n- **Central log:** `log/LOG.md` in `rhope-ops/logs`, Project `" + name + "`.\n"
+    rendered = sb.build_agents(base_text, stub_proj, args, sb.BASELINE_OWNER)
+    return sb.apply_dod(sb.apply_tier(rendered, "full"), True)
+
+
+def _build_bundles_doc(cfg: dict[str, str], paste_rel: str) -> dict:
+    """Build UI-9/UI-10/UI-15 compliant paste_bundles.json dict for cfg.
+
+    Args:
+        cfg: application config dictionary with name, camel, slug, prefix, subtitle, mark, repo.
+        paste_rel: relative path to the primary R01 paste bundle stub.
+
+    Returns:
+        JSON-serializable paste_bundles dictionary.
+    """
+    wb_file = f"{cfg['camel']}-WebBridge.ps1"
+    un_file = f"{cfg['camel']}-Uninstall.ps1"
+    return {
+        "application": {
+            "name": cfg["name"], "displayName": cfg["name"], "productName": cfg["name"],
+            "subtitle": cfg["subtitle"], "slug": cfg["slug"], "prefix": cfg["prefix"],
+            "repo": cfg["repo"], "folder": cfg["camel"], "mark": cfg["mark"],
+        },
+        "bundles": [{
+            "out": paste_rel, "round": "R01", "title": f"{cfg['name']} R01: Initial Workspace Round",
+            "files": [{"src": f"scripts/gov/{wb_file}"}, {"src": f"scripts/gov/{un_file}"}],
+            "steps": [{"name": "T01 Workspace r1", "label": "Launch Workspace", "script": wb_file, "default": True}],
+            "apps": [
+                {
+                    "name": f"{cfg['name']} Workspace", "mode": "deploy",
+                    "start": wb_file, "uninstall": un_file,
+                    "summary": f"Install and launch {cfg['name']} Option C desk.", "steps": ["T01 Workspace r1"],
+                },
+                {
+                    "name": f"{cfg['name']} E2E Round", "mode": "test",
+                    "summary": f"Verify {cfg['name']} starter round end-to-end.", "steps": ["T01 Workspace r1"],
+                },
+            ],
+        }],
+    }
+
+
+def _resolve_anax_lock(cfg: dict[str, str]) -> dict | None:
+    """Resolve real Anax lock metadata from explicit flags or sibling anax checkout; return None when unpinned.
+
+    Args:
+        cfg: normalized app config dict optionally holding anax_commit and anax_sha256.
+
+    Returns:
+        Validated anax.lock.json dictionary when pinned, or None when unpinned.
+    """
+    import hashlib
+    commit = cfg.get("anax_commit", "").strip()
+    sha256 = cfg.get("anax_sha256", "").strip()
+    if commit and sha256:
+        return {"repo": "rhope-ops/anax", "commit": commit, "files": [{"path": "tools/anax_app.py", "sha256": sha256}]}
+    sibling = KIT_ROOT.parent / "anax"
+    tool = sibling / "tools/anax_app.py"
+    if (sibling / ".git").exists() and tool.is_file():
+        head = sb.git("rev-parse", "HEAD", cwd=sibling)
+        digest = hashlib.sha256(tool.read_bytes()).hexdigest()
+        return {"repo": "rhope-ops/anax", "commit": head, "files": [{"path": "tools/anax_app.py", "sha256": digest}]}
+    return None
+
+
+def _write_meta_and_workflows(dest: pathlib.Path, cfg: dict[str, str]) -> None:
+    """Write VERSION, .check, AGENTS.md, workflows, and Anax lock/bundle metadata.
+
+    Args:
+        dest: target repository root Path.
+        cfg: dictionary containing name, camel, slug, prefix, subtitle, mark, repo, kit_tag.
+
+    Returns:
+        None.
+    """
+    paste_rel = f"paste/{cfg['prefix']}-R01-round-r1.txt"
+    _write_text(dest / "VERSION", "0.1.0\n")
+    _write_text(
+        dest / ".check",
+        "profile: dod\ndod-security: on\nnipr-safe: on\nreadme-scripts: 1 relative\n"
+        "audit-instructions: README.md\naudit-instructions: go.md\n",
+    )
+    _write_text(dest / "AGENTS.md", _render_agents(cfg["name"], cfg["repo"], cfg["subtitle"]))
+    check_tpl = (KIT_ROOT / "docs/templates/workflows/check.yml").read_text(encoding="utf-8")
+    ps51_tpl = (KIT_ROOT / "docs/templates/workflows/ps51.yml").read_text(encoding="utf-8")
+    _write_text(dest / ".github/workflows/check.yml", check_tpl.replace("@kit-v1.2.0", f"@{cfg['kit_tag']}"))
+    _write_text(dest / ".github/workflows/ps51.yml", ps51_tpl.replace("@kit-v1.2.0", f"@{cfg['kit_tag']}"))
+    lock_doc = _resolve_anax_lock(cfg)
+    if lock_doc is not None:
+        _write_text(dest / "scripts/anax.lock.json", json.dumps(lock_doc, indent=2) + "\n")
+    _write_text(dest / "scripts/paste_bundles.json", json.dumps(_build_bundles_doc(cfg, paste_rel), indent=2) + "\n")
+    _write_text(
+        dest / paste_rel,
+        f"# {cfg['name']} R01 paste bundle stub (built via python3 scripts/anax_stub.py build)\nWrite-Host '{cfg['name']} R01 ready'\n",
+    )
+
+
+def _write_ps_wrappers(dest: pathlib.Path, cfg: dict[str, str]) -> None:
+    """Write thin WebBridge wrapper, Two-Lock Uninstall wrapper, and G13 smoke test.
+
+    Args:
+        dest: target repository root Path.
+        cfg: application config dictionary containing name and camel keys.
+
+    Returns:
+        None.
+    """
+    wb_ps1 = (
+        f"# Thin {cfg['name']} WebBridge wrapper calling shared Anax Start-AnaxWebBridge.\n"
+        f"# Network: localhost loopback only via Anax engine (Anax-WebBridge.ps1).\n"
+        f"# Writes: app config via Anax 19-shared-config.ps1.\n"
+        f"# Credentials: ephemeral X-Anax-Token managed by Anax.\n"
+        f"function Start-{cfg['camel']}Bridge {{\n"
+        f"    <#\n    .SYNOPSIS\n    Start the {cfg['name']} desktop WebUI via shared Start-AnaxWebBridge.\n    #>\n"
+        f"    param([Parameter(Mandatory = $true)][string]$HtmlPath)\n"
+        f"    Start-AnaxWebBridge -AppName '{cfg['name']}' -HtmlPath $HtmlPath\n"
+        f"}}\n"
+    )
+    un_ps1 = (
+        f"# {cfg['name']} Two-Lock uninstall wrapper calling Anax Test-AnaxUninstallLocks.\n"
+        f"function Invoke-{cfg['camel']}Uninstall {{\n"
+        f"    <#\n    .SYNOPSIS\n    Verify Two-Lock authorization before removing {cfg['name']} artifacts.\n    #>\n"
+        f"    param(\n"
+        f"        [Parameter(Mandatory = $true)][string]$Base,\n"
+        f"        [Parameter(Mandatory = $true)][string]$SiteUrl\n"
+        f"    )\n"
+        f"    if (([string]$env:ANAX_MODE).Trim().ToLowerInvariant() -ne 'uninstall') {{\n"
+        f"        throw 'Lock 1 failed: ANAX_MODE must be set to uninstall.'\n"
+        f"    }}\n"
+        f"    $res = Test-AnaxUninstallLocks -Base $Base -Prefix '{cfg['prefix']}' -SiteUrl $SiteUrl\n"
+        f"    if (-not $res.Ok) {{ throw $res.Reason }}\n"
+        f"}}\n"
+    )
+    wb_rel = f"../scripts/gov/{cfg['camel']}-WebBridge.ps1"
+    smoke_ps1 = (
+        f"# G13 WebBridge smoke test for {cfg['name']}.\n$errs = $null\n"
+        f"$wb = Join-Path $PSScriptRoot '{wb_rel}'\n"
+        f"$null = [System.Management.Automation.Language.Parser]::ParseFile($wb, [ref]$null, [ref]$errs)\n"
+        f"if (@($errs).Count -gt 0) {{ throw $errs[0].Message }}\n"
+        f"$anaxContract = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'anax/tests/webbridge_contract.ps1'\n"
+        f"if (Test-Path -LiteralPath $anaxContract) {{ & powershell.exe -NoProfile -NonInteractive -File $anaxContract }}\n"
+        f"Write-Host 'WEBBRIDGE SMOKE PASS'\n"
+    )
+    _write_text(dest / f"scripts/gov/{cfg['camel']}-WebBridge.ps1", wb_ps1)
+    _write_text(dest / f"scripts/gov/{cfg['camel']}-Uninstall.ps1", un_ps1)
+    _write_text(dest / "tests/webbridge_smoke.ps1", smoke_ps1)
+
+
+def _write_docs_and_ps(dest: pathlib.Path, cfg: dict[str, str]) -> None:
+    """Write STE-compliant README.md, go.md, thin WebBridge/Uninstall PS scripts, and G13 smoke test.
+
+    Args:
+        dest: target repository root Path.
+        cfg: dictionary containing name, camel, slug, prefix, subtitle, mark, repo, kit_tag.
+
+    Returns:
+        None.
+    """
+    paste_file = f"{cfg['prefix']}-R01-round-r1.txt"
+    readme = (
+        f"# {cfg['name']}\n\n<!-- site:intro -->{cfg['subtitle']}.<!-- /site:intro -->\n\n"
+        f"## Quick start\n\n"
+        f"Download `{paste_file}` from [paste/{paste_file}](paste/{paste_file}).\n\n"
+        f"1. Copy the script text from the raw link.\n"
+        f"2. Open Windows PowerShell on your gov workstation.\n"
+        f"3. Paste and press Enter.\n\n"
+        f"> Have concerns? Ask in the Teams channel **Rhope-Ops**.\n"
+    )
+    go_md = (
+        f"# {cfg['name']} Quick Steps\n\n"
+        f"Script link: [paste/{paste_file}](paste/{paste_file}).\n\n"
+        f"1. Copy the script text.\n"
+        f"2. Run the script in Windows PowerShell.\n"
+        f"3. Review the workspace window and close it when done.\n"
+    )
+    _write_text(dest / "README.md", readme)
+    _write_text(dest / "go.md", go_md)
+    _write_ps_wrappers(dest, cfg)
+
+
+def _write_app_src(dest: pathlib.Path, cfg: dict[str, str]) -> None:
+    """Create starter app/src/<slug>.* source files, then assemble HTML and Teams card.
+
+    Args:
+        dest: target repository root Path.
+        cfg: dictionary containing name, camel, slug, prefix, subtitle, mark, repo, kit_tag.
+
+    Returns:
+        None.
+    """
+    slug = cfg["slug"]
+    manifest = {
+        "appName": cfg["name"], "slug": slug, "subtitle": cfg["subtitle"],
+        "version": "v0.1.0", "mark": cfg["mark"], "output": f"app/{slug}.html",
+        "includeZipStore": True, "railStatus": "Ready",
+        "navItems": [{"id": "home", "label": "Workspace", "default": True}],
+        "tutorialSteps": [
+            {"view": "home", "heading": f"This is {cfg['name']}.", "body": f"{cfg['subtitle']}. Review workspace tasks here.", "hint": "Workspace active."},
+            {"view": "settings", "heading": "Configure Settings", "body": "Adjust color theme, button style, and site prefix.", "hint": "Settings panel open."},
+        ],
+    }
+    _write_text(dest / f"app/src/{slug}.manifest.json", json.dumps(manifest, indent=2) + "\n")
+    _write_text(dest / f"app/src/{slug}.css", ".starter-grid { display: grid; gap: 16px; }\n")
+    body = (
+        f'<section id="viewHome" class="view-section" data-view="home" aria-labelledby="homeHeading">\n'
+        f'  <div class="page-head"><div><h1 id="homeHeading">{cfg["name"]}</h1>'
+        f'<p class="page-sub">{cfg["subtitle"]}</p></div>'
+        f'<div class="btn-row"><button type="button" class="btn btn-primary btn-uniform" id="btnStarterRun" aria-label="Run action">'
+        f'<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>'
+        f'<span class="btn-lbl">Run</span></button></div></div>\n'
+        f'  <div class="card"><h2 class="card-title">Overview</h2>'
+        f'<p class="hint">Built from shared kit Option C shell and offline ZIP builder.</p></div>\n'
+        f'</section>\n'
+    )
+    _write_text(dest / f"app/src/{slug}.body.html", body)
+    _write_text(dest / f"app/src/{slug}.js", "(function () {\n  'use strict';\n})();\n")
+    built_n, errs = build_app_html.process_repo(dest, check_only=False)
+    assert built_n >= 1 and not errs, f"build_app_html errors: {errs}"
+    card_text = build_teams_card.render_teams_card(dest, template_path=dest / "docs/templates/TEAMS_CARD.md")
+    _write_text(dest / "docs/TEAMS_CARD.md", card_text)
+
+
+def scaffold_app(cfg: dict[str, str], dest: pathlib.Path) -> pathlib.Path:
+    """Generate a complete starter repository under dest from cfg settings.
+
+    Args:
+        cfg: normalized app config dict (name, camel, slug, prefix, subtitle, mark, repo, kit_tag).
+        dest: destination repository directory to create/populate.
+
+    Returns:
+        Resolved Path to the generated repository root.
+    """
+    dest = dest.resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    _copy_kit_assets(dest, cfg["mark"])
+    _write_meta_and_workflows(dest, cfg)
+    _write_docs_and_ps(dest, cfg)
+    _write_app_src(dest, cfg)
+    sb.write_lock(KIT_ROOT, dest, KIT_SYNC_FILES, sb.COPY_FILES)
+    return dest
+
+
+def _validate_generated_repo(dest: pathlib.Path) -> None:
+    """Run all core static, UI, reuse, instructions, card, NIPR, and Playwright checks on dest.
+
+    Args:
+        dest: generated repository root Path.
+
+    Returns:
+        None. Raises AssertionError when any gate fails.
+    """
+    assert (dest / "scripts/check_content.py").is_file(), "check_content.py missing for check.sh"
+    assert (dest / "scripts/check_content_scan.py").is_file(), "check_content_scan.py missing for check.sh"
+    lock_lines, lock_bad = sb.check_lock.verify(dest)
+    assert not lock_bad, f"check_lock.verify failed: {lock_lines}"
+    _, build_errs = build_app_html.process_repo(dest, check_only=True)
+    assert not build_errs, f"build_app_html --check failed: {build_errs}"
+    assert usaf_palette.run(dest, write=False) == 0, "usaf_palette failed"
+    ui_findings, _, _ = check_app_ui.scan_repo(dest)
+    assert not ui_findings, f"check_app_ui findings: {ui_findings}"
+    _, fr_findings = check_fleet_reuse.scan_repo(dest)
+    assert not fr_findings, f"check_fleet_reuse findings: {fr_findings}"
+    want_card = build_teams_card.render_teams_card(dest, template_path=dest / "docs/templates/TEAMS_CARD.md")
+    assert (dest / "docs/TEAMS_CARD.md").read_text(encoding="utf-8") == want_card, "TEAMS_CARD mismatch"
+    rules = check_instructions.load_rules(check_instructions.load_local(dest))
+    for doc in ("README.md", "go.md"):
+        doc_hits = check_instructions.check_file(doc, (dest / doc).read_text(encoding="utf-8"), rules)
+        assert not doc_hits, f"instructions findings in {doc}: {doc_hits}"
+    scan_paths = [
+        rel
+        for p in dest.rglob("*")
+        if p.is_file() and nipr_guard.should_scan(rel := p.relative_to(dest).as_posix())
+    ]
+    nipr_hits = nipr_guard.scan_repo(dest, scan_paths)
+    assert not nipr_hits, f"nipr_guard findings: {nipr_hits}"
+    pw_targets = check_app_playwright.discover_html_targets(dest)
+    pw_hits = check_app_playwright.audit_targets(pw_targets, allow_missing=True)
+    assert not pw_hits, f"playwright findings: {pw_hits}"
+
+
+def _run_self_tests() -> int:
+    """Scaffold a synthetic repository in a temp dir and validate every fleet gate.
+
+    Returns:
+        Exit code 0 on pass.
+    """
+    with tempfile.TemporaryDirectory() as tmpdir:
+        dest = pathlib.Path(tmpdir) / "starter_demo"
+        cfg = {
+            "name": "Demo", "camel": "Demo", "slug": "demo", "prefix": "DEMO",
+            "subtitle": "Starter Workspace", "mark": "alpha", "repo": "rhope-ops/demo", "kit_tag": "kit-v1.2.0",
+        }
+        scaffold_app(cfg, dest)
+        _validate_generated_repo(dest)
+        lock_file = dest / "scripts/anax.lock.json"
+        if lock_file.is_file():
+            lock_data = json.loads(lock_file.read_text(encoding="utf-8"))
+            assert lock_data.get("commit") != "a" * 40, "dummy anax.lock.json commit emitted"
+    print("NEW APP TEST PASS")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Parse CLI flags and run either Day-0 scaffolding or built-in self-test.
+
+    Args:
+        argv: optional argument list overriding sys.argv[1:].
+
+    Returns:
+        Process exit status 0 on success.
+    """
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--name", help="Display app name (e.g., Helios)")
+    parser.add_argument("--slug", help="Lowercase HTML/CSS/JS slug (e.g., helios)")
+    parser.add_argument("--prefix", help="Uppercase bundle prefix (e.g., HELIOS)")
+    parser.add_argument("--subtitle", default="Workspace Console", help="Short subtitle shown in top band")
+    parser.add_argument("--mark", default="alpha", help="Brand mark folder under docs/brand/marks/")
+    parser.add_argument("--repo", help="GitHub owner/repo (default: rhope-ops/<slug>)")
+    parser.add_argument("--kit-tag", default="kit-v1.2.0", help="Reusable workflow pin tag")
+    parser.add_argument("--anax-commit", default="", help="Optional pinned rhope-ops/anax commit SHA")
+    parser.add_argument("--anax-sha256", default="", help="Optional SHA-256 of locked tools/anax_app.py")
+    parser.add_argument("--out", type=pathlib.Path, help="Output directory for generated repository")
+    parser.add_argument("--test", action="store_true", help="Run Day-0 starter self-test")
+    args = parser.parse_args(argv)
+    if args.test:
+        return _run_self_tests()
+    if not args.name or not args.out:
+        parser.error("--name and --out are required unless --test is passed")
+    slug = (args.slug or re.sub(r"[^a-z0-9]+", "-", args.name.lower()).strip("-"))
+    camel = re.sub(r"[^A-Za-z0-9]", "", args.name.title()) or "App"
+    cfg = {
+        "name": args.name.strip(),
+        "camel": camel,
+        "slug": slug,
+        "prefix": (args.prefix or slug.upper()),
+        "subtitle": args.subtitle.strip(),
+        "mark": args.mark.strip(),
+        "repo": args.repo or f"rhope-ops/{slug}",
+        "kit_tag": args.kit_tag,
+        "anax_commit": args.anax_commit,
+        "anax_sha256": args.anax_sha256,
+    }
+    scaffold_app(cfg, args.out)
+    if not (args.out / "scripts/anax.lock.json").is_file():
+        print("NOTE: scripts/anax.lock.json omitted (unpinned); run anax_stub.py lock after Anax sync.")
+    print(f"SCAFFOLD PASS: {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

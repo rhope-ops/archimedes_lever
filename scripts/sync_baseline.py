@@ -107,6 +107,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".claude/agents/reviewer.md",
     ".claude/agents/scout.md",
     ".claude/agents/worker.md",
+    ".claude/skills/app-ui/SKILL.md",
     ".claude/skills/audit/SKILL.md",
     ".claude/skills/cleanroom/SKILL.md",
     ".claude/skills/data-change/SKILL.md",
@@ -121,8 +122,9 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".claude/skills/verify/SKILL.md",
     ".claude/skills/verify/measure.mjs",
     ".github/workflows/branch-cleanup.yml",
-    ".github/workflows/reusable-branch-cleanup.yml",   # branch-cleanup.yml calls it by a local path
     ".github/workflows/check.yml",
+    ".github/workflows/reusable-branch-cleanup.yml",   # branch-cleanup.yml calls it by a local path
+    "PSScriptAnalyzerSettings.psd1",
     "docs/brand/fulcrum.css",
     "docs/brand/fulcrum.json",
     "docs/brand/tiles.json",
@@ -130,12 +132,26 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/brand/usaf.json",
     "docs/code-standard.md",
     "docs/standards/app-ui-standard.md",
+    "docs/standards/fleet-modules.md",
+    "docs/templates/TEAMS_CARD.md",
+    "docs/templates/app-shell/palette.css",
+    "docs/templates/app-shell/shell-chrome.html",
+    "docs/templates/app-shell/shell-option-c.css",
+    "docs/templates/app-shell/shell-runtime.js",
+    "docs/templates/app-shell/zip-store.js",
     "ruff.toml",
     "scripts/ag_setup.sh",
+    "scripts/anax_stub.py",
+    "scripts/build_app_html.py",
+    "scripts/build_teams_card.py",
     "scripts/check.sh",
+    "scripts/check_app_playwright.py",
+    "scripts/check_app_playwright_probe.js",
+    "scripts/check_app_ui.py",
     "scripts/check_blocks.py",
     "scripts/check_content.py",
     "scripts/check_content_scan.py",
+    "scripts/check_fleet_reuse.py",
     "scripts/check_instructions.py",
     "scripts/check_lock.py",
     "scripts/check_settings.py",
@@ -147,6 +163,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/nipr_guard.py",
     "scripts/preview_guard.py",
     "scripts/readme_script_check.py",
+    "scripts/schima_stub.py",
     "scripts/session_checkin.sh",
     "scripts/skill_slice_guard.py",
     "scripts/stop_check.py",
@@ -159,7 +176,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
 # an agent of its own under its own name.)
 COPY_IF_MISSING = ["docs/FIRST_USE.md"]
 # The DoD group (fleet v2 DEC 4): only when the project's .check has `dod-security: on`; added when missing, replaced when
-# the copy is an earlier kit version, else kept (never in the kit lock: a project tunes its own scan paths). ICF-Source has it off.
+# the copy is an earlier kit version, else kept (never in the kit lock: a project tunes its own scan paths).
 DOD_FILES = ["SECURITY.md", ".github/dependabot.yml", ".github/workflows/security.yml"]
 COPY_NOTES = []  # one line for each COPY_IF_MISSING or DOD_FILES file that a sync replaces or keeps (main() prints them)
 BASELINE_OWNER = "the Administrator"  # role word in baseline text; no real name lives in the baseline
@@ -199,7 +216,11 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
     ".github/workflows/pii-guard.yml",
     ".github/workflows/review-record.yml",
     ".pylintrc",
+    "GEMINI.md",
+    "docs/brand/shell-v2-spec.html",
+    "docs/brand/shell-v2.css",
     "scripts/bloat_check.py",
+    "scripts/build_fleet_preview.py",
     "scripts/check_review_record.py",
     "scripts/fulcrum_tokens.py",  # renamed to fulcrum_palette.py in 11.0.0
     "scripts/pii_guard.py",
@@ -220,6 +241,7 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand.
 KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/build_site.py",
+    "scripts/build_teams_card_test.py",
     "scripts/check_content_test.py",
     "scripts/check_instructions_test.py",
     "scripts/check_settings_test.py",
@@ -232,10 +254,12 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/fulcrum_palette.py",
     "scripts/merge_rows.py",
     "scripts/merge_rows_test.py",
+    "scripts/new_app.py",
     "scripts/preview_guard_test.py",
     "scripts/release_guard.py",
     "scripts/skill_slice_guard_test.py",
     "scripts/skill_use.py",
+    "scripts/stage_teams_bundles.py",
     "scripts/synced_hooks_test.py",
     "scripts/timeline.py",
     "scripts/worker_guard_scan_samples.json",

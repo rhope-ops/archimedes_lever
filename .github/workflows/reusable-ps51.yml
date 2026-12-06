@@ -1,0 +1,148 @@
+name: reusable-ps51
+# Reusable Windows PowerShell 5.1 Defender scan, parser check, pinned PSScriptAnalyzer 1.23.0 lint,
+# unit test suite, and live WebBridge HTTP contract smoke runner (G13, Kit 1C.5).
+on:
+  workflow_call:
+    inputs:
+      ps_paths:
+        description: "Comma-separated relative folders containing .ps1/.psm1 source scripts"
+        type: string
+        default: "scripts/gov,app"
+      paste_dir:
+        description: "Comma-separated directories holding generated *.txt paste bundles for Defender scan"
+        type: string
+        default: "paste,scripts/gov/paste"
+      test_dir:
+        description: "Relative directory holding Test-*.ps1 Windows PowerShell 5.1 unit tests"
+        type: string
+        default: "tests/ps"
+      smoke_script:
+        description: "Optional WebBridge smoke test script path (auto-detects tests/webbridge_contract.ps1 or tests/webbridge_smoke.ps1 when empty)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  ps51:
+    name: ps51
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Keep repository line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan paste bundles with Windows Defender and PS 5.1 parser
+        env:
+          PASTE_DIR: ${{ inputs.paste_dir }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundles = @()
+          foreach ($dir in ($env:PASTE_DIR -split ',')) {
+            $trim = $dir.Trim()
+            if ($trim -and (Test-Path -LiteralPath $trim)) {
+              $bundles += @(Get-ChildItem -LiteralPath $trim -Filter '*.txt' -File)
+            }
+          }
+          $bundles = @($bundles | Sort-Object -Property FullName -Unique)
+          if (-not $bundles.Count) {
+            Write-Host "SKIP Defender paste scan: zero *.txt bundles in $env:PASTE_DIR"
+            exit 0
+          }
+          $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+          if (-not (Test-Path -LiteralPath $mp)) { throw "MpCmdRun.exe not found at $mp" }
+          foreach ($f in $bundles) {
+            Write-Host "Defender scanning $($f.FullName) ..."
+            & $mp -Scan -ScanType 3 -File $f.FullName -DisableRemediation
+            if ($LASTEXITCODE -ne 0) { throw "Windows Defender flagged $($f.Name) (exit $LASTEXITCODE)" }
+            $tokens = $null; $errs = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errs)
+            if ($errs -and $errs.Count -gt 0) { throw "PS 5.1 parse errors in $($f.Name): $($errs[0].Message)" }
+          }
+          Write-Host "PASS Defender + PS 5.1 parse ($($bundles.Count) bundle(s))"
+      - name: Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0
+        env:
+          PS_PATHS: ${{ inputs.ps_paths }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)" }
+          $ver = '1.23.0'
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer | Where-Object { $_.Version -eq [version]$ver })) {
+            try {
+              Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser -ErrorAction Stop | Out-Null
+              Install-Module -Name PSScriptAnalyzer -RequiredVersion $ver -Repository PSGallery -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop
+            } catch {
+              $dest = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "WindowsPowerShell\Modules\PSScriptAnalyzer\$ver"
+              New-Item -ItemType Directory -Path $dest -Force | Out-Null
+              $tmpPkg = Join-Path ([IO.Path]::GetTempPath()) "pssa-$ver.nupkg.zip"
+              Invoke-WebRequest -Uri "https://www.powershellgallery.com/api/v2/package/PSScriptAnalyzer/$ver" -OutFile $tmpPkg -UseBasicParsing -ErrorAction Stop
+              if ((Get-Item -LiteralPath $tmpPkg).Length -lt 100000) { throw 'Downloaded PSScriptAnalyzer package unexpectedly small' }
+              $tmpDir = Join-Path ([IO.Path]::GetTempPath()) "pssa-$ver-extract"
+              if (Test-Path -LiteralPath $tmpDir) { Remove-Item -LiteralPath $tmpDir -Recurse -Force }
+              Expand-Archive -LiteralPath $tmpPkg -DestinationPath $tmpDir -Force
+              if (-not (Test-Path -LiteralPath (Join-Path $tmpDir 'PSScriptAnalyzer.psd1'))) { throw 'Missing PSScriptAnalyzer.psd1 in archive' }
+              Get-ChildItem -LiteralPath $tmpDir -Force | Where-Object { $_.Name -notin @('_rels', 'package', '[Content_Types].xml', 'PSScriptAnalyzer.nuspec') } | Copy-Item -Destination $dest -Recurse -Force
+              Remove-Item -LiteralPath $tmpPkg, $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
+          Import-Module PSScriptAnalyzer -RequiredVersion $ver
+          $targets = @()
+          foreach ($rel in ($env:PS_PATHS -split ',')) {
+            $trim = $rel.Trim()
+            if ($trim -and (Test-Path -LiteralPath $trim)) {
+              $targets += Get-ChildItem -Path $trim -Include '*.ps1', '*.psm1' -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]paste[\\/]' }
+            }
+          }
+          if (-not $targets.Count) { Write-Host 'SKIP PSSA: zero target PS files'; exit 0 }
+          $fail = 0
+          $settings = if (Test-Path -LiteralPath 'PSScriptAnalyzerSettings.psd1') { @{ Settings = 'PSScriptAnalyzerSettings.psd1' } } else { @{ Severity = @('Error', 'Warning') } }
+          foreach ($f in $targets) {
+            $errs = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs)
+            if (@($errs).Count -gt 0) {
+              Write-Host "FAIL parse $($f.Name): $($errs[0].Message)"
+              $fail = 1
+            }
+            $issues = @(Invoke-ScriptAnalyzer -Path $f.FullName @settings)
+            foreach ($i in $issues) {
+              Write-Host ("{0}:{1} {2} {3}" -f $i.ScriptName, $i.Line, $i.RuleName, $i.Message)
+              $fail = 1
+            }
+          }
+          if ($fail -ne 0) { exit 1 }
+          Write-Host "PASS PS 5.1 parse + PSSA $ver ($($targets.Count) file(s))"
+      - name: Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests
+        env:
+          TEST_DIR: ${{ inputs.test_dir }}
+          SMOKE_SCRIPT: ${{ inputs.smoke_script }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fail = 0
+          if (Test-Path -LiteralPath $env:TEST_DIR) {
+            foreach ($t in @(Get-ChildItem -LiteralPath $env:TEST_DIR -Filter 'Test-*.ps1' -File)) {
+              Write-Host "Running unit test $($t.Name) ..."
+              & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $t.FullName
+              if ($LASTEXITCODE -ne 0) { Write-Host "FAIL $($t.Name)"; $fail = 1 } else { Write-Host "PASS $($t.Name)" }
+            }
+          }
+          $smokes = @()
+          if ($env:SMOKE_SCRIPT.Trim()) {
+            $smokes += $env:SMOKE_SCRIPT.Trim()
+          } else {
+            foreach ($candidate in @('tests/webbridge_contract.ps1', 'tests/webbridge_smoke.ps1')) {
+              if (Test-Path -LiteralPath $candidate) { $smokes += $candidate }
+            }
+          }
+          foreach ($s in $smokes) {
+            if (-not (Test-Path -LiteralPath $s)) { throw "Configured smoke_script missing: $s" }
+            Write-Host "Running WebBridge smoke test $s ..."
+            & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $s
+            if ($LASTEXITCODE -ne 0) { Write-Host "FAIL $s"; $fail = 1 } else { Write-Host "PASS $s" }
+          }
+          if ($fail -ne 0) { exit 1 }

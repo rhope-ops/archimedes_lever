@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en" data-button-style="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{HTML_TITLE}}</title>
+  {{FAVICON_TAG}}
+  <style>
+{{TOKENS_CSS}}
+{{SHELL_CSS}}
+{{APP_CSS}}
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#mainContent">Skip to main content</a>
+  <div class="app-chrome" id="appChrome">
+    <header class="app-top-band">
+      <div class="band-left">
+        <div class="band-logo-wrap">{{TOP_LOGO_LIGHT}}{{TOP_LOGO_DARK}}</div>
+        <div class="band-title" id="topBandTitle">{{BAND_TITLE}}</div>
+      </div>
+      <div class="band-right">
+        <div class="band-actions">
+          <button type="button" class="btn btn-warn" id="topUpdateChip" hidden aria-label="View available update">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <span class="btn-lbl">Update</span>
+          </button>
+          <button type="button" class="btn btn-danger btn-icon" id="btnBandClose" aria-label="Close" title="End session">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <aside class="rail" aria-label="Workspace navigation">
+        <nav class="rail-nav" id="railNav" aria-label="Primary views">
+          {{NAV_ITEMS}}
+        </nav>
+        <div class="rail-footer">
+          <div class="rail-footer-icons">
+            <button type="button" class="rail-icon-btn" id="btnRailRefresh" aria-label="Refresh view" title="Refresh view">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            </button>
+            <button type="button" class="rail-icon-btn" id="btnRailTheme" aria-label="Switch color theme" title="Switch color theme">
+              <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+              <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </button>
+            <button type="button" class="rail-icon-btn" id="btnRailHelp" aria-label="Help and shortcuts" title="Help and shortcuts">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </button>
+            <button type="button" class="rail-icon-btn" id="btnRailSettings" aria-label="Settings" aria-pressed="false" title="Settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+          <div class="rail-status" id="railStatus" role="status">{{RAIL_STATUS}}</div>
+        </div>
+      </aside>
+
+      <main id="mainContent" class="main-canvas" tabindex="-1">
+        <div id="standaloneBanner" class="standalone-banner" role="status" hidden>
+          To use <strong>{{APP_NAME}}</strong>, launch it from the <strong>{{APP_NAME}}</strong> shortcut on your desktop.
+        </div>
+
+        <div id="updateBanner" class="update-banner" role="status" hidden>
+          <span id="updateBannerText">A newer version is ready in Teams.</span>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary btn-uniform" id="btnApplyUpdate" aria-label="Install available update">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span class="btn-lbl">Update</span>
+            </button>
+            <button type="button" class="btn btn-icon" id="btnDismissUpdate" aria-label="Dismiss update notice" title="Dismiss">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        {{BODY_HTML}}
+
+        <section id="viewSettings" class="view-section" hidden aria-labelledby="settingsHeading">
+          <div class="page-head">
+            <div>
+              <h1 id="settingsHeading">Settings</h1>
+              <p class="page-sub">Appearance, shared organization prefix, and walkthrough controls.</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="btnReplayTutorialSettings">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>Replay Tutorial</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Display &amp; Button Style</h2>
+            <div class="form-grid">
+              <div class="field">
+                <span class="field-label" id="lblThemeSeg">Color Theme</span>
+                <div class="seg" role="group" aria-labelledby="lblThemeSeg">
+                  <button type="button" class="seg-btn" id="btnThemeSystem" data-theme-choice="system" aria-pressed="true">System</button>
+                  <button type="button" class="seg-btn" id="btnThemeLight" data-theme-choice="light" aria-pressed="false">Light</button>
+                  <button type="button" class="seg-btn" id="btnThemeDark" data-theme-choice="dark" aria-pressed="false">Dark</button>
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label" id="lblBtnStyleSeg">Button Style</span>
+                <div class="seg" role="group" aria-labelledby="lblBtnStyleSeg">
+                  <button type="button" class="seg-btn" id="btnStyleDefault" data-style-choice="default" aria-pressed="true">Default</button>
+                  <button type="button" class="seg-btn" id="btnStyleIcons" data-style-choice="icons" aria-pressed="false">Icons</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Workspace Configuration</h2>
+            <div id="settingsAlert" class="inline-alert inline-alert--error" hidden></div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="cfgWingPrefix">Wing Prefix (3-10 uppercase alphanumeric)</label>
+                <input id="cfgWingPrefix" class="input" type="text" maxlength="10" placeholder="9999ABW">
+              </div>
+              <div class="field">
+                <label for="cfgSiteUrl">SharePoint Site URL</label>
+                <input id="cfgSiteUrl" class="input" type="url" placeholder="https://example.sharepoint.com/sites/app">
+              </div>
+              {{EXTRA_SETTINGS_FIELDS}}
+            </div>
+            <div class="btn-row" style="margin-top: 16px;">
+              <button type="button" class="btn btn-primary btn-uniform" id="btnSaveSharedSettings" aria-label="Save settings">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                <span class="btn-lbl">Save</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- First-Run Interactive Live-Switching Tutorial Modal -->
+  <div id="tutorialModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="tutModalTitle">
+    <div class="modal-box modal-wide">
+      <div class="modal-head">
+        <h2 id="tutModalTitle">Welcome to {{APP_NAME}}</h2>
+        <button type="button" class="btn btn-icon" id="btnTutCloseIcon" aria-label="Close tutorial">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll-body">
+        <div class="tut-hero" id="tutHeroWrap">
+          {{TUT_LOGO_LIGHT}}{{TUT_LOGO_DARK}}
+          <p id="tutStepHeading" style="font-size: 16px; font-weight: 700; margin: 0;">This is {{APP_NAME}}. Let's get started.</p>
+        </div>
+        <p id="tutStepBody" style="margin: 0;"></p>
+        <div class="inline-alert inline-alert--ok" id="tutViewHint"></div>
+      </div>
+      <div class="modal-footer">
+        <span id="tutStepCount" style="margin-right: auto; font-size: 12.5px; color: var(--usaf-gray);">Step 1 of 1</span>
+        <div class="btn-row">
+          <button type="button" class="btn btn-icon" id="btnTutBack" aria-label="Previous step" title="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button type="button" class="btn btn-uniform" id="btnTutSkip" aria-label="Skip tutorial">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+            <span class="btn-lbl">Skip</span>
+          </button>
+          <button type="button" class="btn btn-primary btn-uniform" id="btnTutNext" aria-label="Next step">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+            <span class="btn-lbl" id="btnTutNextLbl">Next</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help & Keyboard Shortcuts Modal -->
+  <div id="helpModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="helpModalTitle">{{APP_NAME}} Help &amp; Shortcuts</h2>
+        <button type="button" class="btn btn-icon" id="btnHelpCloseIcon" aria-label="Close help">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll-body">
+        <p style="margin: 0;">Press <strong>F1</strong> for this dialog, <strong>F5</strong> to refresh the active view, <strong>Esc</strong> to dismiss modals, <strong>Ctrl+,</strong> for Settings, <strong>Ctrl+1..9</strong> to switch navigation views, and <strong>Ctrl+F</strong> to focus search.</p>
+        {{HELP_EXTRA_HTML}}
+      </div>
+      <div class="modal-footer">
+        <div class="btn-row">
+          <button type="button" class="btn" id="btnReplayTutorialHelp">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span>Replay Tutorial</span>
+          </button>
+          <button type="button" class="btn btn-primary btn-uniform" id="btnHelpDone" aria-label="Close help dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <span class="btn-lbl">Done</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm End Session Modal -->
+  <div id="endSessionModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="endModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="endModalTitle">End {{APP_NAME}} Session?</h2>
+        <button type="button" class="btn btn-icon" id="btnEndCancelIcon" aria-label="Cancel end session">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-scroll-body">
+        <p style="margin: 0;">This saves your display settings, closes the local WebBridge cleanly, and ends your active browser session.</p>
+      </div>
+      <div class="modal-footer">
+        <div class="btn-row">
+          <button type="button" class="btn btn-icon" id="btnEndCancel" aria-label="Back to workspace" title="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button type="button" class="btn btn-danger btn-uniform" id="btnEndConfirm" aria-label="Confirm end session">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            <span class="btn-lbl">End</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Session Ended Veil (WCAG Focus-Trapped) -->
+  <div id="sessionEndedVeil" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="endedTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="endedTitle">{{APP_NAME}} Session Ended</h2>
+      </div>
+      <div class="modal-scroll-body">
+        <p style="margin: 0;">The local WebBridge stopped cleanly. You may now close this browser window or relaunch from the desktop shortcut.</p>
+      </div>
+      <div class="modal-footer">
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary btn-uniform" id="btnAttemptWinClose" aria-label="Close window">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            <span class="btn-lbl">Close</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="disabledPopover" class="disabled-popover" role="status" aria-live="polite" hidden></div>
+  <div id="toastEl" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script id="rhopeManifestData" type="application/json">{{MANIFEST_JSON}}</script>
+  <script>
+{{ZIP_JS}}
+{{RUNTIME_JS}}
+{{APP_JS}}
+  </script>
+</body>
+</html>

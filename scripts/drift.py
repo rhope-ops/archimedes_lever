@@ -279,6 +279,207 @@ def print_report(project, rows, not_same):
     print(f"DRIFT: {not_same} of {len(rows)} item(s) not the same as the baseline")
 
 
+RE_WF_USES = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^'\"\s#]+)")
+RE_VALID_PIN = re.compile(r"^(?:\./.*|.+@(?:[0-9a-f]{40}|(?:kit|engine|schima)-v\d+\.\d+\.\d+))$")
+LOCK_COLS = ("repo", ".check.lock", "anax.lock", "schima.lock", "workflows", "app-html", "teams-card", "clean")
+
+
+def _discover_fleet_repos(fleet_root, base_name):
+    """Return sorted sibling DoD365 repository directories under fleet_root excluding kit and logs.
+
+    Args:
+        fleet_root: directory containing sibling rhope-ops checkouts.
+        base_name: directory name of the baseline kit repo to exclude.
+
+    Returns:
+        List of Path objects representing synced or DoD365 sibling repositories.
+    """
+    if not fleet_root.is_dir():
+        return []
+    repos = []
+    markers = (".check.lock", "scripts/anax.lock.json", "engine/anax_build.py", "schima/packager.py")
+    for child in sorted(fleet_root.iterdir(), key=lambda p: p.name):
+        if not child.is_dir() or child.name in (base_name, "archimedes_lever", "logs") or child.name.startswith("."):
+            continue
+        if any((child / m).exists() for m in markers):
+            repos.append(child)
+    return repos
+
+
+def _lock_status(lock_path, required_tool=None):
+    """Inspect a JSON lock file (anax.lock.json or schima.lock.json) and summarize status.
+
+    Args:
+        lock_path: Path to the lock JSON file.
+        required_tool: optional relative file path expected in files list (when checked).
+
+    Returns:
+        Short status string: 'missing', 'bad', or 'ok (<short7>)'.
+    """
+    if not lock_path.is_file():
+        return "missing"
+    try:
+        data = json.loads(lock_path.read_text(encoding="utf-8"))
+        repo = str(data.get("repo", ""))
+        commit = str(data.get("commit", ""))
+        files = data.get("files") or []
+    except (OSError, ValueError):
+        return "bad"
+    ok = bool(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) and re.fullmatch(r"[0-9a-f]{40}", commit) and files)
+    if ok and required_tool and not any(isinstance(f, dict) and f.get("path") == required_tool for f in files):
+        ok = False
+    return f"ok ({commit[:7]})" if ok else "bad"
+
+
+def _workflow_pin_status(repo_dir):
+    """Check that every `uses:` entry under .github/workflows/*.yml uses a SHA, release tag, or local path.
+
+    Args:
+        repo_dir: repository root Path.
+
+    Returns:
+        Status string: 'missing', 'pinned', or 'unpinned(<n>)'.
+    """
+    wf_dir = repo_dir / ".github/workflows"
+    if not wf_dir.is_dir():
+        return "missing"
+    ymls = sorted(list(wf_dir.glob("*.yml")) + list(wf_dir.glob("*.yaml")))
+    if not ymls:
+        return "missing"
+    unpinned = 0
+    for yml in ymls:
+        for line in yml.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = RE_WF_USES.match(line)
+            if m and not RE_VALID_PIN.fullmatch(m.group(1)):
+                unpinned += 1
+    return "pinned" if unpinned == 0 else f"unpinned({unpinned})"
+
+
+def _subcheck_ok(cmd):
+    """Run a quiet subprocess verifier and return True when exit code is zero.
+
+    Args:
+        cmd: command list to execute.
+
+    Returns:
+        Boolean indicating zero exit code.
+    """
+    return subprocess.run(cmd, capture_output=True, text=True).returncode == 0
+
+
+def _schima_lock_status(repo_dir, is_packager):
+    """Return Schima lock cell status for a sibling repo."""
+    if is_packager:
+        return "n/a"
+    lock = repo_dir / "scripts/schima.lock.json"
+    if lock.is_file():
+        return _lock_status(lock)
+    need = (repo_dir / "scripts/schima_stub.py").is_file() or (repo_dir / "schemas/flows").is_dir()
+    return "missing" if need else "none"
+
+
+def _app_and_card_status(repo_dir, base):
+    """Return (app_html_status, teams_card_status) tuple for a sibling repository.
+
+    Args:
+        repo_dir: sibling repository Path.
+        base: kit repository Path containing build_app_html.py and build_teams_card.py.
+
+    Returns:
+        Two-string tuple (app_val, card_val).
+    """
+    has_app_src = any((repo_dir / g).parent.is_dir() and list(repo_dir.glob(g))
+                      for g in ("app/src/*.manifest.json", "engine/admin/src/*.manifest.json"))
+    has_raw_html = bool(list((repo_dir / "app").glob("*.html"))) if (repo_dir / "app").is_dir() else False
+    if has_app_src:
+        ok = _subcheck_ok([sys.executable, str(base / "scripts/build_app_html.py"), "--check", str(repo_dir)])
+        app_val = "ok" if ok else "stale"
+    else:
+        app_val = "unbuilt" if has_raw_html else "none"
+    card_path = repo_dir / "docs/TEAMS_CARD.md"
+    if card_path.is_file():
+        ok = _subcheck_ok([sys.executable, str(base / "scripts/build_teams_card.py"),
+                           "--repo-root", str(repo_dir), "--output", str(card_path), "--check"])
+        card_val = "ok" if ok else "stale"
+    else:
+        card_val = "missing"
+    return app_val, card_val
+
+
+def _repo_lock_row(repo_dir, base, base_head):
+    """Evaluate lock, workflow, app-html, and Teams card status for one sibling repository.
+
+    Args:
+        repo_dir: target sibling repository Path.
+        base: kit baseline repository Path holding build_app_html.py and build_teams_card.py.
+        base_head: 40-char git HEAD SHA of the baseline kit (or empty string).
+
+    Returns:
+        Dictionary keyed by LOCK_COLS column names.
+    """
+    is_engine = (repo_dir / "engine/anax_build.py").is_file()
+    kit_stat = pin_row(repo_dir, base)
+    c_val = "same" if kit_stat[2] == "same" else kit_stat[2]
+    anax_val = "n/a" if is_engine else _lock_status(repo_dir / "scripts/anax.lock.json")
+    schima_val = _schima_lock_status(repo_dir, (repo_dir / "schima/packager.py").is_file())
+    wf_val = _workflow_pin_status(repo_dir)
+    app_val, card_val = _app_and_card_status(repo_dir, base)
+    clean = (
+        c_val == "same"
+        and (anax_val == "n/a" or anax_val.startswith("ok"))
+        and (schima_val in ("n/a", "none") or schima_val.startswith("ok"))
+        and wf_val == "pinned"
+        and app_val in ("ok", "none")
+        and card_val == "ok"
+    )
+    _ = base_head
+    return {
+        "repo": repo_dir.name, ".check.lock": c_val, "anax.lock": anax_val,
+        "schima.lock": schima_val, "workflows": wf_val, "app-html": app_val,
+        "teams-card": card_val, "clean": "yes" if clean else "no",
+    }
+
+
+def fleet_lock_matrix(fleet_root, base):
+    """Build cross-repo lock, workflow pin, app-html build, and Teams card freshness matrix.
+
+    Args:
+        fleet_root: parent workspace folder holding sibling repositories.
+        base: kit baseline repository Path.
+
+    Returns:
+        Tuple (rows, clean_count) where rows is a list of LOCK_COLS dicts.
+    """
+    try:
+        head_sha = sb.git("rev-parse", "HEAD", cwd=base)
+    except subprocess.CalledProcessError:
+        head_sha = ""
+    rows = [_repo_lock_row(r, base, head_sha) for r in _discover_fleet_repos(fleet_root, base.name)]
+    clean_count = sum(1 for row in rows if row["clean"] == "yes")
+    return rows, clean_count
+
+
+def print_lock_matrix(fleet_root, rows, clean_count):
+    """Print aligned cross-repo fleet lock audit matrix and summary footer.
+
+    Args:
+        fleet_root: parent workspace Path shown in header.
+        rows: list of row dictionaries from fleet_lock_matrix().
+        clean_count: number of clean rows.
+
+    Returns:
+        None.
+    """
+    print(f"Fleet lock matrix: {fleet_root}")
+    widths = {col: max([len(col)] + [len(row[col]) for row in rows]) for col in LOCK_COLS}
+    header = "  ".join(col.ljust(widths[col]) for col in LOCK_COLS)
+    print(f"  {header}")
+    print(f"  {'  '.join('-' * widths[col] for col in LOCK_COLS)}")
+    for row in rows:
+        print("  " + "  ".join(row[col].ljust(widths[col]) for col in LOCK_COLS))
+    print(f"FLEET LOCKS: {clean_count}/{len(rows)} clean")
+
+
 def self_test():
     """Compare sample projects with this baseline repo (the cases: scripts/drift_test.py); prints one line per
     case and DRIFT TEST PASS or FAIL.
@@ -291,15 +492,17 @@ def self_test():
 
 
 def main():
-    """Parse the options; run the self-test, or fetch the baseline and print the drift report.
+    """Parse CLI options; run self-test, cross-repo lock matrix, or single-repo drift report.
 
     Returns:
-        The exit code: 0, or 1 when --strict is set and anything differs.
+        The exit code: 0, or 1 when --strict is set and anything differs or is uncleaned.
     """
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--project", default=".", help="project repo folder (default: current folder)")
     ap.add_argument("--baseline", default=sb.DEFAULT_BASELINE, help="baseline folder or git URL")
     ap.add_argument("--owner", help="owner name for a project AGENTS.md without a \"- Owner:\" line")
+    ap.add_argument("--locks", action="store_true", help="audit cross-repo locks, workflow pins, app builds, and cards")
+    ap.add_argument("--fleet-root", help="parent workspace folder containing sibling repos for --locks")
     ap.add_argument("--strict", action="store_true", help="exit 1 when anything is not the same")
     ap.add_argument("--test", action="store_true", help="run the self-test")
     a = ap.parse_args()
@@ -310,6 +513,11 @@ def main():
     project = pathlib.Path(a.project).resolve()
     with tempfile.TemporaryDirectory() as tmp:
         base = sb.get_baseline(a.baseline, tmp)
+        if a.locks:
+            root = pathlib.Path(a.fleet_root).resolve() if a.fleet_root else project.parent
+            rows, clean = fleet_lock_matrix(root, base)
+            print_lock_matrix(root, rows, clean)
+            return 1 if a.strict and clean < len(rows) else 0
         rows, not_same = report(project, base, a.owner)
         print_report(project, rows, not_same)
     return 1 if a.strict and not_same else 0

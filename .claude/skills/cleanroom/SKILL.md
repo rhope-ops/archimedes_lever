@@ -5,7 +5,7 @@ description: Use when asked for a clean-room check or rebuild of a module, or to
 
 # Clean-room check
 
-Several agents rebuild one module from a frozen behavior spec, without its code. A script runs the old module and each rebuild on the same inputs. Each difference is a candidate gap in the old code, in its tests or in a rebuild. Records of the two trials that proved the method: `docs/reviews/2026-12-01-cleanroom-trial/` and `docs/reviews/2026-12-01-cleanroom-trial-2/`.
+Several agents rebuild one module from a frozen behavior spec, without its code. A script runs the old module and each rebuild on the same inputs. Each difference is a candidate gap in the old code, in its tests or in a rebuild. Historical trial records live in `docs/reviews/archive-index.md`.
 
 **Writes.** Do not edit the module or its tests during the check. The only writes are the record folder (see Records), the rebuild code and the throwaway repo copy of step 4; the last two stay outside the repo. If the Administrator asks for a fix during the check, say that it changes the old code under test, and offer to make it after the report; if the Administrator confirms it now, mark the results "unverified".
 
