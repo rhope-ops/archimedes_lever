@@ -561,5 +561,34 @@ class SyncMergeCli(unittest.TestCase):
         self.assertFalse((self.path / ".check.lock").exists())
 
 
+    def test_synced_check_lock_passes_gitleaks(self):
+        """Prove: a synced .check.lock passes gitleaks with 0 findings, while a real secret in it still fails."""
+        if not shutil.which("gitleaks"):
+            self.skipTest("gitleaks not installed")
+        lock_file = self.merged_path / ".check.lock"
+        with tempfile.TemporaryDirectory() as scan_dir:
+            scan_lock = Path(scan_dir) / ".check.lock"
+            scan_lock.write_text(lock_file.read_text(encoding="utf-8"), encoding="utf-8")
+            clean = subprocess.run(["gitleaks", "detect", "--no-git", "--source", ".", "--redact"],
+                                   cwd=scan_dir, capture_output=True, text=True)
+            self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+            lock = json.loads(scan_lock.read_text(encoding="utf-8"))
+            lock["files"]["api_key"] = "ghp_" + "1234567890abcdef" * 2 + "1234"
+            scan_lock.write_text(json.dumps(lock, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+            dirty = subprocess.run(["gitleaks", "detect", "--no-git", "--source", ".", "--redact"],
+                                   cwd=scan_dir, capture_output=True, text=True)
+            self.assertEqual(dirty.returncode, 1, "gitleaks must still catch a real secret in .check.lock")
+
+    def test_synced_scripts_within_200_chars(self):
+        """Prove: scripts/check.sh and all synced kit scripts have zero lines longer than 200 characters (C4)."""
+        long_lines = []
+        for rel in sorted(p.relative_to(KIT).as_posix() for p in (KIT / "scripts").rglob("*")
+                          if p.is_file() and p.suffix in (".sh", ".py")):
+            for lineno, line in enumerate((KIT / rel).read_text(encoding="utf-8").splitlines(), 1):
+                if len(line) > 200:
+                    long_lines.append(f"{rel}:{lineno} ({len(line)} chars)")
+        self.assertEqual(long_lines, [], f"C4 line length > 200: {long_lines}")
+
+
 if __name__ == "__main__":
     unittest.main()
