@@ -33,7 +33,12 @@ KIT_REQUIRED_FILES = (
 
 RE_JS_CRC_ZIP = re.compile(r"(?:0x04034b50|0xedb88320\b|crc32Table)", re.I)
 RE_PS_HTTPLISTENER = re.compile(r"(?:System\.Net\.HttpListener|New-Object\s+[^\r\n]*HttpListener)", re.I)
-RE_PS_ZIP = re.compile(r"(?:\[System\.IO\.Compression\.ZipFile\]|\[Compression\.ZipArchive\]|ZipArchiveMode)", re.I)
+RE_PS_ZIP = re.compile(r"(?:(?:System\.)?IO\.Compression\.(?:ZipFile|ZipArchive)|\[Compression\.(?:ZipFile|ZipArchive)\]|ZipArchiveMode)", re.I)
+RE_PS_FLOW_ZIP_CTX = re.compile(
+    r"(?i)(?:Microsoft\.Flow|Microsoft\.Logic|customizations\.xml|solution\.xml|"
+    r"definition\.json|apisMap\.json|connectionsMap\.json|Workflows[/\\]|"
+    r"ImportSolution|ExportSolution|FlowPackage|FlowZip|Import\s+solution|Import\s+Package)"
+)
 RE_PS_PII_MASKER = re.compile(
     r"(?im)^\s*function\s+(?:ConvertTo-Masked\w*|Mask-Pii\w*|Redact-Pii\w*|New-PiiMasker|Invoke-PiiScrub)\b"
 )
@@ -130,7 +135,7 @@ def _check_fr2_powershell_forks(root: pathlib.Path, role: str) -> list[str]:
             code = _strip_ps_comments(ps_file.read_text(encoding="utf-8", errors="replace"))
             if RE_PS_HTTPLISTENER.search(code):
                 findings.append(f"[FR-2] {rel}: forks HttpListener; wrap Anax Start-AnaxWebBridge (Anax-WebBridge.ps1)")
-            if RE_PS_ZIP.search(code):
+            if RE_PS_ZIP.search(code) and RE_PS_FLOW_ZIP_CTX.search(code):
                 findings.append(f"[FR-2] {rel}: forks PS ZipArchive/ZipFile; use Anax-FlowZip.ps1 or schima_stub.py")
             if RE_PS_PII_MASKER.search(code):
                 findings.append(f"[FR-2] {rel}: defines private PII masker function; use Anax-PnP.ps1 shared masker")
@@ -257,10 +262,28 @@ def _assert_bad_repos(tmp: pathlib.Path, base: dict[str, str]) -> None:
     bad_ps = tmp / "bad_ps"
     _write_tree(bad_ps, {
         **base,
-        "scripts/gov/App.ps1": "$h = [System.Net.HttpListener]::new()\n"
-        "$z = [System.IO.Compression.ZipFile]::OpenRead('x')\nfunction Mask-Pii($v){}",
+        "scripts/gov/App.ps1": "$h = [System.Net.HttpListener]::new()\nfunction Mask-Pii($v){}",
     })
-    _assert_findings(scan_repo(bad_ps)[1], ("[FR-2]",), "forked PS runtime")
+    _assert_findings(scan_repo(bad_ps)[1], ("[FR-2]",), "forked HttpListener and PII masker")
+    bad_zip = tmp / "bad_zip"
+    _write_tree(bad_zip, {
+        **base,
+        "scripts/gov/FlowZip.ps1": "$m = 'Workflows/flow.json'\n"
+        "$a = [System.IO.Compression.ZipArchive]::new($s, [System.IO.Compression.ZipArchiveMode]::Create)",
+    })
+    _assert_findings(scan_repo(bad_zip)[1], ("[FR-2]",), "isolated forked flow ZipArchive")
+    bad_zip2 = tmp / "bad_zip2"
+    _write_tree(bad_zip2, {
+        **base,
+        "scripts/gov/FlowZip2.ps1": "$m = 'Workflows/flow.json'\n$a = New-Object System.IO.Compression.ZipArchive($s)\n",
+    })
+    _assert_findings(scan_repo(bad_zip2)[1], ("[FR-2]",), "forked New-Object ZipArchive flow context")
+    bad_zip3 = tmp / "bad_zip3"
+    _write_tree(bad_zip3, {
+        **base,
+        "scripts/gov/FlowZip3.ps1": "$m = 'Workflows/flow.json'\n[IO.Compression.ZipFile]::CreateFromDirectory($d, $z)\n",
+    })
+    _assert_findings(scan_repo(bad_zip3)[1], ("[FR-2]",), "forked [IO.Compression.ZipFile] flow context")
     bad_bundlers = tmp / "bad_bundlers"
     _write_tree(bad_bundlers, {
         **base,
@@ -288,7 +311,13 @@ def _run_self_tests() -> int:
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = pathlib.Path(tmpdir)
         ok_app = tmp / "ok_app"
-        _write_tree(ok_app, {**base, "app/demo.html": "<html></html>", "app/src/demo.manifest.json": "{}"})
+        _write_tree(ok_app, {
+            **base,
+            "app/demo.html": "<html></html>",
+            "app/src/demo.manifest.json": "{}",
+            "scripts/gov/DocxReader.ps1": "$z = [System.IO.Compression.ZipFile]::OpenRead('word/document.xml')\n",
+            "scripts/gov/XlsxReader.ps1": "$z = New-Object System.IO.Compression.ZipArchive($s)\n$e = $z.GetEntry('xl/workbook.xml')\n",
+        })
         role, findings = scan_repo(ok_app)
         assert role == "app"
         _assert_findings(findings, (), "compliant app")

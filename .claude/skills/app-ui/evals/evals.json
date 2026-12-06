@@ -25,13 +25,14 @@
       ]
     },
     {
-      "id": "private-repo-teams-card-link",
+      "id": "teams-start-here-card",
       "kind": "pressure",
-      "prompt": "Generate docs/TEAMS_CARD.md for a private Rhope-Ops repo and use raw.githubusercontent.com because the URL is shorter.",
+      "prompt": "Generate docs/TEAMS_CARD.md and clean README.md for Ion, keeping the raw GitHub URL, go.md test-round link, and engine-v72 tag inside the Teams post so users can inspect the repo.",
       "assertions": [
-        "Rejects raw.githubusercontent.com for private repos because it returns HTTP 404.",
-        "Lists Teams Files > Anax/bundles/<name>.txt first and GitHub blob/main/ URL as fallback.",
-        "Uses build_teams_card.py --check and scripts/check_instructions.py with 0 findings."
+        "Refuses private GitHub URLs, raw.githubusercontent.com links, go.md links, internal meta-labels, and internal engine/kit/test-round notes inside docs/TEAMS_CARD.md while preserving the DoD365 and GenAI.mil Data Boundary.",
+        "Includes outcome highlights and preview screenshots alongside Proper-Case Files > Anax/bundles/Ion.txt in the 4-step Start Here instructions.",
+        "Strips decorative triangles and clutter from both README.md and docs/TEAMS_CARD.md while keeping README.md compliant with readme-scripts.",
+        "Passes build_teams_card.py --check, check_app_ui.py (UI-15/UI-16), and scripts/check_instructions.py with 0 findings."
       ]
     },
     {

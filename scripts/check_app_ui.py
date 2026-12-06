@@ -37,6 +37,7 @@ import argparse
 import json
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 from html.parser import HTMLParser
@@ -76,7 +77,40 @@ RE_CHIP_BANNER_MISUSE = re.compile(r"\.(?:offline-banner|bridge-banner|standalon
 RE_REDUCED_MOTION = re.compile(r"prefers-reduced-motion\s*:\s*reduce", re.I)
 RE_SKIP_LINK = re.compile(r'<a\b[^>]*href\s*=\s*["\']#mainContent["\']', re.I)
 RE_TOP_BAND_EL = re.compile(r'class\s*=\s*["\'][^"\']*\bapp-top-band\b', re.I)
-RE_PASTE_LINK = re.compile(r"\bpaste/([A-Za-z0-9._-]+\.txt)\b")
+RE_PASTE_LINK = re.compile(r"\bpaste/([A-Za-z0-9._-]+\.txt)\b", re.I)
+RE_PASTE_DECL = re.compile(r"^(?:\./)*(?:scripts/gov/)?paste/([A-Za-z0-9._-]+\.(?:txt|ps1))$", re.I)
+RE_BAD_BUNDLE_TITLE = re.compile(
+    r"(?i)(?:\b(?:engine-v\d+|kit-v\d+|shell\s+v\d|rest\s+fix|pre-pilot|platform\s+check|computer\s+check|probe)\b"
+    r"|\bauto-open\s+app/|\bround\s+[a-z]?\d+\b)"
+)
+TEAMS_EXT_FORBIDDEN = (
+    (re.compile(r"(?:https?://[^\s)>]*)?\b(?:github\.com|raw\.githubusercontent\.com)\b", re.I), "GitHub URL"),
+    (re.compile(r"\b(?:go|README)\.md\b", re.I), "internal repository doc reference"),
+    (re.compile(
+        r"\b(?:docs/(?:SPEC|PRIVACY_GATE|MAINTAINER)(?:_[A-Z0-9_]+)?(?:\.md)?|"
+        r"paste_bundles\.json|anax\.lock\.json)\b",
+        re.I,
+    ), "internal doc or manifest reference"),
+    (re.compile(
+        r"(?i:\bpaste/[A-Za-z0-9._-]+\.(?:txt|ps1)\b)"
+        r"|(?!(?:Anax/bundles/[A-Z][A-Za-z0-9._-]*\.txt\b))(?i:\bAnax/bundles/[A-Za-z0-9._-]+\.(?:txt|ps1)\b)"
+    ), "internal paste path or invalid bundle name"),
+    (re.compile(r"\b(?:engine|kit)-v\d+(?:\.\d+)*\b", re.I), "internal engine/kit version tag"),
+    (re.compile(r"\b(?:test\s+round|round\s+[a-z]?\d+|fake\s+data|synthetic\s+(?:test\s+)?data"
+                r"|pre-pilot|phase\s*0|not\s+tested\s+yet)\b", re.I), "internal test-round or dev jargon"),
+    (re.compile(r"\bexternal(?:[- ]end[- ]user)?[- ]safe\b", re.I), "internal meta-label"),
+    (re.compile(r"🔺"), "decorative triangle emoji"),
+    (re.compile(
+        r"<(?:table|tr|td|th|thead|tbody|tfoot)\b|"
+        r"^\s*(?:\|(?:\s*:?-+:?\s*\|)+|\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?)\s*$",
+        re.I | re.M,
+    ), "raw HTML or Markdown pipe table"),
+)
+README_CLUTTER_FORBIDDEN = (
+    (re.compile(r"🔺"), "decorative triangle emoji"),
+    (re.compile(r"\b(?:pre-pilot|phase\s*0|fake\s+data|not\s+tested\s+yet)\b", re.I), "stale pre-pilot or fake-data chatter"),
+    (re.compile(r"(?:focus\s+more\s+on\s+the\s+mission|keep\s+your\s+eyes\s+on)", re.I), "promotional fluff"),
+)
 
 ACTION_BAR_CLASSES = frozenset({
     "btn-row", "row", "action-bar", "actions", "card-actions", "modal-foot",
@@ -419,12 +453,87 @@ def scan_manifest(rel_path: str, data: object, has_html_app: bool) -> list[str]:
     return findings
 
 
-def _check_round_links(root: pathlib.Path, data: object) -> list[str]:
-    """Verify README.md and go.md match declared paste/<slug>.txt bundles without stale paste links.
+def _normalize_declared_out(raw_out: str) -> str:
+    """Normalize manifest bundle output paths (.ps1 -> .txt, strip ./ and scripts/gov/) to paste/<Name>.txt."""
+    cleaned = re.sub(r"^(?:\./)+", "", raw_out.replace("\\", "/").strip())
+    cleaned = re.sub(r"^(?:scripts/gov/)?paste/", "paste/", cleaned, flags=re.I)
+    return re.sub(r"\.(?:ps1|txt)$", ".txt", cleaned, flags=re.I)
+
+
+def _check_bundle_meta(bundles: list, prod_name: str) -> tuple[list[str], set[str]]:
+    """Validate Proper-Case bundle output stems and clean Title Case titles (UI-15).
+
+    Args:
+        bundles: list of bundle configuration dictionaries from paste_bundles.json.
+        prod_name: canonical product or application name from application metadata.
+
+    Returns:
+        Tuple of (UI-15 finding strings, set of normalized declared paste paths).
+    """
+    findings: list[str] = []
+    declared: set[str] = set()
+    prod_word = prod_name.strip() if re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", prod_name.strip()) else ""
+    for bundle in bundles:
+        if not isinstance(bundle, dict):
+            continue
+        raw_out = str(bundle.get("out", "")).replace("\\", "/").strip()
+        if RE_PASTE_DECL.fullmatch(raw_out):
+            norm = _normalize_declared_out(raw_out)
+            declared.add(norm)
+            stem = pathlib.PurePosixPath(norm).stem
+            if not stem[:1].isupper():
+                findings.append(f"scripts/paste_bundles.json:1: UI-15 bundle out '{raw_out}' must start with uppercase Proper Case")
+        title = str(bundle.get("title", "")).strip()
+        if title:
+            if RE_BAD_BUNDLE_TITLE.search(title):
+                findings.append(f"scripts/paste_bundles.json:1: UI-15 bundle title '{title}' contains internal dev/round jargon")
+            if prod_word and re.match(rf"^{re.escape(prod_word.lower())}\b", title) and not title.startswith(prod_word):
+                findings.append(f"scripts/paste_bundles.json:1: UI-15 bundle title '{title}' uses lowercase '{prod_word.lower()}' instead of '{prod_word}'")
+    return findings, declared
+
+
+def _is_git_tracked(root: pathlib.Path, rel: str) -> bool:
+    """Return True if root is not a git repo or rel is tracked by git.
 
     Args:
         root: repository root Path.
-        data: parsed scripts/paste_bundles.json object.
+        rel: POSIX relative file path inside root.
+
+    Returns:
+        True when rel is tracked in git (or when root has no .git dir).
+    """
+    if not (root / ".git").exists():
+        return True
+    proc = subprocess.run(["git", "-C", str(root), "ls-files", "--error-unmatch", rel], capture_output=True, check=False)
+    return proc.returncode == 0
+
+
+def _is_standalone_paste(root: pathlib.Path, rel: str) -> bool:
+    """Return True when rel points to an existing tracked non-Anax Proper-Case standalone script file.
+
+    Args:
+        root: repository root Path.
+        rel: normalized relative paste path such as 'paste/Ion-script.txt'.
+
+    Returns:
+        True if the file exists without an Anax .sha256.json sidecar or round/old markers.
+    """
+    target = root / rel
+    if not target.is_file() or not _is_git_tracked(root, rel):
+        return False
+    stem = target.stem
+    if not stem[:1].isupper() or re.search(r"(?i)[-_](?:r\d+|round|probe|deploy|old)(?=[-_]|$)", stem):
+        return False
+    sidecars = (target.with_suffix(".ps1.sha256.json"), target.with_suffix(".sha256.json"), root / f"{rel}.sha256.json")
+    return not any(p.is_file() for p in sidecars)
+
+
+def _check_round_links(root: pathlib.Path, data: object) -> list[str]:
+    """Verify bundle naming, clean titles, and README.md/go.md links against paste_bundles.json (UI-15).
+
+    Args:
+        root: repository root Path.
+        data: parsed scripts/paste_bundles.json dictionary.
 
     Returns:
         List of UI-15 finding strings.
@@ -432,21 +541,19 @@ def _check_round_links(root: pathlib.Path, data: object) -> list[str]:
     if not isinstance(data, dict):
         return []
     bundles = data.get("bundles") if isinstance(data.get("bundles"), list) else [data]
-    declared = {
-        str(b.get("out", "")).replace("\\", "/")
-        for b in bundles
-        if isinstance(b, dict) and RE_PASTE_LINK.fullmatch(str(b.get("out", "")).replace("\\", "/"))
-    }
+    app_meta = data.get("application") if isinstance(data.get("application"), dict) else {}
+    prod_name = str(app_meta.get("productName") or app_meta.get("name") or "")
+    findings, declared = _check_bundle_meta(bundles, prod_name)
     if not declared:
-        return []
-    findings: list[str] = []
+        return findings
     seen_anywhere: set[str] = set()
     existing = [p for p in (root / "README.md", root / "go.md") if p.is_file()]
     for doc_path in existing:
-        found = {f"paste/{m}" for m in RE_PASTE_LINK.findall(doc_path.read_text(encoding="utf-8", errors="replace"))}
+        found = {"paste/" + m[:-4] + ".txt" for m in RE_PASTE_LINK.findall(doc_path.read_text(encoding="utf-8", errors="replace"))}
         seen_anywhere |= found
         for stale in sorted(found - declared):
-            findings.append(f"{doc_path.name}:1: UI-15 stale paste link '{stale}' not in scripts/paste_bundles.json")
+            if not _is_standalone_paste(root, stale):
+                findings.append(f"{doc_path.name}:1: UI-15 stale paste link '{stale}' not in scripts/paste_bundles.json")
         if len(declared) == 1:
             for missing in sorted(declared - found):
                 findings.append(f"{doc_path.name}:1: UI-15 missing link to declared bundle '{missing}'")
@@ -456,8 +563,34 @@ def _check_round_links(root: pathlib.Path, data: object) -> list[str]:
     return findings
 
 
+def _scan_external_docs(root: pathlib.Path, has_manifest: bool) -> list[str]:
+    """Enforce clean DoD Teams cards (TEAMS_CARD.md) and clean GitHub README.md rules (UI-16).
+
+    Args:
+        root: repository root Path.
+        has_manifest: True when scripts/paste_bundles.json exists in the repository.
+
+    Returns:
+        List of UI-16 finding strings.
+    """
+    findings: list[str] = []
+    card_path = root / "docs/TEAMS_CARD.md"
+    if card_path.is_file():
+        card_text = card_path.read_text(encoding="utf-8", errors="replace")
+        for pat, desc in TEAMS_EXT_FORBIDDEN:
+            if pat.search(card_text):
+                findings.append(f"docs/TEAMS_CARD.md:1: UI-16 Teams card must be written for Teams users; found {desc}")
+    readme_path = root / "README.md"
+    if has_manifest and readme_path.is_file():
+        readme_text = readme_path.read_text(encoding="utf-8", errors="replace")
+        for pat, desc in README_CLUTTER_FORBIDDEN:
+            if pat.search(readme_text):
+                findings.append(f"README.md:1: UI-16 remove {desc} from app README.md")
+    return findings
+
+
 def scan_repo(root: pathlib.Path) -> tuple[list[str], int, int]:
-    """Scan all HTML apps and paste_bundles.json under root.
+    """Scan all HTML apps, paste_bundles.json, TEAMS_CARD.md, and app README.md under root.
 
     Args:
         root: repository root Path.
@@ -487,6 +620,7 @@ def scan_repo(root: pathlib.Path) -> tuple[list[str], int, int]:
             has_app_html = any(p.relative_to(root).as_posix().startswith("app/") for p in unique_html)
             findings.extend(scan_manifest("scripts/paste_bundles.json", data, has_app_html))
             findings.extend(_check_round_links(root, data))
+    findings.extend(_scan_external_docs(root, has_manifest=manifest_count > 0))
     return findings, len(unique_html), manifest_count
 
 
@@ -612,8 +746,63 @@ def _ui11_to_14_checks(clean: str) -> list[tuple[str, bool]]:
     ] + _ui15_checks(clean)
 
 
+def _ui16_checks() -> list[tuple[str, bool]]:
+    """Return UI-16 unit tests verifying Teams Start Here cards and clean app README.md checks.
+
+    Returns:
+        List of (label, passed) boolean test pairs.
+    """
+    ext_card = (
+        "# Demo — Start Here\n\n**Version:** `0.1.0`\n\n## What It Does\n\n"
+        "Manage unit tasks cleanly.\n\n## Preview\n\n![Demo — Main Desk](assets/previews/demo-1.png)\n\n"
+        "## How to Install\n\n1. In Teams, open **Files** > `Anax/bundles/Demo.txt`.\n\n"
+        "## Data Boundary\n\nKeep government data and personal data inside DoD365 and GenAI.mil. "
+        "Do not paste unit names, office symbols, site addresses, or real records into public repositories or outside tools.\n"
+    )
+    ok_readme = (
+        "[**Open the script**](paste/Demo.txt)\n\n"
+        "The steps to run it are at the top of the script. For the step-by-step test round, open [go.md](go.md).\n"
+    )
+    manifest = {
+        "bundles": [{
+            "out": "paste/Demo.txt",
+            "title": "Demo 0.1.0 — Workspace Setup",
+            "apps": [{"name": "Demo", "mode": "deploy", "start": "S.ps1", "uninstall": "U.ps1"}],
+        }]
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        r = pathlib.Path(tmp)
+        (r / "app").mkdir()
+        (r / "docs").mkdir()
+        (r / "scripts").mkdir()
+        (r / "scripts/paste_bundles.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (r / "README.md").write_text(ok_readme, encoding="utf-8")
+        (r / "go.md").write_text("Open paste/Demo.txt\n", encoding="utf-8")
+        (r / "docs/TEAMS_CARD.md").write_text(ext_card, encoding="utf-8")
+        ok_f, _, _ = scan_repo(r)
+        (r / "docs/TEAMS_CARD.md").write_text(
+            ext_card + "\nSee github.com/rhope-ops/demo, README.md, docs/MAINTAINER_RUNBOOK.md, "
+            "Paste/Demo.TXT, anax/bundles/ion.txt, Anax/bundles/Demo.ps1, External end-user safe, and go.md.\n",
+            encoding="utf-8",
+        )
+        bad_card_f, _, _ = scan_repo(r)
+        (r / "docs/TEAMS_CARD.md").write_text(ext_card + "\nCol1 | Col2\n--- | ---\n", encoding="utf-8")
+        bad_table_f, _, _ = scan_repo(r)
+        (r / "docs/TEAMS_CARD.md").write_text(ext_card, encoding="utf-8")
+        (r / "README.md").write_text(ok_readme + "\n### 🔺 Summary\n\nUses pre-pilot fake data.\n", encoding="utf-8")
+        bad_readme_f, _, _ = scan_repo(r)
+    return [
+        ("UI-16 passes TEAMS_CARD.md with DoD365+GenAI.mil Data Boundary and Preview image", ok_f == []),
+        ("UI-16 catches GitHub URL, MAINTAINER_RUNBOOK, invalid bundle paths, and meta-label in TEAMS_CARD.md",
+         any("GitHub URL" in f for f in bad_card_f) and any("MAINTAINER" in f or "internal doc" in f for f in bad_card_f)
+         and any("meta-label" in f for f in bad_card_f) and any("invalid bundle name" in f or "paste path" in f for f in bad_card_f)),
+        ("UI-16 catches GFM pipe tables without outer pipes in TEAMS_CARD.md", any("pipe table" in f for f in bad_table_f)),
+        ("UI-16 catches triangle emoji and pre-pilot fake data in app README.md", any("UI-16" in f and "README.md" in f for f in bad_readme_f)),
+    ]
+
+
 def _ui15_checks(clean: str) -> list[tuple[str, bool]]:
-    """Return UI-15 unit tests verifying README.md/go.md paste bundle links against paste_bundles.json.
+    """Return UI-15 unit tests verifying Proper-Case paths, clean titles, and README/go.md links.
 
     Args:
         clean: valid baseline HTML string for synthetic repository checks.
@@ -621,25 +810,56 @@ def _ui15_checks(clean: str) -> list[tuple[str, bool]]:
     Returns:
         List of (label, passed) boolean test pairs.
     """
-    m = {"bundles": [{"out": "paste/demo.txt", "apps": [{"name": "Demo", "mode": "deploy", "start": "S.ps1", "uninstall": "U.ps1"}]}]}
+    m = {
+        "bundles": [{
+            "out": "./Paste/Demo.TXT",
+            "title": "Demo 0.1.0 — Workspace Setup",
+            "apps": [{"name": "Demo", "mode": "deploy", "start": "S.ps1", "uninstall": "U.ps1"}],
+        }]
+    }
+    bad_m = {
+        "application": {"productName": "Ion"},
+        "bundles": [{
+            "out": "./paste/ion.ps1",
+            "title": "ion 0.9 auto-open app/ Shell v2",
+            "apps": [{"name": "Ion", "mode": "deploy", "start": "S.ps1", "uninstall": "U.ps1"}],
+        }],
+    }
     with tempfile.TemporaryDirectory() as tmp:
         r = pathlib.Path(tmp)
         (r / "app").mkdir()
+        (r / "paste").mkdir()
         (r / "scripts").mkdir()
         (r / "app/demo.html").write_text(clean, encoding="utf-8")
+        (r / "paste/Demo-script.txt").write_text("# standalone\n", encoding="utf-8")
+        (r / "paste/Demo-extra.txt").write_text("# with sidecar\n", encoding="utf-8")
+        (r / "paste/Demo-extra.sha256.json").write_text("{}\n", encoding="utf-8")
+        (r / "paste/Demo-R01-round-r1.txt").write_text("# legacy round\n", encoding="utf-8")
+        (r / "paste/Demo-round.txt").write_text("# trailing round\n", encoding="utf-8")
+        (r / "paste/Demo_old_v2.txt").write_text("# underscore old\n", encoding="utf-8")
         (r / "scripts/paste_bundles.json").write_text(json.dumps(m), encoding="utf-8")
-        (r / "README.md").write_text("Open paste/demo.txt to run.\n", encoding="utf-8")
-        (r / "go.md").write_text("Step 1: paste/demo.txt\n", encoding="utf-8")
+        (r / "README.md").write_text("Open Paste/Demo.TXT and paste/Demo-script.txt to run.\n", encoding="utf-8")
+        (r / "go.md").write_text("Step 1: Paste/Demo.TXT\n", encoding="utf-8")
         ok_findings, _, _ = scan_repo(r)
-        (r / "README.md").write_text("Open paste/Demo-old.txt instead.\n", encoding="utf-8")
+        (r / "README.md").write_text(
+            "Open Paste/Demo-extra.TXT, paste/Demo-R01-round-r1.txt, paste/Demo-round.txt, and paste/Demo_old_v2.txt.\n",
+            encoding="utf-8",
+        )
         stale_findings, _, _ = scan_repo(r)
         (r / "go.md").write_text("Step 1: follow instructions.\n", encoding="utf-8")
         miss_findings, _, _ = scan_repo(r)
+        (r / "scripts/paste_bundles.json").write_text(json.dumps(bad_m), encoding="utf-8")
+        meta_findings, _, _ = scan_repo(r)
     return [
-        ("UI-15 passes when README.md and go.md match declared paste/<slug>.txt", ok_findings == []),
-        ("UI-15 catches stale paste/*.txt link in README.md", any("UI-15" in f and "README.md" in f for f in stale_findings)),
+        ("UI-15 passes with declared ./Paste/<Name>.TXT case-fold and standalone script", ok_findings == []),
+        ("UI-15 rejects mixed-case sidecar, R01, trailing -round, and _old_ links in README.md",
+         any("Demo-extra.txt" in f for f in stale_findings) and any("Demo-R01-round-r1.txt" in f for f in stale_findings)
+         and any("Demo-round.txt" in f for f in stale_findings) and any("Demo_old_v2.txt" in f for f in stale_findings)),
         ("UI-15 catches missing declared bundle link in go.md", any("UI-15" in f and "go.md" in f for f in miss_findings)),
-    ]
+        ("UI-15 catches ./paste lowercase stem, lowercase prod_word, and auto-open app/ in title",
+         any("Proper Case" in f for f in meta_findings) and any("lowercase 'ion'" in f for f in meta_findings)
+         and any("jargon" in f for f in meta_findings)),
+    ] + _ui16_checks()
 
 
 def _manifest_and_repo_checks(clean: str) -> list[tuple[str, bool]]:
@@ -653,7 +873,8 @@ def _manifest_and_repo_checks(clean: str) -> list[tuple[str, bool]]:
     """
     good_manifest = {
         "bundles": [{
-            "out": "paste/demo.ps1",
+            "out": "paste/Demo.ps1",
+            "title": "Demo 0.1.0 — Workspace Setup",
             "steps": [{"name": "Prepare Demo flows", "default": True}],
             "apps": [
                 {"name": "Demo", "mode": "deploy", "start": "Start.ps1", "uninstall": "Uninstall.ps1"},

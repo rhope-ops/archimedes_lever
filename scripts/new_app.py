@@ -31,6 +31,7 @@ import check_app_ui  # noqa: E402
 import check_fleet_reuse  # noqa: E402
 import check_instructions  # noqa: E402
 import nipr_guard  # noqa: E402
+import readme_script_check  # noqa: E402
 import sync_baseline as sb  # noqa: E402
 import usaf_palette  # noqa: E402
 
@@ -142,14 +143,14 @@ def _build_bundles_doc(cfg: dict[str, str], paste_rel: str) -> dict:
             "repo": cfg["repo"], "folder": cfg["camel"], "mark": cfg["mark"],
         },
         "bundles": [{
-            "out": paste_rel, "round": "R01", "title": f"{cfg['name']} R01: Initial Workspace Round",
+            "out": paste_rel, "round": "R01", "title": f"{cfg['name']} 0.1.0 — {cfg['subtitle']} Setup",
             "files": [{"src": f"scripts/gov/{wb_file}"}, {"src": f"scripts/gov/{un_file}"}],
             "steps": [{"name": "T01 Workspace r1", "label": "Launch Workspace", "script": wb_file, "default": True}],
             "apps": [
                 {
                     "name": f"{cfg['name']} Workspace", "mode": "deploy",
                     "start": wb_file, "uninstall": un_file,
-                    "summary": f"Install and launch {cfg['name']} Option C desk.", "steps": ["T01 Workspace r1"],
+                    "summary": f"Install and launch {cfg['name']} desk.", "steps": ["T01 Workspace r1"],
                 },
                 {
                     "name": f"{cfg['name']} E2E Round", "mode": "test",
@@ -193,7 +194,7 @@ def _write_meta_and_workflows(dest: pathlib.Path, cfg: dict[str, str]) -> None:
     Returns:
         None.
     """
-    paste_rel = f"paste/{cfg['prefix']}-R01-round-r1.txt"
+    paste_rel = f"paste/{cfg['camel']}.txt"
     _write_text(dest / "VERSION", "0.1.0\n")
     _write_text(
         dest / ".check",
@@ -276,14 +277,16 @@ def _write_docs_and_ps(dest: pathlib.Path, cfg: dict[str, str]) -> None:
     Returns:
         None.
     """
-    paste_file = f"{cfg['prefix']}-R01-round-r1.txt"
+    paste_file = f"{cfg['camel']}.txt"
     readme = (
         f"# {cfg['name']}\n\n<!-- site:intro -->{cfg['subtitle']}.<!-- /site:intro -->\n\n"
+        f"[**Open the script**](paste/{paste_file})\n\n"
+        f"The steps to run it are at the top of the script. For the step-by-step test round, open [go.md](go.md).\n\n"
         f"## Quick start\n\n"
-        f"Download `{paste_file}` from [paste/{paste_file}](paste/{paste_file}).\n\n"
-        f"1. Copy the script text from the raw link.\n"
-        f"2. Open Windows PowerShell on your gov workstation.\n"
-        f"3. Paste and press Enter.\n\n"
+        f"1. Copy the text from the open script.\n"
+        f"2. Open Windows PowerShell ISE on your work computer.\n"
+        f"3. Paste the text into Windows PowerShell ISE, then press F5.\n"
+        f"4. Follow the steps in the window.\n\n"
         f"> Have concerns? Ask in the Teams channel **Rhope-Ops**.\n"
     )
     go_md = (
@@ -329,7 +332,7 @@ def _write_app_src(dest: pathlib.Path, cfg: dict[str, str]) -> None:
         f'<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>'
         f'<span class="btn-lbl">Run</span></button></div></div>\n'
         f'  <div class="card"><h2 class="card-title">Overview</h2>'
-        f'<p class="hint">Built from shared kit Option C shell and offline ZIP builder.</p></div>\n'
+        f'<p class="hint">Manage {cfg["subtitle"].lower()} tasks in this workspace.</p></div>\n'
         f'</section>\n'
     )
     _write_text(dest / f"app/src/{slug}.body.html", body)
@@ -380,6 +383,8 @@ def _validate_generated_repo(dest: pathlib.Path) -> None:
     assert not ui_findings, f"check_app_ui findings: {ui_findings}"
     _, fr_findings = check_fleet_reuse.scan_repo(dest)
     assert not fr_findings, f"check_fleet_reuse findings: {fr_findings}"
+    _, rs_findings = readme_script_check.check(dest)
+    assert not rs_findings, f"readme_script_check findings: {rs_findings}"
     want_card = build_teams_card.render_teams_card(dest, template_path=dest / "docs/templates/TEAMS_CARD.md")
     assert (dest / "docs/TEAMS_CARD.md").read_text(encoding="utf-8") == want_card, "TEAMS_CARD mismatch"
     rules = check_instructions.load_rules(check_instructions.load_local(dest))

@@ -77,8 +77,43 @@ def _resolve_bundle_file(repo_dir: pathlib.Path, out_rel: str) -> pathlib.Path:
     raise FileNotFoundError(f"Missing built bundle for {repo_dir.name}: {out_rel}")
 
 
+def _stage_repo_docs(repo_dir: pathlib.Path, out_dir: pathlib.Path) -> tuple[str | None, list[str]]:
+    """Copy docs/TEAMS_CARD.md and docs/assets/previews/*.png for repo_dir into out_dir.
+
+    Args:
+        repo_dir: source repository root Path.
+        out_dir: destination staging root folder.
+
+    Returns:
+        Tuple of (staged TEAMS_CARD.md relative path or None, list of staged preview PNG paths).
+    """
+    repo_root = repo_dir.resolve()
+    card_src = repo_dir / "docs/TEAMS_CARD.md"
+    card_rel: str | None = None
+    if not card_src.is_symlink() and card_src.is_file() and card_src.resolve().is_relative_to(repo_root):
+        dst_rel = pathlib.Path(repo_dir.name) / "TEAMS_CARD.md"
+        dst_card = out_dir / dst_rel
+        dst_card.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(card_src, dst_card)
+        card_rel = dst_rel.as_posix()
+    previews: list[str] = []
+    prev_dir = repo_dir / "docs/assets/previews"
+    if not prev_dir.is_symlink() and prev_dir.is_dir():
+        prev_root = prev_dir.resolve()
+        if prev_root.is_relative_to(repo_root):
+            for png in sorted(prev_dir.glob("*.png")):
+                if png.is_symlink() or not png.is_file() or not png.resolve().is_relative_to(prev_root):
+                    continue
+                dst_rel = pathlib.Path(repo_dir.name) / "assets/previews" / png.name
+                dst_png = out_dir / dst_rel
+                dst_png.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(png, dst_png)
+                previews.append(dst_rel.as_posix())
+    return card_rel, previews
+
+
 def stage_bundles(fleet_root: pathlib.Path, out_dir: pathlib.Path, repos_csv: str | None = None) -> dict:
-    """Collect built bundles across repos, copy with SHA-256 check, and emit bundles-manifest.json.
+    """Collect built bundles, TEAMS_CARD.md, and preview PNGs across repos with SHA-256 check.
 
     Args:
         fleet_root: parent folder containing sibling repos.
@@ -90,6 +125,7 @@ def stage_bundles(fleet_root: pathlib.Path, out_dir: pathlib.Path, repos_csv: st
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     entries: list[dict] = []
+    repo_docs: list[dict] = []
     for repo_dir in _discover_repos(fleet_root, repos_csv):
         data = json.loads((repo_dir / "scripts/paste_bundles.json").read_text(encoding="utf-8"))
         app_info = data.get("application") or {}
@@ -105,32 +141,40 @@ def stage_bundles(fleet_root: pathlib.Path, out_dir: pathlib.Path, repos_csv: st
             dst = out_dir / dst_rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
-            dst_digest, _ = _sha256_file(dst)
-            if dst_digest != digest:
+            if _sha256_file(dst)[0] != digest:
                 raise RuntimeError(f"SHA-256 verification failed after copy: {dst}")
-            entries.append(
-                {
-                    "repo": repo_dir.name,
-                    "app": app_name,
-                    "round": str(bundle.get("round", "")),
-                    "version": version,
-                    "filename": src.name,
-                    "relPath": dst_rel.as_posix(),
-                    "sha256": digest,
-                    "bytes": size,
-                }
-            )
-    manifest = {
+            entries.append({
+                "repo": repo_dir.name, "app": app_name, "round": str(bundle.get("round", "")),
+                "version": version, "filename": src.name, "relPath": dst_rel.as_posix(),
+                "sha256": digest, "bytes": size,
+            })
+        card_rel, preview_rels = _stage_repo_docs(repo_dir, out_dir)
+        if card_rel or preview_rels:
+            doc_row: dict = {"repo": repo_dir.name}
+            if card_rel:
+                doc_row["teamsCard"] = card_rel
+            if preview_rels:
+                doc_row["previews"] = preview_rels
+            repo_docs.append(doc_row)
+    manifest: dict = {
         "schemaVersion": 1,
         "generatedUtc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "bundles": entries,
     }
+    all_cards = [d["teamsCard"] for d in repo_docs if "teamsCard" in d]
+    all_previews = [p for d in repo_docs for p in d.get("previews", [])]
+    if all_cards:
+        manifest["teamsCard"] = all_cards
+    if all_previews:
+        manifest["previews"] = all_previews
+    if repo_docs:
+        manifest["repos"] = repo_docs
     (out_dir / "bundles-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
 
 
 def _run_self_tests() -> int:
-    """Verify multi-repo staging, SHA-256 accuracy, manifest schema, and missing-bundle error handling.
+    """Verify multi-repo staging, TEAMS_CARD.md/preview staging, SHA-256 accuracy, and error cases.
 
     Returns:
         Exit code 0 on pass.
@@ -148,8 +192,20 @@ def _run_self_tests() -> int:
             bpath.write_text(f"Write-Host '{name} {ver}'\n", encoding="utf-8")
             pb = {"application": {"name": name.title()}, "bundles": [{"out": f"paste/{bpath.name}", "round": rtag}]}
             (repo / "scripts/paste_bundles.json").write_text(json.dumps(pb), encoding="utf-8")
+        alpha_prev = fleet / "alpha/docs/assets/previews"
+        alpha_prev.mkdir(parents=True)
+        (fleet / "alpha/docs/TEAMS_CARD.md").write_text("# Alpha — Start Here\n", encoding="utf-8")
+        (alpha_prev / "01-desk.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        secret = tmp / "outside.png"
+        secret.write_bytes(b"\x89PNG\r\n\x1a\n")
+        (alpha_prev / "02-sym.png").symlink_to(secret)
         manifest = stage_bundles(fleet, staging)
         assert manifest["schemaVersion"] == 1 and len(manifest["bundles"]) == 2
+        assert manifest["teamsCard"] == ["alpha/TEAMS_CARD.md"]
+        assert manifest["previews"] == ["alpha/assets/previews/01-desk.png"]
+        assert not (staging / "alpha/assets/previews/02-sym.png").exists()
+        assert (staging / "alpha/TEAMS_CARD.md").is_file()
+        assert (staging / "alpha/assets/previews/01-desk.png").is_file()
         mfile = json.loads((staging / "bundles-manifest.json").read_text(encoding="utf-8"))
         for row in mfile["bundles"]:
             staged = staging / row["relPath"]

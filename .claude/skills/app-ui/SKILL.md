@@ -22,15 +22,17 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
    - Buttons: 18-group catalog (`40×40` utility icons, fixed `120×40` primary/outcome buttons in `Default` mode, all `40×40` in `Icons` mode); **max 1** primary blue CTA per card/modal, **max 4** buttons per action bar, **zero** duplicate action buttons across views, **zero** raw emojis inside buttons, **zero** keyboard-shortcut suffixes (`(Esc)`, `(F2)`) in button text.
    - Forms & errors: `8/16 px` grid (`1152 px` wide setup modals for `.mil` addresses/long titles), `70/30` operational desk split, wrapped inline error boxes inside modals (never clipped in `.toast`), and `aria-disabled="true"` + anchored popover (never dead `disabled` clicks).
    - Gate: `python3 scripts/usaf_palette.py` prints `USAF PASS` and `python3 scripts/check_app_ui.py` prints `APP UI PASS`.
-3. **Verify tutorial & fresh-install bundle contract.**
+3. **Verify tutorial, Proper-Case bundle names & clean titles.**
    - Tutorial auto-launches FIRST on first run (before Initial Setup), renders a `128 × 128 px` app logo on Step 1, switches live views behind the modal across every primary nav screen, hands off cleanly to Initial Setup + flow export/import, and exposes Replay in both `?` Help and Settings.
-   - `scripts/paste_bundles.json` outputs one bookmarkable `paste/<name>.txt` bundle with a `mode: "deploy"` app (`start` + Two-Lock `uninstall`) and a `mode: "test"` E2E round with required setup/flow steps enabled (`default: true`).
+   - `scripts/paste_bundles.json` outputs Proper-Case `paste/<AppName>.txt` (never lowercase like `paste/ion.txt`) with clean Title Case `bundles[].title` values, a `mode: "deploy"` app (`start` + Two-Lock `uninstall`), and a `mode: "test"` E2E round with required setup/flow steps enabled (`default: true`).
    - WebBridge exposes non-blocking `/api/update-check` and standalone `.html` shows the desktop-shortcut banner (never `"Offline mode"`).
    - Gate: `python3 scripts/check_app_ui.py` reports 0 findings; Playwright verifies first-run tutorial auto-launch + view switching + both Replay triggers; uninstall script calls `Test-AnaxUninstallLocks` and WebBridge handles `/api/update-check`.
-4. **Sync Start Here README & Microsoft Teams card.**
-   - Verify the 6-section Start Here format (Title/Version/Engine/Authority, Purpose, Requirements [no admin], 4-step ASD-STE100 Quick Start pointing to Teams `Files > Anax/bundles/<name>.txt` + bookmarkable `paste/<name>.txt`, Links [blob URL for private repos, raw URL for public repos], unified `Rhope-Ops` Support, and Data Boundary).
-   - When `docs/TEAMS_CARD.md` exists or is in scope, run `python3 scripts/build_teams_card.py --repo-root . --output docs/TEAMS_CARD.md --check` (or regenerate after Teams preview approval).
-   - Gate: `scripts/check_instructions.py` passes with 0 findings on edited Start Here / card text, and `TEAMS CARD PASS` when `docs/TEAMS_CARD.md` exists.
+4. **Sync clean GitHub README & DoD Teams card.**
+   - Keep GitHub `README.md` clear and concise (preserving `[**Open the script**](paste/<AppName>.txt)` + `go.md` when `.check` sets `readme-scripts`), stripping decorative `🔺` emojis, promotional fluff, and stale dev/round chatter (`pre-pilot`, `Phase 0`, `fake data`).
+   - Write `docs/TEAMS_CARD.md` for DoD Teams users (`UI-16`): lead with outcome-driven pitch + up to 4 highlights and 2–3 synthetic-data preview screenshots (`docs/assets/previews/*.png`), keep the exact `Data Boundary` text (`DoD365 and GenAI.mil`), and include zero GitHub URLs, `go.md`/internal doc links, engine/kit tags, round/`fake data`/`pre-pilot`/`Phase 0` notes, internal meta-labels (`"external end-user safe"`), `🔺` emojis, or raw HTML/pipe tables.
+   - Remember DoD Teams ops reality: Teams supports only **one Team picture** (no per-channel custom icons); use a Pinned Announcement post (`918 × 120 px` banner + `build_teams_card.py --html` rich paste) or a SharePoint Page tab.
+   - When `docs/TEAMS_CARD.md` exists or is in scope, run `python3 scripts/build_teams_card.py --repo-root . --output docs/TEAMS_CARD.md --check`.
+   - Gate: `scripts/check_instructions.py` passes with 0 findings, `scripts/check_app_ui.py` passes `UI-15`/`UI-16` with 0 findings, and `TEAMS CARD PASS` prints when `docs/TEAMS_CARD.md` exists.
 5. **Measure in a real browser (`verify`).**
    - Run `.claude/skills/verify/measure.mjs` (or host Playwright script) at `375 px` and `1440 px` in Light and Dark themes: confirm `0` console/page errors, `0 px` horizontal overflow, WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large/UI), targets `>= 24×24 px`, `.ico-sun` and `.ico-moon` never both visible, red `X` vertically centered in the `64 px` top band, and `128×128` tutorial logo rendered on first open.
    - Gate: Playwright check exits 0 and prints measurements for all 4 viewport/theme pairs.
@@ -41,7 +43,7 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
 |---|---|
 | "Just add one more button to the bar." | Enforce max 4 buttons per bar and max 1 primary blue button per card; group overflow actions or remove duplicates. |
 | "Skip the tutorial for this small app." | Every HTML app requires the auto-launch `128×128` full-walkthrough tutorial with Replay in Help and Settings. |
-| "Raw GitHub link is shorter." | Private repos return 404 on `raw.githubusercontent.com`; use GitHub `blob/main/` links for private repos and Teams `Files > Anax/bundles/<name>.txt` first. |
+| "Keep GitHub links, go.md, or engine-v72 in TEAMS_CARD.md." | DoD Teams readers cannot open private repos or `go.md`; strip all internal links/dev notes (`UI-16`) from `docs/TEAMS_CARD.md` and point to Teams `Files > Anax/bundles/<AppName>.txt`. |
 
 ## Output contract
 
