@@ -123,12 +123,21 @@ def settings_merge_cases(tmp, base, results):
 
 
 def log_place_cases(results):
-    """The log row: a "- Project log" line that names a URL or a path means the log is kept elsewhere."""
+    """The log row: a "- Project log" or "- Central log" line that names a URL or a path means the log is kept elsewhere.
+
+    Args:
+        results: list of (label, ok) test result tuples to append to.
+    """
     line = "- Project log: https://example.invalid/artifact/XXXX (private doc; the Administrator, 2026-11-14). Never in this repo.\n"
     same(results, "log elsewhere: a URL", log_kept_elsewhere("## Project rules\n\n" + line), True)
     same(results, "log elsewhere: a path, any case", log_kept_elsewhere("- project LOG: notes/private/log.md\n"), True)
     same(results, "log elsewhere: the old wording", log_kept_elsewhere("- Project log location: the wiki\n"), True)
     same(results, "log elsewhere: the bold-label form", log_kept_elsewhere("- **Project log.** https://example.invalid/artifact/XXXX (private).\n"), True)
+    same(results, "log elsewhere: central log bold-label form",
+         log_kept_elsewhere("- **Central log.** The private central log `log/LOG.md` in rhope-ops/logs, Project column `app`.\n"), True)
+    same(results, "log elsewhere: central log with date",
+         log_kept_elsewhere("- **Central log (2026-11-30):** Private central log log/LOG.md in rhope-ops/logs.\n"), True)
+    same(results, "log elsewhere: central log with no place", log_kept_elsewhere("- Central log: kept short.\n"), False)
     same(results, "log elsewhere: a line with no place", log_kept_elsewhere("- Project log: kept short.\n"), False)
     same(results, "log elsewhere: another rule that names a URL", log_kept_elsewhere("- Docs: https://example.com/x\n"), False)
 

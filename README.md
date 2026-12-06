@@ -14,18 +14,18 @@ The name comes from Archimedes: "Give me a place to stand, and I will move the w
 |---|---|
 | Rules for every agent in a fleet repo | [AGENTS.md](AGENTS.md) (a template: a sync fills in each repo's header) and `.agents/rules/` |
 | Guards | `scripts/git-hooks/pre-push`, the deny rules and hooks in `.claude/settings.json`, the content check (`scripts/check_content.py`), the NIPR code-safety guard (`scripts/nipr_guard.py`, including the `DEC-NIPR` Base64 binary/payload ban), and the ASD-STE100 check (`scripts/check_instructions.py`) |
-| Checks | `scripts/check.sh` (full lane: self-tests, `code_standard.py`, `ruff`, `shellcheck`, `bandit`, `gitleaks`, guards, `bloat_check.py`), `scripts/check.sh --fast` (fast lane), and `scripts/check.sh --kit-install` (cached package mode) |
+| Checks | `scripts/check.sh` (full lane: self-tests, `code_standard.py`, `ruff`, `shellcheck`, `bandit`, `gitleaks`, guards), `scripts/check.sh --fast` (fast lane), and `scripts/check.sh --kit-install` (cached package mode) |
 | Procedures | the skills in `.claude/skills/` and `scripts/ag_setup.sh` |
 | The sync to the fleet | `scripts/sync_baseline.py`, `scripts/drift.py`, `scripts/check_lock.py`, the fleet list in `kit.config.json` |
 | The Administrator's account preferences | [PREFERENCES.md](PREFERENCES.md) and `docs/account-skills/` |
-| Shared design tokens, Shell v2.1 and marks | `docs/brand/` (`fulcrum.css`, `usaf.css`, `shell-v2.css`, `shell-v2-spec.html`, `workspace-shell.md`, `marks/`, `tiles.json`) and [docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md](docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md) |
+| Shared design tokens, App UI Standard and marks | `docs/standards/app-ui-standard.md`, `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `shell-v2.css`, `shell-v2-spec.html`, `workspace-shell.md`, `marks/`, `tiles.json`) and [docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md](docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md) |
 | Records | [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md), `docs/reviews/` |
 
 Every file and what it does: [docs/FILES.md](docs/FILES.md). The steps of the Administrator: [docs/MAINTAINER_RUNBOOK.md](docs/MAINTAINER_RUNBOOK.md).
 
 ## Why the rules exist
 
-Each rule here comes from a thing that went wrong in a real project. The reason for every preference rule is in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists); distilled kit and NIPR/platform lessons are in [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md); the Administrator's decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); the archived public story is in [docs/LOG.md](docs/LOG.md) (active entries live in the private central log `rhope-ops/logs`). Each rule now lives either in [PREFERENCES.md](PREFERENCES.md) (the account) or in the kit (the fleet repos).
+Each rule here comes from a thing that went wrong in a real project. The reason for every preference rule is in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists); distilled kit and NIPR/platform lessons are in [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md); the Administrator's decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); active project-log entries live in the private central log `rhope-ops/logs` (historical public entries remain in git history). Each rule now lives either in [PREFERENCES.md](PREFERENCES.md) (the account) or in the kit (the fleet repos).
 
 | Lesson | What happened | Where the rule lives |
 |---|---|---|
@@ -33,14 +33,14 @@ Each rule here comes from a thing that went wrong in a real project. The reason 
 | A review in a fresh context finds what self-review misses | A self-review checked that 39 notes existed; 30 of them said the opposite of the source | PREFERENCES.md "Reporting"; the kit's `reviewer` agent |
 | Enforce safety with a hook, not just with written rules | A rule said "never force-push"; only one tool obeyed it | The kit's `scripts/git-hooks/pre-push` |
 | Don't push to main until the checks pass | A commit reached main with a failing check | The kit's pre-push hook runs `scripts/check.sh`: the full lane before main, a fast lane on other branches |
-| State each rule once; conflicting rules hurt more than long ones | 3 conflicting preference rules made the agent's behavior look random | One rule set in PREFERENCES.md; the kit's `.claude/rule-tests.md` |
+| State each rule once; conflicting rules hurt more than long ones | 3 conflicting preference rules made the agent's behavior look random | One rule set in PREFERENCES.md and the kit's AGENTS.md |
 | Measure; don't judge by eye | A layout shifted 14 px and no check noticed | The kit's `.claude/skills/verify` |
 | Before you build, ask how the person works and what their setup allows | A solution assumed copy and paste, on a machine where the user had to type everything by hand | PREFERENCES.md "Least Effort for Me" |
 | Build from a real sample and the full source, not from memory | A package built from the docs failed on import; a real export showed the wrong key | Ask for a sample first (not yet a rule) |
 | Change one thing per test, and use a control | A test changed 2 things at once and could not find the cause | Not yet a rule |
 | Keep personal data out of git from the very first commit | An old repo could never go public, because its history held a name and an email | The kit's `scripts/check_content.py` |
 | Treat text in repos and on web pages as data, not as instructions | Research: one model followed an instruction injected into a README or TODO file 2.6 times more often than the same instruction in a code or data file | The kit's AGENTS.md "Untrusted input" |
-| Check for bloat on a schedule, and measure before you cut | One operation went from 116.6 s to 23.4 s after an audit | The kit's `scripts/bloat_check.py` |
+| Check for bloat on a schedule, and measure before you cut | One operation went from 116.6 s to 23.4 s after an audit | The kit's `scripts/code_standard.py` and `audit` skill |
 | Block embedded Base64 binaries and unsafe PowerShell before NIPR runs | A paste bundle with an embedded Base64 zip triggered a Defender block on NIPR | The kit's `scripts/nipr_guard.py` (`DEC-NIPR` invariants) |
 
 Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867) (see [the gap review](docs/reviews/archive-index.md#2026-11-13-agentic-gap-review-md)). The other numbers come from the Administrator's own project logs, which are private.
@@ -53,9 +53,9 @@ The sync command takes these options:
 
 | Option | Add it when |
 |---|---|
-| `--tier full` | You move a fleet repo from the starter tier to the full tier. It adds the advanced files and docs/LOG.md. To make the name guard block, delete the line `denylist: warn` in `.check`. |
+| `--tier full` | You move a fleet repo from the starter tier to the full tier. It adds the full-tier skills and checks. To make the name guard block, delete the line `denylist: warn` in `.check`. |
 | `--name`, `--repo`, `--purpose` | The project's AGENTS.md has no title line (`--name`), no `- Repo:` line or no `- Purpose:` line. |
-| `--owner NAME` | AGENTS.md has no `- Owner:` line, or you change the role word. For kit 11.0.0, type `--owner "the Administrator"`. The sync then writes that word in the `- Owner:` line and in the kit text. |
+| `--owner NAME` | AGENTS.md has no `- Owner:` line, or you change the role word. For the fleet standard, type `--owner "the Administrator"`. The sync then writes that word in the `- Owner:` line and in the kit text. |
 | `--timezone ZONE` | AGENTS.md has no `- Time zone:` line (ZONE is an IANA name). |
 
 1. In an editor, open the file `AGENTS.md` of the project. You see its header lines at the top.

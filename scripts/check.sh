@@ -523,7 +523,9 @@ print(f"AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 1500), t
 
 if [ ! -f scripts/log_check.py ]; then
   :  # starter tier: no project log
-elif [ -f docs/LOG.md ] && [ -f scripts/check_blocks.py ] && ! python3 scripts/check_blocks.py --placeholders AGENTS.md >/dev/null && ! python3 scripts/check_blocks.py --placeholders docs/LOG.md >/dev/null; then
+elif [ -f docs/LOG.md ] && [ -f scripts/check_blocks.py ] \
+  && ! python3 scripts/check_blocks.py --placeholders AGENTS.md >/dev/null \
+  && ! python3 scripts/check_blocks.py --placeholders docs/LOG.md >/dev/null; then
   skip "project log" "template placeholders: run first use"
 elif [ -f docs/LOG.md ]; then
   run "project log" python3 scripts/log_check.py docs/LOG.md

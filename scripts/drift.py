@@ -210,12 +210,12 @@ def pin_row(project, base):
             f"pinned {sha[:7] or '?'}, baseline {base_sha[:7] if base_sha else '?'}")
 
 
-LOG_ELSEWHERE_RE = re.compile(r"(?im)^\s*-\s*(?:\*\*)?project log\b[^\n]*?(https?://\S+|(?<![\w/])[\w.~-]*/[\w./~-]+)")
+LOG_ELSEWHERE_RE = re.compile(r"(?im)^\s*-\s*(?:\*\*)?(?:project|central)\s+log\b[^\n]*?(https?://\S+|(?<![\w/])[\w.~-]*/[\w./~-]+)")
 
 
 def log_kept_elsewhere(rules):
-    """True when the Project rules name another place for the log: a line "- Project log ..." with a URL or a path
-    (or, as before 2026-11-18, the words "project log location")."""
+    """True when the Project rules name another place for the log: a line "- Project log ..." or "- Central log ..."
+    with a URL or a path (or, as before 2026-11-18, the words "project log location")."""
     return bool(LOG_ELSEWHERE_RE.search(rules) or re.search(r"(?i)project log location", rules))
 
 

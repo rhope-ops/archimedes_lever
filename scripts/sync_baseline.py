@@ -102,8 +102,8 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".agents/rules/git-and-prs.md",
     ".agents/rules/powershell-dod365.md",
     ".agents/rules/security-and-pii.md",
-    ".agents/rules/token-log.md",
     ".agents/rules/ui-and-html.md",
+    ".agents/rules/usage-log.md",
     ".claude/agents/reviewer.md",
     ".claude/agents/scout.md",
     ".claude/agents/worker.md",
@@ -185,6 +185,7 @@ ADVANCED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # kit 6.0.0; D4 removals in kit-v1.0.0): a project synced before then still
 # has the old copies.
 MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
+    ".agents/rules/token-log.md",
     ".claude/bloat-audit.md",
     ".claude/orchestration.md",
     ".claude/project-log.md",

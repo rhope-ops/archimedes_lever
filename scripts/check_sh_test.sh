@@ -238,7 +238,8 @@ group_package() {
     "$(cd "$t/r" && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" bash scripts/check.sh 2>&1 | grep -c '^PASS  kit package')" 1
   rm -rf "$s/pip.log" "$t/kitcache/c0ffee"
   out="$(cd "$t/r" && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" bash scripts/check.sh --kit-install 2>&1; echo "rc=$?")"
-  ok "--kit-install: another pip error fails, shows it and makes no retry" "$(printf '%s\n' "$out" | grep -c -e '^error: no network$' -e '^rc=1$')$(grep -c -- '--break-system-packages' "$s/pip.log")" 20
+  ok "--kit-install: another pip error fails, shows it and makes no retry" \
+    "$(printf '%s\n' "$out" | grep -c -e '^error: no network$' -e '^rc=1$')$(grep -c -- '--break-system-packages' "$s/pip.log")" 20
   # B1 regression: vendored .check.lock (no "mode": "cached") with missing tracked script must NOT trigger kit package or --kit-install.
   printf '%s\n' '{"commit": "c0ffee", "kit_url": "https://example.invalid/kit", "files": {"scripts/gone.py": "x"}}' > "$t/r/.check.lock"
   ok "vendored lock with missing script does not trigger kit package" "$(c | grep -c 'kit package')" 0
