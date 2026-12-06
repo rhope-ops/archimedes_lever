@@ -204,8 +204,8 @@ def _write_meta_and_workflows(dest: pathlib.Path, cfg: dict[str, str]) -> None:
     _write_text(dest / "AGENTS.md", _render_agents(cfg["name"], cfg["repo"], cfg["subtitle"]))
     check_tpl = (KIT_ROOT / "docs/templates/workflows/check.yml").read_text(encoding="utf-8")
     ps51_tpl = (KIT_ROOT / "docs/templates/workflows/ps51.yml").read_text(encoding="utf-8")
-    _write_text(dest / ".github/workflows/check.yml", check_tpl.replace("@v1.2.0", f"@{cfg['kit_tag']}"))
-    _write_text(dest / ".github/workflows/ps51.yml", ps51_tpl.replace("@v1.2.0", f"@{cfg['kit_tag']}"))
+    _write_text(dest / ".github/workflows/check.yml", re.sub(r"@(?:kit-)?v\d+\.\d+\.\d+", f"@{cfg['kit_tag']}", check_tpl))
+    _write_text(dest / ".github/workflows/ps51.yml", re.sub(r"@(?:kit-)?v\d+\.\d+\.\d+", f"@{cfg['kit_tag']}", ps51_tpl))
     lock_doc = _resolve_anax_lock(cfg)
     if lock_doc is not None:
         _write_text(dest / "scripts/anax.lock.json", json.dumps(lock_doc, indent=2) + "\n")

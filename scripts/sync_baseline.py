@@ -265,7 +265,13 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/worker_guard_scan_samples.json",
 ]
 TIERS = ("starter", "full")
-NO_OWNER_RENAME = {"scripts/sync_baseline.py", "scripts/first_use_check.py", "docs/FIRST_USE.md"}
+NO_OWNER_RENAME = {
+    "scripts/sync_baseline.py",
+    "scripts/first_use_check.py",
+    "docs/FIRST_USE.md",
+    "scripts/check_app_ui.py",
+    "docs/standards/app-ui-standard.md",
+}
 OWNER_RE = r"[A-Za-z0-9 ._,()-]+"  # safe inside Python strings, JSON and Markdown
 
 

@@ -79,6 +79,14 @@ class DriftCli(unittest.TestCase):
             self.assertEqual(p_bad.returncode, 1, p_bad.stdout + p_bad.stderr)
             self.assertIn("unpinned(1)", p_bad.stdout)
             self.assertIn("FLEET LOCKS: 0/1 clean", p_bad.stdout)
+            (app / ".github/workflows/extra.yml").write_text(
+                "jobs:\n  t:\n    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-check.yml@v1.2.0\n",
+                encoding="utf-8",
+            )
+            p_pin = py("drift.py", "--locks", "--fleet-root", str(fleet), "--baseline", str(KIT), cwd=KIT)
+            self.assertEqual(p_pin.returncode, 0, p_pin.stdout + p_pin.stderr)
+            self.assertIn("pinned", p_pin.stdout)
+            self.assertNotIn("unpinned", p_pin.stdout)
 
 
 if __name__ == "__main__":

@@ -501,6 +501,22 @@ class ApplyOwner(unittest.TestCase):
                 self.assertTrue(got.startswith(f"{cap} decides. Ask {owner}'s OK."), (base, owner, got))
                 self.assertIn(f"The {word}ship", got)
 
+    def test_no_owner_rename_preserves_ui_guards(self):
+        """Prove: check_app_ui.py and app-ui-standard.md stay in NO_OWNER_RENAME during sync with custom owners."""
+        sys.path.insert(0, str(KIT / "scripts"))
+        import sync_baseline as sb
+        self.assertIn("scripts/check_app_ui.py", sb.NO_OWNER_RENAME)
+        self.assertIn("docs/standards/app-ui-standard.md", sb.NO_OWNER_RENAME)
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp)
+            new_repo(proj)
+            p = py("sync_baseline.py", "--baseline", str(KIT), "--name", "Demo", "--repo", "org/demo", "--purpose", "A demo.",
+                   "--timezone", "UTC", "--owner", "the administrator", "--tier", "full", "--apply", cwd=proj)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            ui_test = subprocess.run([sys.executable, "scripts/check_app_ui.py", "--test"], cwd=proj, capture_output=True, text=True)
+            self.assertEqual(ui_test.returncode, 0, ui_test.stdout + ui_test.stderr)
+            self.assertIn("the Administrator", (proj / "docs/standards/app-ui-standard.md").read_text(encoding="utf-8"))
+
 
 class SyncMergeCli(unittest.TestCase):
     @classmethod

@@ -1,6 +1,6 @@
 # {{PROJECT_NAME}}: agent instructions
 
-Source of truth for every agent here, subagents included (imported by CLAUDE.md; read first in chat). The Administrator approves content changes; release tags follow `.claude/skills/deliver/SKILL.md` "Release".
+Source of truth for all agents here (imported by CLAUDE.md; read first). The Administrator approves changes; tags follow `.claude/skills/deliver/SKILL.md`.
 
 - Repo: {{REPO}}
 - Purpose: {{PURPOSE}}
@@ -16,7 +16,7 @@ Source of truth for every agent here, subagents included (imported by CLAUDE.md;
 3. Account preferences and skills (outranks item 1 only where restating a hard rule).
 4. `docs/NEXT_PROMPT.md` (kit: `docs/KIT_HANDOFF.md`).
 
-Read `docs/DECISIONS.md` on demand, not at start. Chat history and remembered copies are not authority. If you cannot read this repo, stop and say so.
+Read `docs/DECISIONS.md` on demand. Chat history is not authority. If this repo is unreadable, stop and say so.
 
 ## Hard rules
 
@@ -37,15 +37,15 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 
 ## Defaults
 
-1. **Act.** Run `scripts/session_checkin.sh` and read the handoff. Make reversible choices and report in one line; ask only on hard rules (2–3 options, REC first).
-2. **Fleet-first reuse or delete.** Prefer platform tools, existing code and deletion over new code. Check `docs/standards/fleet-modules.md` first: change upstream or wrap thinly; pass `scripts/check_fleet_reuse.py`.
-3. **Two lanes.** Lane A (docs, code, checks): merge when green (code gets 1 fresh review). Lane B (hard rules, weaker/unrequested guard edit, unapproved UI, unfixed MAJOR, self-review): Administrator merges. PR includes `Review:`.
+1. **Act.** Run `scripts/session_checkin.sh`; read handoff. Make reversible choices (1-line note); ask only on hard rules (2–3 options, REC first).
+2. **Fleet-first reuse.** Prefer platform tools, existing code, or deletion. Check `docs/standards/fleet-modules.md` first; pass `scripts/check_fleet_reuse.py`.
+3. **Two lanes.** Lane A (docs/code/checks, 1 fresh review on code): merge when green. Lane B (hard rules, guard edit, unapproved UI, unfixed MAJOR, self-review): Administrator merges. Include `Review:`.
 4. **Text people read.** ASD-STE100 + office tone (`.claude/skills/instructions/SKILL.md`, `scripts/check_instructions.py`).
 5. **Versions.** Releases are MINOR/PATCH; ask before MAJOR.
-6. **Round e-mail cleanup.** Trash processed round e-mails and `rhope-ops` notifications after intake; report counts (standing approval, 2026-12-04).
+6. **Round cleanup.** Trash processed round e-mails and `rhope-ops` notices after intake; report counts (2026-12-04).
 7. **Save in repo.** Plans in `docs/plans/`, reviews in `docs/reviews/`, handoff in `docs/NEXT_PROMPT.md` (≤40 lines).
 8. **Claim first.** Check open PRs and `claude/*` / `antigravity/*` branches first; skip covered topics.
-9. **Role titles.** Use "the Administrator" only in internal rules/logs—never in external READMEs, Teams cards, or app UI (say "you", "site owner", or "maintainers").
+9. **Role titles.** Never use "the Administrator" in external READMEs, Teams cards, or UI (say "you", "site owner", or "maintainers").
 10. **App UI & Teams cards.** Follow `docs/standards/app-ui-standard.md` and `.claude/skills/app-ui/SKILL.md`; pass `scripts/check_app_ui.py` and `scripts/build_teams_card.py --check`.
 
 ## Commands
