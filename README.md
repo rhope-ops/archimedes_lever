@@ -19,6 +19,7 @@ The name comes from Archimedes: "Give me a place to stand, and I will move the w
 | The sync to the fleet | `scripts/sync_baseline.py`, `scripts/drift.py`, `scripts/check_lock.py`, the fleet list in `kit.config.json` |
 | The Administrator's account preferences | [PREFERENCES.md](PREFERENCES.md) and `docs/account-skills/` |
 | Shared design tokens, App UI Standard and marks | `docs/standards/app-ui-standard.md`, `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `shell-v2.css`, `shell-v2-spec.html`, `workspace-shell.md`, `marks/`, `tiles.json`) and [docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md](docs/plans/2026-12-04-shell-v2-1-cross-functional-ui.md) |
+| Teams Start Here card | [docs/templates/TEAMS_CARD.md](docs/templates/TEAMS_CARD.md) and `scripts/build_teams_card.py` (`--repo-root`, `--output`, `--check`) to render a Microsoft Teams pinned post or SharePoint Start Here card from any fleet repo's `README.md` and `VERSION` |
 | Records | [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md), `docs/reviews/` |
 
 Every file and what it does: [docs/FILES.md](docs/FILES.md). The steps of the Administrator: [docs/MAINTAINER_RUNBOOK.md](docs/MAINTAINER_RUNBOOK.md).
