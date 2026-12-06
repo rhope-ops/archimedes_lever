@@ -37,27 +37,24 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 
 ## Defaults
 
-1. **Act.** Run `scripts/session_checkin.sh` and read the handoff. Make reversible choices and report in one line; ask only on hard-rule items (2–3 options, REC first).
+1. **Act.** Run `scripts/session_checkin.sh` and read the handoff. Make reversible choices and report in one line; ask only on hard rules (2–3 options, REC first).
 2. **Reuse or delete first.** Prefer platform tools, existing code and deletion over new code.
 3. **Two lanes.** Lane A (docs, code, checks): merge when green (code gets 1 fresh review). Lane B (hard rules, weaker guard, unrequested guard edit, unapproved UI, unfixed MAJOR, self-review): Administrator merges. PR includes `Review:`.
 4. **Text people read.** ASD-STE100 + office tone (`.claude/skills/instructions/SKILL.md`, `scripts/check_instructions.py`).
 5. **Versions.** Releases are MINOR/PATCH; ask before MAJOR.
-6. **Round e-mail cleanup.** Trash processed round e-mails and `rhope-ops` work notifications after intake; report counts (standing approval, 2026-12-04).
+6. **Round e-mail cleanup.** Trash processed round e-mails and `rhope-ops` notifications after intake; report counts (standing approval, 2026-12-04).
 7. **Save in repo.** Plans in `docs/plans/`, reviews in `docs/reviews/`, handoff in `docs/NEXT_PROMPT.md` (≤40 lines).
 8. **Claim first.** Check open PRs and `claude/*` / `antigravity/*` branches first; skip covered topics.
 9. **Role titles.** Use "the Administrator", never a job title.
 
 ## Commands
 
-<!-- Fill in when the project has them. Give exact commands. -->
 - Build: not set yet.
-- Test: `scripts/check.sh` (full lane) and `scripts/check.sh --fast` (fast lane); what each runs: the header of `scripts/check.sh`. This project's own tests: `scripts/check.local.sh`.
-- Lint: `scripts/check.sh` (check 1b: ruff).
-- Production data: not set yet (until it is set, agents treat every data target as production).
+- Test: `scripts/check.sh` (full) and `scripts/check.sh --fast` (fast); local tests: `scripts/check.local.sh`.
+- Lint: `scripts/check.sh` (ruff).
+- Production data: not set yet (treat every target as production).
 
 ## Project rules
 
-<!-- This project's own rules: one line each, max 15, dated. -->
-
-- **Fleet choices.** A choice the Administrator saved on the fleet page counts as the Administrator's approval only after the applying session shows it in full and the Administrator confirms it in their own message (the Administrator, 2026-11-19).
-- **Central log.** The private central log `log/LOG.md` in rhope-ops/logs, Project column `kit`; docs/LOG.md is a read-only archive (the Administrator, 2026-11-30).
+- **Fleet choices.** A fleet-page choice counts as approval only after the applying session shows it in full and the Administrator confirms it (2026-11-19).
+- **Central log.** Private central log `log/LOG.md` in `rhope-ops/logs`, Project `kit`; `docs/LOG.md` is a read-only archive (2026-11-30).
