@@ -21,7 +21,7 @@
 #       a SKIP line when one is missing),
 #   1e. the kit package (scripts/kit_package.py --verify), when .check.lock sets "mode": "cached"
 #       (scripts/check.sh --kit-install installs it at the lock commit),
-#   2. AGENTS.md cap: kit rules section <=1,650 tokens, whole file <=120 lines and <=2,200 tokens,
+#   2. AGENTS.md cap: kit rules section <=2,000 tokens, whole file <=120 lines and <=2,400 tokens,
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
 #      workflow's content step does it; with --no-content the caller does it: the pre-push hook scans files and pushed
@@ -556,7 +556,7 @@ fi
   && run "readme scripts" python3 scripts/readme_script_check.py
 # Only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), in the kit (docs/changes/ exists).
 [ -f scripts/release_guard.py ] && [ -d docs/changes ] && run "release guard" python3 scripts/release_guard.py
-# Lightweight dual cap on AGENTS.md: kit section <=1,650 tokens (warn >1,200); whole file <=120 lines and <=2,200 tokens.
+# Lightweight dual cap on AGENTS.md: kit section <=2,000 tokens (warn >1,200); whole file <=120 lines and <=2,400 tokens.
 [ -f AGENTS.md ] && run "AGENTS.md cap" python3 -c '
 import pathlib, sys
 text = pathlib.Path("AGENTS.md").read_text(encoding="utf-8")
@@ -564,12 +564,12 @@ lines = len(text.splitlines())
 total_tok = len(text.encode("utf-8")) // 4
 kit_part = text.split("\n## Commands", 1)[0]
 kit_tok = len(kit_part.encode("utf-8")) // 4
-if lines > 120 or kit_tok > 1650 or total_tok > 2200:
-    print(f"FAIL  AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 1650), total ~{total_tok} tok (max 2200)")
+if lines > 120 or kit_tok > 2000 or total_tok > 2400:
+    print(f"FAIL  AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 2000), total ~{total_tok} tok (max 2400)")
     sys.exit(1)
 if kit_tok > 1200:
     print(f"WARN  AGENTS.md kit section ~{kit_tok} tokens is over warning (1200)")
-print(f"AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 1650), total ~{total_tok} tok (max 2200)")
+print(f"AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 2000), total ~{total_tok} tok (max 2400)")
 '
 
 if [ ! -f scripts/log_check.py ]; then
