@@ -40,6 +40,17 @@ jobs:
             echo "ERROR: tag '$INPUT_TAG' does not match KIT_VERSION '$expected'"
             exit 1
           fi
+      - name: Verify kit_tag matches KIT_VERSION
+        # The 7 caller templates pin kit.config.json kit_tag (scripts/workflow_pins.py). A release with kit_tag
+        # still TODO-TAG, or any other value, would ship templates pinned to a tag that is not this release.
+        run: |
+          set -euo pipefail
+          kit_ver="$(tr -d '[:space:]' < KIT_VERSION)"
+          kit_tag="$(python3 -c 'import json; print(json.load(open("kit.config.json", encoding="utf-8")).get("kit_tag", ""))')"
+          if [ "$kit_tag" != "v${kit_ver}" ]; then
+            echo "ERROR: kit.config.json kit_tag '$kit_tag' must be 'v${kit_ver}' (KIT_VERSION); set it in the release PR"
+            exit 1
+          fi
       - name: Run full checks
         run: bash scripts/check.sh
       - name: Extract CHANGELOG.md entry

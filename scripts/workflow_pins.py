@@ -163,8 +163,8 @@ def check(root: pathlib.Path) -> tuple[list[str], list[str]]:
             if at_ref is not None:
                 findings += undefined(rel, call, at_ref, f"@{ref}")
             elif ref == PLACEHOLDER:
-                notes.add(f"NOTE kit_tag is {PLACEHOLDER}: the Administrator sets the tag at merge; inputs checked "
-                          "against the work tree only")
+                notes.add(f"NOTE kit_tag is {PLACEHOLDER}: the release PR sets it to v + KIT_VERSION "
+                          "(release.yml fails until it does); inputs checked against the work tree only")
             elif git_show(root, ref, "kit.config.json") is not None or git_show(root, ref, ".github") is not None:
                 findings.append(f"{rel}:{lineno}: PIN-INPUT {wf} does not exist at @{ref}")
             else:
