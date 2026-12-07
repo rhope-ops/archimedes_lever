@@ -18,10 +18,11 @@ The rules (each finding starts with its code):
     FG-LESSON  each lesson bullet of docs/LESSONS_LEARNED.md has a "Check:" field that names the guard or test that
                enforces it, or "Check: none (<reason>)".
 
-Per-line allow: a FG-ASCII or NIPR-* finding is dropped only when its own line has the marker
-"guard-allow: <CODE> <reason of 10+ characters>" in a comment (for example `# guard-allow: FG-ASCII the u-umlaut is
-the vendor's product name`). Each use prints an ALLOW line. FG-HEADER and FG-LESSON have no per-line allow; a file
-leaves the scan only by a config "exclude_globs" entry. NIPR-1 and NIPR-TAMPER are never allowed.
+Per-line allow: FG-ASCII only. A FG-ASCII finding is dropped when its own line has a comment (#, //, /* or <!--)
+"guard-allow: FG-ASCII <reason of 10+ characters>" (for example `# guard-allow: FG-ASCII the u-umlaut is the vendor's
+product name`). Each use prints an ALLOW line. No other rule has a per-line allow.
+The NIPR rules never read the config: exclude_globs and header_exclude_globs cannot take a file out of the NIPR scan
+(review of #395 MAJOR 1). scripts/check.sh also keeps its own "nipr guard" step (scripts/nipr_guard.py).
 
 Config (optional): .fleet-guard.json at the repo root, keys (each a list of globs; "**" spans folders):
     "paste_globs"    generated paste bundles (default PASTE_GLOBS)
@@ -95,6 +96,8 @@ PARSE_COMMAND = (
     "exit $bad"
 )
 GROUPS = ("header", "ascii", "nipr", "parse", "lessons")
+# The FG-ASCII per-line allow: a comment marker with a reason; it never applies to another rule.
+RE_ASCII_ALLOW = re.compile(r"(?:#|//|/\*|<!--)\s*guard-allow:\s*FG-ASCII\s+(?P<reason>\S.{9,})")
 
 
 
@@ -139,12 +142,13 @@ def kinds(rel: str, cfg: dict) -> set[str]:
         cfg: the config from load_config.
 
     Returns:
-        A subset of {"header", "ascii", "nipr", "parse"}; empty for an excluded path.
+        A subset of {"header", "ascii", "nipr", "parse"}; an excluded path keeps "nipr" when nipr_guard scans it.
     """
+    # NIPR first, before any config glob: no config entry can take a file out of the NIPR scan.
+    out: set[str] = {"nipr"} if nipr_guard.should_scan(rel) else set()
     if matches(rel, cfg["exclude_globs"]):
-        return set()
+        return out
     suffix = pathlib.PurePosixPath(rel).suffix.lower()
-    out: set[str] = set()
     paste = suffix == ".txt" and matches(rel, cfg["paste_globs"])
     if suffix in PS_SUFFIXES or paste:
         out |= {"ascii", "parse"} if matches(rel, cfg["header_exclude_globs"]) else {"header", "ascii", "parse"}
@@ -152,8 +156,6 @@ def kinds(rel: str, cfg: dict) -> set[str]:
         out |= {"ascii", "parse"}
     if matches(rel, cfg["ascii_globs"]):
         out.add("ascii")
-    if nipr_guard.should_scan(rel):
-        out.add("nipr")
     return out
 
 
@@ -198,8 +200,8 @@ def check_ascii(rel: str, data: bytes) -> tuple[list[str], list[str]]:
         if col < 0:
             continue
         line = raw.decode("utf-8", errors="replace")
-        marker = nipr_guard.RE_GUARD_ALLOW.search(line)
-        if marker and marker.group("code").upper() == "FG-ASCII":
+        marker = RE_ASCII_ALLOW.search(line)
+        if marker:
             allowed.append(f"ALLOW {rel}:{idx + 1}: FG-ASCII ({marker.group('reason').strip()})")
             continue
         what = "a UTF-8 BOM" if idx == 0 and raw.startswith(b"\xef\xbb\xbf") else f"byte 0x{raw[col]:02X}"
@@ -301,9 +303,7 @@ def scan_file(rel: str, data: bytes, want: set[str]) -> tuple[list[str], list[st
         findings += found
         allowed += notes
     if "nipr" in want:
-        before = len(nipr_guard.ALLOW_NOTES)
         findings += nipr_guard.scan_text(rel, text)
-        allowed += nipr_guard.ALLOW_NOTES[before:]
     return findings, allowed
 
 
@@ -421,6 +421,13 @@ def _test_cases() -> list[tuple[str, dict[str, bytes], str]]:
                                                        CONFIG: b'{"header_exclude_globs": ["**"]}'}, ""),
         ("header_exclude_globs keeps FG-ASCII", {"a.ps1": smart, CONFIG: b'{"header_exclude_globs": ["**"]}'}, "FG-ASCII"),
         ("config exclude_globs drops a file", {"x/b.ps1": b"none\n", CONFIG: b'{"exclude_globs": ["x/**"]}'}, ""),
+        # Review of #395 MAJOR 1 (exact repro): a config glob never takes a file out of the NIPR scan.
+        ("exclude_globs cannot skip NIPR (review repro)", {"engine/run.ps1": b"powershell.exe -Execution" + b"Policy By" + b"pass\n",
+                                                          CONFIG: b'{"exclude_globs": ["engine/**"]}'}, "NIPR-1"),
+        ("header_exclude_globs cannot skip NIPR", {"a.ps1": b"Invoke-" + b"Expression $x\n",
+                                                   CONFIG: b'{"header_exclude_globs": ["**"]}'}, "NIPR-5"),
+        ("a guard-allow string is no FG-ASCII allow", {"a.ps1": head + b"$m = 'caf\xc3\xa9 guard-" + b"allow: FG-ASCII some reason here'\n"},
+         "FG-ASCII"),
         ("unknown config key fails closed", {"a.ps1": ok, CONFIG: b'{"exclude": ["x/**"]}'}, "CONFIG"),
     ]
 

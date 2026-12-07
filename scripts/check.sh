@@ -597,12 +597,13 @@ except Exception:  # a misspelt preset or setting: run the guard
 sys.exit(0 if on else 1)
 PY
 }
-# The fleet guard runs the NIPR scan itself (scripts/fleet_guard.py imports nipr_guard), so a repo with it runs one step.
-# Where the NIPR scan is off, only its lessons rule runs (each docs/LESSONS_LEARNED.md lesson names its check).
+if [ -f scripts/nipr_guard.py ] && nipr_on; then
+  run "nipr guard" python3 scripts/nipr_guard.py
+fi
+# The fleet guard (header, ASCII, PS 5.1 parse, lessons; its NIPR part reads no config) where the NIPR scan is on; it is
+# its own step, so the "nipr guard" step above always runs as it did. Elsewhere only its lessons rule runs.
 if [ -f scripts/fleet_guard.py ] && nipr_on; then
   run "fleet guard" python3 scripts/fleet_guard.py
-elif [ -f scripts/nipr_guard.py ] && nipr_on; then
-  run "nipr guard" python3 scripts/nipr_guard.py
 elif [ -f scripts/fleet_guard.py ] && [ -f docs/LESSONS_LEARNED.md ]; then
   run "lessons checks" python3 scripts/fleet_guard.py --only lessons
 fi
