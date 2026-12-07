@@ -19,5 +19,16 @@
   "https://github.com/rhope-ops/nomos",
   "https://github.com/rhope-ops/poros",
   "https://github.com/rhope-ops/chrysos"
+ ],
+ "fleet_repos": [
+  "rhope-ops/archimedes_lever",
+  "rhope-ops/anax",
+  "rhope-ops/archon",
+  "rhope-ops/ion",
+  "rhope-ops/kanon",
+  "rhope-ops/schima",
+  "rhope-ops/nomos",
+  "rhope-ops/poros",
+  "rhope-ops/chrysos"
  ]
 }

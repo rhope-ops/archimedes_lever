@@ -45,6 +45,7 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 6. **Round cleanup.** Trash processed round e-mails and `rhope-ops` notices after intake; report counts (2026-12-04).
 7. **Save in repo.** Plans in `docs/plans/`, reviews in `docs/reviews/`, handoff in `docs/NEXT_PROMPT.md` (≤40 lines).
 8. **Claim first.** Check open PRs and `claude/*` / `antigravity/*` branches first; skip covered topics.
+   - **One writer per repo.** Run `scripts/writer_check.sh` first. Claim with a draft PR before writing, push within 15 min, never hold work only in a VM.
 9. **Role titles.** Never use "the Administrator" in external READMEs, Teams cards, or UI (say "you", "site owner", or "maintainers").
 10. **App UI & Teams cards.** Follow `docs/standards/app-ui-standard.md` and `.claude/skills/app-ui/SKILL.md`; pass `scripts/check_app_ui.py` and `scripts/build_teams_card.py --check`.
 

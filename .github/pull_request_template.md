@@ -18,7 +18,7 @@ Pull request template (kit file; a sync copies it). The pr-guard workflow fails 
 - [ ] Cross-lab review done: <reviewer lab and result, PASS or REVISE fixed>.
 
 ## UI changes (required when an HTML app page changes)
-<!-- Before/after screenshots from scripts/ui_shots.py (docs/ui-before-after.md). Invented data only, never gov data. -->
+<!-- Before/after screenshots from scripts/ui_shots.py (docs/standards/ui-before-after.md). Invented data only, never gov data. -->
 | Before | After |
 |---|---|
 | <image> | <image> |

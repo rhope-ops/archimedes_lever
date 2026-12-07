@@ -7,6 +7,7 @@ description: Apply when committing, branching, pushing, opening or merging pull 
 
 - **Git history:** AGENTS.md "Git history" (a hard rule).
 - **Work claim:** AGENTS.md "Work claim"; your label is `claimed:gemini`.
+- **One writer per repo:** run `bash scripts/writer_check.sh` at session start (`--fleet` for every repo). It lists the open PRs and branches of each agent prefix (`claude/`, `antigravity/`, `gemini/`) and warns when another agent's open PR touches your files. Claim the repo with a draft PR before you write, push your branch within 15 minutes of starting, and never hold work only in a VM.
 - **Behind main:** the `deliver` skill, step 5 (update by merge with the update-branch API; auto-merge only where a ruleset requires checks).
 - **Merge authorization:** AGENTS.md "Git history" says whose pull request you may merge.
 - **Checks:** AGENTS.md "Checks" and "Guards and checks"; `scripts/check.local.sh` too where it exists.
