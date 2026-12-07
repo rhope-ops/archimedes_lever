@@ -16,6 +16,10 @@ on:
         description: "Relative directory holding Test-*.ps1 Windows PowerShell 5.1 unit tests"
         type: string
         default: "tests/ps"
+      runs_on:
+        description: "JSON runner label(s); private repos pass '[\"self-hosted\",\"ps51\"]' to use a self-hosted Windows PowerShell 5.1 runner"
+        type: string
+        default: '"windows-latest"'
       smoke_script:
         description: "Optional WebBridge smoke test script path (auto-detects tests/webbridge_contract.ps1 or tests/webbridge_smoke.ps1 when empty)"
         type: string
@@ -27,7 +31,7 @@ permissions:
 jobs:
   ps51:
     name: ps51
-    runs-on: windows-latest
+    runs-on: ${{ fromJSON(inputs.runs_on) }}
     timeout-minutes: 15
     steps:
       - name: Keep repository line endings
