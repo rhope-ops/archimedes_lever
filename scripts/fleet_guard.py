@@ -493,8 +493,8 @@ def add_headers(root: pathlib.Path) -> list[str]:
 
 
 def with_header(body: bytes, license_text: str, newline: bytes) -> bytes:
-    """Return body with the header lines added: inside its first "<#" block when the file opens with one, so code
-    standard C1 still reads one header comment; else as "#" lines on top.
+    """Return body with the header lines added: inside its first "<#" block, under ".NOTES", when the file opens with
+    one, so code standard C1 still reads one header comment and Get-Help still reads the help; else as "#" lines on top.
 
     Args:
         body: the file bytes after any shebang line.
@@ -508,7 +508,9 @@ def with_header(body: bytes, license_text: str, newline: bytes) -> bytes:
     text = body.lstrip(b"\xef\xbb\xbf").lstrip(b" \t")   # the same "<#" test as move_into_block
     if text.startswith(b"<#"):
         opener, sep, rest = text.partition(newline)
-        inner = newline.join(b"  " + line.encode("ascii") for line in lines) + newline
+        # Under ".NOTES": text before the first help keyword makes PowerShell drop the whole block as help, so
+        # Get-Help would lose .SYNOPSIS (Neon review of the v1.4.1 sync, 2026-12-07; checked with Get-Help).
+        inner = b".NOTES" + newline + newline.join(b"  " + line.encode("ascii") for line in lines) + newline
         after = opener[2:].strip()
         return b"<#" + newline + inner + (b"  " + after + newline if after else b"") + rest
     return header_block(license_text).encode("ascii").replace(b"\n", newline) + body
@@ -516,7 +518,8 @@ def with_header(body: bytes, license_text: str, newline: bytes) -> bytes:
 
 def move_into_block(data: bytes) -> bytes:
     """Return data with a leading "# <marking>", "# <duties>", "# License:" line trio moved into the "<#" block that
-    follows it (the layout of an earlier --add-headers run); other files come back unchanged.
+    follows it (the v1.4.0 layout), or with ".NOTES" put above the trio inside "<#" (the v1.4.1 layout); other files
+    come back unchanged.
 
     Args:
         data: the file bytes.
@@ -528,6 +531,10 @@ def move_into_block(data: bytes) -> bytes:
     body = data[len(bom):]
     newline = b"\r\n" if b"\r\n" in body[:2000] else b"\n"
     parts = body.split(newline, 4)
+    # The v1.4.1 layout: the trio right after "<#" with no ".NOTES" line; put ".NOTES" above it (Get-Help).
+    if len(parts) == 5 and parts[0].strip() == b"<#" and parts[1] == f"  {MARKING}".encode() \
+            and parts[2] == f"  {DUTIES}".encode() and parts[3].startswith(b"  License: "):
+        return bom + newline.join([parts[0], b".NOTES"] + parts[1:])
     if len(parts) < 5 or parts[0] != f"# {MARKING}".encode() or parts[1] != f"# {DUTIES}".encode() \
             or not parts[2].startswith(b"# License: ") or not parts[3].lstrip(b" \t").startswith(b"<#") or not parts[2].isascii():
         return data   # a non-ASCII License line stays where it is: FG-ASCII reports it
