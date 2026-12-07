@@ -1,8 +1,8 @@
 name: audit-due
 # Weekly (Monday 13:00 UTC) and on demand: opens the issue "security + legacy/style audit due" with the checklist,
 # unless one is open (reusable-audit-due.yml). An agent session picks it up. No secrets, no model-vendor API calls.
-# Pin: v1.2.0 and v1.3.0 do not have this workflow (or its new inputs). After the fleet-guard stack (#395 and the
-# PRs stacked on it) is merged, the Administrator tags the next kit release; then pin that tag here and in the repo copy.
+# Pin: the ref is kit.config.json "kit_tag", its one home (scripts/workflow_pins.py checks each template). TODO-TAG:
+# the Administrator sets the tag at merge; scripts/new_app.py writes it. A hand copy pins that tag, not TODO-TAG.
 on:
   schedule:
     - cron: "0 13 * * 1"
@@ -11,4 +11,4 @@ permissions: { contents: read }
 jobs:
   audit-due:
     permissions: { contents: read, issues: write }
-    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-audit-due.yml@v1.2.0
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-audit-due.yml@TODO-TAG

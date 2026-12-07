@@ -204,8 +204,9 @@ def _write_meta_and_workflows(dest: pathlib.Path, cfg: dict[str, str]) -> None:
     _write_text(dest / "AGENTS.md", _render_agents(cfg["name"], cfg["repo"], cfg["subtitle"]))
     check_tpl = (KIT_ROOT / "docs/templates/workflows/check.yml").read_text(encoding="utf-8")
     ps51_tpl = (KIT_ROOT / "docs/templates/workflows/ps51.yml").read_text(encoding="utf-8")
-    _write_text(dest / ".github/workflows/check.yml", re.sub(r"@(?:kit-)?v\d+\.\d+\.\d+", f"@{cfg['kit_tag']}", check_tpl))
-    _write_text(dest / ".github/workflows/ps51.yml", re.sub(r"@(?:kit-)?v\d+\.\d+\.\d+", f"@{cfg['kit_tag']}", ps51_tpl))
+    pin = re.compile(r"(/\.github/workflows/[\w.-]+\.ya?ml)@\S+")  # the kit workflow ref of each "uses:" line
+    _write_text(dest / ".github/workflows/check.yml", pin.sub(rf"\1@{cfg['kit_tag']}", check_tpl))
+    _write_text(dest / ".github/workflows/ps51.yml", pin.sub(rf"\1@{cfg['kit_tag']}", ps51_tpl))
     lock_doc = _resolve_anax_lock(cfg)
     if lock_doc is not None:
         _write_text(dest / "scripts/anax.lock.json", json.dumps(lock_doc, indent=2) + "\n")
@@ -413,16 +414,28 @@ def _run_self_tests() -> int:
         dest = pathlib.Path(tmpdir) / "starter_demo"
         cfg = {
             "name": "Demo", "camel": "Demo", "slug": "demo", "prefix": "DEMO",
-            "subtitle": "Starter Workspace", "mark": "alpha", "repo": "rhope-ops/demo", "kit_tag": "v1.2.0",
+            "subtitle": "Starter Workspace", "mark": "alpha", "repo": "rhope-ops/demo", "kit_tag": "v0.0.0-test",
         }
         scaffold_app(cfg, dest)
         _validate_generated_repo(dest)
+        # The generated callers pin the given tag on every kit workflow (the templates hold kit_tag; re-review of #402).
+        for wf in ("check.yml", "ps51.yml"):
+            text = (dest / ".github/workflows" / wf).read_text(encoding="utf-8")
+            assert "@v0.0.0-test" in text and "TODO-TAG" not in text, f"{wf}: the kit tag was not written"
         lock_file = dest / "scripts/anax.lock.json"
         if lock_file.is_file():
             lock_data = json.loads(lock_file.read_text(encoding="utf-8"))
             assert lock_data.get("commit") != "a" * 40, "dummy anax.lock.json commit emitted"
     print("NEW APP TEST PASS")
     return 0
+
+
+def default_kit_tag() -> str:
+    """Return the kit tag from the kit's kit.config.json "kit_tag" (its one home), or "" where the file is missing."""
+    path = KIT_ROOT / "kit.config.json"
+    if not path.is_file():
+        return ""
+    return str(json.loads(path.read_text(encoding="utf-8")).get("kit_tag") or "")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -441,7 +454,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--subtitle", default="Workspace Console", help="Short subtitle shown in top band")
     parser.add_argument("--mark", default="alpha", help="Brand mark folder under docs/brand/marks/")
     parser.add_argument("--repo", help="GitHub owner/repo (default: rhope-ops/<slug>)")
-    parser.add_argument("--kit-tag", default="v1.2.0", help="Reusable workflow pin tag")
+    parser.add_argument("--kit-tag", default=default_kit_tag(),
+                        help='Reusable workflow pin tag (default: kit.config.json "kit_tag")')
     parser.add_argument("--anax-commit", default="", help="Optional pinned rhope-ops/anax commit SHA")
     parser.add_argument("--anax-sha256", default="", help="Optional SHA-256 of locked tools/anax_app.py")
     parser.add_argument("--out", type=pathlib.Path, help="Output directory for generated repository")
@@ -451,6 +465,9 @@ def main(argv: list[str] | None = None) -> int:
         return _run_self_tests()
     if not args.name or not args.out:
         parser.error("--name and --out are required unless --test is passed")
+    if not args.kit_tag or args.kit_tag == "TODO-TAG":
+        parser.error('no kit tag: kit.config.json "kit_tag" is not set yet (TODO-TAG until the Administrator sets it); '
+                     "pass --kit-tag")
     slug = (args.slug or re.sub(r"[^a-z0-9]+", "-", args.name.lower()).strip("-"))
     camel = re.sub(r"[^A-Za-z0-9]", "", args.name.title()) or "App"
     cfg = {
