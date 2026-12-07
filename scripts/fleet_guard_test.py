@@ -139,6 +139,26 @@ def _test_add_headers() -> bool:
                 and b"\r\n# License: " in text and not check_header("t.psm1", (root / "t.psm1").read_text()))
 
 
+def _test_add_headers_block() -> bool:
+    """--add-headers writes into an opening "<#" block (code standard C1 reads one header), and moves the "#" lines of
+    an earlier run into that block (the v1.4.0 rollout layout); a second run changes nothing.
+
+    Returns:
+        True when the case passes.
+    """
+    old = header_block("MIT").encode() + b"<#\n.SYNOPSIS\n  X.\n#>\n$a = 1\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        _write_repo(root, {"n.ps1": b"<#\n.SYNOPSIS\n  X.\n#>\n$a = 1\n", "o.ps1": old, "p.ps1": b"<# .SYNOPSIS X. #>\n"})
+        first = add_headers(root)
+        second = add_headers(root)
+        n, o = (root / "n.ps1").read_bytes(), (root / "o.ps1").read_bytes()
+        want = b"<#\n  UNCLASSIFIED"
+        return (first == ["n.ps1", "o.ps1", "p.ps1"] and not second and n.startswith(want) and o.startswith(want)
+                and b"  License: MIT\n.SYNOPSIS" in o and not check_header("n.ps1", n.decode())
+                and (root / "p.ps1").read_bytes().endswith(b"See LICENSE.\n  .SYNOPSIS X. #>\n"))
+
+
 def _test_parse() -> bool:
     """FG-PARSE finds a 5.1 parse error where powershell.exe exists (else the SKIP line is the expected result)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -197,6 +217,7 @@ def self_test() -> int:
                       ("glob * stays in one folder", not glob_regex("app/*.js").match("app/x/a.js")),
                       ("--staged lessons: only changed bullets", _test_staged_lessons()),
                       ("--add-headers", _test_add_headers()),
+                      ("--add-headers into the <# block", _test_add_headers_block()),
                       ("FG-PARSE", _test_parse()),
                       ("--staged FG-PARSE reads the staged copy", _test_staged_parse())):
         failed += not ok

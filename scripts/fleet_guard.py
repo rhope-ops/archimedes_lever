@@ -452,7 +452,8 @@ def header_block(license_text: str) -> str:
 
 
 def add_headers(root: pathlib.Path) -> list[str]:
-    """Add the header block to the top of each tracked .ps1/.psm1 that lacks it (after a shebang line, if any).
+    """Add the header block to each tracked .ps1/.psm1 that lacks it (after a shebang line, if any): inside an opening
+    "<#" block, else as "#" lines on top. Also move "#" header lines of an earlier run into the "<#" block below them.
 
     Args:
         root: repository root.
@@ -475,12 +476,63 @@ def add_headers(root: pathlib.Path) -> list[str]:
         # Keep a BOM when the file has other non-ASCII bytes: without it PS 5.1 would read them as Windows-1252.
         keep_bom = bom and any(b >= 0x80 for b in body)
         newline = b"\r\n" if b"\r\n" in body[:2000] else b"\n"
-        block = header_block(cfg["license"]).encode("ascii").replace(b"\n", newline)
         first, sep, rest = body.partition(newline)
-        new = first + sep + block + rest if first.startswith(b"#!") else block + body
-        path.write_bytes((b"\xef\xbb\xbf" if keep_bom else b"") + new)
+        head, tail = (first + sep, rest) if first.startswith(b"#!") else (b"", body)
+        path.write_bytes((b"\xef\xbb\xbf" if keep_bom else b"") + head + with_header(tail, cfg["license"], newline))
         changed.append(rel)
-    return changed
+    for rel in git_files(root, staged=False):   # move a "#" block from an earlier --add-headers into the "<#" block
+        if pathlib.PurePosixPath(rel).suffix.lower() not in PS_SUFFIXES or "header" not in kinds(rel, cfg):
+            continue
+        path = root / rel
+        data = path.read_bytes()
+        moved = move_into_block(data)
+        if moved != data:
+            path.write_bytes(moved)
+            changed.append(rel)
+    return sorted(set(changed))
+
+
+def with_header(body: bytes, license_text: str, newline: bytes) -> bytes:
+    """Return body with the header lines added: inside its first "<#" block when the file opens with one, so code
+    standard C1 still reads one header comment; else as "#" lines on top.
+
+    Args:
+        body: the file bytes after any shebang line.
+        license_text: the License line text.
+        newline: the file's line end.
+
+    Returns:
+        The new bytes.
+    """
+    lines = [MARKING, DUTIES, f"License: {license_text}"]
+    text = body.lstrip(b"\xef\xbb\xbf").lstrip(b" \t")   # the same "<#" test as move_into_block
+    if text.startswith(b"<#"):
+        opener, sep, rest = text.partition(newline)
+        inner = newline.join(b"  " + line.encode("ascii") for line in lines) + newline
+        after = opener[2:].strip()
+        return b"<#" + newline + inner + (b"  " + after + newline if after else b"") + rest
+    return header_block(license_text).encode("ascii").replace(b"\n", newline) + body
+
+
+def move_into_block(data: bytes) -> bytes:
+    """Return data with a leading "# <marking>", "# <duties>", "# License:" line trio moved into the "<#" block that
+    follows it (the layout of an earlier --add-headers run); other files come back unchanged.
+
+    Args:
+        data: the file bytes.
+
+    Returns:
+        The new bytes, or data itself.
+    """
+    bom = b"\xef\xbb\xbf" if data.startswith(b"\xef\xbb\xbf") else b""
+    body = data[len(bom):]
+    newline = b"\r\n" if b"\r\n" in body[:2000] else b"\n"
+    parts = body.split(newline, 4)
+    if len(parts) < 5 or parts[0] != f"# {MARKING}".encode() or parts[1] != f"# {DUTIES}".encode() \
+            or not parts[2].startswith(b"# License: ") or not parts[3].lstrip(b" \t").startswith(b"<#") or not parts[2].isascii():
+        return data   # a non-ASCII License line stays where it is: FG-ASCII reports it
+    license_text = parts[2][len(b"# License: "):].decode("ascii")
+    return bom + with_header(newline.join(parts[3:]), license_text, newline)
 
 
 def main(argv: list[str] | None = None) -> int:
