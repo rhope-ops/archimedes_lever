@@ -519,7 +519,7 @@ SKILL_PATH = re.compile(r"\.claude/skills/([A-Za-z0-9_-]+)(?:/([A-Za-z0-9_./-]*[
 def agents_sections(root):
     """The `## ` heading names and the bold rule names of AGENTS.md (empty when it is unreadable)."""
     try:
-        text = (root / "AGENTS.md").read_text(encoding="utf-8")
+        text = (root / "AGENTS.md").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return set()
     names = {ln[3:].strip() for ln in text.splitlines() if ln.startswith("## ")}
@@ -549,7 +549,7 @@ def pointer_findings(root, rel, text, sections):
             if m.group(2) == "PROJECT.md" or "*" in line[m.start():m.end() + 1]:
                 continue  # PROJECT.md is the project's own optional file
             if not target.exists():
-                out.append(f"{rel}:{n}: pointer: no file {target.relative_to(root)}")
+                out.append(f"{rel}:{n}: pointer: no file {target.relative_to(root).as_posix()}")
     return out
 
 
@@ -571,8 +571,10 @@ def kit_text_findings(root, names):
     sections = agents_sections(root)
     out = []
     for rel in names:
-        if rel in KIT_TEXT_SKIP or not any(re.fullmatch(g.replace("*", "[^/]*"), rel) for g in KIT_TEXT_GLOBS):
+        if rel in KIT_TEXT_SKIP or not any(re.fullmatch(re.escape(g).replace(r"\*", "[^/]*"), rel) for g in KIT_TEXT_GLOBS):
             continue
+        if not (root / rel).is_file():
+            continue  # tracked but deleted in the working tree
         text = (root / rel).read_text(encoding="utf-8", errors="replace")
         out += pointer_findings(root, rel, text, sections)
         if rel.endswith("/SKILL.md") and len(text.split()) > SKILL_WORDS_WARN:
