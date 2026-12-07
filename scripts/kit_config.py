@@ -6,6 +6,7 @@ changes them in one file; no script holds a fallback copy of an address.
 Keys:    kit_repo (owner/name), kit_url (the git URL that sync_baseline.py and the token_log self-update clone),
          token_log_repo (the private repo the token_log hook pushes to when the session can reach it),
          fleet_page (the private fleet page that docs/fleet.md names).
+         fleet_repos (a list, read by scripts/writer_check.sh --fleet, not by value()).
 Inputs:  kit.config.json in the repo root (the parent of this scripts/ folder), or in a folder the caller names.
 Outputs: the value of a key, or None when the file or the key is missing (the caller stops with its own message).
 Prevents: a script holds its own copy of the kit repo or fleet page address, so a change of address leaves a stale one

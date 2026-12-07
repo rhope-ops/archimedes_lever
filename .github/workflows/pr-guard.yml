@@ -1,11 +1,12 @@
 name: pr-guard
 # The kit's own caller (a local path); a fleet repo copies docs/templates/workflows/pr-guard.yml.
 # PR size cap (400 changed lines unless labelled large-change) and filled "Acceptance criteria" (reusable-pr-guard.yml).
+# The large-change label counts only when a login in large_change_approvers added it.
 # The types below rerun it when the text or the labels change. Generated paths: add globs with exclude_globs.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
-permissions: { contents: read }
+permissions: { contents: read, issues: read, pull-requests: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   pr-guard:
@@ -13,3 +14,4 @@ jobs:
     with:
       max_lines: 400
       exclude_globs: ""
+      large_change_approvers: "rhope-ops"

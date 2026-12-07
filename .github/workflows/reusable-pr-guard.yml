@@ -1,7 +1,9 @@
 name: reusable-pr-guard
 # Reusable pull-request guard (the Administrator, 2026-12-07): scripts/pr_guard.py
 #   pr-size    fails a pull request whose non-generated diff is over max_lines changed lines, unless it has the label
-#              large-change (generated paths: pr_guard.py DEFAULT_EXCLUDES plus the input exclude_globs)
+#              large-change (generated paths: pr_guard.py DEFAULT_EXCLUDES plus the input exclude_globs). The label
+#              counts only when its last "labeled" event is by a login in large_change_approvers: anyone with triage
+#              access can add a label (review of #396, 2026-12-07).
 #   pr-accept  fails a pull request whose text has no filled "## Acceptance criteria" section
 #              (.github/pull_request_template.md)
 # The script is trusted code: the kit commit that the base branch's .check.lock names (the content-check pattern of
@@ -20,9 +22,15 @@ on:
         description: "Comma-separated extra globs that do not count toward the size (the defaults always apply)"
         type: string
         default: ""
+      large_change_approvers:
+        description: "Comma-separated GitHub logins whose large-change label counts (the Administrator's account)"
+        type: string
+        default: "rhope-ops"
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
 
 jobs:
   pr-guard:
@@ -72,8 +80,21 @@ jobs:
           MAX_LINES: ${{ inputs.max_lines }}
           EXCLUDES: ${{ inputs.exclude_globs }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          APPROVERS: ${{ inputs.large_change_approvers }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # The large-change label counts only when an approver added it last: else drop it from the labels.
+          if [[ ",$LABELS," == *",large-change,"* ]]; then
+            by="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/events" \
+              --jq '.[] | select(.event == "labeled" and .label.name == "large-change") | .actor.login' | tail -n 1)" || by=""  # no answer: the label does not count
+            if [[ ",${APPROVERS// /}," != *",$by,"* ]]; then
+              echo "::warning::the large-change label was added by '$by', not by an approver ($APPROVERS): it does not count"
+              LABELS="$(echo ",$LABELS," | sed 's/,large-change,/,/g; s/^,//; s/,$//')"
+            fi
+          fi
           extra=()
           IFS=',' read -ra globs <<<"$EXCLUDES"
           for g in "${globs[@]}"; do g="${g// /}"; [ -n "$g" ] && extra+=(--exclude "$g"); done

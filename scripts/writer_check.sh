@@ -6,7 +6,7 @@
 # write, push a branch within 15 minutes of starting, and never hold work only in a VM.
 # Usage:
 #   bash scripts/writer_check.sh                 this repo
-#   bash scripts/writer_check.sh --fleet         every fleet repo (FLEET below) of this repo's owner
+#   bash scripts/writer_check.sh --fleet         every fleet repo: "fleet_repos" of kit.config.json (the kit clone)
 #   bash scripts/writer_check.sh OWNER/REPO ...  the named repos
 # Exit: 0 always (it informs; it does not block); a WARN line names each overlap.
 # Prevents: two agents write the same repo or the same files at once, and one overwrites or conflicts with the other
@@ -16,7 +16,6 @@
 set -uo pipefail
 
 PREFIXES="claude/ antigravity/ gemini/"
-FLEET="archimedes_lever anax archon ion kanon schima nomos poros chrysos"
 
 # mine_files: the files the current branch changes against origin's default branch, plus uncommitted changes.
 mine_files() {
@@ -66,10 +65,13 @@ report() {
 command -v gh >/dev/null || { echo "writer check: the gh CLI is missing (https://cli.github.com)"; exit 0; }
 self=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || echo "")
 if [ "${1:-}" = "--fleet" ]; then
-  owner=${self%%/*}
-  [ -n "$owner" ] || { echo "writer check: run --fleet inside a fleet repo"; exit 0; }
-  for r in $FLEET; do
-    if [ "$owner/$r" = "$self" ]; then report "$owner/$r" "$(mine_files)"; else report "$owner/$r"; fi
+  # The fleet list has one home: "fleet_repos" of kit.config.json (kit only, not synced; scripts/kit_config.py).
+  config="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/kit.config.json"
+  [ -f "$config" ] || { echo "writer check: --fleet needs kit.config.json: run it in the kit clone, or name OWNER/REPO"; exit 0; }
+  fleet=$(python3 -I -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1], encoding="utf-8")).get("fleet_repos", [])))' "$config" 2>/dev/null) \
+    || { echo "writer check: cannot read fleet_repos from $config (python3 and a JSON list are needed)"; exit 0; }
+  for r in $fleet; do
+    if [ "$r" = "$self" ]; then report "$r" "$(mine_files)"; else report "$r"; fi
   done
 elif [ $# -gt 0 ]; then
   for r in "$@"; do report "$r"; done

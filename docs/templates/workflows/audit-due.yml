@@ -1,6 +1,8 @@
 name: audit-due
 # Weekly (Monday 13:00 UTC) and on demand: opens the issue "security + legacy/style audit due" with the checklist,
 # unless one is open (reusable-audit-due.yml). An agent session picks it up. No secrets, no model-vendor API calls.
+# Pin: v1.2.0 and v1.3.0 do not have this workflow (or its new inputs). After the fleet-guard stack (#395-#398,
+# #400, #401) is merged, the Administrator tags the next kit release; then pin that tag here and in the repo copy.
 on:
   schedule:
     - cron: "0 13 * * 1"
