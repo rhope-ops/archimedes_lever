@@ -38,7 +38,7 @@ What it changes:
     CLAUDE.md              Adds "@AGENTS.md" at the top if it is missing. Keeps the rest.
     scripts/session_checkin.sh, scripts/stop_check.py, scripts/worker_guard.py,
     .claude/skills/ (every kit skill), scripts/check_instructions.py, scripts/check_instructions_test.py,
-    .claude/agents/worker.md, scout.md, reviewer.md
+    .claude/agents/worker.md, scout.md, reviewer.md, implementer.md, cross-lab-reviewer.md, nipr-auditor.md, ps51-tester.md
                            Replaced with the baseline copies.
     docs/FIRST_USE.md      Added when missing on a first sync (no .check.lock yet); a synced project that deleted it
                            keeps it deleted. A project may tune it (it holds the denylist places that the
@@ -104,6 +104,10 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".agents/rules/security-and-pii.md",
     ".agents/rules/ui-and-html.md",
     ".agents/rules/usage-log.md",
+    ".claude/agents/cross-lab-reviewer.md",
+    ".claude/agents/implementer.md",
+    ".claude/agents/nipr-auditor.md",
+    ".claude/agents/ps51-tester.md",
     ".claude/agents/reviewer.md",
     ".claude/agents/scout.md",
     ".claude/agents/worker.md",
@@ -134,6 +138,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/code-standard.md",
     "docs/standards/app-ui-standard.md",
     "docs/standards/fleet-modules.md",
+    "docs/standards/ui-before-after.md",
     "docs/templates/TEAMS_CARD.md",
     "docs/templates/app-shell/palette.css",
     "docs/templates/app-shell/shell-chrome.html",
@@ -172,8 +177,10 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/skill_slice_guard.py",
     "scripts/stop_check.py",
     "scripts/tile_check.py",
+    "scripts/ui_shots.py",
     "scripts/usaf_palette.py",
     "scripts/worker_guard.py",
+    "scripts/writer_check.sh",
 ]
 # A file a project may tune: added when missing, replaced when the project's copy is an earlier kit version, else kept
 # (copy_state). (The kit's agent files are kit files since 2026-11-18: an old copy can restate a rule; a project adds
