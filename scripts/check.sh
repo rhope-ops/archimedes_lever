@@ -478,7 +478,9 @@ if [ "$lane" = full ] && [ -d scripts ]; then
 fi
 
 # skills well-formed: every .claude/skills/*/SKILL.md starts with --- YAML frontmatter, has name: matching the folder, and has a non-empty description:
-run "skills well-formed" python3 - <<'PY'
+# The script goes in as -c, not on stdin: start() runs each step as a background job, and a background job reads
+# /dev/null, so "python3 -" got an empty script (a silent PASS on Linux; a hung REPL on Windows Python 3.13).
+run "skills well-formed" python3 -c "$(cat <<'PY'
 import re, sys
 from pathlib import Path
 ok = True
@@ -502,6 +504,7 @@ if ok:
     print("SKILLS PASS")
 sys.exit(0 if ok else 1)
 PY
+)"
 # The git-safety and key-file deny rules (scripts/check_blocks.py) are all in .claude/settings.json.
 [ -f scripts/check_blocks.py ] && [ -f .claude/settings.json ] && run "deny rules" python3 scripts/check_blocks.py --settings
 # The kit files of a project are as the last sync wrote them (scripts/check_lock.py; the kit itself has no lock).
