@@ -73,6 +73,12 @@ def _test_cases() -> list[tuple[str, dict[str, bytes], str]]:
          "FG-ASCII"),
         ("a guard-allow string is no FG-ASCII allow", {"a.ps1": head + b"$m = 'caf\xc3\xa9 guard-" + b"allow: FG-ASCII some reason here'\n"},
          "FG-ASCII"),
+        # Re-review of #395 MINOR 1 (repro): a quote of the other kind inside a string is text, so the allow holds.
+        ("a nested quote keeps the allow", {"a.ps1": head + b"$m = 'a\" caf\xc3\xa9' # guard-" + b"allow: FG-ASCII reason text here\n"},
+         ""),
+        # Re-review of #395 MINOR 2: a marker inside a here-string is string text, so no allow.
+        ("a guard-allow inside a here-string is no allow", {"a.ps1": head + b"$m = @'\ncaf\xc3\xa9 # guard-" +
+                                                            b"allow: FG-ASCII reason text here\n'@\n"}, "FG-ASCII"),
         ("unknown config key fails closed", {"a.ps1": ok, CONFIG: b'{"exclude": ["x/**"]}'}, "CONFIG"),
     ]
 
