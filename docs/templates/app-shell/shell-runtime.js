@@ -356,6 +356,7 @@
       return null;
     }).catch(function () {
       state.signedInUser = null;
+      state.whoamiPromise = null;  // a failed read (bridge not ready yet) may be tried again
       showWelcome('Not signed in');
       return null;
     });
