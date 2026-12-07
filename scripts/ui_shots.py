@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.
-Use of this script implies it is within the scope of your official duties.
-License: MIT (see LICENSE; a fleet repo gets the kit license as docs/archimedes_lever-LICENSE.txt)
-
-UI before/after screenshots for a pull request that changes an HTML app page (the Administrator, 2026-12-07;
+"""UI before/after screenshots for a pull request that changes an HTML app page (the Administrator, 2026-12-07;
 docs/standards/ui-before-after.md). On the dev machine it renders each page twice in headless Edge (or Chrome, or Playwright's
 Chromium): "before" from a git ref (default origin/main, extracted with git archive into a temporary folder) and
 "after" from the work tree. It writes before-<name>.png and after-<name>.png and prints the Markdown table for the PR
