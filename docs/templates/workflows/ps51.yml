@@ -1,6 +1,6 @@
 name: ps51
-# Pin: v1.2.0 and v1.3.0 do not have this workflow (or its new inputs). After the fleet-guard stack (#395-#398,
-# #400, #401) is merged, the Administrator tags the next kit release; then pin that tag here and in the repo copy.
+# Pin: v1.2.0 and v1.3.0 do not have this workflow (or its new inputs). After the fleet-guard stack (#395 and the
+# PRs stacked on it) is merged, the Administrator tags the next kit release; then pin that tag here and in the repo copy.
 on: [pull_request, workflow_dispatch]
 permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
