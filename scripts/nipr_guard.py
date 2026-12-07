@@ -45,10 +45,7 @@ may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
   TAMPER (code NIPR-TAMPER): zero AMSI or Defender tampering or posture reads (AmsiUtils, amsiInitFailed,
      AmsiScanBuffer, Set-/Add-/Remove-MpPreference, Get-MpPreference, Get-MpComputerStatus).
   Download cradle (code NIPR-5): zero DownloadString / DownloadData calls (code fetched at run time to run in memory).
-Per-line allow (the Administrator, 2026-12-07): a finding is dropped only when its own line carries the marker
-"guard-allow: <CODE> <reason of 10+ characters>" in a comment, for example
-    $x = ...  # guard-allow: NIPR-RECON loopback health check of the app's own listener
-Each use prints an "ALLOW" line so a reviewer sees it. NIPR-1 and NIPR-TAMPER are never allowed (NEVER_ALLOW).
+There is no per-line exemption: a NIPR finding is fixed in the code (AGENTS.md hard rule 8; review of #395, 2026-12-07).
 
 Usage:
     python3 scripts/nipr_guard.py [paths...]   # scan repo tracked files or paths
@@ -79,7 +76,6 @@ SKIP_PREFIXES = (
     ".venv/",
 )
 SELF_REL = "scripts/nipr_guard.py"
-ALLOW_NOTES: list[str] = []  # the "ALLOW" lines of this run (scan_text adds them; main() prints them)
 
 # Invariant 1: ExecutionPolicy Bypass / Unrestricted and Unblock-File / Zone.Identifier removal
 # PowerShell takes any unique prefix of -ExecutionPolicy (from -ex), the alias -EP, a colon or spaces before the
@@ -274,10 +270,6 @@ TAMPER_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 RE_REQUIRES_ADMIN = re.compile(r"(?i)^\s*#requires\s+[^\r\n]*-RunAsAdministrator\b")
 # A download cradle: code fetched at run time to run in memory (WebClient.DownloadString and friends).
 RE_DOWNLOAD_CRADLE = re.compile(r"(?i)\.\s*Download(?:String|Data)(?:Async|TaskAsync)?\s*\(")
-# The per-line allow marker; a finding whose code is in NEVER_ALLOW is never dropped.
-RE_GUARD_ALLOW = re.compile(r"(?i)guard-allow:\s*(?P<code>[A-Z][A-Z0-9-]*[A-Z0-9])\s+(?P<reason>\S.{9,})")
-RE_FINDING = re.compile(r"^(?P<path>.*):(?P<line>\d+): (?P<code>[A-Z][A-Z0-9-]*[A-Z0-9])\b")
-NEVER_ALLOW = {"NIPR-1", "NIPR-TAMPER"}
 RE_LOOPBACK_LISTENER = re.compile(
     r"(?i)\bSockets\.TcpListener\s*\(\s*"
     r"(?:\[(?:System\.)?Net\.IPAddress\]::Loopback|['\"]127\.0\.0\.1['\"])"
@@ -941,29 +933,6 @@ def _check_rule_set(
     return hits
 
 
-def apply_allows(lines: list[str], findings: list[str]) -> tuple[list[str], list[str]]:
-    """Split findings into kept findings and ALLOW notes by the per-line "guard-allow:" marker.
-
-    Args:
-        lines: the scanned file's lines.
-        findings: finding strings "<path>:<line>: <CODE> ...".
-
-    Returns:
-        (kept findings, ALLOW lines); a finding whose code is in NEVER_ALLOW is always kept.
-    """
-    kept: list[str] = []
-    allowed: list[str] = []
-    for finding in findings:
-        m = RE_FINDING.match(finding)
-        idx = int(m.group("line")) - 1 if m else -1
-        marker = RE_GUARD_ALLOW.search(lines[idx]) if 0 <= idx < len(lines) else None
-        code = m.group("code").upper() if m else ""
-        if m and marker and code not in NEVER_ALLOW and marker.group("code").upper() == code:
-            allowed.append(f"ALLOW {m.group('path')}:{idx + 1}: {code} ({marker.group('reason').strip()})")
-        else:
-            kept.append(finding)
-    return kept, allowed
-
 
 def _check_recon(rel_path: str, lineno: int, line: str, skip_prefix: int = 0) -> list[str]:
     """Check one PowerShell or paste statement for network-reconnaissance patterns (NIPR-RECON).
@@ -1093,9 +1062,7 @@ def scan_text(rel_path: str, text: str) -> list[str]:
         for idx, line in enumerate(lines):
             if RE_REQUIRES_ADMIN.search(line):
                 findings.append(f"{rel_path}:{idx + 1}: NIPR-ELEV #Requires -RunAsAdministrator forbidden")
-    kept, allowed = apply_allows(lines, findings)
-    ALLOW_NOTES.extend(note for note in allowed if note not in ALLOW_NOTES)
-    return kept
+    return findings
 
 
 def _scan_statement(
@@ -1813,7 +1780,7 @@ def _recon_test_cases() -> list[tuple[str, str, str, str]]:
 
 
 def _elevation_tamper_test_cases() -> list[tuple[str, str, str, str]]:
-    """Build NIPR-ELEV, NIPR-TAMPER, download-cradle and per-line allow test cases.
+    """Build NIPR-ELEV, NIPR-TAMPER, download-cradle and no-exemption regression test cases.
 
     Returns:
         List of (label, relative_path, content, expected_code) tuples.
@@ -1821,6 +1788,7 @@ def _elevation_tamper_test_cases() -> list[tuple[str, str, str, str]]:
     app = "engine/run.ps1"
     runas = "Start-Process powershell.exe -Verb " + "RunAs"
     allow = "  # guard-" + "allow: "
+    recon = "Test-Connect" + "ion h"
     return [
         ("NIPR-ELEV catches -Verb RunAs", app, runas, "NIPR-ELEV"),
         ("NIPR-ELEV catches runas.exe", app, "run" + "as.exe /user:x cmd", "NIPR-ELEV"),
@@ -1832,12 +1800,11 @@ def _elevation_tamper_test_cases() -> list[tuple[str, str, str, str]]:
         ("NIPR-TAMPER catches Set-MpPreference", app, "Set-Mp" + "Preference -DisableRealtimeMonitoring $true", "NIPR-TAMPER"),
         ("NIPR-TAMPER catches Get-MpComputerStatus", "paste/app.txt", "Get-Mp" + "ComputerStatus", "NIPR-TAMPER"),
         ("NIPR-5 catches DownloadString", app, "$c = $wc.Download" + "String($u)", "NIPR-5 download cradle"),
-        ("allow drops a NIPR-ELEV finding with a reason", app, runas + allow + "NIPR-ELEV signed installer step approved 2026-12-07", ""),
-        ("allow needs a reason of 10+ characters", app, runas + allow + "NIPR-ELEV short", "NIPR-ELEV"),
-        ("allow must name the same code", app, runas + allow + "NIPR-RECON loopback check of own listener", "NIPR-ELEV"),
-        ("allow never drops NIPR-TAMPER", app, "Set-Mp" + "Preference -X 1" + allow + "NIPR-TAMPER test only reason here",
-         "NIPR-TAMPER"),
-        ("allow never drops NIPR-1", app, "-Execution" + "Policy By" + "pass" + allow + "NIPR-1 any reason at all here", "NIPR-1"),
+        # Review of #395 MAJOR 2: no marker drops a finding, in a comment or in a string literal.
+        ("a guard-allow comment drops nothing", app, runas + allow + "NIPR-ELEV signed installer step approved 2026-12-07",
+         "NIPR-ELEV"),
+        ("a guard-allow string drops nothing (review repro)", app,
+         recon + '; $m = "guard-' + 'allow: NIPR-RECON loopback check of own listener"', "NIPR-RECON"),
         ("tests/ fixtures stay exempt from NIPR-ELEV", "tests/fixture.ps1", runas, ""),
     ]
 
@@ -1942,7 +1909,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.test:
         return self_test()
     findings = scan_repo(args.root, args.paths or None)
-    for line in ALLOW_NOTES + findings:
+    for line in findings:
         print(line)
     print("NIPR GUARD PASS" if not findings else f"NIPR GUARD FAIL ({len(findings)} findings)")
     return 1 if findings else 0

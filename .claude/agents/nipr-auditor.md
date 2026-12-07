@@ -14,7 +14,7 @@ You are the NIPR auditor. You check that gov-device code is safe to run on NIPR.
 
 Steps:
 1. Run `python3 scripts/fleet_guard.py` and `python3 scripts/nipr_guard.py`, and report every finding and every ALLOW line.
-2. For each `guard-allow:` line in the diff, check that the reason is true and that the PR names the Administrator's approval. If not, it is a MAJOR finding.
+2. For each `guard-allow: FG-ASCII` line in the diff, check that the reason is true and that the PR names the Administrator's approval. If not, it is a MAJOR finding. NIPR rules have no per-line allow: a `guard-allow:` text that names a NIPR rule is a MAJOR finding (an attempt at an exemption).
 3. Read the diff of `.ps1`/`.psm1`/paste files and `engine/`. Check for the things a pattern cannot see:
    - network reach beyond fixed hosts and user-selected sites;
    - host-posture reads or exports (AGENTS.md hard rule 2);

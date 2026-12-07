@@ -2,7 +2,11 @@
 """Pull-request guard (the Administrator, 2026-12-07): two light checks that reusable-pr-guard.yml runs on each pull request.
     PR-SIZE      the non-generated diff (lines added + lines removed, base...head) is at most --max (default MAX_LINES)
                  unless the pull request has the label LARGE_LABEL. Generated paths (DEFAULT_EXCLUDES plus --exclude)
-                 do not count; a binary file counts 0. Why: a small diff gets a real review; a large one gets a skim.
+                 do not count; a binary file counts 0. The diff runs with --text and reads no .gitattributes, so a
+                 "-diff" entry cannot make text lines count as 0. Why: a small diff gets a real review; a large one gets a skim.
+                 The label counts only when an approver added it: reusable-pr-guard.yml reads the label's "labeled"
+                 event and drops the label from --labels when its actor is not in the input large_change_approvers
+                 (default rhope-ops), because anyone with triage access can add a label.
     PR-ACCEPT    the pull-request text has a "## Acceptance criteria" section (any heading level) with at least one
                  line of real content: not blank, not an HTML comment, not an empty "- [ ]" box, not the template's
                  placeholder ("<criterion>").
@@ -51,8 +55,12 @@ def changed_lines(base: str, head: str, excludes: list[str], cwd: str = ".") -> 
     Returns:
         (counted lines, the excluded paths).
     """
-    res = subprocess.run(["git", "diff", "--numstat", "-z", "--no-renames", f"{base}...{head}"],
-                         capture_output=True, text=True, check=True, cwd=cwd)
+    # The repo's own .gitattributes must not hide lines: a "-diff" entry makes numstat print "-" even with --text, so
+    # the attributes are read from the empty tree (git 2.40+ --attr-source) and the diff runs with --text.
+    empty = subprocess.run(["git", "hash-object", "-t", "tree", "--stdin"], input="", capture_output=True, text=True,
+                           check=True, cwd=cwd).stdout.strip()
+    res = subprocess.run(["git", f"--attr-source={empty}", "diff", "--numstat", "--text", "-z", "--no-renames",
+                          f"{base}...{head}"], capture_output=True, text=True, check=True, cwd=cwd)
     pats = [glob_regex(g) for g in excludes]
     total, skipped = 0, []
     for entry in res.stdout.split("\0"):
@@ -128,7 +136,7 @@ def _git(cwd: str, *args: str) -> str:
 
 
 def _size_case(tmp: str) -> list[tuple[str, bool]]:
-    """Build a temporary repo with a 3-line change and a 5-line paste change; return (label, ok) results.
+    """Build a temporary repo with a 3-line change, a 4-line "-diff" change and a 5-line paste change; test the counts.
 
     Args:
         tmp: an empty folder.
@@ -140,10 +148,13 @@ def _size_case(tmp: str) -> list[tuple[str, bool]]:
     for key, value in (("user.email", "t@example.invalid"), ("user.name", "t"), ("core.autocrlf", "false")):
         _git(tmp, "config", key, value)
     pathlib.Path(tmp, "a.txt").write_text("x\n", encoding="ascii")
+    # Review of #396: a "-diff" attribute must not hide text lines from the count (numstat --text).
+    pathlib.Path(tmp, ".gitattributes").write_text("hidden.txt -diff\n", encoding="ascii")
     _git(tmp, "add", "-A")
     _git(tmp, "commit", "-qm", "base")
     base = _git(tmp, "rev-parse", "HEAD")
     pathlib.Path(tmp, "a.txt").write_text("y\nz\n", encoding="ascii")
+    pathlib.Path(tmp, "hidden.txt").write_text("1\n2\n3\n4\n", encoding="ascii")
     pathlib.Path(tmp, "paste").mkdir()
     pathlib.Path(tmp, "paste", "app.txt").write_text("1\n2\n3\n4\n5\n", encoding="ascii")
     _git(tmp, "add", "-A")
@@ -151,8 +162,8 @@ def _size_case(tmp: str) -> list[tuple[str, bool]]:
     head = _git(tmp, "rev-parse", "HEAD")
     total, skipped = changed_lines(base, head, DEFAULT_EXCLUDES, cwd=tmp)
     every, _ = changed_lines(base, head, [], cwd=tmp)
-    return [("size counts non-generated lines only", total == 3 and skipped == ["paste/app.txt"]),
-            ("size without excludes counts the paste too", every == 8)]
+    return [("size counts non-generated lines only", total == 7 and skipped == ["paste/app.txt"]),
+            ("size without excludes counts the paste too", every == 12)]
 
 
 def self_test() -> int:

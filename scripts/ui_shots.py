@@ -3,15 +3,17 @@
 docs/standards/ui-before-after.md). On the dev machine it renders each page twice in headless Edge (or Chrome, or Playwright's
 Chromium): "before" from a git ref (default origin/main, extracted with git archive into a temporary folder) and
 "after" from the work tree. It writes before-<name>.png and after-<name>.png and prints the Markdown table for the PR
-template's "UI changes" section. Every request that is not local (file, data, blob, about, loopback) is blocked, as
-in scripts/check_app_playwright.py, so a page never reaches the network. Use invented data only: never a gov page.
+template's "UI changes" section. What it blocks: each page request (the page, its sub-resources, fetch and XHR) that
+is not local (file, data, blob, about, loopback) is aborted by page.route, as in scripts/check_app_playwright.py, and
+service workers are blocked. What it does not block: WebSocket connections and traffic that page.route does not see
+(the browser's own background requests). So it is no air gap: use invented data only, never a gov page.
 Usage:
     python3 scripts/ui_shots.py --page app/index.html [--page engine/admin/admin.html] [--before origin/main]
         [--out docs/pr-shots/<branch>] [--width 1280] [--height 800] [--theme light|dark] [--channel msedge]
     python3 scripts/ui_shots.py --test      self-test of the parts that need no browser
 Prevents: a UI change merged without a before/after view, or a screenshot taken of a page that reaches the network
 Needs: Playwright for Python (pip install playwright) and Microsoft Edge or Chrome, or `playwright install chromium`.
-Network: none (every non-local request of the page is aborted).
+Network: the page's non-local requests are aborted; WebSocket and browser background traffic are not blocked.
 Writes: the PNG files in --out (default docs/pr-shots/<branch>/); a temporary folder for the "before" tree.
 Credentials: none.
 """
@@ -74,7 +76,8 @@ def shoot(page_path: pathlib.Path, out: pathlib.Path, args: argparse.Namespace) 
 
     with sync_playwright() as pw:
         browser = launch(pw, args.channel)
-        page = browser.new_page(viewport={"width": args.width, "height": args.height}, color_scheme=args.theme)
+        page = browser.new_page(viewport={"width": args.width, "height": args.height}, color_scheme=args.theme,
+                                service_workers="block")  # a service worker's requests would bypass page.route
         page.route("**/*", lambda route: route.continue_() if is_allowed_request_url(route.request.url) else route.abort())
         page.goto(page_path.resolve().as_uri())
         page.wait_for_load_state("networkidle")

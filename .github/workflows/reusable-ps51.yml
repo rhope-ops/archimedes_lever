@@ -6,11 +6,11 @@ name: reusable-ps51
 # list) fails there although it passes here.
 #
 # Runners (the Administrator, 2026-12-07): a private repo passes runs_on '["self-hosted","ps51"]' to use the
-# self-hosted Windows PowerShell 5.1 runner. Bot pull requests never run on a self-hosted runner: the caller picks
-# runs_on by an expression on github.actor and the pull request's author, so a dependabot[bot] or
-# github-actions[bot] pull request runs on a GitHub-hosted runner (docs/templates/workflows/ps51.yml):
+# self-hosted Windows PowerShell 5.1 runner, but only for trusted runs: the caller picks runs_on by an expression, so a
+# pull request from a fork, or with a bot author or actor (any login ending in "[bot]"), runs on a GitHub-hosted
+# runner (review of #396; docs/templates/workflows/ps51.yml):
 #   with:
-#     runs_on: ${{ (contains(fromJSON('["dependabot[bot]","github-actions[bot]"]'), github.actor) || contains(fromJSON('["dependabot[bot]","github-actions[bot]"]'), github.event.pull_request.user.login)) && '"windows-latest"' || '["self-hosted","ps51"]' }}
+#     runs_on: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.event.pull_request.user.login, '[bot]'))) && !endsWith(github.actor, '[bot]') && '["self-hosted","ps51"]' || '"windows-latest"' }}
 on:
   workflow_call:
     inputs:
