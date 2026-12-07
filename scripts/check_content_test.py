@@ -226,6 +226,13 @@ def case_sitepath():
     tsub = "x" + dot + teams
     tp = scan_text("https://" + teams + "/ and " + tsub, "docs/x.md", [], set(), True)
     check("milhost: the DoD Teams host is allowed, a subdomain is not", [v for _, _, k, v in tp if k == "milhost"] == [mask("milhost", tsub)])
+    tp0 = "https://" + teams + "/"
+    tph = tp0 + "l/channel/<channel>/<team>?groupId=<team>&tenantId=" + "0" * 8 + "-0000-0000-0000-" + "0" * 12
+    check("teamspath: the bare prefix and placeholders are allowed", sp_kinds("see " + tp0 + " and " + tph)[0] == [])
+    for label, tail in (("a thread ID", "l/channel/19%3a" + "ab12cd" + at + "thread.tacv2/x"),
+                        ("a group GUID", "?groupId=1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d"),
+                        ("another path", "somename")):
+        check("teamspath: " + label + " is a finding", "sitepath" in sp_kinds("see " + tp0 + tail)[0])
     check("sitepath: test file still gets the other checks",
           sp_kinds("mail ann" + at + "corp" + dot + "io " + real, "tests/x.py")[0] == ["email"])
     check("sitepath: allow line suppresses it", sp_kinds("see " + real, allow=["usaf" + dot + "dps" + dot + "mi" + "l/sites/realunit"])[0] == [])

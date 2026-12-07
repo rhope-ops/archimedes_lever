@@ -266,10 +266,10 @@ RECON_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("effective permissions probe", re.compile(r"(?i)\bgetusereffectivepermissions\b")),
     ("host posture read", re.compile(
         r"(?i)\b(?:Get-HotFix|Get-WinEvent|Get-EventLog|Get-AppLockerPolicy|Get-NetFirewall[A-Za-z]*|netsh"
-        r"|Win32_Product|Win32_QuickFixEngineering)\b|\bwhoami(?:\.exe)?\s+/groups\b"
-        r"|\bHKLM:[\\/]+(?:SOFTWARE[\\/]+)?Policies\b"
+        r"|Win32_Product|Win32_QuickFixEngineering)\b|\bwhoami(?:\.exe)?\b[^\r\n|;]*\s/(?:groups|all|priv)\b"
+        r"|\b(?:HKLM:?|HKEY_LOCAL_MACHINE)[\\/]+(?:SOFTWARE[\\/]+(?:WOW6432Node[\\/]+)?)?Policies\b"
     )),
-    ("flow listing as admin", re.compile(r"(?i)\bGet-PnPFlow\b[^\r\n|;]*-AsAdmin\b")),
+    ("flow listing as admin", re.compile(r"(?i)\bGet-PnPFlow\b[^\r\n]*\s-AsA[A-Za-z]*\b")),
 )
 # Localhost ephemeral port binding for local HTML WebBridge is not network reconnaissance.
 # Elevation (NIPR-ELEV) and AMSI/Defender tampering (NIPR-TAMPER) (the Administrator, 2026-12-07, fleet guard):
@@ -1783,6 +1783,13 @@ def _recon_tenant_found() -> list[tuple[str, str]]:
         ("Win32_Product", "Get-CimInstance Win32_" + "Product"),
         ("Win32_QuickFixEngineering", "Get-CimInstance Win32_QuickFix" + "Engineering"),
         ("Get-PnPFlow -AsAdmin", "Get-PnP" + "Flow -Environment $e -AsAdmin"),
+        ("Get-PnPFlow -AsAdmin after a pipe in parentheses", "(Get-PnP" + "Flow -Environment $e | Select Name) -AsAdmin"),
+        ("Get-PnPFlow -AsA abbreviation", "Get-PnP" + "Flow -AsA"),
+        ("whoami /all", "whoa" + "mi /all"),
+        ("whoami /priv", "whoa" + "mi.exe /priv"),
+        ("whoami flag order", "whoa" + "mi /fo csv /groups"),
+        ("reg query HKLM policies", "reg qu" + "ery HKLM\\SOFTWARE\\Poli" + "cies\\x"),
+        ("Registry:: HKLM policies", "Get-ChildItem Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Poli" + "cies"),
     ]
 
 
