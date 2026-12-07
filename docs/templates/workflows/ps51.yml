@@ -1,6 +1,8 @@
 name: ps51
 # Pin: the ref is kit.config.json "kit_tag", its one home (scripts/workflow_pins.py checks each template). Each
 # release PR sets it to v + KIT_VERSION; scripts/new_app.py writes it. A hand copy pins that tag.
+# Required check name: "run-ps51 / ps51" (the job on the runner). There is no hosted gate job: a private repo with a
+# blocked or paid hosted runner would fail it.
 on: [pull_request, workflow_dispatch]
 permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
@@ -14,11 +16,3 @@ jobs:
       runs_on: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && !endsWith(github.event.pull_request.user.login, '[bot]'))) && !endsWith(github.actor, '[bot]') && '["self-hosted","ps51"]' || '"windows-latest"' }}
       # Test scripts to run again in ConstrainedLanguage mode (comma-separated; empty: no CLM pass).
       clm_tests: ""
-  ps51:
-    needs: run-ps51
-    if: ${{ always() && needs.run-ps51.result != 'skipped' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Verify reusable ps51 checks passed
-        run: test "${{ needs.run-ps51.result }}" = "success"
