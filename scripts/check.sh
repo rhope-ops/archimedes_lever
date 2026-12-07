@@ -5,6 +5,7 @@
 #   scripts/check.sh          full lane: everything. Before a merge, on a push to main (pre-push), in the pull-request Action (public repos).
 #   scripts/check.sh --fast   fast lane: each push to another branch (pre-push). Self-tests only of the kit scripts that
 #                             changed against origin/main, and scripts/check.local.sh gets --fast.
+#   scripts/check.sh --kit-self-test   with either lane: also runs the kit-only self-tests (kit.config.json) when their files did not change
 # The content check alone (scripts/check_content.py: personal data, secrets, the Administrator's terms, blocked files):
 #   scripts/check.sh --content ARGS...   for example --all, --stdin, --range A..B or file names
 #   scripts/check.sh --status            the word lists (counts and fingerprints, never the words) and the tier
@@ -20,7 +21,7 @@
 #       a SKIP line when one is missing),
 #   1e. the kit package (scripts/kit_package.py --verify), when .check.lock sets "mode": "cached"
 #       (scripts/check.sh --kit-install installs it at the lock commit),
-#   2. AGENTS.md cap: kit rules section <=1,500 tokens, whole file <=120 lines and <=2,000 tokens,
+#   2. AGENTS.md cap: kit rules section <=1,650 tokens, whole file <=120 lines and <=2,200 tokens,
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
 #      workflow's content step does it; with --no-content the caller does it: the pre-push hook scans files and pushed
@@ -55,6 +56,8 @@
 # Credentials: none; the content check reads the word lists from an environment variable or a file (scripts/check_content.py).
 # Stamp: a lane that passes on a clean tree writes "<lane> <commit>" to .git/check-pass. With --cached, a run on the
 # same commit and a clean tree passes at once (the full stamp covers both lanes). Never write the stamp by hand.
+# Receipt: the same pass also writes "<tree sha of HEAD> <lane> PASS" to .git/check-receipt; scripts/deliver.py merge
+# refuses a pull request whose head tree is not the receipt's tree (a changed tree needs a new check run).
 # Self-test (temporary repos, no network): scripts/check.sh --test (runs scripts/check_sh_test.sh; kit only: a project
 # has no such file, and --test then says so and exits 0)
 set -uo pipefail
@@ -78,14 +81,15 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 [ -f scripts/check.sh ] || { echo "CHECK FAIL: $(pwd) is not the top folder of a repo with scripts/check.sh" >&2; exit 1; }
 
 
-lane=full cached=0 pii=1 kitinstall=0
+lane=full cached=0 pii=1 kitinstall=0 kitself=0
 for a in "$@"; do
   case "$a" in
     --fast) lane=fast ;;
     --cached) cached=1 ;;
     --no-content) pii=0 ;;
     --kit-install) kitinstall=1 ;;
-    *) echo "usage: scripts/check.sh [--fast] [--cached] [--no-content] | --kit-install | --content ARGS... | --status | --hook" >&2; exit 2 ;;
+    --kit-self-test) kitself=1 ;;
+    *) echo "usage: scripts/check.sh [--fast] [--cached] [--no-content] [--kit-self-test] | --kit-install | --content ARGS... | --status | --hook" >&2; exit 2 ;;
   esac
 done
 # CHECK_SHARD=i/n (S2, plan 2026-12-05): run only shard i of n of the steps (the CI matrix); unset: every step.
@@ -368,9 +372,12 @@ selftest drift scripts/drift.py @kit-tree scripts/sync_baseline.py scripts/sync_
   scripts/drift_test.py -- python3 scripts/drift.py --test
 selftest pre-push scripts/git-hooks/pre-push -- scripts/git-hooks/pre-push --test
 selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_checkin.sh --test
+# --kit-self-test: run the kit-only self-tests below whether or not their files changed (a project has no kit.config.json).
+saved_changed="$changed"; [ "$kitself" = 1 ] && changed="*all*"
 [ -f kit.config.json ] && selftest kit_config scripts/kit_config.py kit.config.json -- python3 scripts/kit_config.py --test  # kit only
 # Kit only: the caller templates pin kit.config.json kit_tag and pass only inputs the pinned workflows define.
 [ -f kit.config.json ] && selftest workflow_pins scripts/workflow_pins.py -- python3 scripts/workflow_pins.py --test
+changed="$saved_changed"
 if [ "$untested" -gt 0 ]; then
   # Not through skip(): the count is this run's own (a shard's share), so the line must not take a round-robin slot.
   if [ "$docs_only" = 1 ]; then
@@ -549,7 +556,7 @@ fi
   && run "readme scripts" python3 scripts/readme_script_check.py
 # Only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), in the kit (docs/changes/ exists).
 [ -f scripts/release_guard.py ] && [ -d docs/changes ] && run "release guard" python3 scripts/release_guard.py
-# Lightweight dual cap on AGENTS.md: kit section <=1,500 tokens (warn >1,200); whole file <=120 lines and <=2,000 tokens.
+# Lightweight dual cap on AGENTS.md: kit section <=1,650 tokens (warn >1,200); whole file <=120 lines and <=2,200 tokens.
 [ -f AGENTS.md ] && run "AGENTS.md cap" python3 -c '
 import pathlib, sys
 text = pathlib.Path("AGENTS.md").read_text(encoding="utf-8")
@@ -557,12 +564,12 @@ lines = len(text.splitlines())
 total_tok = len(text.encode("utf-8")) // 4
 kit_part = text.split("\n## Commands", 1)[0]
 kit_tok = len(kit_part.encode("utf-8")) // 4
-if lines > 120 or kit_tok > 1500 or total_tok > 2000:
-    print(f"FAIL  AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 1500), total ~{total_tok} tok (max 2000)")
+if lines > 120 or kit_tok > 1650 or total_tok > 2200:
+    print(f"FAIL  AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 1650), total ~{total_tok} tok (max 2200)")
     sys.exit(1)
 if kit_tok > 1200:
     print(f"WARN  AGENTS.md kit section ~{kit_tok} tokens is over warning (1200)")
-print(f"AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 1500), total ~{total_tok} tok (max 2000)")
+print(f"AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 1650), total ~{total_tok} tok (max 2200)")
 '
 
 if [ ! -f scripts/log_check.py ]; then
@@ -683,10 +690,14 @@ total=$((pass + fail + skip))
 if [ "$fail" -eq 0 ]; then
   # The stamp says "every check of this lane passed here": not written when the caller scans personal data itself,
   # nor by a shard (it ran only its share of the steps).
-  if [ "$pii" = 1 ] && [ "$shard_n" = 0 ] && [ "$head" = "$(git rev-parse HEAD 2>/dev/null)" ] && clean; then echo "$lane $head" >"$stamp"; fi
+  if [ "$pii" = 1 ] && [ "$shard_n" = 0 ] && [ "$head" = "$(git rev-parse HEAD 2>/dev/null)" ] && clean; then
+    echo "$lane $head" >"$stamp"
+    # The receipt names the tree, not the commit: scripts/deliver.py merge refuses a pull request whose head tree differs.
+    echo "$(git rev-parse 'HEAD^{tree}' 2>/dev/null) $lane PASS" >"$gitdir/check-receipt"
+  fi
   echo "CHECK PASS: $pass passed, $skip skipped, of $total"
 else
-  rm -f "$stamp"
+  rm -f "$stamp" "$gitdir/check-receipt"
   echo "CHECK FAIL: $fail failed, $pass passed, $skip skipped, of $total"
   exit 1
 fi

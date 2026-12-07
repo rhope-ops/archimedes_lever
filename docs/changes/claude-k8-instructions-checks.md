@@ -1,0 +1,3 @@
+PATCH
+scripts/check_instructions.py: three kit text checks, printed as WARN lines that never fail the check. (a) Pointer integrity: each AGENTS.md "<section>" and each .claude/skills path in AGENTS.md, the skills, .agents/rules and docs/*.md must exist. (b) A SKILL.md over 1,000 words. (c) Retired terms RADE, 90161Z and "Lanes B & C" outside a line that tells the history. New self-test case.
+Findings on this tree (guard files, not fixed here): many skills and .agents/rules point at AGENTS.md sections the 2026-12-05 rewrite removed ("Delivery", "Fresh review", "Handoff", "Verification", "Kit files", "Project log", "Agents", ...); .agents/rules/git-and-prs.md still says "Lanes B & C"; 8 skills are over 1,000 words (audit 3,561, deliver 2,661, instructions 2,269).

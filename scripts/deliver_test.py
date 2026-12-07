@@ -8,6 +8,8 @@ Writes: none.
 Credentials: none.
 """
 import json
+import pathlib
+import tempfile
 
 SLUG_URL = "https://github.com/example-owner/example-repo.git"  # invented sample repository
 HEAD_SHA = "a" * 40
@@ -85,6 +87,32 @@ def case_merge(mod, lines):
     ok = ok and fake.ran(("git", "fetch", "origin", "main"))
     ok = ok and fake.calls.index(("git", "fetch", "origin", "main")) < fake.calls.index(("git", "merge-base", "--is-ancestor", HEAD_SHA, "origin/main"))
     return ok and "open: #8 claude/y" in lines and "verified" in lines[-1] and "open: #7 claude/x" not in lines
+
+
+def case_merge_receipt(mod, lines):
+    """merge refuses, before any write, a head tree that is not the check receipt's tree; a matching or absent receipt passes.
+
+    Args:
+        mod: the deliver module.
+        lines: the list that collects the printed lines.
+    Returns:
+        True when every check holds.
+    """
+    tree = "c" * 40
+    with tempfile.TemporaryDirectory() as d:
+        rec = pathlib.Path(d) / "check-receipt"
+        base = pr_answers() + [(("git", "rev-parse", "--git-path"), str(rec)), (("git", "rev-parse", f"{HEAD_SHA}^{{tree}}"), tree)]
+        rec.write_text(f"{'d' * 40} full PASS\n")
+        stale = Fake(base)
+        ok = mod.main(["merge", "7"], stale, lines.append) == 1 and not stale.ran(("gh", "api", "-X", "PUT"))
+        ok = ok and "check receipt" in lines[-1]
+        rec.write_text(f"{tree} fast PASS\n")
+        good = Fake(base)
+        ok = ok and mod.main(["merge", "7"], good, lines.append) == 0 and good.ran(("gh", "api", "-X", "PUT"))
+        rec.unlink()
+        none = Fake(base)
+        ok = ok and mod.main(["merge", "7"], none, lines.append) == 0 and any(x.startswith("WARN: no check receipt") for x in lines)
+    return ok and mod.receipt_refusal("", tree) == "" and mod.receipt_refusal(f"{tree} full PASS", "") == ""
 
 
 def case_merge_refusals(mod, lines):
@@ -212,7 +240,7 @@ def case_check_fallback_guards(mod, lines):
     return ok and mod.main(["check-fallback", "7"], closed, lines.append) == 1
 
 
-CASES = [case_status, case_commit, case_merge, case_merge_refusals, case_merge_failures,
+CASES = [case_status, case_commit, case_merge, case_merge_receipt, case_merge_refusals, case_merge_failures,
          case_check_fallback, case_check_fallback_guards]
 
 
