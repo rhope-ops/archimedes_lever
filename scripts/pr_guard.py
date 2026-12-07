@@ -2,8 +2,9 @@
 """Pull-request guard (the Administrator, 2026-12-07): two light checks that reusable-pr-guard.yml runs on each pull request.
     PR-SIZE      the non-generated diff (lines added + lines removed, base...head) is at most --max (default MAX_LINES)
                  unless the pull request has the label LARGE_LABEL. Generated paths (DEFAULT_EXCLUDES plus --exclude)
-                 do not count; a binary file counts 0. The diff runs with --text and reads no .gitattributes, so a
-                 "-diff" entry cannot make text lines count as 0. Why: a small diff gets a real review; a large one gets a skim.
+                 do not count; a binary file with a BINARY_EXTS extension (images, PDF, fonts) counts 0. The diff reads
+                 no .gitattributes, and any other file git calls binary counts every line of both sides, so a "-diff"
+                 entry or a NUL byte cannot make text lines count as 0. Why: a small diff gets a real review; a large one gets a skim.
                  The label counts only when an approver added it: reusable-pr-guard.yml reads the label's "labeled"
                  event and drops the label from --labels when its actor is not in the input large_change_approvers
                  (default rhope-ops), because anyone with triage access can add a label.
@@ -38,6 +39,8 @@ LARGE_LABEL = "large-change"
 # Generated or vendored paths: paste bundles, lock files and build output (the Administrator, 2026-12-07).
 DEFAULT_EXCLUDES = ["paste/**", "**/paste/**", "*.lock", "**/*.lock", "dist/**", "**/dist/**",
                     "package-lock.json", "**/package-lock.json"]
+# File types that git calls binary and that count 0 lines (Neon review of #396: a screenshot must not trip PR-SIZE).
+BINARY_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".bmp", ".pdf", ".zip", ".woff", ".woff2", ".ttf", ".otf"}
 RE_HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(?P<title>.+?)\s*#*\s*$")
 RE_EMPTY_BOX = re.compile(r"^\s*[-*]\s*\[[ xX]?\]\s*$")
 RE_PLACEHOLDER = re.compile(r"<[^<>]*criterion[^<>]*>", re.I)
@@ -55,12 +58,20 @@ def changed_lines(base: str, head: str, excludes: list[str], cwd: str = ".") -> 
     Returns:
         (counted lines, the excluded paths).
     """
-    # The repo's own .gitattributes must not hide lines: a "-diff" entry makes numstat print "-" even with --text, so
-    # the attributes are read from the empty tree (git 2.40+ --attr-source) and the diff runs with --text.
+    # The repo's own .gitattributes must not hide lines: a "-diff" entry makes numstat print "-", so the attributes
+    # are read from the empty tree (git 2.40+ --attr-source).
     empty = subprocess.run(["git", "hash-object", "-t", "tree", "--stdin"], input="", capture_output=True, text=True,
                            check=True, cwd=cwd).stdout.strip()
-    res = subprocess.run(["git", f"--attr-source={empty}", "diff", "--numstat", "--text", "-z", "--no-renames",
-                          f"{base}...{head}"], capture_output=True, text=True, check=True, cwd=cwd)
+    res = subprocess.run(["git", f"--attr-source={empty}", "diff", "--numstat", "-z", "--no-renames", f"{base}...{head}"],
+                         capture_output=True, text=True, check=True, cwd=cwd, encoding="utf-8", errors="replace")
+    merge_base = subprocess.run(["git", "merge-base", base, head], capture_output=True, text=True, check=True,
+                                cwd=cwd).stdout.strip()
+
+    def blob_lines(rev: str, path: str) -> int:
+        """Return the newline count of path at rev (0 when the file is not there)."""
+        out = subprocess.run(["git", "cat-file", "-p", f"{rev}:{path}"], capture_output=True, cwd=cwd)
+        return out.stdout.count(b"\n") if out.returncode == 0 else 0
+
     pats = [glob_regex(g) for g in excludes]
     total, skipped = 0, []
     for entry in res.stdout.split("\0"):
@@ -70,6 +81,12 @@ def changed_lines(base: str, head: str, excludes: list[str], cwd: str = ".") -> 
         added, removed, path = parts
         if any(p.match(path) for p in pats):
             skipped.append(path)
+            continue
+        if added == "-":
+            # git calls the file binary ("-"; --text does not change numstat on git 2.43). A known binary type
+            # (BINARY_EXTS) counts 0; any other file (a NUL byte in a text file) counts all lines of both sides.
+            if pathlib.PurePosixPath(path).suffix.lower() not in BINARY_EXTS:
+                total += blob_lines(merge_base, path) + blob_lines(head, path)
             continue
         total += (int(added) if added.isdigit() else 0) + (int(removed) if removed.isdigit() else 0)
     return total, skipped
@@ -136,7 +153,7 @@ def _git(cwd: str, *args: str) -> str:
 
 
 def _size_case(tmp: str) -> list[tuple[str, bool]]:
-    """Build a temporary repo with a 3-line change, a 4-line "-diff" change and a 5-line paste change; test the counts.
+    """Build a temp repo: 3-line change, 4-line "-diff" change, 5-line paste, a PNG and a 3-line NUL .txt; test the counts.
 
     Args:
         tmp: an empty folder.
@@ -148,7 +165,7 @@ def _size_case(tmp: str) -> list[tuple[str, bool]]:
     for key, value in (("user.email", "t@example.invalid"), ("user.name", "t"), ("core.autocrlf", "false")):
         _git(tmp, "config", key, value)
     pathlib.Path(tmp, "a.txt").write_text("x\n", encoding="ascii")
-    # Review of #396: a "-diff" attribute must not hide text lines from the count (numstat --text).
+    # Review of #396: a "-diff" attribute must not hide text lines from the count (attributes from the empty tree).
     pathlib.Path(tmp, ".gitattributes").write_text("hidden.txt -diff\n", encoding="ascii")
     _git(tmp, "add", "-A")
     _git(tmp, "commit", "-qm", "base")
@@ -157,13 +174,16 @@ def _size_case(tmp: str) -> list[tuple[str, bool]]:
     pathlib.Path(tmp, "hidden.txt").write_text("1\n2\n3\n4\n", encoding="ascii")
     pathlib.Path(tmp, "paste").mkdir()
     pathlib.Path(tmp, "paste", "app.txt").write_text("1\n2\n3\n4\n5\n", encoding="ascii")
+    # Neon review of #396: a screenshot (binary, many 0x0A bytes) counts 0; a NUL byte does not hide a .txt file's lines.
+    pathlib.Path(tmp, "shot.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00" + b"\n" * 50)
+    pathlib.Path(tmp, "smuggle.txt").write_bytes(b"\x00\n1\n2\n")
     _git(tmp, "add", "-A")
     _git(tmp, "commit", "-qm", "change")
     head = _git(tmp, "rev-parse", "HEAD")
     total, skipped = changed_lines(base, head, DEFAULT_EXCLUDES, cwd=tmp)
     every, _ = changed_lines(base, head, [], cwd=tmp)
-    return [("size counts non-generated lines only", total == 7 and skipped == ["paste/app.txt"]),
-            ("size without excludes counts the paste too", every == 12)]
+    return [("size counts non-generated lines only", total == 10 and skipped == ["paste/app.txt"]),
+            ("size without excludes counts the paste too", every == 15)]
 
 
 def self_test() -> int:

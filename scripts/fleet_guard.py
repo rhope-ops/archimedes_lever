@@ -309,12 +309,14 @@ def check_lessons(root: pathlib.Path, text: str | None = None, changed: set[int]
     return findings
 
 
-def run_parse(root: pathlib.Path, rels: list[str]) -> tuple[list[str], str]:
+def run_parse(root: pathlib.Path, rels: list[str], staged: dict[str, bytes] | None = None) -> tuple[list[str], str]:
     """Parse the files in Windows PowerShell 5.1 (PARSE_COMMAND).
 
     Args:
         root: repository root.
         rels: repo-relative paths to parse.
+        staged: with --staged, the staged bytes of each path; they are parsed from a temporary copy, so the commit's
+            own content is parsed, not the work tree (Neon review, 2026-12-07: "git add -p" could pass a bad file).
 
     Returns:
         (FG-PARSE findings, a SKIP line or "").
@@ -327,12 +329,20 @@ def run_parse(root: pathlib.Path, rels: list[str]) -> tuple[list[str], str]:
     with tempfile.NamedTemporaryFile("w", suffix=".lst", delete=False, encoding="ascii", errors="replace") as fh:
         fh.write("\n".join(rels))
         listing = fh.name
+    copy = tempfile.TemporaryDirectory() if staged is not None else None
     try:
+        if copy is not None:
+            for rel in rels:
+                target = pathlib.Path(copy.name, rel)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(staged.get(rel, b""))
         env = dict(os.environ, FG_PARSE_LIST=listing)
         res = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command", PARSE_COMMAND],
-                             capture_output=True, text=True, check=False, cwd=root, env=env)
+                             capture_output=True, text=True, check=False, cwd=copy.name if copy else root, env=env)
     finally:
         pathlib.Path(listing).unlink(missing_ok=True)
+        if copy is not None:
+            copy.cleanup()
     findings = [line.strip() for line in res.stdout.splitlines() if "FG-PARSE" in line]
     if res.returncode != 0 and not findings:
         findings.append(f"FG-PARSE the parser did not run (exit {res.returncode}): {res.stderr.strip()[:200]}")
@@ -407,6 +417,7 @@ def scan(root: pathlib.Path, staged: bool = False, only: str | None = None) -> t
     findings: list[str] = []
     notes: list[str] = []
     to_parse: list[str] = []
+    staged_bytes: dict[str, bytes] = {}
     for rel in git_files(root, staged):
         want = kinds(rel, cfg) & groups
         if not want:
@@ -419,8 +430,9 @@ def scan(root: pathlib.Path, staged: bool = False, only: str | None = None) -> t
         notes += allowed
         if "parse" in want:
             to_parse.append(rel)
+            staged_bytes[rel] = data
     if "parse" in groups:
-        found, skip = run_parse(root, to_parse)
+        found, skip = run_parse(root, to_parse, staged_bytes if staged else None)
         findings += found
         notes += [skip] if skip else []
     if "lessons" in groups and staged:

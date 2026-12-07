@@ -66,6 +66,37 @@ def child_keys(lines: list[str], i: int) -> list[str]:
     return keys
 
 
+def flow_keys(value: str) -> list[str]:
+    """Return the top-level keys of an inline YAML flow mapping such as '{ a: 1, b: "x, y" }' (else an empty list).
+
+    Args:
+        value: the text after "with:" or "secrets:".
+
+    Returns:
+        The key names in order.
+    """
+    value = value.split(" #")[0].strip()
+    if not (value.startswith("{") and value.endswith("}")):
+        return []
+    keys, depth, quote, part = [], 0, "", ""
+    for ch in value[1:-1] + ",":
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            if ":" in part:
+                keys.append(part.split(":", 1)[0].strip().strip("\"'"))
+            part = ""
+            continue
+        part += ch
+    return keys
+
+
 def defined(text: str) -> tuple[set[str], set[str]]:
     """Return (inputs, secrets) that a reusable workflow defines under on.workflow_call.
 
@@ -111,8 +142,10 @@ def callers(text: str, kit_repo: str) -> list[tuple[int, str, str, list[str], li
                 if lines[j].strip() and indent(lines[j]) < ind:
                     break
                 k = RE_KEY.match(lines[j])
-                if k and len(k.group("ind")) == ind and k.group("key") in keys and lines[j].strip().endswith(":"):
-                    keys[k.group("key")] = child_keys(lines, j)
+                if k and len(k.group("ind")) == ind and k.group("key") in keys:
+                    rest = lines[j].split(":", 1)[1]
+                    # Block mapping ("with:" then indented keys) or inline flow mapping ("with: { a: 1 }"; Neon review).
+                    keys[k.group("key")] = child_keys(lines, j) if not rest.strip() else flow_keys(rest)
         found.append((i + 1, m.group("file"), m.group("ref"), keys["with"], keys["secrets"]))
     return found
 
@@ -206,13 +239,18 @@ def self_test() -> int:
         return (f"jobs:\n  x:\n    uses: o/kit/.github/workflows/{wf}@{ref}\n    with:\n"
                 + "".join(f"      {k}: 1\n" for k in keys) + "    secrets:\n      S: ${{ secrets.S }}\n")
 
-    def run(tag: str, ref: str, keys: str, wf: str = "r.yml") -> tuple[list[str], list[str]]:
+    def flow_caller(ref: str, keys: str, wf: str) -> str:
+        """Return a caller template that passes the with keys as an inline flow mapping."""
+        return (f"jobs:\n  x:\n    uses: o/kit/.github/workflows/{wf}@{ref}\n"
+                + "    with: { " + ", ".join(f'{k}: "${{{{ 1 }}}}, 2"' for k in keys) + " }\n")
+
+    def run(tag: str, ref: str, keys: str, wf: str = "r.yml", make=caller) -> tuple[list[str], list[str]]:
         """Build a kit whose v1 tag lacks input b, then check a template that pins ref with the keys."""
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             _repo(root, {".github/workflows/r.yml": old_wf}, tag="v1")
             _repo(root, {".github/workflows/r.yml": new_wf, ".github/workflows/r2.yml": new_wf,
-                         f"{TEMPLATES}/c.yml": caller(ref, keys, wf),
+                         f"{TEMPLATES}/c.yml": make(ref, keys, wf),
                          "kit.config.json": json.dumps({"kit_repo": "o/kit", "kit_tag": tag})})
             return check(root)
 
@@ -223,6 +261,9 @@ def self_test() -> int:
         ("an input the pinned tag lacks fails (review repro)", run("v1", "v1", "ab"), "PIN-INPUT input 'b'", ""),
         ("the pinned tag with its own inputs passes", run("v1", "v1", "a"), "", ""),
         ("a workflow the pinned tag lacks fails", run("v1", "v1", "a", "r2.yml"), "does not exist at @v1", ""),
+        ("an inline 'with: { }' input the tag lacks fails", run("v1", "v1", "az", make=flow_caller),
+         "PIN-INPUT input 'z'", ""),
+        ("an inline 'with: { }' of defined inputs passes", run("v1", "v1", "a", make=flow_caller), "", ""),
     ]
     failed = 0
     for label, (findings, notes), want, note in cases:

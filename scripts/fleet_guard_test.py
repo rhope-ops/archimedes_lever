@@ -151,6 +151,35 @@ def _test_parse() -> bool:
         return len(findings) == 1 and findings[0].startswith("bad.ps1:")
 
 
+def _test_staged_parse() -> bool:
+    """--staged FG-PARSE parses the staged bytes, not the work tree (Neon review, 2026-12-07: "git add -p" bypass).
+
+    Returns:
+        True when the parser gets the staged (bad) bytes while the work tree holds a good copy.
+    """
+    import fleet_guard  # the module itself, to watch what run_parse gets
+
+    seen: dict[str, bytes] = {}
+    real = fleet_guard.run_parse
+
+    def watch(root: pathlib.Path, rels: list[str], staged: dict[str, bytes] | None = None) -> tuple[list[str], str]:
+        """Record the staged bytes that scan passes to run_parse; parse nothing."""
+        seen.update(staged or {})
+        return [], ""
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        bad = header_block("MIT").encode() + b"function Get-X {\n"
+        _write_repo(root, {"s.ps1": bad})
+        (root / "s.ps1").write_bytes(header_block("MIT").encode() + b"function Get-X { }\n")
+        fleet_guard.run_parse = watch
+        try:
+            scan(root, staged=True, only="parse")
+        finally:
+            fleet_guard.run_parse = real
+    return seen.get("s.ps1") == bad
+
+
 def self_test() -> int:
     """Run the self-test cases, each in staged and tracked mode.
 
@@ -168,7 +197,8 @@ def self_test() -> int:
                       ("glob * stays in one folder", not glob_regex("app/*.js").match("app/x/a.js")),
                       ("--staged lessons: only changed bullets", _test_staged_lessons()),
                       ("--add-headers", _test_add_headers()),
-                      ("FG-PARSE", _test_parse())):
+                      ("FG-PARSE", _test_parse()),
+                      ("--staged FG-PARSE reads the staged copy", _test_staged_parse())):
         failed += not ok
         print(("ok   " if ok else "FAIL ") + label)
     print("FLEET GUARD TEST PASS" if not failed else "FLEET GUARD TEST FAIL")
