@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""UNCLASSIFIED. For use on DoD systems by authorized users.
-Use of this script implies it is within the scope of your official duties.
-License: MIT (see LICENSE; a fleet repo gets the kit license as docs/archimedes_lever-LICENSE.txt)
-
-Fleet guard: the one shared check that every fleet repo runs in pre-commit (scripts/git-hooks/pre-commit) and in CI
+"""Fleet guard: the one shared check that every fleet repo runs in pre-commit (scripts/git-hooks/pre-commit) and in CI
 (scripts/check.sh "fleet guard"). It turns the fleet's written PowerShell rules into code (the Administrator, 2026-12-07).
 
 The rules (each finding starts with its code):
@@ -32,10 +28,9 @@ Config (optional): .fleet-guard.json at the repo root, keys (each a list of glob
     "ascii_globs"    more files that must be pure ASCII, such as app HTML/JS embedded in a paste (default ASCII_GLOBS)
     "exclude_globs"  files the guard never reads (default EXCLUDE_GLOBS; a repo's list is added to the default)
     "license"        the License line text that --add-headers writes (default LICENSE_TEXT)
-    "marking"        the marking line this repo requires (default MARKING)
-The fleet-wide marking is MARKING, read from scripts/code_standard.py DOD_HEADER_NOTICES: change it there only. Only the public kit repo
-sets its own "marking" (the same line without "Not for public release"; the Administrator, 2026-12-07); private fleet
-repos and pastes keep MARKING.
+    "header_exclude_globs"  files FG-HEADER skips (default none). Only the public kit sets it (["**"]): kit files carry
+                     no header block (the Administrator, 2026-12-07). Private repos and pastes need the full header.
+The fleet-wide marking is MARKING, read from scripts/code_standard.py DOD_HEADER_NOTICES: change it there only.
 
 Usage:
     python3 scripts/fleet_guard.py                 scan the tracked files
@@ -115,25 +110,24 @@ def load_config(root: pathlib.Path) -> dict:
         root: repository root.
 
     Returns:
-        Dict with paste_globs, ascii_globs, exclude_globs (default plus repo), license and marking.
+        Dict with paste_globs, ascii_globs, exclude_globs (default plus repo), header_exclude_globs and license.
 
     Raises:
         ValueError: when the file is not a JSON object or a key is unknown (a typo must not relax the guard).
     """
     cfg = {"paste_globs": list(PASTE_GLOBS), "ascii_globs": list(ASCII_GLOBS), "exclude_globs": list(EXCLUDE_GLOBS),
-           "license": LICENSE_TEXT, "marking": MARKING}
+           "header_exclude_globs": [], "license": LICENSE_TEXT}
     path = root / CONFIG
     if not path.is_file():
         return cfg
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or set(data) - set(cfg):
         raise ValueError(f"{CONFIG}: a JSON object with only the keys {sorted(cfg)}")
-    for key in ("paste_globs", "ascii_globs"):
+    for key in ("paste_globs", "ascii_globs", "header_exclude_globs"):
         if key in data:
             cfg[key] = [str(g) for g in data[key]]
     cfg["exclude_globs"] += [str(g) for g in data.get("exclude_globs", [])]
     cfg["license"] = str(data.get("license", LICENSE_TEXT))
-    cfg["marking"] = str(data.get("marking", MARKING)).strip() or MARKING
     return cfg
 
 
@@ -153,7 +147,7 @@ def kinds(rel: str, cfg: dict) -> set[str]:
     out: set[str] = set()
     paste = suffix == ".txt" and matches(rel, cfg["paste_globs"])
     if suffix in PS_SUFFIXES or paste:
-        out |= {"header", "ascii", "parse"}
+        out |= {"ascii", "parse"} if matches(rel, cfg["header_exclude_globs"]) else {"header", "ascii", "parse"}
     if suffix in ASCII_PS_SUFFIXES:
         out |= {"ascii", "parse"}
     if matches(rel, cfg["ascii_globs"]):
@@ -163,20 +157,19 @@ def kinds(rel: str, cfg: dict) -> set[str]:
     return out
 
 
-def check_header(rel: str, text: str, marking: str = MARKING) -> list[str]:
+def check_header(rel: str, text: str) -> list[str]:
     """Return FG-HEADER findings: the marking, duties and License lines must all be in the first lines.
 
     Args:
         rel: repo-relative path.
         text: the file's text.
-        marking: the marking line this repo requires (config "marking").
 
     Returns:
         One finding that names each missing line, or an empty list.
     """
     top = text.splitlines()[:HEADER_SCAN_LINES]
     missing = []
-    if not any(marking in line for line in top):
+    if not any(MARKING in line for line in top):
         missing.append("the marking line")
     if not any(DUTIES in line for line in top):
         missing.append("the official-duties line")
@@ -287,14 +280,13 @@ def read_bytes(root: pathlib.Path, rel: str, staged: bool) -> bytes | None:
     return path.read_bytes() if path.is_file() else None
 
 
-def scan_file(rel: str, data: bytes, want: set[str], marking: str = MARKING) -> tuple[list[str], list[str]]:
+def scan_file(rel: str, data: bytes, want: set[str]) -> tuple[list[str], list[str]]:
     """Run the text rules (header, ascii, nipr) in want on one file.
 
     Args:
         rel: repo-relative path.
         data: the file's bytes.
         want: the rule groups to run on it.
-        marking: the marking line this repo requires.
 
     Returns:
         (findings, ALLOW lines).
@@ -303,7 +295,7 @@ def scan_file(rel: str, data: bytes, want: set[str], marking: str = MARKING) -> 
     allowed: list[str] = []
     text = data.decode("utf-8", errors="replace")
     if "header" in want:
-        findings += check_header(rel, text, marking)
+        findings += check_header(rel, text)
     if "ascii" in want:
         found, notes = check_ascii(rel, data)
         findings += found
@@ -338,7 +330,7 @@ def scan(root: pathlib.Path, staged: bool = False, only: str | None = None) -> t
         data = read_bytes(root, rel, staged)
         if data is None:
             continue
-        found, allowed = scan_file(rel, data, want, cfg["marking"])
+        found, allowed = scan_file(rel, data, want)
         findings += found
         notes += allowed
         if "parse" in want:
@@ -352,9 +344,9 @@ def scan(root: pathlib.Path, staged: bool = False, only: str | None = None) -> t
     return findings, notes
 
 
-def header_block(license_text: str, marking: str = MARKING) -> str:
+def header_block(license_text: str) -> str:
     """Return the header block as PowerShell "#" comment lines (--add-headers writes only .ps1 and .psm1 files)."""
-    return f"# {marking}\n# {DUTIES}\n# License: {license_text}\n"
+    return f"# {MARKING}\n# {DUTIES}\n# License: {license_text}\n"
 
 
 def add_headers(root: pathlib.Path) -> list[str]:
@@ -374,14 +366,14 @@ def add_headers(root: pathlib.Path) -> list[str]:
             continue
         path = root / rel
         data = path.read_bytes()
-        if not check_header(rel, data.decode("utf-8", errors="replace"), cfg["marking"]):
+        if not check_header(rel, data.decode("utf-8", errors="replace")):
             continue
         bom = data.startswith(b"\xef\xbb\xbf")
         body = data[3:] if bom else data
         # Keep a BOM when the file has other non-ASCII bytes: without it PS 5.1 would read them as Windows-1252.
         keep_bom = bom and any(b >= 0x80 for b in body)
         newline = b"\r\n" if b"\r\n" in body[:2000] else b"\n"
-        block = header_block(cfg["license"], cfg["marking"]).encode("ascii").replace(b"\n", newline)
+        block = header_block(cfg["license"]).encode("ascii").replace(b"\n", newline)
         first, sep, rest = body.partition(newline)
         new = first + sep + block + rest if first.startswith(b"#!") else block + body
         path.write_bytes((b"\xef\xbb\xbf" if keep_bom else b"") + new)
@@ -425,9 +417,9 @@ def _test_cases() -> list[tuple[str, dict[str, bytes], str]]:
         ("excluded ref/ file is not read", {"ref/old.ps1": b"no header\n"}, ""),
         ("lesson bullets with Check pass", {LESSONS: lesson_ok}, ""),
         ("lesson bullet without Check fails", {LESSONS: lesson_bad}, "FG-LESSON"),
-        ("config marking replaces MARKING", {"a.ps1": header_block("MIT", "PUBLIC KIT").encode(),
-                                             CONFIG: b'{"marking": "PUBLIC KIT"}'}, ""),
-        ("the default MARKING is required without config", {"a.ps1": header_block("MIT", "PUBLIC KIT").encode()}, "FG-HEADER"),
+        ("header_exclude_globs skips FG-HEADER only", {"a.ps1": b"Write-Host 'hi'\n",
+                                                       CONFIG: b'{"header_exclude_globs": ["**"]}'}, ""),
+        ("header_exclude_globs keeps FG-ASCII", {"a.ps1": smart, CONFIG: b'{"header_exclude_globs": ["**"]}'}, "FG-ASCII"),
         ("config exclude_globs drops a file", {"x/b.ps1": b"none\n", CONFIG: b'{"exclude_globs": ["x/**"]}'}, ""),
         ("unknown config key fails closed", {"a.ps1": ok, CONFIG: b'{"exclude": ["x/**"]}'}, "CONFIG"),
     ]

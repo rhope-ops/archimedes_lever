@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# UNCLASSIFIED. For use on DoD systems by authorized users.
-# Use of this script implies it is within the scope of your official duties.
-# License: MIT (see LICENSE; a fleet repo gets the kit license as docs/archimedes_lever-LICENSE.txt)
-#
 # Git pre-commit hook: runs the fleet guard (scripts/fleet_guard.py --staged) on the files staged for commit: the
 # header block, pure ASCII, the NIPR banned patterns, the PS 5.1 parse (where powershell.exe exists) and the lessons.
 # Installed with the other hooks: scripts/session_checkin.sh sets core.hooksPath to this folder.
