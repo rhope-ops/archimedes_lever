@@ -189,13 +189,63 @@ def check_header(rel: str, text: str) -> list[str]:
 
 
 def comment_start_in_code(prefix: str) -> bool:
-    """True when prefix (the text before a comment marker) leaves no string open: an even count of each quote kind.
+    """True when prefix (the text before a comment marker) leaves no string open, read the way PS 5.1 reads it.
 
-    A backtick escape and a doubled quote ('' or "") count as no quote. Here-strings are not followed: their lines
-    are rare in a line that also needs an allow.
+    Outside a string a backtick escapes the next character. Inside '...' only a doubled quote ('') stays inside.
+    Inside "..." a backtick escapes and a doubled quote ("") stays inside. A quote of the other kind inside a
+    string is plain text. Curly quotes count as their straight kind.
+
+    Args:
+        prefix: the line text before the comment marker.
+
+    Returns:
+        True when no string is open at the end of prefix.
     """
-    text = re.sub(r"`.", "", prefix)
-    return all(sum(text.count(q) for q in kind) % 2 == 0 for kind in (SINGLE_QUOTES, DOUBLE_QUOTES))
+    state, i, n = "", 0, len(prefix)
+    while i < n:
+        ch = prefix[i]
+        nxt = prefix[i + 1] if i + 1 < n else ""
+        if ch == "`" and state != "s":
+            i += 2
+            continue
+        kind = "s" if ch in SINGLE_QUOTES else "d" if ch in DOUBLE_QUOTES else ""
+        if kind and not state:
+            state = kind
+        elif kind and kind == state:
+            same = SINGLE_QUOTES if state == "s" else DOUBLE_QUOTES
+            if nxt and nxt in same:
+                i += 2
+                continue
+            state = ""
+        i += 1
+    return not state
+
+
+def here_string_lines(lines: list[str]) -> set[int]:
+    """Return the 0-based indexes of the lines inside a PS here-string, its closing line included.
+
+    An opener is @' or @" at the end of a line, outside a string; the closer is the same quote kind then @ at the
+    start of a line. A guard-allow marker on these lines is string text, not a comment.
+
+    Args:
+        lines: the file's lines, without line ends.
+
+    Returns:
+        The set of line indexes inside a here-string.
+    """
+    inside: set[int] = set()
+    closer = ""
+    for idx, line in enumerate(lines):
+        if closer:
+            inside.add(idx)
+            if line[:1] and line[:1] in closer and line[1:2] == "@":
+                closer = ""
+            continue
+        body = line.rstrip()
+        if len(body) >= 2 and body[-2] == "@" and body[-1] in SINGLE_QUOTES + DOUBLE_QUOTES \
+                and comment_start_in_code(body[:-2]):
+            closer = SINGLE_QUOTES if body[-1] in SINGLE_QUOTES else DOUBLE_QUOTES
+    return inside
 
 
 def check_ascii(rel: str, data: bytes) -> tuple[list[str], list[str]]:
@@ -210,13 +260,16 @@ def check_ascii(rel: str, data: bytes) -> tuple[list[str], list[str]]:
     """
     findings: list[str] = []
     allowed: list[str] = []
-    for idx, raw in enumerate(data.split(b"\n")):
+    raws = data.split(b"\n")
+    lines = [raw.decode("utf-8", errors="replace") for raw in raws]
+    in_here = here_string_lines(lines) if b"@" in data else set()
+    for idx, raw in enumerate(raws):
         col = next((i for i, b in enumerate(raw) if b >= 0x80), -1)
         if col < 0:
             continue
-        line = raw.decode("utf-8", errors="replace")
+        line = lines[idx]
         marker = RE_ASCII_ALLOW.search(line)
-        if marker and comment_start_in_code(line[:marker.start()]):
+        if marker and idx not in in_here and comment_start_in_code(line[:marker.start()]):
             allowed.append(f"ALLOW {rel}:{idx + 1}: FG-ASCII ({marker.group('reason').strip()})")
             continue
         what = "a UTF-8 BOM" if idx == 0 and raw.startswith(b"\xef\xbb\xbf") else f"byte 0x{raw[col]:02X}"
