@@ -145,6 +145,7 @@ App front pages (`README.md` on GitHub) and DoD Microsoft Teams channel cards (`
 ### GitHub `README.md` (External Repository Front Page)
 - Keep `README.md` concise, product-focused, and matter-of-fact, preserving the standard `[**Open the script**](paste/<AppName>.txt)` + `go.md` link block required when `.check` enables `readme-scripts`.
 - Never use `"the Administrator"`, `kit-v*`, `Kit kit-v*`, internal release chatter (`pre-pilot`, `Phase 0`, `PRIVACY_GATE`, `fake data`, `synthetic test data`, `not tested yet`), decorative `🔺` emojis, or promotional fluff (`"Keep your eyes on..."`, `"let you focus more on the mission..."`). Write in plain operational office English + ASD-STE100 numbered steps.
+- **Owner-locked line.** When the owner decides that one `README.md` line stays as written, put the HTML comment `<!-- locked: owner YYYY-MM-DD -->` alone on the line above it (the date of the decision). UI-16 then skips that one line only. The marker does not apply to the next lines, to `docs/TEAMS_CARD.md` or to app HTML, and a marker without a date does nothing. Add it only on the owner's decision.
 
 ### `docs/TEAMS_CARD.md` & User-Facing UI (`UI-16`)
 - Channel readers work in Microsoft Teams on a gov computer and **cannot** open private GitHub repositories, `go.md`, `docs/SPEC.md`, `docs/PRIVACY_GATE.md`, `anax.lock.json`, or `paste_bundles.json`. Never link or mention them in `docs/TEAMS_CARD.md`.

@@ -582,6 +582,20 @@ def _check_round_links(root: pathlib.Path, data: object) -> list[str]:
     return findings
 
 
+# An owner-locked README.md line (the Administrator, 2026-12-07): the HTML comment "<!-- locked: owner YYYY-MM-DD -->"
+# alone on a line exempts only the next line from UI-16. A marker without a date, or not alone on its line, does nothing.
+RE_LOCKED = re.compile(r"^\s*<!--\s*locked:\s*owner\s+\d{4}-\d{2}-\d{2}\s*-->\s*$")
+
+
+def _without_locked_lines(text: str) -> str:
+    """Return text with each owner-locked line (the line after a RE_LOCKED marker) blanked; the marker stays."""
+    lines = text.split("\n")
+    for i in range(len(lines) - 1):
+        if RE_LOCKED.match(lines[i]):
+            lines[i + 1] = ""
+    return "\n".join(lines)
+
+
 def _scan_external_docs(root: pathlib.Path, has_manifest: bool) -> list[str]:
     """Enforce clean DoD Teams cards (TEAMS_CARD.md) and clean GitHub README.md rules (UI-16).
 
@@ -601,7 +615,7 @@ def _scan_external_docs(root: pathlib.Path, has_manifest: bool) -> list[str]:
                 findings.append(f"docs/TEAMS_CARD.md:1: UI-16 Teams card must be written for Teams users; found {desc}")
     readme_path = root / "README.md"
     if (has_manifest or card_path.is_file()) and readme_path.is_file():
-        readme_text = readme_path.read_text(encoding="utf-8", errors="replace")
+        readme_text = _without_locked_lines(readme_path.read_text(encoding="utf-8", errors="replace"))
         for pat, desc in README_CLUTTER_FORBIDDEN:
             if pat.search(readme_text):
                 findings.append(f"README.md:1: UI-16 remove {desc} from app README.md")
@@ -820,6 +834,31 @@ def _ui16_checks() -> list[tuple[str, bool]]:
     ]
 
 
+def _ui16_locked_checks() -> list[tuple[str, bool]]:
+    """Verify the owner-locked README.md line: the marker exempts only the next line, and only with a date.
+
+    Returns:
+        List of (label, passed) boolean test pairs.
+    """
+    bad = "Ask the Administrator first."
+    marker = "<!-- locked: owner 2026-12-07 -->"
+    cases = {"locked": f"# Demo\n\n{marker}\n{bad}\n", "next only": f"# Demo\n\n{marker}\nPlain line.\n{bad}\n",
+             "no date": f"# Demo\n\n<!-- locked: owner -->\n{bad}\n"}
+    found: dict[str, list[str]] = {}
+    for name, readme in cases.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            r = pathlib.Path(tmp)
+            (r / "docs").mkdir()
+            (r / "docs/TEAMS_CARD.md").write_text("# Demo\n", encoding="utf-8")
+            (r / "README.md").write_text(readme, encoding="utf-8")
+            found[name] = [f for f in scan_repo(r)[0] if f.startswith("README.md") and "UI-16" in f]
+    return [
+        ("UI-16 skips the one owner-locked README.md line", found["locked"] == []),
+        ("UI-16 lock covers only the next line", bool(found["next only"])),
+        ("UI-16 lock needs the owner date", bool(found["no date"])),
+    ]
+
+
 def _ui16_admin_jargon_checks(clean: str) -> list[tuple[str, bool]]:
     """Verify UI-16 rejects internal role titles and kit/test jargon in UI and docs.
 
@@ -907,7 +946,7 @@ def _ui15_checks(clean: str) -> list[tuple[str, bool]]:
         ("UI-15 catches ./paste lowercase stem, lowercase prod_word, and auto-open app/ in title",
          any("Proper Case" in f for f in meta_findings) and any("lowercase 'ion'" in f for f in meta_findings)
          and any("jargon" in f for f in meta_findings)),
-    ] + _ui16_checks() + _ui16_admin_jargon_checks(clean)
+    ] + _ui16_checks() + _ui16_admin_jargon_checks(clean) + _ui16_locked_checks()
 
 
 def _manifest_and_repo_checks(clean: str) -> list[tuple[str, bool]]:
