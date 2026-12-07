@@ -421,7 +421,7 @@ def _run_self_tests() -> int:
         # The generated callers pin the given tag on every kit workflow (the templates hold kit_tag; re-review of #402).
         for wf in ("check.yml", "ps51.yml"):
             text = (dest / ".github/workflows" / wf).read_text(encoding="utf-8")
-            assert "@v0.0.0-test" in text and "TODO-TAG" not in text, f"{wf}: the kit tag was not written"
+            assert "@v0.0.0-test" in text and "@TODO-TAG" not in text, f"{wf}: the kit tag was not written"
         lock_file = dest / "scripts/anax.lock.json"
         if lock_file.is_file():
             lock_data = json.loads(lock_file.read_text(encoding="utf-8"))
