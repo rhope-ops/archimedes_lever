@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.
-Use of this script implies it is within the scope of your official duties.
-License: MIT (see LICENSE; a fleet repo gets the kit license as docs/archimedes_lever-LICENSE.txt)
-
-Pull-request guard (the Administrator, 2026-12-07): two light checks that reusable-pr-guard.yml runs on each pull request.
+"""Pull-request guard (the Administrator, 2026-12-07): two light checks that reusable-pr-guard.yml runs on each pull request.
     PR-SIZE      the non-generated diff (lines added + lines removed, base...head) is at most --max (default MAX_LINES)
                  unless the pull request has the label LARGE_LABEL. Generated paths (DEFAULT_EXCLUDES plus --exclude)
                  do not count; a binary file counts 0. Why: a small diff gets a real review; a large one gets a skim.

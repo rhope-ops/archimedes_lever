@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.
-Use of this script implies it is within the scope of your official duties.
-License: MIT (see LICENSE; a fleet repo gets the kit license as docs/archimedes_lever-LICENSE.txt)
-
-Fleet guard: the one shared check that every fleet repo runs in pre-commit (scripts/git-hooks/pre-commit) and in CI
+"""Fleet guard: the one shared check that every fleet repo runs in pre-commit (scripts/git-hooks/pre-commit) and in CI
 (scripts/check.sh "fleet guard"). It turns the fleet's written PowerShell rules into code (the Administrator, 2026-12-07).
 
 The rules (each finding starts with its code):
@@ -32,7 +28,9 @@ Config (optional): .fleet-guard.json at the repo root, keys (each a list of glob
     "ascii_globs"    more files that must be pure ASCII, such as app HTML/JS embedded in a paste (default ASCII_GLOBS)
     "exclude_globs"  files the guard never reads (default EXCLUDE_GLOBS; a repo's list is added to the default)
     "license"        the License line text that --add-headers writes (default LICENSE_TEXT)
-The marking text is MARKING below, the one fleet-wide value (the Administrator, 2026-12-07): change it here only.
+    "header_exclude_globs"  files FG-HEADER skips (default none). Only the public kit sets it (["**"]): kit files carry
+                     no header block (the Administrator, 2026-12-07). Private repos and pastes need the full header.
+The fleet-wide marking is MARKING, read from scripts/code_standard.py DOD_HEADER_NOTICES: change it there only.
 
 Usage:
     python3 scripts/fleet_guard.py                 scan the tracked files
@@ -63,12 +61,13 @@ import tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import nipr_guard  # noqa: E402 - scripts/nipr_guard.py: the one home of the NIPR banned patterns
 from check_instructions import glob_regex  # noqa: E402 - the kit's one path-glob helper ("**" spans folders)
+from code_standard import DOD_HEADER_NOTICES  # noqa: E402 - the one home of the DoD header lines (rule C1 T3)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-# The fleet-wide marking line (the Administrator, 2026-12-07). The one place to change it.
-MARKING = "UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users."
-DUTIES = "Use of this script implies it is within the scope of your official duties."
-LICENSE_TEXT = "See the LICENSE file at the root of this repository."
+# The fleet-wide marking, duties and License lines live in scripts/code_standard.py DOD_HEADER_NOTICES (its T3 DoD
+# header check reads the same tuple): change the marking there only (the Administrator, 2026-12-07).
+MARKING, DUTIES = DOD_HEADER_NOTICES[0], DOD_HEADER_NOTICES[1]
+LICENSE_TEXT = DOD_HEADER_NOTICES[2].split("License:", 1)[1].strip()  # what --add-headers writes after "License:"
 RE_LICENSE = re.compile(r"License:\s*\S")
 HEADER_SCAN_LINES = 40  # the header block sits at the top; 40 lines leaves room for a shebang and #Requires lines
 CONFIG = ".fleet-guard.json"
@@ -111,20 +110,20 @@ def load_config(root: pathlib.Path) -> dict:
         root: repository root.
 
     Returns:
-        Dict with paste_globs, ascii_globs, exclude_globs (default plus repo) and license.
+        Dict with paste_globs, ascii_globs, exclude_globs (default plus repo), header_exclude_globs and license.
 
     Raises:
         ValueError: when the file is not a JSON object or a key is unknown (a typo must not relax the guard).
     """
     cfg = {"paste_globs": list(PASTE_GLOBS), "ascii_globs": list(ASCII_GLOBS), "exclude_globs": list(EXCLUDE_GLOBS),
-           "license": LICENSE_TEXT}
+           "header_exclude_globs": [], "license": LICENSE_TEXT}
     path = root / CONFIG
     if not path.is_file():
         return cfg
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or set(data) - set(cfg):
         raise ValueError(f"{CONFIG}: a JSON object with only the keys {sorted(cfg)}")
-    for key in ("paste_globs", "ascii_globs"):
+    for key in ("paste_globs", "ascii_globs", "header_exclude_globs"):
         if key in data:
             cfg[key] = [str(g) for g in data[key]]
     cfg["exclude_globs"] += [str(g) for g in data.get("exclude_globs", [])]
@@ -148,7 +147,7 @@ def kinds(rel: str, cfg: dict) -> set[str]:
     out: set[str] = set()
     paste = suffix == ".txt" and matches(rel, cfg["paste_globs"])
     if suffix in PS_SUFFIXES or paste:
-        out |= {"header", "ascii", "parse"}
+        out |= {"ascii", "parse"} if matches(rel, cfg["header_exclude_globs"]) else {"header", "ascii", "parse"}
     if suffix in ASCII_PS_SUFFIXES:
         out |= {"ascii", "parse"}
     if matches(rel, cfg["ascii_globs"]):
@@ -418,6 +417,9 @@ def _test_cases() -> list[tuple[str, dict[str, bytes], str]]:
         ("excluded ref/ file is not read", {"ref/old.ps1": b"no header\n"}, ""),
         ("lesson bullets with Check pass", {LESSONS: lesson_ok}, ""),
         ("lesson bullet without Check fails", {LESSONS: lesson_bad}, "FG-LESSON"),
+        ("header_exclude_globs skips FG-HEADER only", {"a.ps1": b"Write-Host 'hi'\n",
+                                                       CONFIG: b'{"header_exclude_globs": ["**"]}'}, ""),
+        ("header_exclude_globs keeps FG-ASCII", {"a.ps1": smart, CONFIG: b'{"header_exclude_globs": ["**"]}'}, "FG-ASCII"),
         ("config exclude_globs drops a file", {"x/b.ps1": b"none\n", CONFIG: b'{"exclude_globs": ["x/**"]}'}, ""),
         ("unknown config key fails closed", {"a.ps1": ok, CONFIG: b'{"exclude": ["x/**"]}'}, "CONFIG"),
     ]
