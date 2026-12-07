@@ -24,6 +24,7 @@ Credentials: none of its own; git and gh use the credentials already configured.
 """
 import argparse
 import json
+import pathlib
 import re
 import subprocess
 import sys
@@ -122,6 +123,24 @@ def merge_refusal(pr, number):
     return ""
 
 
+def receipt_refusal(receipt_text, head_tree):
+    """The reason the check receipt does not cover this tree, or "" when it does (or cannot be compared).
+
+    Args:
+        receipt_text: the text of .git/check-receipt ("<tree sha> <lane> PASS"), or "" when there is none.
+        head_tree: the tree SHA of the pull request head, or "" when it is not known here.
+    Returns:
+        The reason (text), or "".
+    """
+    fields = receipt_text.split()
+    if len(fields) != 3 or fields[2] != "PASS":
+        return ""  # no receipt: the caller prints a WARN line (CI still checks the pull request)
+    if head_tree and fields[0] != head_tree:
+        return (f"the check receipt is for tree {fields[0][:7]}, the pull request head tree is {head_tree[:7]}: "
+                "run scripts/check.sh on this head first")
+    return ""
+
+
 def merge(runner, out, number):
     """Steps 5-6: check the pull request text, list the other open pull requests, merge with a merge commit, verify.
 
@@ -138,11 +157,23 @@ def merge(runner, out, number):
     if reason:
         out(f"REFUSED: {reason}")
         return 1
+    head = pr["head"]["sha"]
+    head_tree = runner(["git", "rev-parse", f"{head}^{{tree}}"], check=False)
+    path = runner(["git", "rev-parse", "--git-path", "check-receipt"], check=False)
+    try:
+        receipt = pathlib.Path(path).read_text(encoding="utf-8") if path else ""
+    except OSError:
+        receipt = ""
+    reason = receipt_refusal(receipt, head_tree)
+    if reason:
+        out(f"REFUSED: {reason}")
+        return 1
+    if not receipt.strip():
+        out("WARN: no check receipt (.git/check-receipt) here: run scripts/check.sh before a merge")
     others = json.loads(runner(["gh", "api", f"repos/{slug}/pulls?state=open&per_page=100"]))
     for other in others:
         if other.get("number") != number:
             out(f"open: #{other.get('number')} {(other.get('head') or {}).get('ref', '')}")
-    head = pr["head"]["sha"]
     result = json.loads(runner(["gh", "api", "-X", "PUT", f"repos/{slug}/pulls/{number}/merge",
                                 "-f", "merge_method=merge", "-f", f"sha={head}"]))
     if not result.get("merged"):
