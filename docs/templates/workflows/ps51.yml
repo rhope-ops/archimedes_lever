@@ -5,6 +5,16 @@ concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-prog
 jobs:
   run-ps51:
     uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v1.2.0
+    with:
+      # Bot pull requests (dependabot[bot], github-actions[bot]) never run on the self-hosted runner: they get a
+      # GitHub-hosted one. Everyone else uses the self-hosted Windows PowerShell 5.1 runner. A public repo may pass
+      # '"windows-latest"' for all.
+      runs_on: >-
+        ${{ (contains(fromJSON('["dependabot[bot]","github-actions[bot]"]'), github.actor)
+             || contains(fromJSON('["dependabot[bot]","github-actions[bot]"]'), github.event.pull_request.user.login))
+            && '"windows-latest"' || '["self-hosted","ps51"]' }}
+      # Test scripts to run again in ConstrainedLanguage mode (comma-separated; empty: no CLM pass).
+      clm_tests: ""
   ps51:
     needs: run-ps51
     if: ${{ always() && needs.run-ps51.result != 'skipped' }}

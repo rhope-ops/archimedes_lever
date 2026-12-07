@@ -1,0 +1,86 @@
+name: reusable-pr-guard
+# Reusable pull-request guard (the Administrator, 2026-12-07): scripts/pr_guard.py
+#   pr-size    fails a pull request whose non-generated diff is over max_lines changed lines, unless it has the label
+#              large-change (generated paths: pr_guard.py DEFAULT_EXCLUDES plus the input exclude_globs)
+#   pr-accept  fails a pull request whose text has no filled "## Acceptance criteria" section
+#              (.github/pull_request_template.md)
+# The script is trusted code: the kit commit that the base branch's .check.lock names (the content-check pattern of
+# reusable-check.yml), or in the kit itself (no .check.lock) the base branch's own copy. A base without the script
+# prints a notice and passes, so a repo turns the guard on by a kit sync. No secrets, no network beyond the kit fetch.
+# The caller (docs/templates/workflows/pr-guard.yml) runs on pull_request types opened, edited, synchronize, reopened,
+# labeled and unlabeled, so an edit of the text or a new label reruns it.
+on:
+  workflow_call:
+    inputs:
+      max_lines:
+        description: "Most changed lines (added + removed, generated paths excluded) without the large-change label"
+        type: number
+        default: 400
+      exclude_globs:
+        description: "Comma-separated extra globs that do not count toward the size (the defaults always apply)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  pr-guard:
+    name: pr-guard
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare trusted pr_guard.py (from the base branch)
+        id: kit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          kitdir="$RUNNER_TEMP/trusted-kit"
+          rm -rf "$kitdir" && mkdir -p "$kitdir/scripts"
+          if git cat-file -e "$BASE_SHA:.check.lock" 2>/dev/null; then
+            commit="$(git show "$BASE_SHA:.check.lock" | python3 -I -c '
+          import json, re, sys
+          d = json.load(sys.stdin)
+          c = d.get("commit", "") if isinstance(d, dict) else ""
+          assert re.fullmatch(r"[0-9a-f]{40}", c), f"invalid lock commit: {c!r}"
+          print(c)')"
+            git -C "$kitdir" init -q
+            git -C "$kitdir" fetch -q --depth 1 "https://github.com/rhope-ops/archimedes_lever.git" "$commit"
+            git -C "$kitdir" checkout -q FETCH_HEAD
+          else
+            for f in pr_guard.py check_instructions.py check_settings.py check_content_scan.py; do
+              git show "$BASE_SHA:scripts/$f" >"$kitdir/scripts/$f" 2>/dev/null || rm -f "$kitdir/scripts/$f"
+            done
+          fi
+          if [ -f "$kitdir/scripts/pr_guard.py" ]; then
+            echo "script=$kitdir/scripts/pr_guard.py" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::pr_guard.py is not on the base branch's kit yet: the PR guard passes (sync the kit to turn it on)"
+          fi
+      - name: PR size
+        if: ${{ steps.kit.outputs.script != '' }}
+        env:
+          SCRIPT: ${{ steps.kit.outputs.script }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MAX_LINES: ${{ inputs.max_lines }}
+          EXCLUDES: ${{ inputs.exclude_globs }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          set -euo pipefail
+          extra=()
+          IFS=',' read -ra globs <<<"$EXCLUDES"
+          for g in "${globs[@]}"; do g="${g// /}"; [ -n "$g" ] && extra+=(--exclude "$g"); done
+          python3 -I "$SCRIPT" --size --base "$BASE_SHA" --head "$HEAD_SHA" --max "$MAX_LINES" --labels "$LABELS" ${extra[@]+"${extra[@]}"}
+      - name: Acceptance criteria in the PR text
+        if: ${{ always() && steps.kit.outputs.script != '' }}
+        env:
+          SCRIPT: ${{ steps.kit.outputs.script }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 -I "$SCRIPT" --body-env PR_BODY
