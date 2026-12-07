@@ -15,6 +15,9 @@ Findings (FILE:LINE: message; each one fails the check):
     wait       the step names a wait but not the state to wait for ("Wait until <what the person sees>")
     filler     a filler cue: a clause that is only "Go on." or "Continue." (not in a sentence that starts with a condition)
     jargon     a raw developer/protocol token in a numbered human step (skipped in explicit developer reference docs)
+Kit text (WARN lines after the findings; they never fail the check, K8 of plan v2): in AGENTS.md, the skills, .agents/rules
+and docs/*.md: a pointer to an AGENTS.md "<section>" or a .claude/skills path that does not exist; a SKILL.md over
+1,000 words; a retired term (RADE, 90161Z, "Lanes B & C") outside a line that tells the history.
 Text in `code`, **bold** or "quotes" (the exact thing on the screen, or the exact text to type) counts as one word
 and is not read for verbs, vague words or pointers (jargon checks raw step text).
 A project's own module (optional; a module that cannot be loaded fails the check) can define:
@@ -503,6 +506,83 @@ def check_file(path, text, rules):
     return out
 
 
+# Kit text checks (plan v2 K8): WARN lines only, never a failure; a guard file with a finding is listed, not fixed here.
+SKILL_WORDS_WARN = 1000  # a SKILL.md over this many words is a WARN line (AGENTS.md has its own token cap in check.sh)
+KIT_TEXT_GLOBS = ("AGENTS.md", ".claude/skills/*/*.md", ".agents/rules/*.md", "docs/*.md", "docs/standards/*.md")
+KIT_TEXT_SKIP = ("docs/CHANGELOG.md", "docs/DECISIONS.md", "docs/LESSONS_LEARNED.md", "docs/NEXT_PROMPT.md")  # history
+RETIRED_TERMS = re.compile(r"\bRADE\b|\b90161Z\b|\bLanes B (?:&|and) C\b")
+RETIRED_HISTORY = re.compile(r"(?i)\b(?:is now|was|were|retired|renamed|formerly|left the fleet|replaced)\b")  # a line that tells the history
+SECTION_POINTER = re.compile(r'AGENTS\.md\s+"([^"]+)"')
+SKILL_PATH = re.compile(r"\.claude/skills/([A-Za-z0-9_-]+)(?:/([A-Za-z0-9_./-]*[A-Za-z0-9_]))?")
+
+
+def agents_sections(root):
+    """The `## ` heading names and the bold rule names of AGENTS.md (empty when it is unreadable)."""
+    try:
+        text = (root / "AGENTS.md").read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    names = {ln[3:].strip() for ln in text.splitlines() if ln.startswith("## ")}
+    for m in re.finditer(r"(?m)^\s*(?:\d+\.|[-*])\s+\*\*([^*]+?)\*\*", text):  # a numbered or bulleted rule: "**Git history.**"
+        names.add(re.sub(r"\s*\([^)]*\)", "", m.group(1)).strip().rstrip(".:").strip())
+    return names
+
+
+def pointer_findings(root, rel, text, sections):
+    """WARN lines for each AGENTS.md "<section>" or .claude/skills path in one kit text that does not exist.
+
+    Args:
+        root: the repo root.
+        rel: the file path of the text (for the message).
+        text: the text.
+        sections: the heading and rule names of AGENTS.md.
+    Returns:
+        A list of "FILE:LINE: message" lines.
+    """
+    out = []
+    for n, line in enumerate(text.splitlines(), 1):
+        for m in SECTION_POINTER.finditer(line):
+            if sections and m.group(1) not in sections:
+                out.append(f'{rel}:{n}: pointer: AGENTS.md has no section "{m.group(1)}"')
+        for m in SKILL_PATH.finditer(line):
+            target = root / ".claude/skills" / m.group(1) / (m.group(2) or "")
+            if m.group(2) == "PROJECT.md" or "*" in line[m.start():m.end() + 1]:
+                continue  # PROJECT.md is the project's own optional file
+            if not target.exists():
+                out.append(f"{rel}:{n}: pointer: no file {target.relative_to(root)}")
+    return out
+
+
+def tracked_kit_text(root):
+    """The tracked files the kit text checks read (git ls-files; empty outside a git repo)."""
+    res = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, text=True)
+    return [f for f in res.stdout.split("\0") if f] if res.returncode == 0 else []
+
+
+def kit_text_findings(root, names):
+    """WARN lines of the kit text checks: pointer integrity, SKILL.md size, retired terms.
+
+    Args:
+        root: the repo root.
+        names: the tracked file paths to read.
+    Returns:
+        A sorted list of "FILE:LINE: message" lines.
+    """
+    sections = agents_sections(root)
+    out = []
+    for rel in names:
+        if rel in KIT_TEXT_SKIP or not any(re.fullmatch(g.replace("*", "[^/]*"), rel) for g in KIT_TEXT_GLOBS):
+            continue
+        text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        out += pointer_findings(root, rel, text, sections)
+        if rel.endswith("/SKILL.md") and len(text.split()) > SKILL_WORDS_WARN:
+            out.append(f"{rel}:1: size: {len(text.split())} words (warn over {SKILL_WORDS_WARN})")
+        for n, line in enumerate(text.splitlines(), 1):
+            if RETIRED_TERMS.search(line) and not RETIRED_HISTORY.search(line):
+                out.append(f"{rel}:{n}: retired term: {RETIRED_TERMS.search(line).group(0)}")
+    return sorted(out)
+
+
 def run_check(root, names):
     """Check the named files, or the files the `.check` globs match. Prints the findings and a last line.
 
@@ -527,7 +607,10 @@ def run_check(root, names):
     findings = []
     for rel in files:
         findings += check_file(rel, (root / rel).read_text(encoding="utf-8", errors="replace"), rules)
-    print("\n".join(findings + [f"INSTRUCTIONS {'FAIL' if findings else 'PASS'}: {len(findings)} findings in {len(files)} files"]))
+    warns = kit_text_findings(root, tracked_kit_text(root))
+    print("\n".join(findings + [f"WARN  {w}" for w in warns]
+                    + [f"INSTRUCTIONS {'FAIL' if findings else 'PASS'}: {len(findings)} findings in {len(files)} files"
+                       + (f", {len(warns)} kit text warnings" if warns else "")]))
     return 1 if findings else 0
 
 
