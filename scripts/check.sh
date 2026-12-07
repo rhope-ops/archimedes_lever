@@ -369,6 +369,8 @@ selftest drift scripts/drift.py @kit-tree scripts/sync_baseline.py scripts/sync_
 selftest pre-push scripts/git-hooks/pre-push -- scripts/git-hooks/pre-push --test
 selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_checkin.sh --test
 [ -f kit.config.json ] && selftest kit_config scripts/kit_config.py kit.config.json -- python3 scripts/kit_config.py --test  # kit only
+# Kit only: the caller templates pin kit.config.json kit_tag and pass only inputs the pinned workflows define.
+[ -f kit.config.json ] && selftest workflow_pins scripts/workflow_pins.py -- python3 scripts/workflow_pins.py --test
 if [ "$untested" -gt 0 ]; then
   # Not through skip(): the count is this run's own (a shard's share), so the line must not take a round-robin slot.
   if [ "$docs_only" = 1 ]; then
@@ -625,6 +627,9 @@ fi
 # The fleet format (docs/reviews/2026-11-19-fleet-contract.md): both lanes, only where .check has the line `fleet: on`.
 if [ -f scripts/fleet_harvest.py ] && grep -Eq '^[[:space:]]*fleet: on[[:space:]]*$' .check 2>/dev/null; then
   run "fleet format" python3 scripts/fleet_harvest.py --check
+fi
+if [ -f kit.config.json ] && [ -f scripts/workflow_pins.py ]; then
+  run "workflow pins" python3 scripts/workflow_pins.py
 fi
 
 # The steps a person follows (AGENTS.md "Instructions people follow"): both lanes, on the files .check names.
