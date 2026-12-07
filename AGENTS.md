@@ -1,6 +1,6 @@
 # {{PROJECT_NAME}}: agent instructions
 
-Source of truth for all agents here (imported by CLAUDE.md; read first). The Administrator approves changes; tags follow `.claude/skills/deliver/SKILL.md`.
+Source of truth for all agents here (imported by CLAUDE.md; read first). The Administrator approves changes; tags follow the `deliver` skill.
 
 - Repo: {{REPO}}
 - Purpose: {{PURPOSE}}
@@ -38,16 +38,16 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 ## Defaults
 
 1. **Act.** Run `scripts/session_checkin.sh`; read handoff. Make reversible choices (1-line note); ask only on hard rules (2–3 options, REC first).
-2. **Fleet-first reuse.** Prefer platform tools, existing code, or deletion. Check `docs/standards/fleet-modules.md` first; pass `scripts/check_fleet_reuse.py`.
+2. **Fleet-first reuse.** Prefer platform tools, existing code, or deletion. Check `docs/standards/fleet-modules.md`; pass `check_fleet_reuse.py`.
 3. **Two lanes.** Lane A (docs/code/checks, 1 fresh review on code): merge when green. Lane B (hard rules, guard edit, unapproved UI, unfixed MAJOR, self-review): Administrator merges. Include `Review:`.
-4. **Text people read.** ASD-STE100 + office tone (`.claude/skills/instructions/SKILL.md`, `scripts/check_instructions.py`).
+4. **Text people read.** ASD-STE100 + office tone (`instructions` skill, `check_instructions.py`).
 5. **Versions.** Releases are MINOR/PATCH; ask before MAJOR.
 6. **Round cleanup.** Trash processed round e-mails and `rhope-ops` notices after intake; report counts (2026-12-04).
 7. **Save in repo.** Plans in `docs/plans/`, reviews in `docs/reviews/`, handoff in `docs/NEXT_PROMPT.md` (≤40 lines).
 8. **Claim first.** Check open PRs and `claude/*` / `antigravity/*` branches first; skip covered topics.
    - **One writer per repo.** Run `scripts/writer_check.sh` first. Claim with a draft PR before writing, push within 15 min, never hold work only in a VM.
 9. **Role titles.** Never use "the Administrator" in external READMEs, Teams cards, or UI (say "you", "site owner", or "maintainers").
-10. **App UI & Teams cards.** Follow `docs/standards/app-ui-standard.md` and `.claude/skills/app-ui/SKILL.md`; pass `scripts/check_app_ui.py` and `scripts/build_teams_card.py --check`.
+10. **App UI & Teams cards.** Follow `docs/standards/app-ui-standard.md` and the `app-ui` skill; pass `check_app_ui.py` and `build_teams_card.py --check`.
 
 ## Commands
 
