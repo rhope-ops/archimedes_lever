@@ -373,7 +373,7 @@ MILHOST = re.compile(
     r"|(?:[a-z0-9-]+\.)*sharepoint-mil\.us\b|(?:[a-z0-9-]+\.)*dod\.teams\.microsoft\.us\b)")          # DoD cloud tenant hosts
 # The host names the kit rules name (AGENTS.md "Data boundary"): allowed in every DoD repo without a `.check` line
 # (the Administrator, 2026-11-30). Lower case.
-KIT_ALLOWED_HOSTS = frozenset({"genai.mil", "usaf.dps.mil"})  # GenAI; the DoD SharePoint tenant (placeholders only: "Data boundary")
+KIT_ALLOWED_HOSTS = frozenset({"genai.mil", "usaf.dps.mil", "dod.teams.microsoft.us"})  # GenAI; DoD tenant; Teams prefix ("Data boundary")
 MARKING_LONG = [re.compile(r) for r in (   # the marks that are phrases: they may also stand over two lines (find_split_marking)
     r"(?i)\bcontrolled\s+unclassified\s+" r"information\b", r"(?i)\bfor\s+official\s+use\s+" r"only\b")]
 MARKING = [re.compile(r) for r in (
@@ -389,6 +389,10 @@ DODID = [re.compile(r"(?i)" + _DODID_KW + r"\D{0,20}?(\d{10})(?!\d)"),          
 # A SharePoint site path (SITEPATH): the host, "sites" or "teams", then the first path segment (the site name). The name is
 # `<...>` (a placeholder) or the run of characters up to a "/", a blank, a quote, a bracket or a mark. A bare prefix has no name.
 SITEPATH = re.compile(r"(?i)(?<![A-Za-z0-9.-])usaf\.dps\.mil/(?:sites|teams)/(<[^<>\s/]*>|[^/\s\"'`()\[\]<>?#,;|\\]+)")
+# A Teams path (TEAMSPATH, under sitepath): the Teams host, "/", then the rest of the link. Only the bare prefix and
+# placeholders are allowed (the Administrator, 2026-12-07): a real thread ID (19:...), group or tenant GUID is a finding.
+TEAMSPATH = re.compile(r"(?i)(?<![A-Za-z0-9.-])dod\.teams\.microsoft\.us/([^\s\"'`)\]]*)")
+_TEAMS_OK = re.compile(r"(?i)<[^<>\s]*>|\bexample\b|0{8}-0{4}-0{4}-0{4}-0{12}|\b[a-z]*id=|/(?:l|channel|team|chat)(?=/|$)|[^A-Za-z0-9]")
 # A path of a test file: a folder named tests or test, or a file name of one of these forms (exempt from SITEPATH).
 TEST_FILE_NAMES = ("test_*.py", "*_test.py", "*.Tests.ps1", "*.test.js")
 ALLOWED_EMAIL = re.compile(
@@ -464,6 +468,20 @@ def find_sitepath(line):
             yield m.start(), end, m.string[m.start():end]
 
 
+def find_teamspath(line):
+    """Yield (start, end, path) for each Teams link whose path is more than the bare prefix and placeholders (TEAMSPATH).
+    After the placeholders, the invented all-zero GUID, the key names (groupId=) and the link words (l, channel, team,
+    chat) are removed; any letter or digit left is a real-looking value.
+
+    Args:
+        line: one line of text.
+    """
+    for m in TEAMSPATH.finditer(line):
+        rest = m.group(1).rstrip(".,;:")
+        if _TEAMS_OK.sub("", "/" + rest if rest else "") != "":
+            yield m.start(), m.start() + len("dod.teams.microsoft.us/") + len(rest), m.string[m.start():m.end(1)]
+
+
 def is_test_path(where):
     """True when `where` is the path of a test file: a folder of the path is named tests or test, or the file name is
     test_*.py, *_test.py, *.Tests.ps1 or *.test.js.
@@ -525,7 +543,7 @@ SPLIT_FINDERS = (("marking", find_marking, find_split_marking), ("dodid", find_d
 
 KIT_FINDERS = {"email": [find_email], "secret": [find_secret], "phone": [find_phone], "id": [find_id],
                "milhost": [find_milhost], "dodid": [find_dodid], "marking": [find_marking],
-               "sitepath": [find_sitepath]}
+               "sitepath": [find_sitepath, find_teamspath]}
 
 # Gates (speed only, never a finding): for each kind, patterns of which one matches wherever a kit finder of that kind
 # can match. Each is a part of one of that kind's patterns with its look-arounds, anchors and \b removed (removing them
@@ -543,7 +561,7 @@ GATES = {
     "id": ([_DIGITS], ["ssn", "social security"]),
     "dodid": ([_DIGITS], []),
     "milhost": ([], [r"\.mil", r"sharepoint-mil\.us", r"dod\.teams\.microsoft\.us"]),
-    "sitepath": ([], [r"dps\.mil/sites/", r"dps\.mil/teams/"]),
+    "sitepath": ([], [r"dps\.mil/sites/", r"dps\.mil/teams/", r"teams\.microsoft\.us/"]),
     "marking": (["CU" "I", "SEC" "RET", "CONFID" "ENTIAL", "UNCLASS" "IFIED", "FO" "UO", "NOF" "ORN"],
                 ["controlled", r"top\s+sec" "ret", "official", "secret/" "/", "confidential/" "/", "unclassified/" "/"]),
 }

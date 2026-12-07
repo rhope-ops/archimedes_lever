@@ -150,7 +150,7 @@ def case_dod_patterns():
     for label, text in (("host", "see " + mil), ("URL", "https://" + mil + "/sites/x"),
                         ("host, upper case", "see " + mil.upper()), ("host at sentence end", "open " + mil + "."),
                         ("cloud tenant host", "x" + dot + "sharepoint-mi" + "l" + dot + "us/sites/y"),
-                        ("cloud meeting host", "dod" + dot + "teams" + dot + "microsoft" + dot + "us")):
+                        ("cloud meeting subdomain (the bare Teams host is allowed)", "x" + dot + "dod" + dot + "teams" + dot + "microsoft" + dot + "us")):
         expect("dod milhost: " + label, text, ["milhost"], dod=True)
     for label, text in (("wildcard", "*" + dot + "unit" + dot + "mi" + "l"), ("leading dot", "domain=" + dot + "unit" + dot + "mi" + "l"),
                         ("handle", at + "unit" + dot + "mi" + "l team")):
@@ -222,6 +222,17 @@ def case_sitepath():
     sub = "x" + dot + "usaf.dps.mil"  # a forbidden sample is built at run time, like the other negative samples here
     sp = scan_text("usaf.dps.mil and " + sub, "docs/x.md", [], set(), True)
     check("milhost: the DoD SharePoint host is allowed, a subdomain is not", [v for _, _, k, v in sp if k == "milhost"] == [mask("milhost", sub)])
+    teams = "dod.teams.microsoft" + dot + "us"  # the approved Teams prefix (2026-12-07)
+    tsub = "x" + dot + teams
+    tp = scan_text("https://" + teams + "/ and " + tsub, "docs/x.md", [], set(), True)
+    check("milhost: the DoD Teams host is allowed, a subdomain is not", [v for _, _, k, v in tp if k == "milhost"] == [mask("milhost", tsub)])
+    tp0 = "https://" + teams + "/"
+    tph = tp0 + "l/channel/<channel>/<team>?groupId=<team>&tenantId=" + "0" * 8 + "-0000-0000-0000-" + "0" * 12
+    check("teamspath: the bare prefix and placeholders are allowed", sp_kinds("see " + tp0 + " and " + tph)[0] == [])
+    for label, tail in (("a thread ID", "l/channel/19%3a" + "ab12cd" + at + "thread.tacv2/x"),
+                        ("a group GUID", "?groupId=1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d"),
+                        ("another path", "somename")):
+        check("teamspath: " + label + " is a finding", "sitepath" in sp_kinds("see " + tp0 + tail)[0])
     check("sitepath: test file still gets the other checks",
           sp_kinds("mail ann" + at + "corp" + dot + "io " + real, "tests/x.py")[0] == ["email"])
     check("sitepath: allow line suppresses it", sp_kinds("see " + real, allow=["usaf" + dot + "dps" + dot + "mi" + "l/sites/realunit"])[0] == [])

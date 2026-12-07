@@ -39,7 +39,10 @@ may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
      zero host/port probes (Test-Connection/Test-NetConnection/Test-WSMan), ping
      commands or Win32_PingStatus, DNS/name lookups, network-map tools, raw sockets
      (except localhost Loopback TcpListener), Active Directory/ADSI searches, or
-     remote-computer sessions/-ComputerName in PowerShell sources and paste bundles.
+     remote-computer sessions/-ComputerName in PowerShell sources and paste bundles; also (2026-12-07) tenant-wide
+     PnP listings, Entra/M365 group cmdlets, tenant search, Graph /users /groups /devices, getusereffectivepermissions,
+     host posture reads (Get-HotFix, Get-WinEvent, Get-EventLog, AppLocker, firewall, netsh, HKLM policy,
+     Win32_Product) and Get-PnPFlow -AsAdmin.
   ELEV (code NIPR-ELEV): zero elevation requests (Start-Process -Verb RunAs, runas.exe, #Requires -RunAsAdministrator,
      an administrator-role check) in PowerShell sources and paste bundles: fleet apps run as the signed-in user.
   TAMPER (code NIPR-TAMPER): zero AMSI or Defender tampering or posture reads (AmsiUtils, amsiInitFailed,
@@ -253,6 +256,20 @@ RECON_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"|\bDirectory(?:Searcher|Entry)\b|\[adsi(?:searcher)?\]"
     )),
     ("other computer", re.compile(r"(?i)\b(?:New-PSSession|Enter-PSSession|New-CimSession)\b|(?<!\w)-ComputerName\b")),
+    # Added 2026-12-07 (the Administrator, host/recon rule set item 8): tenant-wide, directory, search and posture reads.
+    ("tenant-wide listing", re.compile(r"(?i)\bGet-PnP(?:TenantSite|SiteCollection|HubSite)[A-Za-z]*\b")),
+    ("Entra or Microsoft 365 group listing", re.compile(
+        r"(?i)\bGet-PnP(?:AzureAD|EntraID|Microsoft365Group)[A-Za-z]*\b"
+    )),
+    ("tenant search", re.compile(r"(?i)\bSubmit-PnPSearchQuery\b|/_api/search\b")),
+    ("Graph directory listing", re.compile(r"(?i)graph\.microsoft\.[a-z]+/[^\s'\"]*?/(?:users|groups|devices)\b")),
+    ("effective permissions probe", re.compile(r"(?i)\bgetusereffectivepermissions\b")),
+    ("host posture read", re.compile(
+        r"(?i)\b(?:Get-HotFix|Get-WinEvent|Get-EventLog|Get-AppLockerPolicy|Get-NetFirewall[A-Za-z]*|netsh"
+        r"|Win32_Product|Win32_QuickFixEngineering)\b|\bwhoami(?:\.exe)?\b[^\r\n|;]*\s/(?:groups|all|priv)\b"
+        r"|\b(?:HKLM:?|HKEY_LOCAL_MACHINE)[\\/]+(?:SOFTWARE[\\/]+(?:WOW6432Node[\\/]+)?)?Policies\b"
+    )),
+    ("flow listing as admin", re.compile(r"(?i)\bGet-PnPFlow\b[^\r\n]*\s-AsA[A-Za-z]*\b")),
 )
 # Localhost ephemeral port binding for local HTML WebBridge is not network reconnaissance.
 # Elevation (NIPR-ELEV) and AMSI/Defender tampering (NIPR-TAMPER) (the Administrator, 2026-12-07, fleet guard):
@@ -1736,6 +1753,46 @@ def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
     ] + _amsi_zero_exempt_cases()
 
 
+def _recon_tenant_found() -> list[tuple[str, str]]:
+    """Return (name, text) samples of tenant-wide, directory, search and posture reads that NIPR-RECON must catch.
+
+    Returns:
+        List of (name, statement) pairs; each statement is built from split strings so this file does not flag itself.
+    """
+    return [
+        ("Get-PnPTenantSite", "Get-PnP" + "TenantSite"),
+        ("Get-PnPSiteCollection", "Get-PnP" + "SiteCollection"),
+        ("Get-PnPHubSite", "Get-PnP" + "HubSite"),
+        ("Get-PnPAzureADUser", "Get-PnP" + "AzureADUser"),
+        ("Get-PnPEntraIDGroup", "Get-PnP" + "EntraIDGroup"),
+        ("Get-PnPMicrosoft365Group", "Get-PnP" + "Microsoft365Group"),
+        ("Submit-PnPSearchQuery", "Submit-PnP" + "SearchQuery -Query x"),
+        ("_api/search", "$u = \"$site/_api/" + "search/query?querytext='x'\""),
+        ("Graph /users", "$u = 'https://graph.microsoft.us/v1.0/" + "users'"),
+        ("Graph /groups", "$u = 'https://graph.microsoft.com/beta/" + "groups?$top=5'"),
+        ("Graph /devices", "$u = 'https://graph.microsoft.us/v1.0/" + "devices'"),
+        ("getusereffectivepermissions", "$u = \"$w/getusereffective" + "permissions(@v)\""),
+        ("Get-HotFix", "Get-Hot" + "Fix"),
+        ("Get-WinEvent", "Get-Win" + "Event -LogName System"),
+        ("Get-EventLog", "Get-Event" + "Log -LogName System"),
+        ("Get-AppLockerPolicy", "Get-AppLocker" + "Policy -Effective"),
+        ("Get-NetFirewallRule", "Get-NetFire" + "wallRule"),
+        ("netsh", "nets" + "h advfirewall show"),
+        ("whoami /groups", "whoa" + "mi /groups"),
+        ("HKLM policy read", "Get-ItemProperty 'HKLM:\\SOFTWARE\\Poli" + "cies\\x'"),
+        ("Win32_Product", "Get-CimInstance Win32_" + "Product"),
+        ("Win32_QuickFixEngineering", "Get-CimInstance Win32_QuickFix" + "Engineering"),
+        ("Get-PnPFlow -AsAdmin", "Get-PnP" + "Flow -Environment $e -AsAdmin"),
+        ("Get-PnPFlow -AsAdmin after a pipe in parentheses", "(Get-PnP" + "Flow -Environment $e | Select Name) -AsAdmin"),
+        ("Get-PnPFlow -AsA abbreviation", "Get-PnP" + "Flow -AsA"),
+        ("whoami /all", "whoa" + "mi /all"),
+        ("whoami /priv", "whoa" + "mi.exe /priv"),
+        ("whoami flag order", "whoa" + "mi /fo csv /groups"),
+        ("reg query HKLM policies", "reg qu" + "ery HKLM\\SOFTWARE\\Poli" + "cies\\x"),
+        ("Registry:: HKLM policies", "Get-ChildItem Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Poli" + "cies"),
+    ]
+
+
 def _recon_test_cases() -> list[tuple[str, str, str, str]]:
     """Build NIPR-RECON (no reconnaissance) positive and negative unit test cases.
 
@@ -1761,7 +1818,7 @@ def _recon_test_cases() -> list[tuple[str, str, str, str]]:
         ("ADSI", "[AD" + "SI]'LDAP://x'"),
         ("-ComputerName", "Get-CimInstance Win32_Bios -Computer" + "Name $h"),
         ("Enter-PSSession", "Enter-PS" + "Session $h"),
-    ]
+    ] + _recon_tenant_found()
     allowed = [
         ("IPGlobalProperties", "[System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().DomainName"),
         ("SocketException", "$x -is [System.Net.Sockets.SocketException]"),
@@ -1771,6 +1828,11 @@ def _recon_test_cases() -> list[tuple[str, str, str, str]]:
         ("Start-Process URL", "Start-Process -FilePath $url"),
         ("local /api/ping route", "if ($path -eq '/api/ping') { $ok = $true }"),
         ("Get-AddedByHit fn", "function Get-AddedByHit { param($x) }"),
+        ("Get-PnPFlow own flows", "Get-PnPFlow -Environment $e"),
+        ("Get-PnPList", "Get-PnPList -Identity $name"),
+        ("Graph me", "$u = 'https://graph.microsoft.us/v1.0/me'"),
+        ("search word in prose", "$msg = 'search the list for a title'"),
+        ("HKCU read", "Get-ItemProperty 'HKCU:\\SOFTWARE\\Example'"),
         ("Loopback TcpListener", "$tcp = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)"),
     ]
     return (
