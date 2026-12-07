@@ -194,6 +194,12 @@ def comment_start_in_code(prefix: str) -> bool:
     Outside a string a backtick escapes the next character. Inside '...' only a doubled quote ('') stays inside.
     Inside "..." a backtick escapes and a doubled quote ("") stays inside. A quote of the other kind inside a
     string is plain text. Curly quotes count as their straight kind.
+
+    Args:
+        prefix: the line text before the comment marker.
+
+    Returns:
+        True when no string is open at the end of prefix.
     """
     state, i, n = "", 0, len(prefix)
     while i < n:
@@ -220,6 +226,12 @@ def here_string_lines(lines: list[str]) -> set[int]:
 
     An opener is @' or @" at the end of a line, outside a string; the closer is the same quote kind then @ at the
     start of a line. A guard-allow marker on these lines is string text, not a comment.
+
+    Args:
+        lines: the file's lines, without line ends.
+
+    Returns:
+        The set of line indexes inside a here-string.
     """
     inside: set[int] = set()
     closer = ""
