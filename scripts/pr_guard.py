@@ -68,9 +68,9 @@ def changed_lines(base: str, head: str, excludes: list[str], cwd: str = ".") -> 
                                 cwd=cwd).stdout.strip()
 
     def blob_lines(rev: str, path: str) -> int:
-        """Return the newline count of path at rev (0 when the file is not there)."""
+        """Return the line count of path at rev (0 when the file is not there)."""
         out = subprocess.run(["git", "cat-file", "-p", f"{rev}:{path}"], capture_output=True, cwd=cwd)
-        return out.stdout.count(b"\n") if out.returncode == 0 else 0
+        return len(out.stdout.splitlines()) if out.returncode == 0 else 0
 
     pats = [glob_regex(g) for g in excludes]
     total, skipped = 0, []
