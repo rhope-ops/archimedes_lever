@@ -81,6 +81,16 @@
                 'System.Windows.Forms.TextRenderer'
                 'System.Windows.Forms.Timer'
                 'System.Windows.Forms.ToolTip'
+                # WinRT types the Anax OCR helper uses on the work computer (built-in Windows 10 APIs, not .NET Framework).
+                'Windows.Graphics.Imaging.BitmapAlphaMode'
+                'Windows.Graphics.Imaging.BitmapDecoder'
+                'Windows.Graphics.Imaging.BitmapFrame'
+                'Windows.Graphics.Imaging.BitmapPixelFormat'
+                'Windows.Graphics.Imaging.ColorManagementMode'
+                'Windows.Graphics.Imaging.ExifOrientationMode'
+                'Windows.Graphics.Imaging.SoftwareBitmap'
+                'Windows.Media.Ocr.OcrEngine'
+                'Windows.Media.Ocr.OcrResult'
             )
         }
     }
