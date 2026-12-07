@@ -317,6 +317,8 @@ selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py
 selftest nipr_guard scripts/nipr_guard.py -- python3 scripts/nipr_guard.py --test
 # The fleet guard (header block, pure ASCII, NIPR patterns, PS 5.1 parse, lessons; the Administrator, 2026-12-07).
 selftest fleet_guard scripts/fleet_guard_test.py scripts/fleet_guard.py scripts/nipr_guard.py -- python3 scripts/fleet_guard_test.py
+# The pull-request guard (size cap, acceptance criteria): reusable-pr-guard.yml runs it; here its self-test.
+selftest pr_guard scripts/pr_guard.py -- python3 scripts/pr_guard.py --test
 # A project's own extension files (the kit has none): each proves itself when it has a self-test. The deps are the
 # file, its sibling files (for example its test cases: scripts/check_content_local_test.py) and the kit files it extends.
 # extension NAME FILE [KIT FILES IT EXTENDS...]: run "python3 FILE --test" when its code names "--test" (not only a comment); else a SKIP line

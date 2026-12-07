@@ -1,0 +1,18 @@
+name: pr-guard
+# PR size cap (400 changed lines unless labelled large-change) and filled "Acceptance criteria" (reusable-pr-guard.yml).
+# The large-change label counts only when a login in large_change_approvers added it.
+# Pin: v1.2.0 and v1.3.0 do not have this workflow (or its new inputs). After the fleet-guard stack (#395 and the
+# PRs stacked on it) is merged, the Administrator tags the next kit release; then pin that tag here and in the repo copy.
+# The types below rerun it when the text or the labels change. Generated paths: add globs with exclude_globs.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+permissions: { contents: read, issues: read, pull-requests: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  pr-guard:
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-pr-guard.yml@v1.2.0
+    with:
+      max_lines: 400
+      exclude_globs: ""
+      large_change_approvers: "rhope-ops"
