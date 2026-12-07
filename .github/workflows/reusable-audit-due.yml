@@ -1,0 +1,60 @@
+name: reusable-audit-due
+# Reusable scheduled audit reminder (the Administrator, 2026-12-07). The caller (docs/templates/workflows/audit-due.yml)
+# runs it weekly (cron) and on demand. It opens one issue "security + legacy/style audit due" with the checklist below,
+# unless an open issue with that title already exists, so an agent session picks it up. Weekly, not "every 50 merged
+# pull requests": a schedule needs no counter state and cannot miss a count.
+# No secrets beyond the run's own GITHUB_TOKEN (issues: write), no model-vendor API calls, no code checkout.
+on:
+  workflow_call:
+    inputs:
+      label:
+        description: "Label for the issue (created when missing)"
+        type: string
+        default: "audit"
+
+permissions:
+  contents: read
+
+jobs:
+  audit-due:
+    name: audit-due
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open the audit issue when none is open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LABEL: ${{ inputs.label }}
+        run: |
+          set -euo pipefail
+          title="security + legacy/style audit due"
+          open="$(gh issue list --state open --search "\"$title\" in:title" --json title --jq "map(select(.title == \"$title\")) | length")"
+          if [ "$open" != "0" ]; then
+            echo "An open \"$title\" issue exists: nothing to do."
+            exit 0
+          fi
+          gh label create "$LABEL" --description "Scheduled audit" --color 5319e7 2>/dev/null || true
+          body="$RUNNER_TEMP/audit-body.md"
+          cat >"$body" <<'MD'
+          Scheduled audit (weekly; reusable-audit-due.yml). An agent session claims this issue (assign it, open a draft PR), works the list, and closes the issue with a link to the PR.
+
+          ## Security
+          - [ ] `python3 scripts/fleet_guard.py` passes on main (header, ASCII, NIPR patterns, PS 5.1 parse, lessons).
+          - [ ] Every `guard-allow:` line still has a valid reason and an approval (`git grep -n "guard-allow:"`).
+          - [ ] Secrets and personal data: `scripts/check.sh --content --all` passes; no new tokens, names, or gov data.
+          - [ ] Dependabot and code scanning alerts are reviewed (none open without a decision).
+          - [ ] Workflows: pinned action SHAs; no `pull_request_target`; bot PRs never use the self-hosted runner.
+          - [ ] Network reach: only fixed hosts named in code (AGENTS.md hard rule 2); no new download at run time.
+
+          ## Legacy and style
+          - [ ] Dead code, unused files and stale branches are removed (`.claude/skills/audit/SKILL.md`).
+          - [ ] `scripts/code_standard.py` debt is zero or lower than at the last audit.
+          - [ ] PowerShell: PSScriptAnalyzer clean on 5.1; the CLM pass covers each gov-device entry script.
+          - [ ] App UI: `scripts/check_app_ui.py` passes; before/after screenshots exist for UI changes since the last audit.
+          - [ ] `docs/LESSONS_LEARNED.md`: each new lesson names its `Check:`; a lesson with `Check: none` gets a guard when it can.
+          - [ ] Docs and handoff (`docs/NEXT_PROMPT.md`) match the code.
+          MD
+          gh issue create --title "$title" --label "$LABEL" --body-file "$body"
