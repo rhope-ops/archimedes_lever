@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enforce fleet-first module reuse (AGENTS.md Default 2, rules FR-1..FR-5).
+"""Enforce fleet-first module reuse (AGENTS.md Default 2, rules FR-1..FR-6).
 
 Usage:
     python3 scripts/check_fleet_reuse.py [ROOT]   # check ROOT (defaults to repo root)
@@ -14,12 +14,15 @@ Credentials: none.
 from __future__ import annotations
 
 import argparse
+import fnmatch
+import json
 import pathlib
 import re
 import tempfile
 
 KIT_REQUIRED_FILES = (
     "docs/standards/fleet-modules.md",
+    "docs/standards/fleet-api.json",
     "docs/templates/app-shell/palette.css",
     "docs/templates/app-shell/shell-option-c.css",
     "docs/templates/app-shell/shell-chrome.html",
@@ -45,6 +48,7 @@ RE_PS_PII_MASKER = re.compile(
 RE_PY_FLOW_SCHEMA = re.compile(r"schema\.management\.azure\.com/providers/Microsoft\.Logic", re.I)
 
 MAX_STUB_LINES = 180
+RE_PS_FUNC_DEF = re.compile(r"(?im)^\s*function\s+([\w-]+)")
 
 
 def detect_role(root: pathlib.Path) -> str:
@@ -201,8 +205,62 @@ def _check_fr5_catalog(root: pathlib.Path, role: str) -> list[str]:
     return findings
 
 
+def _shipped_replaces(root: pathlib.Path) -> list[tuple[str, str]]:
+    """Read (pattern, anax function) pairs for shipped fleet-api.json entries.
+
+    Args:
+        root: repository root Path holding docs/standards/fleet-api.json.
+
+    Returns:
+        List of (fnmatch pattern, Anax function name); empty when the file is absent or invalid.
+    """
+    path = root / "docs/standards/fleet-api.json"
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return []
+    pairs: list[tuple[str, str]] = []
+    for entry in data.get("functions", []):
+        if entry.get("status") == "shipped":
+            pairs.extend((pat, entry.get("name", "")) for pat in entry.get("replaces", []))
+    return pairs
+
+
+def _check_fr6_replaced_functions(root: pathlib.Path, role: str) -> list[str]:
+    """Check FR-6: app scripts do not define functions that a shipped Anax function replaces.
+
+    Args:
+        root: repository root Path.
+        role: repository role returned by detect_role().
+
+    Returns:
+        List of formatted finding strings.
+    """
+    if role != "app":
+        return []
+    pairs = _shipped_replaces(root)
+    findings: list[str] = []
+    for base_name in ("scripts/gov", "src"):
+        base_dir = root / base_name
+        if not base_dir.is_dir():
+            continue
+        for ps_file in sorted(base_dir.rglob("*.ps1")):
+            rel = ps_file.relative_to(root).as_posix()
+            code = _strip_ps_comments(ps_file.read_text(encoding="utf-8", errors="replace"))
+            for name in RE_PS_FUNC_DEF.findall(code):
+                if "anax" in name.lower():
+                    continue
+                for pat, anax_fn in pairs:
+                    if fnmatch.fnmatch(name.lower(), pat.lower()):
+                        findings.append(f"[FR-6] {rel}: defines {name}; use Anax {anax_fn} (docs/standards/fleet-api.json)")
+                        break
+    return findings
+
+
 def scan_repo(root: pathlib.Path) -> tuple[str, list[str]]:
-    """Run FR-1..FR-5 reuse checks against root and return (role, findings).
+    """Run FR-1..FR-6 reuse checks against root and return (role, findings).
 
     Args:
         root: repository root Path to validate.
@@ -216,6 +274,7 @@ def scan_repo(root: pathlib.Path) -> tuple[str, list[str]]:
     findings.extend(_check_fr2_powershell_forks(root, role))
     findings.extend(_check_fr3_fr4_bundlers(root, role))
     findings.extend(_check_fr5_catalog(root, role))
+    findings.extend(_check_fr6_replaced_functions(root, role))
     return role, findings
 
 
@@ -247,7 +306,7 @@ def _assert_findings(findings: list[str], expected_codes: tuple[str, ...], label
 
 
 def _assert_bad_repos(tmp: pathlib.Path, base: dict[str, str]) -> None:
-    """Assert FR-1..FR-5 failure cases catch hand-rolled HTML, PS forks, bundlers, and missing catalog.
+    """Assert FR-1..FR-6 failure cases catch hand-rolled HTML, PS forks, bundlers, and missing catalog.
 
     Args:
         tmp: temporary directory root.
@@ -296,10 +355,35 @@ def _assert_bad_repos(tmp: pathlib.Path, base: dict[str, str]) -> None:
     no_cat = tmp / "no_cat"
     _write_tree(no_cat, {"README.md": "# demo\n"})
     _assert_findings(scan_repo(no_cat)[1], ("[FR-5]",), "missing fleet-modules.md")
+    _assert_fr6(tmp, base)
+
+
+def _assert_fr6(tmp: pathlib.Path, base: dict[str, str]) -> None:
+    """Assert FR-6 flags replaced function names and ignores planned entries and comments.
+
+    Args:
+        tmp: temporary directory root.
+        base: baseline files dict containing fleet-modules.md.
+
+    Returns:
+        None.
+    """
+    api = json.dumps({"functions": [
+        {"name": "Start-AnaxWebBridge", "replaces": ["*-WebBridge"], "status": "shipped"},
+        {"name": "Invoke-AnaxAppUninstall", "replaces": ["*-Uninstall"], "status": "planned"},
+    ]})
+    bad_fn = tmp / "bad_fn"
+    _write_tree(bad_fn, {**base, "docs/standards/fleet-api.json": api,
+                         "scripts/gov/Demo-WebBridge.ps1": "function Start-DemoWebBridge { }\nfunction Start-Demo-WebBridge { }\n"})
+    _assert_findings(scan_repo(bad_fn)[1], ("[FR-6]",), "app defines replaced function")
+    ok_fn = tmp / "ok_fn"
+    _write_tree(ok_fn, {**base, "docs/standards/fleet-api.json": api,
+                        "scripts/gov/Demo.ps1": "function Invoke-Demo-Uninstall { }\n# function Start-X-WebBridge\n"})
+    _assert_findings(scan_repo(ok_fn)[1], (), "planned entries and comments do not trigger FR-6")
 
 
 def _run_self_tests() -> int:
-    """Verify FR-1..FR-5 pass and failure scenarios against temporary sample repos.
+    """Verify FR-1..FR-6 pass and failure scenarios against temporary sample repos.
 
     Returns:
         Exit code 0 on pass; raises AssertionError on any mismatch.
@@ -345,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         Process exit status 0 when compliant, 1 on any violation.
     """
-    parser = argparse.ArgumentParser(description="Check fleet module reuse compliance (FR-1..FR-5).")
+    parser = argparse.ArgumentParser(description="Check fleet module reuse compliance (FR-1..FR-6).")
     parser.add_argument("root", nargs="?", default=".", help="Repository root to inspect (default: .)")
     parser.add_argument("--test", action="store_true", help="Run built-in unit tests")
     args = parser.parse_args(argv)
