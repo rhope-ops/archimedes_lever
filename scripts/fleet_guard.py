@@ -493,8 +493,9 @@ def with_header(body: bytes, license_text: str, newline: bytes) -> bytes:
         The new bytes.
     """
     lines = [MARKING, DUTIES, f"License: {license_text}"]
-    if body.lstrip(b"\xef\xbb\xbf").startswith(b"<#"):
-        opener, sep, rest = body.partition(newline)
+    text = body.lstrip(b"\xef\xbb\xbf").lstrip(b" \t")   # the same "<#" test as move_into_block
+    if text.startswith(b"<#"):
+        opener, sep, rest = text.partition(newline)
         inner = newline.join(b"  " + line.encode("ascii") for line in lines) + newline
         after = opener[2:].strip()
         return b"<#" + newline + inner + (b"  " + after + newline if after else b"") + rest
@@ -516,9 +517,9 @@ def move_into_block(data: bytes) -> bytes:
     newline = b"\r\n" if b"\r\n" in body[:2000] else b"\n"
     parts = body.split(newline, 4)
     if len(parts) < 5 or parts[0] != f"# {MARKING}".encode() or parts[1] != f"# {DUTIES}".encode() \
-            or not parts[2].startswith(b"# License: ") or not parts[3].lstrip().startswith(b"<#"):
-        return data
-    license_text = parts[2][len(b"# License: "):].decode("ascii", errors="replace")
+            or not parts[2].startswith(b"# License: ") or not parts[3].lstrip(b" \t").startswith(b"<#") or not parts[2].isascii():
+        return data   # a non-ASCII License line stays where it is: FG-ASCII reports it
+    license_text = parts[2][len(b"# License: "):].decode("ascii")
     return bom + with_header(newline.join(parts[3:]), license_text, newline)
 
 
