@@ -1,6 +1,6 @@
 /* Canonical Shared Runtime (window.RhopeShell) for all Rhope-Ops HTML WebUI apps.
  * Network: localhost loopback only (http://127.0.0.1:<port>/api/* via same-origin fetch when hosted by WebBridge).
- * Writes: localStorage UI preferences only (theme and buttonStyle).
+ * Writes: localStorage UI preferences only (theme and buttonStyle). The signed-in user is kept in memory only.
  * Credentials: reads ephemeral session X-Anax-Token provided by local WebBridge.
  */
 (function (global) {
@@ -12,7 +12,7 @@
     theme: 'system', buttonStyle: 'default', activeView: 'home', tutorialIdx: 0,
     tutorialDone: false, modalStack: [], lastOpener: null, bridgeToken: '',
     bridgeAvailable: false, initialized: false, lastConfig: null,
-    toastTimer: 0, popTimer: 0, pingTimer: 0
+    toastTimer: 0, popTimer: 0, pingTimer: 0, signedInUser: null, whoamiPromise: null
   };
 
   // Shorthand element lookup by DOM id.
@@ -332,6 +332,36 @@
     });
   }
 
+  // Show welcome text in the header status element (textContent only, never markup).
+  function showWelcome(text) {
+    if (el('shellWelcome')) el('shellWelcome').textContent = text;
+  }
+
+  /**
+   * Ask the local WebBridge who is signed in (GET /api/whoami), once per page.
+   * Fills the header welcome element and keeps the user in memory only (RhopeShell.signedInUser).
+   * Any error or HTTP 404 (older engine) shows "Not signed in". The identity goes nowhere else.
+   * @returns {Promise} Resolves with the user object, or null when not signed in.
+   */
+  function whoami() {
+    if (state.whoamiPromise) return state.whoamiPromise;
+    state.whoamiPromise = apiGet('/api/whoami').then(function (w) {
+      if (w && w.signedIn === true) {
+        state.signedInUser = w;
+        showWelcome('Welcome, ' + (w.Title ? String(w.Title) : 'user'));
+        return w;
+      }
+      state.signedInUser = null;
+      showWelcome('Not signed in');
+      return null;
+    }).catch(function () {
+      state.signedInUser = null;
+      showWelcome('Not signed in');
+      return null;
+    });
+    return state.whoamiPromise;
+  }
+
   /**
    * Probe local WebBridge /api/health, load shared config/update state, and schedule heartbeat pings.
    * @returns {void}
@@ -341,10 +371,12 @@
     if (!global.location || !/^https?:$/.test(global.location.protocol)) {
       if (el('standaloneBanner')) el('standaloneBanner').hidden = false;
       if (el('railStatus')) el('railStatus').textContent = 'Standalone preview';
+      showWelcome('Not signed in');
       return;
     }
     apiGet('/api/health').then(function (h) {
       state.bridgeAvailable = true;
+      whoami();
       if (el('standaloneBanner')) el('standaloneBanner').hidden = true;
       if (el('railStatus')) el('railStatus').textContent = h && h.statusText ? h.statusText : 'Bridge connected';
       apiGet('/api/prefs').then(function (p) {
@@ -368,6 +400,7 @@
     }).catch(function () {
       if (el('standaloneBanner')) el('standaloneBanner').hidden = false;
       if (el('railStatus')) el('railStatus').textContent = 'Bridge unavailable';
+      showWelcome('Not signed in');
     });
     state.pingTimer = setInterval(function () { if (state.bridgeAvailable) apiPost('/api/ping', {}).catch(function () {}); }, 30000);
     global.addEventListener('pagehide', function () {
@@ -548,7 +581,8 @@
     init: init, esc: esc, toast: toast, setInlineAlert: setInlineAlert,
     switchView: switchView, openModal: openModal, closeModal: closeModal,
     openTutorial: openTutorial, applyTheme: applyTheme, applyButtonStyle: applyButtonStyle,
-    apiGet: apiGet, apiPost: apiPost, getState: function () { return state; }
+    apiGet: apiGet, apiPost: apiPost, whoami: whoami,
+    get signedInUser() { return state.signedInUser; }, getState: function () { return state; }
   };
 
   if (document.readyState === 'loading') {
