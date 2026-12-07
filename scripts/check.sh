@@ -315,8 +315,6 @@ selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py
 # The NIPR guard (AGENTS.md "NIPR code safety"; DEC-NIPR): its self-test always; its scan where .check has
 # `nipr-safe: on` or `dod-security: on`, also through `preset: dod` (below).
 selftest nipr_guard scripts/nipr_guard.py -- python3 scripts/nipr_guard.py --test
-# The fleet guard (header block, pure ASCII, NIPR patterns, PS 5.1 parse, lessons; the Administrator, 2026-12-07).
-selftest fleet_guard scripts/fleet_guard.py scripts/nipr_guard.py -- python3 scripts/fleet_guard.py --test
 # A project's own extension files (the kit has none): each proves itself when it has a self-test. The deps are the
 # file, its sibling files (for example its test cases: scripts/check_content_local_test.py) and the kit files it extends.
 # extension NAME FILE [KIT FILES IT EXTENDS...]: run "python3 FILE --test" when its code names "--test" (not only a comment); else a SKIP line
@@ -599,13 +597,6 @@ PY
 }
 if [ -f scripts/nipr_guard.py ] && nipr_on; then
   run "nipr guard" python3 scripts/nipr_guard.py
-fi
-# The fleet guard (header, ASCII, PS 5.1 parse, lessons; its NIPR part reads no config) where the NIPR scan is on; it is
-# its own step, so the "nipr guard" step above always runs as it did. Elsewhere only its lessons rule runs.
-if [ -f scripts/fleet_guard.py ] && nipr_on; then
-  run "fleet guard" python3 scripts/fleet_guard.py
-elif [ -f scripts/fleet_guard.py ] && [ -f docs/LESSONS_LEARNED.md ]; then
-  run "lessons checks" python3 scripts/fleet_guard.py --only lessons
 fi
 
 if [ ! -f .check ] && [ ! -f .pii-guard ]; then

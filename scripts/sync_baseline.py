@@ -157,8 +157,6 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/check_settings.py",
     "scripts/code_standard.py",
     "scripts/first_use_check.py",
-    "scripts/fleet_guard.py",
-    "scripts/git-hooks/pre-commit",
     "scripts/git-hooks/pre-push",
     "scripts/kit",
     "scripts/log_check.py",

@@ -13,7 +13,7 @@ The name comes from Archimedes: "Give me a place to stand, and I will move the w
 | Part | Files |
 |---|---|
 | Rules for every agent in a fleet repo | [AGENTS.md](AGENTS.md) (a template: a sync fills in each repo's header) and `.agents/rules/` |
-| Guards | `scripts/git-hooks/pre-push`, the deny rules and hooks in `.claude/settings.json`, the content check (`scripts/check_content.py`), the NIPR code-safety guard (`scripts/nipr_guard.py`, including the `DEC-NIPR` Base64 binary/payload ban), the fleet guard (`scripts/fleet_guard.py` and `scripts/git-hooks/pre-commit`: header block, pure ASCII, PS 5.1 parse), and the ASD-STE100 check (`scripts/check_instructions.py`) |
+| Guards | `scripts/git-hooks/pre-push`, the deny rules and hooks in `.claude/settings.json`, the content check (`scripts/check_content.py`), the NIPR code-safety guard (`scripts/nipr_guard.py`, including the `DEC-NIPR` Base64 binary/payload ban), and the ASD-STE100 check (`scripts/check_instructions.py`) |
 | Checks | `scripts/check.sh` (full lane: self-tests, `code_standard.py`, `ruff`, `shellcheck`, `bandit`, `gitleaks`, guards), `scripts/check.sh --fast` (fast lane), and `scripts/check.sh --kit-install` (cached package mode) |
 | Procedures | the skills in `.claude/skills/` and `scripts/ag_setup.sh` |
 | The sync to the fleet | `scripts/sync_baseline.py`, `scripts/drift.py`, `scripts/check_lock.py`, the fleet list in `kit.config.json` |
