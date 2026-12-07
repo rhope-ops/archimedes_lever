@@ -88,8 +88,10 @@ def defined(text: str) -> tuple[set[str], set[str]]:
     return out["inputs"], out["secrets"]
 
 
-def callers(text: str, kit_repo: str) -> list[tuple[int, str, str, list[str], list[str]]]:
+def callers(text: str, kit_repo: str) -> list[tuple[int, str, str, list[str] | None, list[str] | None]]:
     """Return each call of a kit workflow in a caller: (line, workflow file, ref, with keys, secrets keys).
+
+    A key list is None when it is not a block mapping (inline "{ }" or similar): undefined() reports it.
 
     Args:
         text: the caller workflow text.
@@ -111,8 +113,17 @@ def callers(text: str, kit_repo: str) -> list[tuple[int, str, str, list[str], li
                 if lines[j].strip() and indent(lines[j]) < ind:
                     break
                 k = RE_KEY.match(lines[j])
-                if k and len(k.group("ind")) == ind and k.group("key") in keys and lines[j].strip().endswith(":"):
-                    keys[k.group("key")] = child_keys(lines, j)
+                if k and len(k.group("ind")) == ind and k.group("key") in keys:
+                    rest = lines[j].split(":", 1)[1].strip()
+                    nxt = next((x.strip() for x in lines[j + 1:] if x.strip() and not x.strip().startswith("#")), "")
+                    # Only a block mapping ("with:" then one "key: value" per line) is read; any other form
+                    # (inline "{ }", a mapping over lines) is a finding, so no input can hide (Neon review, 2026-12-07).
+                    if k.group("key") == "secrets" and rest.split("#")[0].strip() == "inherit":
+                        keys["secrets"] = []  # "secrets: inherit" passes no named secret
+                    elif (rest and not rest.startswith("#")) or nxt.startswith(("{", "[")):
+                        keys[k.group("key")] = None
+                    else:
+                        keys[k.group("key")] = child_keys(lines, j)
         found.append((i + 1, m.group("file"), m.group("ref"), keys["with"], keys["secrets"]))
     return found
 
@@ -126,6 +137,9 @@ def git_show(root: pathlib.Path, ref: str, rel: str) -> str | None:
 def undefined(rel: str, call: tuple, text: str, where: str) -> list[str]:
     """Return PIN-INPUT findings: the with and secrets keys of one call that the workflow text does not define."""
     lineno, wf, _, with_keys, secret_keys = call
+    if with_keys is None or secret_keys is None:
+        return [f"{rel}:{lineno}: PIN-INPUT write 'with:' and 'secrets:' as block mappings (one key per line) so each "
+                "key is checked"]
     inputs, secrets = defined(text)
     out = [f"{rel}:{lineno}: PIN-INPUT input '{k}' is not defined in {wf} at {where}" for k in with_keys if k not in inputs]
     return out + [f"{rel}:{lineno}: PIN-INPUT secret '{k}' is not defined in {wf} at {where}"
@@ -206,13 +220,18 @@ def self_test() -> int:
         return (f"jobs:\n  x:\n    uses: o/kit/.github/workflows/{wf}@{ref}\n    with:\n"
                 + "".join(f"      {k}: 1\n" for k in keys) + "    secrets:\n      S: ${{ secrets.S }}\n")
 
-    def run(tag: str, ref: str, keys: str, wf: str = "r.yml") -> tuple[list[str], list[str]]:
+    def flow_caller(ref: str, keys: str, wf: str) -> str:
+        """Return a caller template that passes the with keys as an inline flow mapping."""
+        return (f"jobs:\n  x:\n    uses: o/kit/.github/workflows/{wf}@{ref}\n"
+                + "    with: { " + ", ".join(f'{k}: "${{{{ 1 }}}}, 2"' for k in keys) + " }\n")
+
+    def run(tag: str, ref: str, keys: str, wf: str = "r.yml", make=caller) -> tuple[list[str], list[str]]:
         """Build a kit whose v1 tag lacks input b, then check a template that pins ref with the keys."""
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             _repo(root, {".github/workflows/r.yml": old_wf}, tag="v1")
             _repo(root, {".github/workflows/r.yml": new_wf, ".github/workflows/r2.yml": new_wf,
-                         f"{TEMPLATES}/c.yml": caller(ref, keys, wf),
+                         f"{TEMPLATES}/c.yml": make(ref, keys, wf),
                          "kit.config.json": json.dumps({"kit_repo": "o/kit", "kit_tag": tag})})
             return check(root)
 
@@ -223,7 +242,12 @@ def self_test() -> int:
         ("an input the pinned tag lacks fails (review repro)", run("v1", "v1", "ab"), "PIN-INPUT input 'b'", ""),
         ("the pinned tag with its own inputs passes", run("v1", "v1", "a"), "", ""),
         ("a workflow the pinned tag lacks fails", run("v1", "v1", "a", "r2.yml"), "does not exist at @v1", ""),
+        ("an inline 'with: { }' fails (keys could hide)", run("v1", "v1", "a", make=flow_caller), "block mappings", ""),
     ]
+    two_line = callers("jobs:\n  x:\n    uses: o/kit/.github/workflows/r.yml@v1\n    with:\n      { a: 1,\n      z: 2 }\n"
+                       "    secrets: # the kit secrets\n      S: x\n", "o/kit")
+    cases.append(("a flow mapping on the next line is a finding, a commented block is read",
+                  ([] if two_line[0][3] is None and two_line[0][4] == ["S"] else [str(two_line)], []), "", ""))
     failed = 0
     for label, (findings, notes), want, note in cases:
         ok = (any(want in f for f in findings) if want else not findings) and (not note or any(note in n for n in notes))

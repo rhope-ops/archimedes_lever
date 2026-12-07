@@ -20,7 +20,7 @@ import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from check_instructions import glob_regex  # noqa: E402 - the kit's one path-glob helper
-from fleet_guard import CONFIG, LESSONS, add_headers, check_header, header_block, scan  # noqa: E402 - the code under test
+from fleet_guard import CONFIG, DUTIES, LESSONS, MARKING, add_headers, check_header, header_block, scan  # noqa: E402 - the code under test
 
 
 def _write_repo(tmp: pathlib.Path, files: dict[str, bytes]) -> None:
@@ -141,7 +141,8 @@ def _test_add_headers() -> bool:
 
 def _test_add_headers_block() -> bool:
     """--add-headers writes into an opening "<#" block (code standard C1 reads one header), and moves the "#" lines of
-    an earlier run into that block (the v1.4.0 rollout layout); a second run changes nothing.
+    an earlier run into that block (the v1.4.0 rollout layout), puts ".NOTES" above the v1.4.1 layout; a second run
+    changes nothing.
 
     Returns:
         True when the case passes.
@@ -149,12 +150,16 @@ def _test_add_headers_block() -> bool:
     old = header_block("MIT").encode() + b"<#\n.SYNOPSIS\n  X.\n#>\n$a = 1\n"
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
-        _write_repo(root, {"n.ps1": b"<#\n.SYNOPSIS\n  X.\n#>\n$a = 1\n", "o.ps1": old, "p.ps1": b"<# .SYNOPSIS X. #>\n"})
+        v141 = b"<#\n  " + MARKING.encode() + b"\n  " + DUTIES.encode() + b"\n  License: MIT\n.SYNOPSIS\n  X.\n#>\n"
+        _write_repo(root, {"n.ps1": b"<#\n.SYNOPSIS\n  X.\n#>\n$a = 1\n", "o.ps1": old, "p.ps1": b"<# .SYNOPSIS X. #>\n",
+                           "q.ps1": v141})
         first = add_headers(root)
         second = add_headers(root)
-        n, o = (root / "n.ps1").read_bytes(), (root / "o.ps1").read_bytes()
-        want = b"<#\n  UNCLASSIFIED"
-        return (first == ["n.ps1", "o.ps1", "p.ps1"] and not second and n.startswith(want) and o.startswith(want)
+        n, o, q = (root / "n.ps1").read_bytes(), (root / "o.ps1").read_bytes(), (root / "q.ps1").read_bytes()
+        # ".NOTES" first: text before the first help keyword would make Get-Help drop .SYNOPSIS.
+        want = b"<#\n.NOTES\n  UNCLASSIFIED"
+        return (first == ["n.ps1", "o.ps1", "p.ps1", "q.ps1"] and not second and n.startswith(want) and o.startswith(want)
+                and q.startswith(want) and q.count(b".NOTES") == 1
                 and b"  License: MIT\n.SYNOPSIS" in o and not check_header("n.ps1", n.decode())
                 and (root / "p.ps1").read_bytes().endswith(b"See LICENSE.\n  .SYNOPSIS X. #>\n"))
 
@@ -169,6 +174,35 @@ def _test_parse() -> bool:
             print("note " + notes[0])
             return notes[0].startswith("SKIP") and not findings
         return len(findings) == 1 and findings[0].startswith("bad.ps1:")
+
+
+def _test_staged_parse() -> bool:
+    """--staged FG-PARSE parses the staged bytes, not the work tree (Neon review, 2026-12-07: "git add -p" bypass).
+
+    Returns:
+        True when the parser gets the staged (bad) bytes while the work tree holds a good copy.
+    """
+    import fleet_guard  # the module itself, to watch what run_parse gets
+
+    seen: dict[str, bytes] = {}
+    real = fleet_guard.run_parse
+
+    def watch(root: pathlib.Path, rels: list[str], staged: dict[str, bytes] | None = None) -> tuple[list[str], str]:
+        """Record the staged bytes that scan passes to run_parse; parse nothing."""
+        seen.update(staged or {})
+        return [], ""
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        bad = header_block("MIT").encode() + b"function Get-X {\n"
+        _write_repo(root, {"s.ps1": bad})
+        (root / "s.ps1").write_bytes(header_block("MIT").encode() + b"function Get-X { }\n")
+        fleet_guard.run_parse = watch
+        try:
+            scan(root, staged=True, only="parse")
+        finally:
+            fleet_guard.run_parse = real
+    return seen.get("s.ps1") == bad
 
 
 def self_test() -> int:
@@ -189,7 +223,8 @@ def self_test() -> int:
                       ("--staged lessons: only changed bullets", _test_staged_lessons()),
                       ("--add-headers", _test_add_headers()),
                       ("--add-headers into the <# block", _test_add_headers_block()),
-                      ("FG-PARSE", _test_parse())):
+                      ("FG-PARSE", _test_parse()),
+                      ("--staged FG-PARSE reads the staged copy", _test_staged_parse())):
         failed += not ok
         print(("ok   " if ok else "FAIL ") + label)
     print("FLEET GUARD TEST PASS" if not failed else "FLEET GUARD TEST FAIL")

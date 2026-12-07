@@ -56,7 +56,7 @@ def extract_ref(ref: str, dest: pathlib.Path) -> None:
     with tarfile.open(fileobj=io.BytesIO(data)) as tar:
         for member in tar.getmembers():
             target = (dest / member.name).resolve()
-            if not str(target).startswith(str(dest.resolve())) or member.issym() or member.islnk():
+            if not target.is_relative_to(dest.resolve()) or member.issym() or member.islnk():
                 continue  # never write outside dest, never follow a link
             if sys.version_info >= (3, 12):
                 tar.extract(member, dest, filter="data")  # the stdlib's own safe-extract filter
@@ -108,7 +108,7 @@ def markdown(rows: list[tuple[str, str, str]], repo: str, branch: str) -> str:
     """Return the PR template's before/after table for (page, before path, after path) rows.
 
     Args:
-        rows: (page, before PNG path, after PNG path), repo-relative.
+        rows: (page, before PNG path or "" for a new page, after PNG path), repo-relative.
         repo: OWNER/NAME for blob links ("" for relative links).
         branch: the branch the PNG files are pushed on.
 
@@ -119,8 +119,13 @@ def markdown(rows: list[tuple[str, str, str]], repo: str, branch: str) -> str:
         """Return the image link: a raw blob URL on the branch, or the path itself."""
         return f"https://github.com/{repo}/blob/{branch}/{path}?raw=true" if repo else path
     lines = ["| Page | Before | After |", "|---|---|---|"]
-    lines += [f"| `{p}` | ![before]({link(b)}) | ![after]({link(a)}) |" for p, b, a in rows]
+    lines += [f"| `{p}` | {f'![before]({link(b)})' if b else 'n/a (new page)'} | ![after]({link(a)}) |" for p, b, a in rows]
     return "\n".join(lines)
+
+
+def shot_name(rel: str) -> str:
+    """Return the PNG name part for a page: its repo-relative path without the extension ("app/index.html" -> "app-index")."""
+    return slug(pathlib.PurePosixPath(rel).with_suffix("").as_posix())
 
 
 def shown(path: pathlib.Path) -> str:
@@ -156,6 +161,8 @@ def self_test() -> int:
         ("markdown links the blob with raw=true", "https://github.com/o/r/blob/b/s/after-a.png?raw=true" in table),
         ("markdown keeps relative links with no repo", "](s/before-a.png)" in markdown([("p", "s/before-a.png", "x")], "", "b")),
         ("extract writes the tree of a ref", extracted),
+        ("two index.html pages get two names", shot_name("app/index.html") != shot_name("admin/index.html")),
+        ("a new page shows n/a, not a broken link", "n/a (new page)" in markdown([("p", "", "s/after-p.png")], "", "b")),
     ]
     failed = 0
     for label, ok in cases:
@@ -195,14 +202,16 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         extract_ref(args.before, pathlib.Path(tmp))
         for rel in args.page:
-            name = slug(pathlib.PurePosixPath(rel).stem) + ("-dark" if args.theme == "dark" else "")
+            # The name holds the whole path (app/index.html and admin/index.html must not share one PNG; Neon review).
+            name = shot_name(rel) + ("-dark" if args.theme == "dark" else "")
             before, after = out / f"before-{name}.png", out / f"after-{name}.png"
-            if (pathlib.Path(tmp) / rel).is_file():
+            has_before = (pathlib.Path(tmp) / rel).is_file()
+            if has_before:
                 shoot(pathlib.Path(tmp) / rel, before, args)
             else:
                 print(f"note: {rel} is new (not in {args.before}): no before screenshot")
             shoot(ROOT / rel, after, args)
-            rows.append((rel, shown(before), shown(after)))
+            rows.append((rel, shown(before) if has_before else "", shown(after)))
     print(markdown(rows, repo_name(), branch))
     print(f"\nCommit and push {shown(out)}/ on this branch, then paste the table into the PR.")
     return 0

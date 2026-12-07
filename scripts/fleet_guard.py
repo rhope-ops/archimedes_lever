@@ -309,12 +309,14 @@ def check_lessons(root: pathlib.Path, text: str | None = None, changed: set[int]
     return findings
 
 
-def run_parse(root: pathlib.Path, rels: list[str]) -> tuple[list[str], str]:
+def run_parse(root: pathlib.Path, rels: list[str], staged: dict[str, bytes] | None = None) -> tuple[list[str], str]:
     """Parse the files in Windows PowerShell 5.1 (PARSE_COMMAND).
 
     Args:
         root: repository root.
         rels: repo-relative paths to parse.
+        staged: with --staged, the staged bytes of each path; they are parsed from a temporary copy, so the commit's
+            own content is parsed, not the work tree (Neon review, 2026-12-07: "git add -p" could pass a bad file).
 
     Returns:
         (FG-PARSE findings, a SKIP line or "").
@@ -327,12 +329,20 @@ def run_parse(root: pathlib.Path, rels: list[str]) -> tuple[list[str], str]:
     with tempfile.NamedTemporaryFile("w", suffix=".lst", delete=False, encoding="ascii", errors="replace") as fh:
         fh.write("\n".join(rels))
         listing = fh.name
+    copy = tempfile.TemporaryDirectory() if staged is not None else None
     try:
+        if copy is not None:
+            for rel in rels:
+                target = pathlib.Path(copy.name, rel)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(staged.get(rel, b""))
         env = dict(os.environ, FG_PARSE_LIST=listing)
         res = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command", PARSE_COMMAND],
-                             capture_output=True, text=True, check=False, cwd=root, env=env)
+                             capture_output=True, text=True, check=False, cwd=copy.name if copy else root, env=env)
     finally:
         pathlib.Path(listing).unlink(missing_ok=True)
+        if copy is not None:
+            copy.cleanup()
     findings = [line.strip() for line in res.stdout.splitlines() if "FG-PARSE" in line]
     if res.returncode != 0 and not findings:
         findings.append(f"FG-PARSE the parser did not run (exit {res.returncode}): {res.stderr.strip()[:200]}")
@@ -407,6 +417,7 @@ def scan(root: pathlib.Path, staged: bool = False, only: str | None = None) -> t
     findings: list[str] = []
     notes: list[str] = []
     to_parse: list[str] = []
+    staged_bytes: dict[str, bytes] = {}
     for rel in git_files(root, staged):
         want = kinds(rel, cfg) & groups
         if not want:
@@ -419,8 +430,9 @@ def scan(root: pathlib.Path, staged: bool = False, only: str | None = None) -> t
         notes += allowed
         if "parse" in want:
             to_parse.append(rel)
+            staged_bytes[rel] = data
     if "parse" in groups:
-        found, skip = run_parse(root, to_parse)
+        found, skip = run_parse(root, to_parse, staged_bytes if staged else None)
         findings += found
         notes += [skip] if skip else []
     if "lessons" in groups and staged:
@@ -481,8 +493,8 @@ def add_headers(root: pathlib.Path) -> list[str]:
 
 
 def with_header(body: bytes, license_text: str, newline: bytes) -> bytes:
-    """Return body with the header lines added: inside its first "<#" block when the file opens with one, so code
-    standard C1 still reads one header comment; else as "#" lines on top.
+    """Return body with the header lines added: inside its first "<#" block, under ".NOTES", when the file opens with
+    one, so code standard C1 still reads one header comment and Get-Help still reads the help; else as "#" lines on top.
 
     Args:
         body: the file bytes after any shebang line.
@@ -496,7 +508,9 @@ def with_header(body: bytes, license_text: str, newline: bytes) -> bytes:
     text = body.lstrip(b"\xef\xbb\xbf").lstrip(b" \t")   # the same "<#" test as move_into_block
     if text.startswith(b"<#"):
         opener, sep, rest = text.partition(newline)
-        inner = newline.join(b"  " + line.encode("ascii") for line in lines) + newline
+        # Under ".NOTES": text before the first help keyword makes PowerShell drop the whole block as help, so
+        # Get-Help would lose .SYNOPSIS (Neon review of the v1.4.1 sync, 2026-12-07; checked with Get-Help).
+        inner = b".NOTES" + newline + newline.join(b"  " + line.encode("ascii") for line in lines) + newline
         after = opener[2:].strip()
         return b"<#" + newline + inner + (b"  " + after + newline if after else b"") + rest
     return header_block(license_text).encode("ascii").replace(b"\n", newline) + body
@@ -504,7 +518,8 @@ def with_header(body: bytes, license_text: str, newline: bytes) -> bytes:
 
 def move_into_block(data: bytes) -> bytes:
     """Return data with a leading "# <marking>", "# <duties>", "# License:" line trio moved into the "<#" block that
-    follows it (the layout of an earlier --add-headers run); other files come back unchanged.
+    follows it (the v1.4.0 layout), or with ".NOTES" put above the trio inside "<#" (the v1.4.1 layout); other files
+    come back unchanged.
 
     Args:
         data: the file bytes.
@@ -516,6 +531,10 @@ def move_into_block(data: bytes) -> bytes:
     body = data[len(bom):]
     newline = b"\r\n" if b"\r\n" in body[:2000] else b"\n"
     parts = body.split(newline, 4)
+    # The v1.4.1 layout: the trio right after "<#" with no ".NOTES" line; put ".NOTES" above it (Get-Help).
+    if len(parts) == 5 and parts[0].strip() == b"<#" and parts[1] == f"  {MARKING}".encode() \
+            and parts[2] == f"  {DUTIES}".encode() and parts[3].startswith(b"  License: "):
+        return bom + newline.join([parts[0], b".NOTES"] + parts[1:])
     if len(parts) < 5 or parts[0] != f"# {MARKING}".encode() or parts[1] != f"# {DUTIES}".encode() \
             or not parts[2].startswith(b"# License: ") or not parts[3].lstrip(b" \t").startswith(b"<#") or not parts[2].isascii():
         return data   # a non-ASCII License line stays where it is: FG-ASCII reports it

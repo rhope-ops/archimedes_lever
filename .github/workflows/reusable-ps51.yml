@@ -174,7 +174,8 @@ jobs:
           $fail = 0
           # The child sets its own session to ConstrainedLanguage before it runs the test; a session cannot leave CLM, so
           # the whole test runs as it would on a locked-down gov device. Nothing on the runner is changed.
-          $clm = '$ExecutionContext.SessionState.LanguageMode = ''ConstrainedLanguage''; ' +
+          # ErrorActionPreference Stop (Neon review, 2026-12-07): a CLM block in the test is an error, not a quiet PASS.
+          $clm = '$ExecutionContext.SessionState.LanguageMode = ''ConstrainedLanguage''; $ErrorActionPreference = ''Stop''; ' +
                  'if ($ExecutionContext.SessionState.LanguageMode -ne ''ConstrainedLanguage'') { exit 3 }; ' +
                  '$global:LASTEXITCODE = 0; try { & $env:CLM_TEST } catch { Write-Output $_; exit 2 }; exit $LASTEXITCODE'
           # Self-check: a probe script must see ConstrainedLanguage, else this pass would prove nothing (fail loudly).
