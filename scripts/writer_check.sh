@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.
-# Use of this script implies it is within the scope of your official duties.
-# License: MIT (see LICENSE; a fleet repo gets the kit license as docs/archimedes_lever-LICENSE.txt)
-#
 # Writer check-in (one writer per repo; the Administrator, 2026-12-07). Run it at session start, before you write.
 # Lists the open pull requests and the branches of each agent prefix (claude/, antigravity/, gemini/) per repo,
 # and warns when another branch's open pull request touches a file that the current branch changes.
