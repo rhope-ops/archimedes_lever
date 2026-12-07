@@ -121,6 +121,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".claude/skills/round/SKILL.md",
     ".claude/skills/verify/SKILL.md",
     ".claude/skills/verify/measure.mjs",
+    ".github/pull_request_template.md",
     ".github/workflows/branch-cleanup.yml",
     ".github/workflows/check.yml",
     ".github/workflows/reusable-branch-cleanup.yml",   # branch-cleanup.yml calls it by a local path

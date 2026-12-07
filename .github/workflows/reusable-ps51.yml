@@ -1,6 +1,16 @@
 name: reusable-ps51
 # Reusable Windows PowerShell 5.1 Defender scan, parser check, pinned PSScriptAnalyzer 1.23.0 lint,
-# unit test suite, and live WebBridge HTTP contract smoke runner (G13, Kit 1C.5).
+# unit test suite, and live WebBridge HTTP contract smoke runner (G13, Kit 1C.5), plus an optional ConstrainedLanguage
+# pass (input clm_tests; the Administrator, 2026-12-07): gov devices under AppLocker/WDAC run PowerShell in
+# ConstrainedLanguage mode, so a script that needs FullLanguage (Add-Type, most .NET methods, COM outside the allowed
+# list) fails there although it passes here.
+#
+# Runners (the Administrator, 2026-12-07): a private repo passes runs_on '["self-hosted","ps51"]' to use the
+# self-hosted Windows PowerShell 5.1 runner, but only for trusted runs: the caller picks runs_on by an expression, so a
+# pull request from a fork, or with a bot author or actor (any login ending in "[bot]"), runs on a GitHub-hosted
+# runner (review of #396; docs/templates/workflows/ps51.yml):
+#   with:
+#     runs_on: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.event.pull_request.user.login, '[bot]'))) && !endsWith(github.actor, '[bot]') && '["self-hosted","ps51"]' || '"windows-latest"' }}
 on:
   workflow_call:
     inputs:
@@ -22,6 +32,10 @@ on:
         default: '"windows-latest"'
       smoke_script:
         description: "Optional WebBridge smoke test script path (auto-detects tests/webbridge_contract.ps1 or tests/webbridge_smoke.ps1 when empty)"
+        type: string
+        default: ""
+      clm_tests:
+        description: "Comma-separated test scripts to run again in a child powershell.exe in ConstrainedLanguage mode (empty: no CLM pass)"
         type: string
         default: ""
 
@@ -148,5 +162,32 @@ jobs:
             Write-Host "Running WebBridge smoke test $s ..."
             & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $s
             if ($LASTEXITCODE -ne 0) { Write-Host "FAIL $s"; $fail = 1 } else { Write-Host "PASS $s" }
+          }
+          if ($fail -ne 0) { exit 1 }
+      - name: Run tests in ConstrainedLanguage mode (clm_tests)
+        if: ${{ inputs.clm_tests != '' }}
+        env:
+          CLM_TESTS: ${{ inputs.clm_tests }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fail = 0
+          # The child sets its own session to ConstrainedLanguage before it runs the test; a session cannot leave CLM, so
+          # the whole test runs as it would on a locked-down gov device. Nothing on the runner is changed.
+          $clm = '$ExecutionContext.SessionState.LanguageMode = ''ConstrainedLanguage''; ' +
+                 'if ($ExecutionContext.SessionState.LanguageMode -ne ''ConstrainedLanguage'') { exit 3 }; ' +
+                 '$global:LASTEXITCODE = 0; try { & $env:CLM_TEST } catch { Write-Output $_; exit 2 }; exit $LASTEXITCODE'
+          # Self-check: a probe script must see ConstrainedLanguage, else this pass would prove nothing (fail loudly).
+          $probe = Join-Path $env:RUNNER_TEMP 'clm-probe.ps1'
+          Set-Content -LiteralPath $probe -Encoding Ascii -Value 'if ($ExecutionContext.SessionState.LanguageMode -ne ''ConstrainedLanguage'') { exit 4 }; exit 0'
+          $env:CLM_TEST = $probe
+          & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -Command $clm
+          if ($LASTEXITCODE -ne 0) { throw "CLM self-check failed (exit $LASTEXITCODE): a test script would not run in ConstrainedLanguage" }
+          foreach ($t in @($env:CLM_TESTS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+            if (-not (Test-Path -LiteralPath $t)) { throw "Configured clm_tests script missing: $t" }
+            Write-Host "Running $t in ConstrainedLanguage mode ..."
+            $env:CLM_TEST = (Resolve-Path -LiteralPath $t).Path
+            & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -Command $clm
+            if ($LASTEXITCODE -ne 0) { Write-Host "FAIL (CLM) $t (exit $LASTEXITCODE)"; $fail = 1 } else { Write-Host "PASS (CLM) $t" }
           }
           if ($fail -ne 0) { exit 1 }
