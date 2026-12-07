@@ -33,7 +33,7 @@ Config (optional): .fleet-guard.json at the repo root, keys (each a list of glob
     "exclude_globs"  files the guard never reads (default EXCLUDE_GLOBS; a repo's list is added to the default)
     "license"        the License line text that --add-headers writes (default LICENSE_TEXT)
     "marking"        the marking line this repo requires (default MARKING)
-The fleet-wide marking is MARKING below (the Administrator, 2026-12-07): change it here only. Only the public kit repo
+The fleet-wide marking is MARKING, read from scripts/code_standard.py DOD_HEADER_NOTICES: change it there only. Only the public kit repo
 sets its own "marking" (the same line without "Not for public release"; the Administrator, 2026-12-07); private fleet
 repos and pastes keep MARKING.
 
@@ -66,12 +66,13 @@ import tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import nipr_guard  # noqa: E402 - scripts/nipr_guard.py: the one home of the NIPR banned patterns
 from check_instructions import glob_regex  # noqa: E402 - the kit's one path-glob helper ("**" spans folders)
+from code_standard import DOD_HEADER_NOTICES  # noqa: E402 - the one home of the DoD header lines (rule C1 T3)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-# The fleet-wide marking line (the Administrator, 2026-12-07). The one place to change it.
-MARKING = "UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users."
-DUTIES = "Use of this script implies it is within the scope of your official duties."
-LICENSE_TEXT = "See the LICENSE file at the root of this repository."
+# The fleet-wide marking, duties and License lines live in scripts/code_standard.py DOD_HEADER_NOTICES (its T3 DoD
+# header check reads the same tuple): change the marking there only (the Administrator, 2026-12-07).
+MARKING, DUTIES = DOD_HEADER_NOTICES[0], DOD_HEADER_NOTICES[1]
+LICENSE_TEXT = DOD_HEADER_NOTICES[2].split("License:", 1)[1].strip()  # what --add-headers writes after "License:"
 RE_LICENSE = re.compile(r"License:\s*\S")
 HEADER_SCAN_LINES = 40  # the header block sits at the top; 40 lines leaves room for a shebang and #Requires lines
 CONFIG = ".fleet-guard.json"
