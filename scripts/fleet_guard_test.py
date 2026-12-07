@@ -68,6 +68,9 @@ def _test_cases() -> list[tuple[str, dict[str, bytes], str]]:
                                                           CONFIG: b'{"exclude_globs": ["engine/**"]}'}, "NIPR-1"),
         ("header_exclude_globs cannot skip NIPR", {"a.ps1": b"Invoke-" + b"Expression $x\n",
                                                    CONFIG: b'{"header_exclude_globs": ["**"]}'}, "NIPR-5"),
+        # Re-review of #400 MINOR 1 (repro): a "#" inside a string is no comment, so no allow.
+        ("a guard-allow '#' inside a string is no allow", {"a.ps1": head + b"$m = '\xe2\x80\x98x # guard-" + b"allow: FG-ASCII reason text here'\n"},
+         "FG-ASCII"),
         ("a guard-allow string is no FG-ASCII allow", {"a.ps1": head + b"$m = 'caf\xc3\xa9 guard-" + b"allow: FG-ASCII some reason here'\n"},
          "FG-ASCII"),
         ("unknown config key fails closed", {"a.ps1": ok, CONFIG: b'{"exclude": ["x/**"]}'}, "CONFIG"),
@@ -94,6 +97,28 @@ def _run_case(files: dict[str, bytes], staged: bool) -> list[str]:
             return found
         except ValueError as err:
             return [f"CONFIG {err}"]
+
+
+def _test_staged_lessons() -> bool:
+    """--staged FG-LESSON checks only the lesson bullets the commit adds or edits (re-review of #401 MINOR 2).
+
+    Returns:
+        True when a new bullet with a field passes, a new bullet without one fails alone, and CI sees all three.
+    """
+    old = b"# L\n\n- **A.** Old lesson, no field yet.\n- **B.** Another old one.\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        _write_repo(root, {LESSONS: old})
+        git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(git + ["commit", "-qm", "base"], check=True)
+        (root / LESSONS).write_bytes(old + b"- **C.** New lesson. Check: scripts/a.py.\n")
+        subprocess.run(git + ["add", "-A"], check=True)
+        good = scan(root, staged=True, only="lessons")[0]
+        (root / LESSONS).write_bytes(old + b"- **C.** New lesson with no field.\n")
+        subprocess.run(git + ["add", "-A"], check=True)
+        bad = scan(root, staged=True, only="lessons")[0]
+        tracked = scan(root, staged=False, only="lessons")[0]
+    return not good and len(bad) == 1 and ":5:" in bad[0] and len(tracked) == 3
 
 
 def _test_add_headers() -> bool:
@@ -135,6 +160,7 @@ def self_test() -> int:
             print(("ok   " if ok else "FAIL ") + label + (" (staged)" if staged else "") + ("" if ok else f": {found}"))
     for label, ok in (("glob ** spans folders", bool(glob_regex("**/paste/*.txt").match("scripts/gov/paste/a.txt"))),
                       ("glob * stays in one folder", not glob_regex("app/*.js").match("app/x/a.js")),
+                      ("--staged lessons: only changed bullets", _test_staged_lessons()),
                       ("--add-headers", _test_add_headers()),
                       ("FG-PARSE", _test_parse())):
         failed += not ok
