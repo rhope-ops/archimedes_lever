@@ -66,35 +66,48 @@ def child_keys(lines: list[str], i: int) -> list[str]:
     return keys
 
 
-def flow_keys(value: str) -> list[str]:
-    """Return the top-level keys of an inline YAML flow mapping such as '{ a: 1, b: "x, y" }' (else an empty list).
+def flow_keys(value: str) -> list[str] | None:
+    """Return the top-level keys of an inline YAML flow mapping such as '{ a: 1, b: "x, y" }'.
 
     Args:
-        value: the text after "with:" or "secrets:".
+        value: the text after "with:" or "secrets:" (more lines joined when the mapping spans lines).
 
     Returns:
-        The key names in order.
+        The key names in order; [] when value is not a flow mapping; None when the mapping is not closed yet.
     """
-    value = value.split(" #")[0].strip()
-    if not (value.startswith("{") and value.endswith("}")):
+    value = value.lstrip()
+    if not value.startswith("{"):
         return []
-    keys, depth, quote, part = [], 0, "", ""
-    for ch in value[1:-1] + ",":
+    keys, depth, quote, escape, part = [], 0, "", False, ""
+    for ch in value:
         if quote:
-            quote = "" if ch == quote else quote
-        elif ch in "\"'":
+            if escape:
+                escape = False
+            elif quote == '"' and ch == "\\":
+                escape = True
+            elif ch == quote:
+                quote = ""  # a doubled '' in a single-quoted string closes and opens again: same result
+            part += ch
+            continue
+        if ch in "\"'":
             quote = ch
         elif ch in "{[":
             depth += 1
+            if depth == 1:
+                continue
         elif ch in "}]":
             depth -= 1
-        elif ch == "," and depth == 0:
+            if depth == 0:
+                if ":" in part:
+                    keys.append(part.split(":", 1)[0].strip().strip("\"'"))
+                return keys  # anything after the closing brace (a comment) is not part of the mapping
+        elif ch == "," and depth == 1:
             if ":" in part:
                 keys.append(part.split(":", 1)[0].strip().strip("\"'"))
             part = ""
             continue
         part += ch
-    return keys
+    return None
 
 
 def defined(text: str) -> tuple[set[str], set[str]]:
@@ -143,9 +156,18 @@ def callers(text: str, kit_repo: str) -> list[tuple[int, str, str, list[str], li
                     break
                 k = RE_KEY.match(lines[j])
                 if k and len(k.group("ind")) == ind and k.group("key") in keys:
-                    rest = lines[j].split(":", 1)[1]
-                    # Block mapping ("with:" then indented keys) or inline flow mapping ("with: { a: 1 }"; Neon review).
-                    keys[k.group("key")] = child_keys(lines, j) if not rest.strip() else flow_keys(rest)
+                    rest = lines[j].split(":", 1)[1].strip()
+                    # Block mapping ("with:" then indented keys, maybe "# comment") or flow mapping ("with: { a: 1 }",
+                    # also over more lines; Neon review, 2026-12-07).
+                    if not rest or rest.startswith("#"):
+                        keys[k.group("key")] = child_keys(lines, j)
+                    else:
+                        got, end = flow_keys(rest), j
+                        while got is None and end + 1 < len(lines):
+                            end += 1
+                            rest += " " + lines[end].strip()
+                            got = flow_keys(rest)
+                        keys[k.group("key")] = got or []
         found.append((i + 1, m.group("file"), m.group("ref"), keys["with"], keys["secrets"]))
     return found
 
@@ -265,6 +287,17 @@ def self_test() -> int:
          "PIN-INPUT input 'z'", ""),
         ("an inline 'with: { }' of defined inputs passes", run("v1", "v1", "a", make=flow_caller), "", ""),
     ]
+    tricky = [
+        ("flow keys: ' #' in a quoted value", flow_keys('{ a: "x #y", z: 1 } # c'), ["a", "z"]),
+        ("flow keys: an escaped quote", flow_keys('{ a: "say \\"hi\\", ok", z: 1 }'), ["a", "z"]),
+        ("flow keys: an open mapping waits for more lines", flow_keys("{ a: 1,"), None),
+        ("flow keys: a nested value", flow_keys("{ a: { b: 1, c: 2 }, z: [1, 2] }"), ["a", "z"]),
+    ]
+    two_line = callers("jobs:\n  x:\n    uses: o/kit/.github/workflows/r.yml@v1\n    with: { a: 1,\n      z: 2 }\n"
+                       "    secrets: # the kit secrets\n      S: x\n", "o/kit")
+    cases += [(label, ([] if got == want else [f"got {got}"], []), "", "") for label, got, want in tricky]
+    cases.append(("a mapping over two lines and a commented block", ([] if two_line[0][3:] == (["a", "z"], ["S"])
+                                                                     else [str(two_line)], []), "", ""))
     failed = 0
     for label, (findings, notes), want, note in cases:
         ok = (any(want in f for f in findings) if want else not findings) and (not note or any(note in n for n in notes))

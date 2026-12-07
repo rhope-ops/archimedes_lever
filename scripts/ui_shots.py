@@ -205,12 +205,13 @@ def main(argv: list[str] | None = None) -> int:
             # The name holds the whole path (app/index.html and admin/index.html must not share one PNG; Neon review).
             name = shot_name(rel) + ("-dark" if args.theme == "dark" else "")
             before, after = out / f"before-{name}.png", out / f"after-{name}.png"
-            if (pathlib.Path(tmp) / rel).is_file():
+            has_before = (pathlib.Path(tmp) / rel).is_file()
+            if has_before:
                 shoot(pathlib.Path(tmp) / rel, before, args)
             else:
                 print(f"note: {rel} is new (not in {args.before}): no before screenshot")
             shoot(ROOT / rel, after, args)
-            rows.append((rel, shown(before) if before.is_file() else "", shown(after)))
+            rows.append((rel, shown(before) if has_before else "", shown(after)))
     print(markdown(rows, repo_name(), branch))
     print(f"\nCommit and push {shown(out)}/ on this branch, then paste the table into the PR.")
     return 0
