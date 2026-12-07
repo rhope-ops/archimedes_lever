@@ -267,6 +267,27 @@ def case_hook(root):
     (root / ".check").write_text("audit-instructions: go.md\n")
 
 
+def case_kit_text():
+    """The kit text checks: a missing AGENTS.md section or skill file, a long SKILL.md, a retired term, and history lines."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "AGENTS.md").write_text("# P\n\n## Defaults\n\n1. **Git history.** Rule.\n")
+        (root / ".claude/skills/demo").mkdir(parents=True)
+        (root / ".claude/skills/demo/SKILL.md").write_text("Read .claude/skills/demo/SKILL.md and AGENTS.md \"Git history\".\n")
+        (root / ".claude/skills/demo/PROJECT.md").write_text("x\n")
+        bad = ('AGENTS.md "Nope" and .claude/skills/gone/SKILL.md and .claude/skills/demo/PROJECT.md.\n'
+               "The RADE tool and Lanes B & C.\nRADE is now anax.\n")
+        (root / "docs").mkdir()
+        (root / "docs/guide.md").write_text(bad)
+        (root / ".claude/skills/long").mkdir()
+        (root / ".claude/skills/long/SKILL.md").write_text("word " * 1001)
+        names = ["AGENTS.md", ".claude/skills/demo/SKILL.md", "docs/guide.md", ".claude/skills/long/SKILL.md", "docs/plans/old.md"]
+        got = ci.kit_text_findings(root, names)
+        want = ['docs/guide.md:1: pointer: AGENTS.md has no section "Nope"', "docs/guide.md:1: pointer: no file .claude/skills/gone/SKILL.md",
+                "docs/guide.md:2: retired term: RADE", ".claude/skills/long/SKILL.md:1: size: 1001 words (warn over 1000)"]
+        assert got == sorted(want), f"kit text findings: {got}"
+
+
 def run():
     """Run every case; print the result line.
 
@@ -277,6 +298,7 @@ def run():
         case_steps()
         case_jargon()
         case_html_and_globs()
+        case_kit_text()
         repo_cases()
     except AssertionError as err:
         print(f"INSTRUCTIONS TEST FAIL: {err}")
@@ -309,6 +331,10 @@ class CheckInstructionsTest(unittest.TestCase):
     def test_html_and_globs(self):
         """HTML lists and the path globs."""
         case_html_and_globs()
+
+    def test_kit_text(self):
+        """Pointer integrity, SKILL.md size and retired terms (WARN lines)."""
+        case_kit_text()
 
     def test_repo(self):
         """The project's own module, a run on a sample repo, and the hook."""
