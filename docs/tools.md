@@ -102,7 +102,7 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 
 | File | Job | Lines | Callers | Self-test | Commits 30 d | Lines changed | Sync churn | Candidates |
 |---|---|---|---|---|---|---|---|---|
-| `scripts/nipr_guard.py` | The NIPR code-safety guard (DEC-NIPR): the 7 invariants on PowerShell, Python, shell, workflow and paste-bundle files. | 807 | check.sh | yes | 0 | 0 | 0 | PSScriptAnalyzer custom rules, semgrep, InjectionHunter |
+| `scripts/nipr_guard.py` | The NIPR code-safety guard (DEC-NIPR): the 7 invariants plus NIPR-RECON, NIPR-ELEV, NIPR-TAMPER on PowerShell, Python, shell, workflow and paste-bundle files. | 807 | check.sh | yes | 0 | 0 | 0 | PSScriptAnalyzer custom rules, semgrep, InjectionHunter |
 | `scripts/check_review_record.py` | The review record: the pull-request Action fails a pull request whose text has no filled-in `Review:` line (2026-11-30). | 81 | review-record.yml, check.sh | yes | 0 | 0 | 0 | Danger JS, GitHub required pull-request reviews (needs a second account), pr-lint style Actions |
 | `scripts/ag_setup.sh` | Antigravity session setup: skill copy, missing check tools, name-list presence (2026-11-30). | 64 | by hand at session start (README.md); named by the pre-push hook and the personal-data skill | yes | 0 | 0 | 0 | Antigravity workspace setup scripts (none known that link Claude skills), devcontainer postCreateCommand, mise |
 | `scripts/check_sh_test.sh` | The self-test of scripts/check.sh: lanes, stamp, SKIP lines and package mode in temporary repos. | 262 | check.sh | yes | 0 | 0 | 0 | bats-core, shunit2, ShellSpec |

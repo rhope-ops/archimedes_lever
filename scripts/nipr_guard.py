@@ -40,6 +40,12 @@ may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
      commands or Win32_PingStatus, DNS/name lookups, network-map tools, raw sockets
      (except localhost Loopback TcpListener), Active Directory/ADSI searches, or
      remote-computer sessions/-ComputerName in PowerShell sources and paste bundles.
+  ELEV (code NIPR-ELEV): zero elevation requests (Start-Process -Verb RunAs, runas.exe, #Requires -RunAsAdministrator,
+     an administrator-role check) in PowerShell sources and paste bundles: fleet apps run as the signed-in user.
+  TAMPER (code NIPR-TAMPER): zero AMSI or Defender tampering or posture reads (AmsiUtils, amsiInitFailed,
+     AmsiScanBuffer, Set-/Add-/Remove-MpPreference, Get-MpPreference, Get-MpComputerStatus).
+  Download cradle (code NIPR-5): zero DownloadString / DownloadData calls (code fetched at run time to run in memory).
+There is no per-line exemption: a NIPR finding is fixed in the code (AGENTS.md hard rule 8; review of #395, 2026-12-07).
 
 Usage:
     python3 scripts/nipr_guard.py [paths...]   # scan repo tracked files or paths
@@ -249,6 +255,21 @@ RECON_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("other computer", re.compile(r"(?i)\b(?:New-PSSession|Enter-PSSession|New-CimSession)\b|(?<!\w)-ComputerName\b")),
 )
 # Localhost ephemeral port binding for local HTML WebBridge is not network reconnaissance.
+# Elevation (NIPR-ELEV) and AMSI/Defender tampering (NIPR-TAMPER) (the Administrator, 2026-12-07, fleet guard):
+# fleet apps run as the signed-in user and never touch the endpoint's security tools (AGENTS.md hard rules 2 and 5).
+ELEV_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("RunAs elevation", re.compile(r"(?i)(?<![\w-])-Verb\s*:?\s*['\"]?RunAs\b|\brunas(?:\.exe)?\s+/")),
+    ("administrator role check", re.compile(r"(?i)WindowsBuiltInRole\]\s*::\s*['\"]?Administrator\b")),
+)
+TAMPER_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("AMSI tampering", re.compile(r"(?i)\b(?:AmsiUtils|amsiInitFailed|AmsiScanBuffer|amsiContext)\b")),
+    ("Defender settings change", re.compile(r"(?i)\b(?:Set|Add|Remove)-MpPreference\b")),
+    ("Defender posture read", re.compile(r"(?i)\b(?:Get-MpPreference|Get-MpComputerStatus|Get-MpThreatDetection)\b")),
+)
+# "#Requires -RunAsAdministrator" is a comment to the lexer, so scan_text reads it on the raw line.
+RE_REQUIRES_ADMIN = re.compile(r"(?i)^\s*#requires\s+[^\r\n]*-RunAsAdministrator\b")
+# A download cradle: code fetched at run time to run in memory (WebClient.DownloadString and friends).
+RE_DOWNLOAD_CRADLE = re.compile(r"(?i)\.\s*Download(?:String|Data)(?:Async|TaskAsync)?\s*\(")
 RE_LOOPBACK_LISTENER = re.compile(
     r"(?i)\bSockets\.TcpListener\s*\(\s*"
     r"(?:\[(?:System\.)?Net\.IPAddress\]::Loopback|['\"]127\.0\.0\.1['\"])"
@@ -880,8 +901,37 @@ def _check_ps_invariants(
         findings.append(f"{rel_path}:{lineno}: NIPR-7 unbounded WebClient forbidden (use bounded HttpWebRequest/TimeoutSec)")
     if RE_DEFAULT_CREDS_TRUE.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-7 UseDefaultCredentials = $true forbidden on external targets")
+    if RE_DOWNLOAD_CRADLE.search(line):
+        findings.append(f"{rel_path}:{lineno}: NIPR-5 download cradle (DownloadString/DownloadData) forbidden")
     findings.extend(_check_recon(rel_path, lineno, line, skip_prefix=skip_prefix))
+    findings.extend(_check_rule_set(rel_path, lineno, line, "NIPR-ELEV", ELEV_RULES, skip_prefix=skip_prefix))
+    findings.extend(_check_rule_set(rel_path, lineno, line, "NIPR-TAMPER", TAMPER_RULES, skip_prefix=skip_prefix))
     return findings
+
+
+def _check_rule_set(
+    rel_path: str, lineno: int, line: str, code: str, rules: tuple[tuple[str, re.Pattern[str]], ...], skip_prefix: int = 0
+) -> list[str]:
+    """Check the code part of one statement (comments and strings blanked) against a named rule set.
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        lineno: 1-based line number of the statement.
+        line: raw or backtick-joined statement text.
+        code: finding code to report, for example NIPR-ELEV.
+        rules: (kind, pattern) pairs.
+        skip_prefix: leading closing-delimiter length (e.g., '@) to blank before lexing.
+
+    Returns:
+        List of finding strings (empty when clean).
+    """
+    text = _code_part(line, skip_prefix=skip_prefix)
+    hits: list[str] = []
+    for kind, pattern in rules:
+        for match in pattern.finditer(text):
+            hits.append(f"{rel_path}:{lineno}: {code} {kind} forbidden ({match.group(0)})")
+    return hits
+
 
 
 def _check_recon(rel_path: str, lineno: int, line: str, skip_prefix: int = 0) -> list[str]:
@@ -1008,6 +1058,10 @@ def scan_text(rel_path: str, text: str) -> list[str]:
         for finding in _check_base64_blocks(rel_path, suffix, lines, here_lines):
             if finding not in findings:
                 findings.append(finding)
+    if not is_test and ps_like:
+        for idx, line in enumerate(lines):
+            if RE_REQUIRES_ADMIN.search(line):
+                findings.append(f"{rel_path}:{idx + 1}: NIPR-ELEV #Requires -RunAsAdministrator forbidden")
     return findings
 
 
@@ -1725,6 +1779,36 @@ def _recon_test_cases() -> list[tuple[str, str, str, str]]:
     )
 
 
+def _elevation_tamper_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build NIPR-ELEV, NIPR-TAMPER, download-cradle and no-exemption regression test cases.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    app = "engine/run.ps1"
+    runas = "Start-Process powershell.exe -Verb " + "RunAs"
+    allow = "  # guard-" + "allow: "
+    recon = "Test-Connect" + "ion h"
+    return [
+        ("NIPR-ELEV catches -Verb RunAs", app, runas, "NIPR-ELEV"),
+        ("NIPR-ELEV catches runas.exe", app, "run" + "as.exe /user:x cmd", "NIPR-ELEV"),
+        ("NIPR-ELEV catches #Requires -RunAsAdministrator", app, "#Requires -RunAs" + "Administrator", "NIPR-ELEV"),
+        ("NIPR-ELEV catches admin role check", app, "$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Admin" + "istrator)",
+         "NIPR-ELEV"),
+        ("NIPR-ELEV allows prose in a comment", app, "# never ask for RunAs elevation", ""),
+        ("NIPR-TAMPER catches AmsiUtils", app, "[Ref].Assembly.GetType('System.Management.Automation.Amsi" + "Utils')", "NIPR-TAMPER"),
+        ("NIPR-TAMPER catches Set-MpPreference", app, "Set-Mp" + "Preference -DisableRealtimeMonitoring $true", "NIPR-TAMPER"),
+        ("NIPR-TAMPER catches Get-MpComputerStatus", "paste/app.txt", "Get-Mp" + "ComputerStatus", "NIPR-TAMPER"),
+        ("NIPR-5 catches DownloadString", app, "$c = $wc.Download" + "String($u)", "NIPR-5 download cradle"),
+        # Review of #395 MAJOR 2: no marker drops a finding, in a comment or in a string literal.
+        ("a guard-allow comment drops nothing", app, runas + allow + "NIPR-ELEV signed installer step approved 2026-12-07",
+         "NIPR-ELEV"),
+        ("a guard-allow string drops nothing (review repro)", app,
+         recon + '; $m = "guard-' + 'allow: NIPR-RECON loopback check of own listener"', "NIPR-RECON"),
+        ("tests/ fixtures stay exempt from NIPR-ELEV", "tests/fixture.ps1", runas, ""),
+    ]
+
+
 def _test_cases() -> list[tuple[str, str, str, str]]:
     """Build unit test cases for all 7 DEC-NIPR invariants.
 
@@ -1753,7 +1837,8 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     zone_read_ok = "Get-Item -Path $scriptPath -Stream 'Zone." + "Identifier' -ErrorAction SilentlyContinue"
 
     return (
-        _pinvoke_test_cases()
+        _elevation_tamper_test_cases()
+        + _pinvoke_test_cases()
         + _encoded_code_test_cases()
         + _sweep_test_cases()
         + _review_test_cases()
