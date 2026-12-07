@@ -36,7 +36,7 @@ if ! py=$(python_cmd); then
 fi
 # shellcheck disable=SC2086  # "py -3" is split on purpose
 $py "$guard" --staged --root "$root" || {
-  echo "pre-commit: blocked by the fleet guard. Fix each finding above (a per-line exception needs the comment"
-  echo "  'guard-allow: <CODE> <reason>' and the Administrator's approval), then commit again."
+  echo "pre-commit: blocked by the fleet guard. Fix each finding above, then commit again. Only FG-ASCII has a"
+  echo "  per-line exception: the trailing comment 'guard-allow: FG-ASCII <reason>', with the Administrator's approval."
   exit 1
 }

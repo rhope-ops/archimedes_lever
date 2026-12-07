@@ -16,7 +16,7 @@ The rules (each finding starts with its code):
                where powershell.exe exists (a Windows dev machine); on Linux CI it prints SKIP, and the ps51 workflow
                (reusable-ps51.yml) parses the same files on Windows.
     FG-LESSON  each lesson bullet of docs/LESSONS_LEARNED.md has a "Check:" field that names the guard or test that
-               enforces it, or "Check: none (<reason>)".
+               enforces it, or "Check: none (<reason>)". With --staged, only the bullets the commit adds or edits.
 
 Per-line allow: FG-ASCII only. A FG-ASCII finding is dropped when its own line ends with a comment (#, //, /* or <!--)
 "guard-allow: FG-ASCII <reason of 10+ characters>" (for example `# guard-allow: FG-ASCII the u-umlaut is the vendor's
@@ -224,26 +224,32 @@ def check_ascii(rel: str, data: bytes) -> tuple[list[str], list[str]]:
     return findings, allowed
 
 
-def check_lessons(root: pathlib.Path) -> list[str]:
+def check_lessons(root: pathlib.Path, text: str | None = None, changed: set[int] | None = None) -> list[str]:
     """Return FG-LESSON findings: each top-level lesson bullet of docs/LESSONS_LEARNED.md needs a "Check:" field.
 
     Args:
         root: repository root.
+        text: the file text to check (None: read the work tree file).
+        changed: check only the bullets with a line in this set (the --staged hook); None: every bullet.
 
     Returns:
         One finding for each bullet ("- " at the line start, with its indented continuation lines) with no field.
     """
     path = root / LESSONS
-    if not path.is_file():
-        return []
+    if text is None:
+        if not path.is_file():
+            return []
+        text = path.read_text(encoding="utf-8")
     findings: list[str] = []
-    bullets: list[tuple[int, str]] = []
-    for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+    bullets: list[list] = []  # [first line, last line, text]
+    for idx, line in enumerate(text.splitlines()):
         if line.startswith("- "):
-            bullets.append((idx + 1, line))
+            bullets.append([idx + 1, idx + 1, line])
         elif bullets and line.startswith("  ") and line.strip():
-            bullets[-1] = (bullets[-1][0], bullets[-1][1] + " " + line.strip())
-    for lineno, text in bullets:
+            bullets[-1][1:] = [idx + 1, bullets[-1][2] + " " + line.strip()]
+    for lineno, last, text in bullets:
+        if changed is not None and not changed & set(range(lineno, last + 1)):
+            continue
         if not RE_CHECK_FIELD.search(text):
             findings.append(f"{LESSONS}:{lineno}: FG-LESSON lesson has no 'Check:' field "
                             "(name the guard or test that enforces it, or 'Check: none (<reason>)')")
@@ -286,6 +292,16 @@ def git_files(root: pathlib.Path, staged: bool) -> list[str]:
         else ["git", "-C", str(root), "ls-files", "-z"]
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     return [p for p in res.stdout.split("\0") if p]
+
+
+def staged_lines(root: pathlib.Path, rel: str) -> set[int]:
+    """Return the line numbers (in the staged copy) that the staged change of rel adds or edits."""
+    res = subprocess.run(["git", "-C", str(root), "diff", "--cached", "-U0", "--no-color", "--", rel],
+                         capture_output=True, text=True, check=False)
+    lines: set[int] = set()
+    for start, count in re.findall(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", res.stdout, re.M):
+        lines.update(range(int(start), int(start) + int(count or 1)))
+    return lines
 
 
 def read_bytes(root: pathlib.Path, rel: str, staged: bool) -> bytes | None:
@@ -354,7 +370,13 @@ def scan(root: pathlib.Path, staged: bool = False, only: str | None = None) -> t
         found, skip = run_parse(root, to_parse)
         findings += found
         notes += [skip] if skip else []
-    if "lessons" in groups:
+    if "lessons" in groups and staged:
+        # The hook checks only the lesson bullets this commit adds or edits, so a repo whose old lessons have no
+        # "Check:" field yet can still commit (the first kit sync); CI (tracked mode) checks every bullet.
+        data = read_bytes(root, LESSONS, staged=True)
+        if data is not None:
+            findings += check_lessons(root, data.decode("utf-8", errors="replace"), staged_lines(root, LESSONS))
+    elif "lessons" in groups:
         findings += check_lessons(root)
     return findings, notes
 
