@@ -1,3 +1,0 @@
-MINOR
-The kit app shell now shows a welcome message in the header. `shell-chrome.html` has a small status element (`#shellWelcome`, `role="status"`). `shell-runtime.js` adds `RhopeShell.whoami()`: it calls `GET /api/whoami` on the local WebBridge once at start and shows "Welcome, <Title>" or "Not signed in" (also on a network error or a 404 from an older engine). Apps can read `RhopeShell.signedInUser` (the user object, or null when not signed in). The text is set with `textContent`. The identity stays in memory only: it is not stored and not sent anywhere. This needs the Anax engine that serves `/api/whoami` (Anax PR 304).
-A project must: sync the kit, then run `python3 scripts/build_app_html.py` and commit the rebuilt app HTML and the Anax bundles built from it.
