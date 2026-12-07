@@ -16,7 +16,7 @@ The rules (each finding starts with its code):
                where powershell.exe exists (a Windows dev machine); on Linux CI it prints SKIP, and the ps51 workflow
                (reusable-ps51.yml) parses the same files on Windows.
     FG-LESSON  each lesson bullet of docs/LESSONS_LEARNED.md has a "Check:" field that names the guard or test that
-               enforces it, or "Check: none (<reason>)".
+               enforces it, or "Check: none (<reason>)". With --staged, only the bullets the commit adds or edits.
 
 Per-line allow: FG-ASCII only. A FG-ASCII finding is dropped when its own line ends with a comment (#, //, /* or <!--)
 "guard-allow: FG-ASCII <reason of 10+ characters>" (for example `# guard-allow: FG-ASCII the u-umlaut is the vendor's
@@ -37,10 +37,13 @@ Usage:
     python3 scripts/fleet_guard.py                 scan the tracked files
     python3 scripts/fleet_guard.py --staged        scan the files staged for commit (the pre-commit hook)
     python3 scripts/fleet_guard.py --only lessons  run one rule group: header, ascii, nipr, parse or lessons
+    python3 scripts/fleet_guard.py --add-headers   add the header block to each .ps1/.psm1 that has none (paste .txt
+                                                   files are generated: fix their build script instead)
+    python3 scripts/fleet_guard_test.py            self-test in temporary folders
 Prevents: a PowerShell file or paste without the marking header, with non-ASCII bytes that PS 5.1 misreads, with a NIPR
 banned pattern, or that PS 5.1 cannot parse; a lesson with no named check
 Network: none.
-Writes: none.
+Writes: none; --add-headers rewrites the .ps1/.psm1 files that lack the header.
 Credentials: none.
 Standard library only.
 """
@@ -221,26 +224,32 @@ def check_ascii(rel: str, data: bytes) -> tuple[list[str], list[str]]:
     return findings, allowed
 
 
-def check_lessons(root: pathlib.Path) -> list[str]:
+def check_lessons(root: pathlib.Path, text: str | None = None, changed: set[int] | None = None) -> list[str]:
     """Return FG-LESSON findings: each top-level lesson bullet of docs/LESSONS_LEARNED.md needs a "Check:" field.
 
     Args:
         root: repository root.
+        text: the file text to check (None: read the work tree file).
+        changed: check only the bullets with a line in this set (the --staged hook); None: every bullet.
 
     Returns:
         One finding for each bullet ("- " at the line start, with its indented continuation lines) with no field.
     """
     path = root / LESSONS
-    if not path.is_file():
-        return []
+    if text is None:
+        if not path.is_file():
+            return []
+        text = path.read_text(encoding="utf-8")
     findings: list[str] = []
-    bullets: list[tuple[int, str]] = []
-    for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+    bullets: list[list] = []  # [first line, last line, text]
+    for idx, line in enumerate(text.splitlines()):
         if line.startswith("- "):
-            bullets.append((idx + 1, line))
+            bullets.append([idx + 1, idx + 1, line])
         elif bullets and line.startswith("  ") and line.strip():
-            bullets[-1] = (bullets[-1][0], bullets[-1][1] + " " + line.strip())
-    for lineno, text in bullets:
+            bullets[-1][1:] = [idx + 1, bullets[-1][2] + " " + line.strip()]
+    for lineno, last, text in bullets:
+        if changed is not None and not changed & set(range(lineno, last + 1)):
+            continue
         if not RE_CHECK_FIELD.search(text):
             findings.append(f"{LESSONS}:{lineno}: FG-LESSON lesson has no 'Check:' field "
                             "(name the guard or test that enforces it, or 'Check: none (<reason>)')")
@@ -283,6 +292,16 @@ def git_files(root: pathlib.Path, staged: bool) -> list[str]:
         else ["git", "-C", str(root), "ls-files", "-z"]
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     return [p for p in res.stdout.split("\0") if p]
+
+
+def staged_lines(root: pathlib.Path, rel: str) -> set[int]:
+    """Return the line numbers (in the staged copy) that the staged change of rel adds or edits."""
+    res = subprocess.run(["git", "-C", str(root), "diff", "--cached", "-U0", "--no-color", "--", rel],
+                         capture_output=True, text=True, check=False)
+    lines: set[int] = set()
+    for start, count in re.findall(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", res.stdout, re.M):
+        lines.update(range(int(start), int(start) + int(count or 1)))
+    return lines
 
 
 def read_bytes(root: pathlib.Path, rel: str, staged: bool) -> bytes | None:
@@ -351,13 +370,56 @@ def scan(root: pathlib.Path, staged: bool = False, only: str | None = None) -> t
         found, skip = run_parse(root, to_parse)
         findings += found
         notes += [skip] if skip else []
-    if "lessons" in groups:
+    if "lessons" in groups and staged:
+        # The hook checks only the lesson bullets this commit adds or edits, so a repo whose old lessons have no
+        # "Check:" field yet can still commit (the first kit sync); CI (tracked mode) checks every bullet.
+        data = read_bytes(root, LESSONS, staged=True)
+        if data is not None:
+            findings += check_lessons(root, data.decode("utf-8", errors="replace"), staged_lines(root, LESSONS))
+    elif "lessons" in groups:
         findings += check_lessons(root)
     return findings, notes
 
 
+def header_block(license_text: str) -> str:
+    """Return the header block as PowerShell "#" comment lines (--add-headers writes only .ps1 and .psm1 files)."""
+    return f"# {MARKING}\n# {DUTIES}\n# License: {license_text}\n"
+
+
+def add_headers(root: pathlib.Path) -> list[str]:
+    """Add the header block to the top of each tracked .ps1/.psm1 that lacks it (after a shebang line, if any).
+
+    Args:
+        root: repository root.
+
+    Returns:
+        The repo-relative paths it changed.
+    """
+    cfg = load_config(root)
+    changed: list[str] = []
+    for rel in git_files(root, staged=False):
+        suffix = pathlib.PurePosixPath(rel).suffix.lower()
+        if suffix not in PS_SUFFIXES or "header" not in kinds(rel, cfg):
+            continue
+        path = root / rel
+        data = path.read_bytes()
+        if not check_header(rel, data.decode("utf-8", errors="replace")):
+            continue
+        bom = data.startswith(b"\xef\xbb\xbf")
+        body = data[3:] if bom else data
+        # Keep a BOM when the file has other non-ASCII bytes: without it PS 5.1 would read them as Windows-1252.
+        keep_bom = bom and any(b >= 0x80 for b in body)
+        newline = b"\r\n" if b"\r\n" in body[:2000] else b"\n"
+        block = header_block(cfg["license"]).encode("ascii").replace(b"\n", newline)
+        first, sep, rest = body.partition(newline)
+        new = first + sep + block + rest if first.startswith(b"#!") else block + body
+        path.write_bytes((b"\xef\xbb\xbf" if keep_bom else b"") + new)
+        changed.append(rel)
+    return changed
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Parse the arguments and run the scan.
+    """Parse the arguments and run the scan or --add-headers.
 
     Args:
         argv: the command-line arguments (None: sys.argv).
@@ -368,8 +430,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Fleet guard: header, ASCII, NIPR patterns, PS 5.1 parse, lessons")
     parser.add_argument("--staged", action="store_true", help="scan the files staged for commit")
     parser.add_argument("--only", choices=GROUPS, help="run one rule group")
+    parser.add_argument("--add-headers", action="store_true", help="add the header block to .ps1/.psm1 files that lack it")
     parser.add_argument("--root", type=pathlib.Path, default=ROOT, help="repository root")
     args = parser.parse_args(argv)
+    if args.add_headers:
+        changed = add_headers(args.root)
+        print("\n".join(f"header added: {rel}" for rel in changed) or "header: every .ps1/.psm1 has one")
+        return 0
     try:
         findings, notes = scan(args.root, staged=args.staged, only=args.only)
     except ValueError as err:
