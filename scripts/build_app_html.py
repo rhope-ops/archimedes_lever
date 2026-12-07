@@ -321,6 +321,7 @@ def self_test() -> int:
         _, stale_none = process_repo(r, check_only=True)
         (r / "app/demo.html").write_text("stale", encoding="utf-8")
         _, stale_caught = process_repo(r, check_only=True)
+        whoami_src = out_html.split("function showWelcome")[1].split("function initWebBridge")[0]
         checks = [
             ("renders 1 manifest", cnt == 1 and not errs),
             ("deduplicates double appName in header", "Demo - Workflow Manager - v1.2.3" in out_html),
@@ -329,6 +330,10 @@ def self_test() -> int:
             ("zero unexpanded chrome placeholders", "{{BODY_HTML}}" not in out_html),
             ("zero base64 URIs in output HTML", ";base64," not in out_html),
             ("embeds RhopeZip when includeZipStore=true", "RhopeZip" in out_html),
+            ("header has welcome status element", 'id="shellWelcome" role="status"' in out_html),
+            ("runtime calls /api/whoami", "/api/whoami" in out_html and "signedInUser" in out_html),
+            ("welcome text set with textContent only", "innerHTML" not in whoami_src),
+            ("runtime never stores identity", "localStorage" not in whoami_src),
             ("--check passes on clean output", stale_none == []),
             ("--check fails on modified output", len(stale_caught) == 1),
         ]

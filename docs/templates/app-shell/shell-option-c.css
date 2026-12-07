@@ -42,6 +42,10 @@ html, body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .band-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.band-welcome {
+  font-size: 13px; color: var(--usaf-band-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; min-width: 0;
+}
 .band-actions { display: flex; align-items: center; gap: 8px; }
 
 /* Body Below Top Band: 208px Nav-Only Rail + Workspace Canvas */
@@ -234,6 +238,7 @@ table.data-table { width: 100%; border-collapse: collapse; }
 @media (max-width: 640px) {
   .app-top-band { padding: 0 12px; }
   .band-title { font-size: 14px; }
+  .band-welcome { max-width: 140px; font-size: 12px; }
   .main-canvas { padding: 16px 12px 24px; }
   .form-grid { grid-template-columns: 1fr; }
   .modal-box { padding: 16px; }
