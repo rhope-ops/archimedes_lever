@@ -5,6 +5,7 @@
 #   scripts/check.sh          full lane: everything. Before a merge, on a push to main (pre-push), in the pull-request Action (public repos).
 #   scripts/check.sh --fast   fast lane: each push to another branch (pre-push). Self-tests only of the kit scripts that
 #                             changed against origin/main, and scripts/check.local.sh gets --fast.
+#   scripts/check.sh --kit-self-test   with either lane: also runs the kit-only self-tests (kit.config.json) when their files did not change
 # The content check alone (scripts/check_content.py: personal data, secrets, the Administrator's terms, blocked files):
 #   scripts/check.sh --content ARGS...   for example --all, --stdin, --range A..B or file names
 #   scripts/check.sh --status            the word lists (counts and fingerprints, never the words) and the tier
@@ -80,14 +81,15 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 [ -f scripts/check.sh ] || { echo "CHECK FAIL: $(pwd) is not the top folder of a repo with scripts/check.sh" >&2; exit 1; }
 
 
-lane=full cached=0 pii=1 kitinstall=0
+lane=full cached=0 pii=1 kitinstall=0 kitself=0
 for a in "$@"; do
   case "$a" in
     --fast) lane=fast ;;
     --cached) cached=1 ;;
     --no-content) pii=0 ;;
     --kit-install) kitinstall=1 ;;
-    *) echo "usage: scripts/check.sh [--fast] [--cached] [--no-content] | --kit-install | --content ARGS... | --status | --hook" >&2; exit 2 ;;
+    --kit-self-test) kitself=1 ;;
+    *) echo "usage: scripts/check.sh [--fast] [--cached] [--no-content] [--kit-self-test] | --kit-install | --content ARGS... | --status | --hook" >&2; exit 2 ;;
   esac
 done
 # CHECK_SHARD=i/n (S2, plan 2026-12-05): run only shard i of n of the steps (the CI matrix); unset: every step.
@@ -370,9 +372,12 @@ selftest drift scripts/drift.py @kit-tree scripts/sync_baseline.py scripts/sync_
   scripts/drift_test.py -- python3 scripts/drift.py --test
 selftest pre-push scripts/git-hooks/pre-push -- scripts/git-hooks/pre-push --test
 selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_checkin.sh --test
+# --kit-self-test: run the kit-only self-tests below whether or not their files changed (a project has no kit.config.json).
+saved_changed="$changed"; [ "$kitself" = 1 ] && changed="*all*"
 [ -f kit.config.json ] && selftest kit_config scripts/kit_config.py kit.config.json -- python3 scripts/kit_config.py --test  # kit only
 # Kit only: the caller templates pin kit.config.json kit_tag and pass only inputs the pinned workflows define.
 [ -f kit.config.json ] && selftest workflow_pins scripts/workflow_pins.py -- python3 scripts/workflow_pins.py --test
+changed="$saved_changed"
 if [ "$untested" -gt 0 ]; then
   # Not through skip(): the count is this run's own (a shard's share), so the line must not take a round-robin slot.
   if [ "$docs_only" = 1 ]; then
