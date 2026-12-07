@@ -18,7 +18,7 @@ The rules (each finding starts with its code):
     FG-LESSON  each lesson bullet of docs/LESSONS_LEARNED.md has a "Check:" field that names the guard or test that
                enforces it, or "Check: none (<reason>)".
 
-Per-line allow: FG-ASCII only. A FG-ASCII finding is dropped when its own line has a comment (#, //, /* or <!--)
+Per-line allow: FG-ASCII only. A FG-ASCII finding is dropped when its own line ends with a comment (#, //, /* or <!--)
 "guard-allow: FG-ASCII <reason of 10+ characters>" (for example `# guard-allow: FG-ASCII the u-umlaut is the vendor's
 product name`). Each use prints an ALLOW line. No other rule has a per-line allow.
 The NIPR rules never read the config: exclude_globs and header_exclude_globs cannot take a file out of the NIPR scan
@@ -94,7 +94,12 @@ PARSE_COMMAND = (
 )
 GROUPS = ("header", "ascii", "nipr", "parse", "lessons")
 # The FG-ASCII per-line allow: a comment marker with a reason; it never applies to another rule.
-RE_ASCII_ALLOW = re.compile(r"(?:#|//|/\*|<!--)\s*guard-allow:\s*FG-ASCII\s+(?P<reason>\S.{9,})")
+# It must be the line's trailing comment: the reason runs to the line end and has no quote mark, and the text before the
+# comment start has no open string (comment_start_in_code). A "#" inside a string is no comment (review of #400).
+RE_ASCII_ALLOW = re.compile(r"(?:#|//|/\*|<!--)\s*guard-allow:\s*FG-ASCII\s+(?P<reason>[^'\"\u2018-\u201E\s][^'\"\u2018-\u201E]{9,}?)"
+                            r"\s*(?:\*/|-->)?\s*$")
+# The quote marks PowerShell reads: ASCII and the curly forms (PS 5.1 treats U+2018-U+201E as quotes).
+SINGLE_QUOTES, DOUBLE_QUOTES = "'\u2018\u2019\u201A\u201B", '"\u201C\u201D\u201E'
 
 
 
@@ -180,6 +185,16 @@ def check_header(rel: str, text: str) -> list[str]:
             "(python3 scripts/fleet_guard.py --add-headers; a paste: fix its build script)"]
 
 
+def comment_start_in_code(prefix: str) -> bool:
+    """True when prefix (the text before a comment marker) leaves no string open: an even count of each quote kind.
+
+    A backtick escape and a doubled quote ('' or "") count as no quote. Here-strings are not followed: their lines
+    are rare in a line that also needs an allow.
+    """
+    text = re.sub(r"`.", "", prefix)
+    return all(sum(text.count(q) for q in kind) % 2 == 0 for kind in (SINGLE_QUOTES, DOUBLE_QUOTES))
+
+
 def check_ascii(rel: str, data: bytes) -> tuple[list[str], list[str]]:
     """Return (FG-ASCII findings, ALLOW lines): one finding for each line with a byte of 0x80 or more.
 
@@ -198,7 +213,7 @@ def check_ascii(rel: str, data: bytes) -> tuple[list[str], list[str]]:
             continue
         line = raw.decode("utf-8", errors="replace")
         marker = RE_ASCII_ALLOW.search(line)
-        if marker:
+        if marker and comment_start_in_code(line[:marker.start()]):
             allowed.append(f"ALLOW {rel}:{idx + 1}: FG-ASCII ({marker.group('reason').strip()})")
             continue
         what = "a UTF-8 BOM" if idx == 0 and raw.startswith(b"\xef\xbb\xbf") else f"byte 0x{raw[col]:02X}"
