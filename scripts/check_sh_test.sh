@@ -95,6 +95,7 @@ group_lanes() {
   ok "full lane runs the self-test of an unchanged script" "$(printf '%s\n' "$out" | grep -c '^PASS  stop_check self-test')" 1
   ok "full lane: check.local.sh gets no argument" "$(cat "$t/r/.git/local-arg")" "arg=none"
   ok "a pass on a clean tree writes the full stamp" "$(cut -d' ' -f1 "$t/r/.git/check-pass")" full
+  ok "a pass writes the receipt: tree sha, lane, PASS" "$(cat "$t/r/.git/check-receipt")" "$(g rev-parse 'HEAD^{tree}') full PASS"
   ok "a TIME line names the lane" "$(printf '%s\n' "$out" | grep -c '^TIME  full lane ')" 1
   ok "--cached uses the full stamp" "$(c --cached | head -n 1 | cut -c1-18)" "CHECK PASS (cached"
   ok "--cached --fast uses the full stamp" "$(c --cached --fast | head -n 1 | cut -c1-18)" "CHECK PASS (cached"
@@ -121,6 +122,7 @@ group_fail() {
   c >/dev/null; touch "$t/r/fail.flag"
   c >/dev/null; ok "a failing check fails the run" "$?" 1
   ok "a failed run removes the stamp" "$( [ -f "$t/r/.git/check-pass" ] && echo stamp || echo none)" none
+  ok "a failed run removes the receipt" "$( [ -f "$t/r/.git/check-receipt" ] && echo receipt || echo none)" none
   rm "$t/r/fail.flag"
   g update-ref -d refs/remotes/origin/main
   ok "no default branch ref: the fast lane runs every self-test" "$(c --fast | grep -c '^PASS  stop_check self-test')" 1

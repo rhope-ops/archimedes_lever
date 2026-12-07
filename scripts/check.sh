@@ -56,6 +56,8 @@
 # Credentials: none; the content check reads the word lists from an environment variable or a file (scripts/check_content.py).
 # Stamp: a lane that passes on a clean tree writes "<lane> <commit>" to .git/check-pass. With --cached, a run on the
 # same commit and a clean tree passes at once (the full stamp covers both lanes). Never write the stamp by hand.
+# Receipt: the same pass also writes "<tree sha of HEAD> <lane> PASS" to .git/check-receipt; scripts/deliver.py merge
+# refuses a pull request whose head tree is not the receipt's tree (a changed tree needs a new check run).
 # Self-test (temporary repos, no network): scripts/check.sh --test (runs scripts/check_sh_test.sh; kit only: a project
 # has no such file, and --test then says so and exits 0)
 set -uo pipefail
@@ -685,10 +687,14 @@ total=$((pass + fail + skip))
 if [ "$fail" -eq 0 ]; then
   # The stamp says "every check of this lane passed here": not written when the caller scans personal data itself,
   # nor by a shard (it ran only its share of the steps).
-  if [ "$pii" = 1 ] && [ "$shard_n" = 0 ] && [ "$head" = "$(git rev-parse HEAD 2>/dev/null)" ] && clean; then echo "$lane $head" >"$stamp"; fi
+  if [ "$pii" = 1 ] && [ "$shard_n" = 0 ] && [ "$head" = "$(git rev-parse HEAD 2>/dev/null)" ] && clean; then
+    echo "$lane $head" >"$stamp"
+    # The receipt names the tree, not the commit: scripts/deliver.py merge refuses a pull request whose head tree differs.
+    echo "$(git rev-parse 'HEAD^{tree}' 2>/dev/null) $lane PASS" >"$gitdir/check-receipt"
+  fi
   echo "CHECK PASS: $pass passed, $skip skipped, of $total"
 else
-  rm -f "$stamp"
+  rm -f "$stamp" "$gitdir/check-receipt"
   echo "CHECK FAIL: $fail failed, $pass passed, $skip skipped, of $total"
   exit 1
 fi
