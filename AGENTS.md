@@ -38,8 +38,8 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 ## Defaults
 
 1. **Act.** Run `scripts/session_checkin.sh`; read handoff. Make reversible choices (1-line note); ask only on hard rules (2–3 options, REC first).
-2. **Fleet-first reuse.** Prefer platform tools, existing code, or deletion. Check `docs/standards/fleet-modules.md`; pass `check_fleet_reuse.py`.
-3. **Two lanes.** Lane A (docs/code/checks, 1 fresh review on code): merge when green. Lane B (hard rules, guard edit, unapproved UI, unfixed MAJOR, self-review): Administrator merges. Include `Review:`.
+2. **Fleet-first reuse.** Prefer platform tools, existing code, or deletion. Check `docs/standards/fleet-modules.md`; pass `check_fleet_reuse.py`. Before new code, search anax and schima for it.
+3. **Two lanes.** Lane A (docs/code/checks, 1 fresh review on code): merge when green. Lane B (hard rules, guard edit, unapproved UI, unfixed MAJOR, self-review): Administrator merges. Include `Review:`. Merge a green Lane A PR the same day. Batch releases, not merges.
 4. **Text people read.** ASD-STE100 + office tone (`instructions` skill, `check_instructions.py`).
 5. **Versions.** Releases are MINOR/PATCH; ask before MAJOR.
 6. **Round cleanup.** Trash processed round e-mails and `rhope-ops` notices after intake; report counts (2026-12-04).

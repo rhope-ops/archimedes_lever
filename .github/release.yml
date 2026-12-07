@@ -1,0 +1,11 @@
+# Categories for GitHub generated release notes (gh release create --generate-notes).
+changelog:
+  exclude:
+    labels: [ignore-for-release]
+  categories:
+    - title: Rule and guard changes
+      labels: [rules, guard]
+    - title: Fixes
+      labels: [fix, bug]
+    - title: Other changes
+      labels: ["*"]
