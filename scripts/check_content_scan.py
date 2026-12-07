@@ -387,8 +387,8 @@ _DODID_KW = r"(?<![A-Za-z])(?:DOD[\s_-]*ID|EDIPI|CAC)(?![A-Za-z])"  # also dod_i
 DODID = [re.compile(r"(?i)" + _DODID_KW + r"\D{0,20}?(\d{10})(?!\d)"),          # keyword, then the number
          re.compile(r"(?i)(?<!\d)(\d{10})(?!\d)\D{0,20}?" + _DODID_KW)]        # the number, then the keyword
 # A SharePoint site path (SITEPATH): the host, "sites" or "teams", then the first path segment (the site name). The name is
-# `<...>` (a placeholder) or the run of characters up to a "/", a blank, a quote, a bracket or a mark. A bare prefix has no name.
-SITEPATH = re.compile(r"(?i)(?<![A-Za-z0-9.-])usaf\.dps\.mil/(?:sites|teams)/(<[^<>\s/]*>|[^/\s\"'`()\[\]<>?#,;|\\]+)")
+# `<...>` or HTML-escaped `&lt;...&gt;` (a placeholder) or the run of characters up to a "/", a blank, a quote, a bracket or a mark. A bare prefix has no name.
+SITEPATH = re.compile(r"(?i)(?<![A-Za-z0-9.-])usaf\.dps\.mil/(?:sites|teams)/(<[^<>\s/]*>|&lt;[^&<>\s/]*&gt;|[^/\s\"'`()\[\]<>?#,;|\\]+)")
 # A Teams path (TEAMSPATH, under sitepath): the Teams host, "/", then the rest of the link. Only the bare prefix and
 # placeholders are allowed (the Administrator, 2026-12-07): a real thread ID (19:...), group or tenant GUID is a finding.
 TEAMSPATH = re.compile(r"(?i)(?<![A-Za-z0-9.-])dod\.teams\.microsoft\.us/([^\s\"'`)\]]*)")
@@ -455,7 +455,7 @@ def find_marking(line):
 
 def find_sitepath(line):
     """Yield (start, end, path) for each SharePoint site path of the form host/sites/NAME or host/teams/NAME (the host
-    without a scheme) whose site name is not `<site>` or `example` (SITEPATH). A bare prefix with no name is not one.
+    without a scheme) whose site name is not `<site>` (also HTML-escaped) or `example` (SITEPATH). A bare prefix with no name is not one.
     The path is the finding: a trailing dot (end of a sentence) is not part of it.
 
     Args:
@@ -463,7 +463,7 @@ def find_sitepath(line):
     """
     for m in SITEPATH.finditer(line):
         name = m.group(1).rstrip(".")
-        if name and name != "<site>" and name.lower() != "example":
+        if name and name not in ("<site>", "&lt;site&gt;") and name.lower() != "example":
             end = m.end(1) - (len(m.group(1)) - len(name))
             yield m.start(), end, m.string[m.start():end]
 

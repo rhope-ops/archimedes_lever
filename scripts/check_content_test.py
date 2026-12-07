@@ -205,6 +205,8 @@ def case_sitepath():
                         ("bare prefix, quote", '"' + base + '/sites/"'), ("bare prefix, blank", base + "/sites/ x"),
                         ("bare prefix, bracket", "(" + base + "/teams/)"), ("bare prefix, line end", base + "/sites/")):
         check("sitepath: not found: " + label, sp_kinds(text)[0] == [])
+    check("sitepath: not found: HTML-escaped <site>", sp_kinds('"' + base + '/sites/&lt;site&gt;"')[0] == [])
+    check("sitepath: HTML-escaped other name is found", sp_kinds(base + "/sites/&lt;Unit&gt;")[0] == ["sitepath"])
     check("sitepath: another name next to an allowed one is found", sp_kinds(base + "/sites/example2")[0] == ["sitepath"])
     check("sitepath: found in app/a.ps1 (teams)", sp_kinds(team, "app/a.ps1")[0] == ["sitepath"])
     check("sitepath: found in a path that only looks like a test", sp_kinds(real, "docs/latest.md")[0] == ["sitepath"])
