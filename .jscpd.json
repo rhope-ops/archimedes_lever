@@ -1,0 +1,7 @@
+{
+  "minLines": 30,
+  "format": ["powershell", "python", "javascript"],
+  "ignore": ["**/paste/**", "**/app/*.html", "**/archive/**", "**/ref/**", "**/node_modules/**", "**/.git/**", "**/tests/**/fixtures/**"],
+  "reporters": ["console"],
+  "absolute": false
+}
