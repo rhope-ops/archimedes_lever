@@ -5,7 +5,8 @@ Why: the kit's repo address and the fleet page address were written into several
 changes them in one file; no script holds a fallback copy of an address.
 Keys:    kit_repo (owner/name), kit_url (the git URL that sync_baseline.py and the token_log self-update clone),
          token_log_repo (the private repo the token_log hook pushes to when the session can reach it),
-         fleet_page (the private fleet page that docs/fleet.md names).
+         fleet_page (the private fleet page that docs/fleet.md names),
+         kit_tag (the ref the caller templates pin and new_app.py writes; TODO-TAG until the Administrator sets it).
          fleet_repos (a list, read by scripts/writer_check.sh --fleet, not by value()).
 Inputs:  kit.config.json in the repo root (the parent of this scripts/ folder), or in a folder the caller names.
 Outputs: the value of a key, or None when the file or the key is missing (the caller stops with its own message).
@@ -21,7 +22,7 @@ import sys
 import tempfile
 
 NAME = "kit.config.json"
-KEYS = ("kit_repo", "kit_url", "token_log_repo", "fleet_page")
+KEYS = ("kit_repo", "kit_url", "kit_tag", "token_log_repo", "fleet_page")
 
 
 def find(folders=None):
