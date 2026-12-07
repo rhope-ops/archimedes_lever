@@ -66,50 +66,6 @@ def child_keys(lines: list[str], i: int) -> list[str]:
     return keys
 
 
-def flow_keys(value: str) -> list[str] | None:
-    """Return the top-level keys of an inline YAML flow mapping such as '{ a: 1, b: "x, y" }'.
-
-    Args:
-        value: the text after "with:" or "secrets:" (more lines joined when the mapping spans lines).
-
-    Returns:
-        The key names in order; [] when value is not a flow mapping; None when the mapping is not closed yet.
-    """
-    value = value.lstrip()
-    if not value.startswith("{"):
-        return []
-    keys, depth, quote, escape, part = [], 0, "", False, ""
-    for ch in value:
-        if quote:
-            if escape:
-                escape = False
-            elif quote == '"' and ch == "\\":
-                escape = True
-            elif ch == quote:
-                quote = ""  # a doubled '' in a single-quoted string closes and opens again: same result
-            part += ch
-            continue
-        if ch in "\"'":
-            quote = ch
-        elif ch in "{[":
-            depth += 1
-            if depth == 1:
-                continue
-        elif ch in "}]":
-            depth -= 1
-            if depth == 0:
-                if ":" in part:
-                    keys.append(part.split(":", 1)[0].strip().strip("\"'"))
-                return keys  # anything after the closing brace (a comment) is not part of the mapping
-        elif ch == "," and depth == 1:
-            if ":" in part:
-                keys.append(part.split(":", 1)[0].strip().strip("\"'"))
-            part = ""
-            continue
-        part += ch
-    return None
-
-
 def defined(text: str) -> tuple[set[str], set[str]]:
     """Return (inputs, secrets) that a reusable workflow defines under on.workflow_call.
 
@@ -132,8 +88,10 @@ def defined(text: str) -> tuple[set[str], set[str]]:
     return out["inputs"], out["secrets"]
 
 
-def callers(text: str, kit_repo: str) -> list[tuple[int, str, str, list[str], list[str]]]:
+def callers(text: str, kit_repo: str) -> list[tuple[int, str, str, list[str] | None, list[str] | None]]:
     """Return each call of a kit workflow in a caller: (line, workflow file, ref, with keys, secrets keys).
+
+    A key list is None when it is not a block mapping (inline "{ }" or similar): undefined() reports it.
 
     Args:
         text: the caller workflow text.
@@ -157,17 +115,15 @@ def callers(text: str, kit_repo: str) -> list[tuple[int, str, str, list[str], li
                 k = RE_KEY.match(lines[j])
                 if k and len(k.group("ind")) == ind and k.group("key") in keys:
                     rest = lines[j].split(":", 1)[1].strip()
-                    # Block mapping ("with:" then indented keys, maybe "# comment") or flow mapping ("with: { a: 1 }",
-                    # also over more lines; Neon review, 2026-12-07).
-                    if not rest or rest.startswith("#"):
-                        keys[k.group("key")] = child_keys(lines, j)
+                    nxt = next((x.strip() for x in lines[j + 1:] if x.strip() and not x.strip().startswith("#")), "")
+                    # Only a block mapping ("with:" then one "key: value" per line) is read; any other form
+                    # (inline "{ }", a mapping over lines) is a finding, so no input can hide (Neon review, 2026-12-07).
+                    if k.group("key") == "secrets" and rest.split("#")[0].strip() == "inherit":
+                        keys["secrets"] = []  # "secrets: inherit" passes no named secret
+                    elif (rest and not rest.startswith("#")) or nxt.startswith(("{", "[")):
+                        keys[k.group("key")] = None
                     else:
-                        got, end = flow_keys(rest), j
-                        while got is None and end + 1 < len(lines):
-                            end += 1
-                            rest += " " + lines[end].strip()
-                            got = flow_keys(rest)
-                        keys[k.group("key")] = got or []
+                        keys[k.group("key")] = child_keys(lines, j)
         found.append((i + 1, m.group("file"), m.group("ref"), keys["with"], keys["secrets"]))
     return found
 
@@ -181,6 +137,9 @@ def git_show(root: pathlib.Path, ref: str, rel: str) -> str | None:
 def undefined(rel: str, call: tuple, text: str, where: str) -> list[str]:
     """Return PIN-INPUT findings: the with and secrets keys of one call that the workflow text does not define."""
     lineno, wf, _, with_keys, secret_keys = call
+    if with_keys is None or secret_keys is None:
+        return [f"{rel}:{lineno}: PIN-INPUT write 'with:' and 'secrets:' as block mappings (one key per line) so each "
+                "key is checked"]
     inputs, secrets = defined(text)
     out = [f"{rel}:{lineno}: PIN-INPUT input '{k}' is not defined in {wf} at {where}" for k in with_keys if k not in inputs]
     return out + [f"{rel}:{lineno}: PIN-INPUT secret '{k}' is not defined in {wf} at {where}"
@@ -283,21 +242,12 @@ def self_test() -> int:
         ("an input the pinned tag lacks fails (review repro)", run("v1", "v1", "ab"), "PIN-INPUT input 'b'", ""),
         ("the pinned tag with its own inputs passes", run("v1", "v1", "a"), "", ""),
         ("a workflow the pinned tag lacks fails", run("v1", "v1", "a", "r2.yml"), "does not exist at @v1", ""),
-        ("an inline 'with: { }' input the tag lacks fails", run("v1", "v1", "az", make=flow_caller),
-         "PIN-INPUT input 'z'", ""),
-        ("an inline 'with: { }' of defined inputs passes", run("v1", "v1", "a", make=flow_caller), "", ""),
+        ("an inline 'with: { }' fails (keys could hide)", run("v1", "v1", "a", make=flow_caller), "block mappings", ""),
     ]
-    tricky = [
-        ("flow keys: ' #' in a quoted value", flow_keys('{ a: "x #y", z: 1 } # c'), ["a", "z"]),
-        ("flow keys: an escaped quote", flow_keys('{ a: "say \\"hi\\", ok", z: 1 }'), ["a", "z"]),
-        ("flow keys: an open mapping waits for more lines", flow_keys("{ a: 1,"), None),
-        ("flow keys: a nested value", flow_keys("{ a: { b: 1, c: 2 }, z: [1, 2] }"), ["a", "z"]),
-    ]
-    two_line = callers("jobs:\n  x:\n    uses: o/kit/.github/workflows/r.yml@v1\n    with: { a: 1,\n      z: 2 }\n"
+    two_line = callers("jobs:\n  x:\n    uses: o/kit/.github/workflows/r.yml@v1\n    with:\n      { a: 1,\n      z: 2 }\n"
                        "    secrets: # the kit secrets\n      S: x\n", "o/kit")
-    cases += [(label, ([] if got == want else [f"got {got}"], []), "", "") for label, got, want in tricky]
-    cases.append(("a mapping over two lines and a commented block", ([] if two_line[0][3:] == (["a", "z"], ["S"])
-                                                                     else [str(two_line)], []), "", ""))
+    cases.append(("a flow mapping on the next line is a finding, a commented block is read",
+                  ([] if two_line[0][3] is None and two_line[0][4] == ["S"] else [str(two_line)], []), "", ""))
     failed = 0
     for label, (findings, notes), want, note in cases:
         ok = (any(want in f for f in findings) if want else not findings) and (not note or any(note in n for n in notes))
