@@ -1,4 +1,6 @@
 name: ps51
+# Pin: v1.2.0 and v1.3.0 do not have this workflow (or its new inputs). After the fleet-guard stack (#395-#398,
+# #400, #401) is merged, the Administrator tags the next kit release; then pin that tag here and in the repo copy.
 on: [pull_request, workflow_dispatch]
 permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
@@ -6,10 +8,10 @@ jobs:
   run-ps51:
     uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v1.2.0
     with:
-      # Bot pull requests (dependabot[bot], github-actions[bot]) never run on the self-hosted runner: they get a
-      # GitHub-hosted one. Everyone else uses the self-hosted Windows PowerShell 5.1 runner. A public repo may pass
-      # '"windows-latest"' for all.
-      runs_on: ${{ (contains(fromJSON('["dependabot[bot]","github-actions[bot]"]'), github.actor) || contains(fromJSON('["dependabot[bot]","github-actions[bot]"]'), github.event.pull_request.user.login)) && '"windows-latest"' || '["self-hosted","ps51"]' }}
+      # The self-hosted Windows PowerShell 5.1 runner takes only a pull request from a branch of this repo (no fork)
+      # whose author and actor are not bots (any login ending in "[bot]"), and a manual run by a non-bot. Every other
+      # run gets a GitHub-hosted runner. A public repo may pass '"windows-latest"' for all.
+      runs_on: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.event.pull_request.user.login, '[bot]'))) && !endsWith(github.actor, '[bot]') && '["self-hosted","ps51"]' || '"windows-latest"' }}
       # Test scripts to run again in ConstrainedLanguage mode (comma-separated; empty: no CLM pass).
       clm_tests: ""
   ps51:
