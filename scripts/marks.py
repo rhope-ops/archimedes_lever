@@ -474,6 +474,22 @@ def render(out_dir, marks_dir=MARKS):
     return code
 
 
+def core_balance_ok():
+    """Return True when balance() cuts Core's ridges for the tile: group a widened, group b dropped.
+
+    Fails if the shape of the Core master's ridge groups changes, so the cut would no longer apply.
+
+    Returns:
+        True when the cut applies, else False.
+    """
+    ridges = ('<g data-ridges="a" fill="none"><path d="M1 1" stroke="#00308F" stroke-width="12.2"></path>'
+              '<path d="M1 1" stroke="#FFCD00" stroke-width="4.2"></path></g>'
+              '<g data-ridges="b" fill="none"><path d="M2 2" stroke="#00308F" stroke-width="12.2"></path>'
+              '<path d="M2 2" stroke="#FFCD00" stroke-width="4.2"></path></g>')
+    cored = balance("core", ridges, "#00308F", "#FFCD00")
+    return 'd="M2 2"' not in cored and 'stroke-width="18.4"' in cored and 'stroke-width="8.4"' in cored
+
+
 def self_test():
     """Derive a tiny synthetic mark and check each rule.
 
@@ -522,7 +538,7 @@ def self_test():
     filled = fill_arc_strokes(two)
     checks += [filled.count("<path") == 1 and filled.count("M") == 2 and filled.count(" Z") == 2 and "stroke" not in filled,
                'fill="#FFCD00"' in filled and filled.startswith('<path d="M360.00 256.00 L'),
-               fill_arc_strokes(arc % ("356 256", "326.71 326.71", "8")).count("stroke-linecap") == 1]
+               fill_arc_strokes(arc % ("356 256", "326.71 326.71", "8")).count("stroke-linecap") == 1, core_balance_ok()]
     with tempfile.TemporaryDirectory() as tmp:
         d = pathlib.Path(tmp)
         (d / "t").mkdir()
@@ -532,13 +548,6 @@ def self_test():
         checks.append(len(check(d)) == 12)
         write(d)
         checks.append(check(d) == [])
-    # balance(): core keeps ridge group a at the tile width and drops group b (fails if the master's shape changes).
-    ridges = ('<g data-ridges="a" fill="none"><path d="M1 1" stroke="#00308F" stroke-width="12.2"></path>'
-              '<path d="M1 1" stroke="#FFCD00" stroke-width="4.2"></path></g>'
-              '<g data-ridges="b" fill="none"><path d="M2 2" stroke="#00308F" stroke-width="12.2"></path>'
-              '<path d="M2 2" stroke="#FFCD00" stroke-width="4.2"></path></g>')
-    cored = balance("core", ridges, "#00308F", "#FFCD00")
-    checks.append('d="M2 2"' not in cored and 'stroke-width="18.4"' in cored and 'stroke-width="8.4"' in cored)
     print("MARKS TEST %s" % ("PASS" if all(checks) else "FAIL %s" % checks))
     return 0 if all(checks) else 1
 
