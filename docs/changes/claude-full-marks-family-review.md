@@ -1,0 +1,3 @@
+MINOR
+The full Sigma, Epsilon and Alpha marks now carry the same weights as their app tiles (approved 2026-12-08: "update them everywhere"). Sigma's gear band is thinner (the keyed centre grows from r 162 to r 174). Epsilon's dividers are wider (keyline 8 to 13 px, legs and hinge wider). Alpha's spiral arms are wider (keyline 8 to 14 px, arms 6 px wider). The full Fulcrum, USAF and USAF light marks and the one-colour marks of these three are derived again from the new masters. The small marks, the app tiles and the other marks do not change.
+A project that uses a full Sigma, Epsilon or Alpha file must copy the new file from the kit, and replace its images from the new Drive Brand zips.
