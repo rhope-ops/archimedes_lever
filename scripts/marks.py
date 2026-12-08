@@ -308,7 +308,8 @@ def balance(key, text, bg, accent):
 
     One accent budget for the 32 px tile: sigma's gear ring was the heaviest, so its keyed centre grows from r 162 to r 174
     (a thinner ring); epsilon's dividers and alpha's spiral arms nearly vanished at 32 px, so they thicken (keyline and
-    accent strokes) in the tile cut only. Other marks are unchanged. The masters and the full marks are unchanged.
+    accent strokes) in the tile cut only; core's thumbprint keeps every second ridge at twice the width. Other marks are
+    unchanged. The masters and the full marks are unchanged.
 
     Args:
         key: the mark's folder name (lower-case display name).
@@ -329,6 +330,12 @@ def balance(key, text, bg, accent):
         j = text.find('stroke-width="12', i) if i >= 0 else -1
         if j > 0:
             text = text[:j] + 'stroke-width="17' + text[j + len('stroke-width="12'):]
+    elif key == "core":
+        # Core's thumbprint (the Administrator, 2026-12-07: P1 Whorl print): at 32 px the 11 px ridges merge into a texture,
+        # so the tile cut keeps every second ridge (group "a") and doubles its width.
+        text = re.sub(r'<g data-ridges="b"[^>]*>.*?</g>', "", text, count=1, flags=re.S)
+        text = re.sub(r'(<g data-ridges="a"[^>]*><path d="[^"]*" stroke="%s" stroke-width=")[\d.]+(">)' % bg, r"\g<1>18.4\g<2>", text, count=1)
+        text = re.sub(r'(stroke="%s" stroke-width=")[\d.]+("></path></g>)' % accent, r"\g<1>8.4\g<2>", text, count=1)
     elif key == "alpha":
         text = re.sub(r'fill="%s" stroke="%s" stroke-width="8" stroke-linejoin="round"/>' % (bg, bg),
                       'fill="%s" stroke="%s" stroke-width="14" stroke-linejoin="round"/>' % (bg, bg), text)
@@ -467,6 +474,22 @@ def render(out_dir, marks_dir=MARKS):
     return code
 
 
+def core_balance_ok():
+    """Return True when balance() cuts Core's ridges for the tile: group a widened, group b dropped.
+
+    Fails if the shape of the Core master's ridge groups changes, so the cut would no longer apply.
+
+    Returns:
+        True when the cut applies, else False.
+    """
+    ridges = ('<g data-ridges="a" fill="none"><path d="M1 1" stroke="#00308F" stroke-width="12.2"></path>'
+              '<path d="M1 1" stroke="#FFCD00" stroke-width="4.2"></path></g>'
+              '<g data-ridges="b" fill="none"><path d="M2 2" stroke="#00308F" stroke-width="12.2"></path>'
+              '<path d="M2 2" stroke="#FFCD00" stroke-width="4.2"></path></g>')
+    cored = balance("core", ridges, "#00308F", "#FFCD00")
+    return 'd="M2 2"' not in cored and 'stroke-width="18.4"' in cored and 'stroke-width="8.4"' in cored
+
+
 def self_test():
     """Derive a tiny synthetic mark and check each rule.
 
@@ -515,7 +538,7 @@ def self_test():
     filled = fill_arc_strokes(two)
     checks += [filled.count("<path") == 1 and filled.count("M") == 2 and filled.count(" Z") == 2 and "stroke" not in filled,
                'fill="#FFCD00"' in filled and filled.startswith('<path d="M360.00 256.00 L'),
-               fill_arc_strokes(arc % ("356 256", "326.71 326.71", "8")).count("stroke-linecap") == 1]
+               fill_arc_strokes(arc % ("356 256", "326.71 326.71", "8")).count("stroke-linecap") == 1, core_balance_ok()]
     with tempfile.TemporaryDirectory() as tmp:
         d = pathlib.Path(tmp)
         (d / "t").mkdir()
