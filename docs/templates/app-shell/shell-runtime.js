@@ -594,8 +594,8 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Shared list tools (1.7.0): Copy diagnostics and pure list helpers (search, sort, pages, remembered view).
-  // The helpers have no page access, so tests can run them.
+  // Shared lists (1.7.0): states, search/filter/sort/page, remembered view, CSV export,
+  // preview-before-bulk-change and Copy diagnostics. Pure helpers come first so tests can run them.
   // ---------------------------------------------------------------------------
   var SHELL_VERSION = '1.7.0';
   var VIEW_PREFIX = 'rhope_view_';
@@ -774,11 +774,247 @@
   // Storage key of one list view. It holds the app slug and the list id only.
   function viewKey(listId) { return VIEW_PREFIX + cfg.slug + '_' + String(listId).replace(/[^\w-]/g, '_') + '_v1'; }
 
+  /**
+   * Make an element with attributes and children (text children use textContent, never markup).
+   * @param {string} tag - Tag name.
+   * @param {object} [attrs] - Attributes; 'text' sets textContent, 'on' maps event names to handlers.
+   * @param {Array} [kids] - Child elements.
+   * @returns {Element} The new element.
+   */
+  function h(tag, attrs, kids) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k];
+      if (k === 'text') node.textContent = v;
+      else if (k === 'on') Object.keys(v).forEach(function (ev) { node.addEventListener(ev, v[ev]); });
+      else if (v !== false && v != null) node.setAttribute(k, v === true ? '' : String(v));
+    });
+    (kids || []).forEach(function (kid) { if (kid) node.appendChild(kid); });
+    return node;
+  }
+
+  /**
+   * Show one list state in a container: loading, empty, error. Every list in every app uses this.
+   * @param {Element} box - Container; its old content is removed.
+   * @param {string} kind - 'loading', 'empty' or 'error'.
+   * @param {object} [opts] - {title, text, actionLabel, onAction}.
+   * @returns {void}
+   */
+  function renderState(box, kind, opts) {
+    var o = opts || {};
+    var texts = { loading: 'Loading items', empty: 'No items yet', error: 'The list did not load' };
+    var attrs = { 'class': 'list-state list-state--' + kind };
+    if (kind === 'error') attrs.role = 'alert';
+    else { attrs.role = 'status'; attrs['aria-live'] = 'polite'; }
+    if (kind === 'loading') attrs['aria-busy'] = 'true';
+    var kids = [];
+    if (kind === 'loading') kids.push(h('span', { 'class': 'list-spinner', 'aria-hidden': 'true' }));
+    kids.push(h('p', { 'class': 'list-state-title', text: o.title || texts[kind] || '' }));
+    if (o.text) kids.push(h('p', { 'class': 'list-state-text', text: o.text }));
+    if (o.actionLabel && typeof o.onAction === 'function') {
+      kids.push(h('button', { type: 'button', 'class': 'btn', text: o.actionLabel, on: { click: o.onAction } }));
+    }
+    box.textContent = '';
+    box.appendChild(h('div', attrs, kids));
+  }
+
+  /**
+   * Build the toolbar of a list: search and filters.
+   * @param {*} ctl - List controller.
+   * @returns {*} The toolbar element.
+   */
+  function buildToolbar(ctl) {
+    var s = ctl.setup;
+    var search = h('input', { type: 'search', 'class': 'input list-search', 'data-search-input': true, 'aria-label': 'Search ' + s.label, placeholder: 'Search',
+      on: { input: function (e) { ctl.search = e.target.value; ctl.view.page = 1; ctl.render(); } } });
+    var bar = h('div', { 'class': 'list-toolbar', id: ctl.id + 'Tools', role: 'group', 'aria-label': s.label + ' tools' }, [search]);
+    (s.filters || []).forEach(function (f) {
+      var sel = h('select', { 'class': 'input list-filter', 'aria-label': 'Filter by ' + f.label, 'data-filter': f.key,
+        on: { change: function (e) { ctl.view.filters[f.key] = e.target.value; ctl.view.page = 1; ctl.render(); } } });
+      ctl.filterSelects[f.key] = sel;
+      bar.appendChild(sel);
+    });
+    return bar;
+  }
+
+  /**
+   * Fill the filter selects; options come from the setup or from the rows.
+   * @param {*} ctl - List controller.
+   */
+  function fillFilters(ctl) {
+    (ctl.setup.filters || []).forEach(function (f) {
+      var sel = ctl.filterSelects[f.key];
+      var opts = Array.isArray(f.options) ? f.options : uniqueValues(ctl.rows, f.key);
+      var cur = ctl.view.filters[f.key] || '';
+      sel.textContent = '';
+      sel.appendChild(h('option', { value: '', text: 'All ' + f.label }));
+      opts.forEach(function (o) { sel.appendChild(h('option', { value: o, text: String(o) })); });
+      if (opts.map(String).indexOf(String(cur)) === -1) { cur = ''; ctl.view.filters[f.key] = ''; }
+      sel.value = cur;
+    });
+  }
+
+  // Sorted list of the different values in one column.
+  function uniqueValues(rows, key) {
+    var seen = {};
+    rows.forEach(function (r) { if (r[key] != null && r[key] !== '') seen[String(r[key])] = true; });
+    return Object.keys(seen).sort();
+  }
+
+  /**
+   * Build the table head: sortable column buttons with aria-sort.
+   * @param {*} ctl - List controller.
+   * @param {*} cols - Columns that are shown.
+   * @returns {*} The thead element.
+   */
+  function buildHead(ctl, cols) {
+    var tr = h('tr');
+    cols.forEach(function (c) {
+      var cur = ctl.view.sort && ctl.view.sort.key === c.key ? ctl.view.sort.dir : '';
+      var th = h('th', { scope: 'col', 'aria-sort': cur ? (cur === 'asc' ? 'ascending' : 'descending') : (c.sortable === false ? null : 'none') });
+      if (c.sortable === false) th.textContent = c.label || c.key;
+      else th.appendChild(h('button', { type: 'button', 'class': 'list-sort', text: c.label || c.key, 'data-sort': c.key, on: { click: function () { ctl.sortBy(c.key); } } }));
+      tr.appendChild(th);
+    });
+    return h('thead', {}, [tr]);
+  }
+
+  /**
+   * Build the table body for one page of rows.
+   * @param {*} ctl - List controller.
+   * @param {*} cols - Columns that are shown.
+   * @param {*} rows - Rows of this page.
+   * @returns {*} The tbody element.
+   */
+  function buildBody(ctl, cols, rows) {
+    return h('tbody', {}, rows.map(function (r) {
+      var id = String(r[ctl.setup.rowKey]);
+      var tr = h('tr', { 'data-row': id });
+      cols.forEach(function (c) { var v = cellValue(c, r); tr.appendChild(h('td', { text: v == null ? '' : String(v) })); });
+      return tr;
+    }));
+  }
+
+  // Build the pager: status line plus Previous and Next buttons.
+  function buildPager(ctl, pg) {
+    var label = pg.total ? 'Showing ' + pg.from + ' to ' + pg.to + ' of ' + pg.total + '. Page ' + pg.page + ' of ' + pg.pages + '.' : 'Showing 0 items.';
+    var prev = h('button', { type: 'button', 'class': 'btn', text: 'Previous', 'aria-label': 'Previous page', 'aria-disabled': pg.page <= 1 ? 'true' : 'false',
+      'data-disabled-reason': 'You are on the first page.', on: { click: function () { ctl.goPage(pg.page - 1); } } });
+    var next = h('button', { type: 'button', 'class': 'btn', text: 'Next', 'aria-label': 'Next page', 'aria-disabled': pg.page >= pg.pages ? 'true' : 'false',
+      'data-disabled-reason': 'You are on the last page.', on: { click: function () { ctl.goPage(pg.page + 1); } } });
+    var size = h('select', { 'class': 'input list-size', 'aria-label': 'Rows per page', on: { change: function (e) { ctl.view.pageSize = parseInt(e.target.value, 10); ctl.view.page = 1; ctl.render(); } } },
+      ctl.setup.pageSizes.map(function (n) { return h('option', { value: n, text: n + ' per page', selected: n === ctl.view.pageSize }); }));
+    return h('div', { 'class': 'list-pager' }, [h('span', { 'class': 'list-status', role: 'status', 'aria-live': 'polite', text: label }), h('div', { 'class': 'btn-row' }, [size, prev, next])]);
+  }
+
+  /**
+   * Create one shared list. It shows states, search, filters, sort and pages.
+   * @param {object} setup - {id, label, mount (element or id), columns [{key,label,sortable,csv,format}], rowKey,
+   *   filters [{key,label,options}], pageSizes,
+   *   emptyText, onRetry}.
+   * @returns {object} Controller: setRows, setLoading, setError, refresh, getView.
+   */
+  function createList(setup) {
+    var s = setup;
+    s.pageSizes = s.pageSizes || [10, 25, 50, 100];
+    var mount = typeof s.mount === 'string' ? el(s.mount) : s.mount;
+    var ctl = { setup: s, id: String(s.id).replace(/[^\w-]/g, '_'), rows: [], search: '', filterSelects: {}, status: 'loading' };
+    ctl.view = sanitizeView(null, s);
+    if (!ctl.view.pageSize) ctl.view.pageSize = s.pageSizes[1] || s.pageSizes[0];
+    var bar = buildToolbar(ctl);
+    var area = h('div', { 'class': 'table-wrap' });
+    mount.textContent = '';
+    [bar, area].forEach(function (n) { mount.appendChild(n); });
+    attachActions(ctl, area);
+    ctl.render();
+    return ctl.api;
+  }
+
+  // The visible rows after search, filter and sort (all pages).
+  function visibleRows(ctl) {
+    var shown = ctl.setup.columns.filter(function (c) { return ctl.view.hidden.indexOf(c.key) === -1; });
+    var col = ctl.view.sort ? ctl.setup.columns.filter(function (c) { return c.key === ctl.view.sort.key; })[0] : null;
+    return { cols: shown, rows: sortRows(filterRows(ctl.rows, shown, ctl.search, ctl.view.filters), col, ctl.view.sort ? ctl.view.sort.dir : 'asc') };
+  }
+
+  /**
+   * Add the actions and the render function to a list controller.
+   * @param {*} ctl - List controller.
+   * @param {*} area - Table area element.
+   */
+  function attachActions(ctl, area) {
+    var s = ctl.setup;
+    ctl.goPage = function (p) { ctl.view.page = p; ctl.render(); };
+    ctl.sortBy = function (key) {
+      var cur = ctl.view.sort;
+      ctl.view.sort = (cur && cur.key === key) ? { key: key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key: key, dir: 'asc' };
+      ctl.render();
+      var again = area.querySelector('[data-sort="' + key + '"]');
+      if (again) again.focus();
+    };
+    ctl.render = function () { renderList(ctl, area); };
+    ctl.api = makeListApi(ctl);
+  }
+
+  /**
+   * Make the public controller of one list.
+   * @param {*} ctl - List controller.
+   * @returns {*} Object with setRows, setLoading, setError, refresh and more.
+   */
+  function makeListApi(ctl) {
+    return {
+      setRows: function (rows) { ctl.rows = Array.isArray(rows) ? rows.slice() : []; ctl.status = 'ready'; ctl.render(); },
+      setLoading: function () { ctl.status = 'loading'; ctl.render(); },
+      setError: function (message, code) { ctl.status = 'error'; ctl.errorText = message; recordError(null, code); ctl.render(); },
+      refresh: function () { ctl.render(); },
+      getView: function () { return JSON.parse(JSON.stringify(ctl.view)); },
+      getVisibleRows: function () { return visibleRows(ctl).rows; }
+    };
+  }
+
+  /**
+   * Draw the list for its current state, then store the view.
+   * @param {*} ctl - List controller.
+   * @param {*} area - Table area element.
+   */
+  function renderList(ctl, area) {
+    var s = ctl.setup;
+    fillFilters(ctl);
+    if (ctl.status === 'loading') { renderState(area, 'loading', { text: 'Wait while the list loads.' }); return; }
+    if (ctl.status === 'error') {
+      renderState(area, 'error', { text: ctl.errorText || 'Try again. If it keeps failing, copy the diagnostics from Help.', actionLabel: 'Try again', onAction: s.onRetry });
+      return;
+    }
+    if (!ctl.rows.length) { renderState(area, 'empty', { text: s.emptyText || '' }); return; }
+    var v = visibleRows(ctl);
+    if (!v.rows.length) {
+      // The button clears the search text and the filters.
+      renderState(area, 'empty', { title: 'No items match', text: 'Change the search or the filters.', actionLabel: 'Clear search and filters', onAction: function () { clearSearchAndFilters(ctl); } });
+      return;
+    }
+    var pg = pageRows(v.rows, ctl.view.page, ctl.view.pageSize);
+    ctl.view.page = pg.page;
+    var table = h('table', { 'class': 'data-table', 'aria-label': s.label }, [buildHead(ctl, v.cols), buildBody(ctl, v.cols, pg.rows)]);
+    area.textContent = '';
+    area.appendChild(table);
+    area.appendChild(buildPager(ctl, pg));
+  }
+
+  // Clear the search text and the filters of a list, then redraw it.
+  function clearSearchAndFilters(ctl) {
+    ctl.search = '';
+    ctl.view.filters = {};
+    var box = el(ctl.id + 'Tools').querySelector('.list-search');
+    if (box) box.value = '';
+    ctl.render();
+  }
+
   global.RhopeShell = {
     init: init, esc: esc, toast: toast, setInlineAlert: setInlineAlert,
     switchView: switchView, openModal: openModal, closeModal: closeModal,
     openTutorial: openTutorial, applyTheme: applyTheme, applyButtonStyle: applyButtonStyle,
     apiGet: apiGet, apiPost: apiPost, whoami: whoami,
+    createList: createList, renderState: renderState,
     copyDiagnostics: copyDiagnostics, buildDiagnostics: buildDiagnostics, recordError: recordError,
     shellVersion: SHELL_VERSION,
     tools: { filterRows: filterRows, sortRows: sortRows, pageRows: pageRows,
