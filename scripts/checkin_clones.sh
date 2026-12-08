@@ -29,11 +29,12 @@ checkin() {
     [ -e "$d/.git" ] || continue
     n=$(basename "$d")
     if [ -f "$d/scripts/session_checkin.sh" ]; then
-      (cd "$d" && bash scripts/session_checkin.sh 2>&1 | grep -E 'FAIL|WARN|hooks|installed|denylist' | head -n 4 | sed "s|^|[$n] |")
+      (cd "$d" && bash scripts/session_checkin.sh 2>&1 | sed "s|^|[$n] |")  # every line: notices, TITLE, alarms
     else
       echo "[$n] CHECK-IN FAIL: no scripts/session_checkin.sh (cached mode?): run scripts/check.sh --kit-install, then bash scripts/session_checkin.sh in $d"
     fi
     hooks=$(git -C "$d" config --get core.hooksPath || true)
+    case "$hooks" in /*|'') ;; *) hooks="$d/$hooks" ;; esac  # git reads a relative hooks path from the clone
     if [ -z "$hooks" ] || [ ! -d "$hooks" ]; then
       echo "[$n] PUSH CHECK FAIL: core.hooksPath is not set, so a push from this clone runs no content check; run bash scripts/session_checkin.sh in $d"
       bad=1
@@ -41,7 +42,9 @@ checkin() {
     deny=$(deny_state "$d/scripts")
     [ "$deny" = unknown ] || seen_deny="$deny"
   done
-  if [ "$seen_deny" = no ]; then
+  if [ -z "$seen_deny" ]; then
+    echo "NAME CHECK WARN: no clone could run its name denylist lookup (scripts/check_content_scan.py), so this check-in cannot tell whether names are checked"
+  elif [ "$seen_deny" = no ]; then
     echo "NAME CHECK FAIL: no name denylist in this session (PII_GUARD_DENYLIST, PII_GUARD_DENYLIST_FILE or" \
       "\$HOME/.config/pii-guard/denylist.txt). Every push in the DoD tier fails until you add it (docs/FIRST_USE.md)."
     bad=1
@@ -52,7 +55,9 @@ checkin() {
 if [ "${1:-}" = "--test" ]; then
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
   fail=0
-  ok() { if [ "$2" = 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+  ok() {  # ok NAME RC: print the case result; any non-zero RC fails the self-test
+    if [ "$2" = 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi
+  }
   mkdir -p "$tmp/root/a/scripts" "$tmp/root/b" "$tmp/root/notrepo"
   git -C "$tmp/root/a" init -q && git -C "$tmp/root/b" init -q
   # shellcheck disable=SC2016  # the $PWD must expand in the written script, not here
