@@ -980,11 +980,15 @@ def run_fleet(kit_root, args):
         Exit code 0 if all present repos succeeded, 1 if any failed.
     """
     sources = kit_config.value("token_log_sources") or []
+    if not sources:
+        die("fleet sync: kit.config.json lists no token_log_sources")
     parent = kit_root.parent
     failed = []
     for url in sources:
-        name = url.rstrip("/").rsplit("/", 1)[-1]
+        name = url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
         repo = parent / name
+        if repo.resolve() == kit_root.resolve():
+            continue  # the kit repo is the baseline, not a target
         if not (repo / ".git").exists():
             print(f"SKIP  {name}: not cloned at {repo}")
             continue
@@ -1042,13 +1046,13 @@ def main():
         if not changed:
             print("No changes: the project already matches the baseline.")
             if args.apply:
-                write_lock(base, root, new, COPY_FILES, mode=args.mode)
+                write_lock(base, root, new, tier_files(tier)[0], mode=args.mode)
             return
         print(f"\n{len(changed)} file(s) to change: {', '.join(changed)}")
         if not args.apply:
             print("Dry run: nothing written. Run again with --apply to write.")
             return
-        write_files(base, root, new, changed, COPY_FILES, mode=args.mode)
+        write_files(base, root, new, changed, tier_files(tier)[0], mode=args.mode)
 
 
 if __name__ == "__main__":
