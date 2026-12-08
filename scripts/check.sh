@@ -288,9 +288,9 @@ selftest() {
 # Kit only: the command-line tests of the sync, drift and lock scripts (a sync never copies them to a project).
 # With pytest-xdist installed they run in parallel (38 s to 10 s on 4 cores, 2026-12-03); else serially with unittest.
 cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; then
-  python3 -m pytest -q -n auto -p no:cacheprovider sync_test.py check_lock_cli_test.py drift_cli_test.py
+  python3 -m pytest -q -n auto -p no:cacheprovider sync_test.py check_lock_cli_test.py drift_cli_test.py release_guard_test.py
   else echo "WARN  cli_tests: pytest-xdist missing; running serial unittest fallback (pip install pytest==9.1.1 pytest-xdist==3.8.0)"
-    python3 -m unittest -q sync_test check_lock_cli_test drift_cli_test; fi); }
+    python3 -m unittest -q sync_test check_lock_cli_test drift_cli_test release_guard_test; fi); }
 [ -f scripts/sync_test.py ] && selftest cli_tests scripts/sync_test.py @kit-tree scripts/*_cli_test.py scripts/sync_baseline.py \
   scripts/sync_merge.py scripts/drift.py scripts/check_lock.py scripts/check_blocks.py scripts/kit_config.py \
   scripts/build_site.py -- cli_tests

@@ -12,6 +12,14 @@ KIT_VERSION or docs/CHANGELOG.md; it adds a note in docs/changes/. A release col
 sets KIT_VERSION and deletes the notes.
 Checks: when KIT_VERSION or docs/CHANGELOG.md differs from the merge base, the same diff deletes at least one note
 (docs/changes/*.md other than README.md) and no note is left.
+Tag mode (`--tag vX.Y.Z`, run before the tag exists or on the tagged commit; refuses a release, no exemptions, a revert PATCH too):
+  1. Cadence: another tag `vX.Y.Z` at version >= 1.7.0 (kit-v* and lower versions do not count) was created less than 20 hours before the tag being released
+     (the reference time is the tag's own creation date when the tag exists, else now). Dates: `git for-each-ref --sort=-creatordate refs/tags`.
+  2. Fleet test record: `docs/releases/<version>-fleet-test.json` must exist at the tagged commit (the tag, else HEAD):
+     {"version": "X.Y.Z", "commit_tested": "<sha>", "apps": {"anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+      "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"}}
+     version equals the tag version, all 8 apps equal "pass" (no other key allowed missing), and commit_tested is the tagged
+     commit or its parent (the release PR writes the record after the candidate was tested). Schema: docs/releases/fleet-test.schema.json.
 Outputs: one line per finding, then `RELEASE GUARD PASS` (exit 0) or `RELEASE GUARD FAIL: <n> findings` (exit 1).
 Prevents: two sessions in parallel that pick the same version (2026-12-01: PR 299 took 23.0.0 while another branch also
 planned 23.0.0 and had to move to 24.0.0 in a 14-file merge conflict).
@@ -26,7 +34,13 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
+MIN_HOURS = 20
+FLEET_APPS = ("anax", "archon", "ion", "kanon", "schima", "nomos", "poros", "chrysos")
+KIT_TAG_RE = re.compile(r"(?:kit-)?v(\d+\.\d+\.\d+)")
+CADENCE_TAG_RE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+CADENCE_FROM = (1, 7, 0)   # the guard counts from the first release that carries it: only v>=1.7.0 tags start a window
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NOTES = "docs/changes"
 GUARDED = ("KIT_VERSION", "docs/CHANGELOG.md")
@@ -193,6 +207,87 @@ def findings(root, base_ref="origin/main"):
                   f"add a note in {NOTES}/ (deliver skill \"Change notes\")"]
 
 
+def _tag_times(root):
+    """Return {tag name: creation time as epoch seconds} for every counted tag (vX.Y.Z at or above CADENCE_FROM)."""
+    out = git(root, "for-each-ref", "--sort=-creatordate", "--format=%(refname:short) %(creatordate:unix)", "refs/tags")
+    times = {}
+    for line in out.splitlines():
+        name, _, ts = line.rpartition(" ")
+        m = CADENCE_TAG_RE.fullmatch(name)   # v* only; kit-v* and tags below CADENCE_FROM do not count
+        if m and tuple(int(g) for g in m.groups()) >= CADENCE_FROM and ts.isdigit():
+            times[name] = int(ts)
+    return times
+
+
+def check_cadence(root, tag, now=None):
+    """Refuse when another kit tag is younger than MIN_HOURS before the tag being released. No exemptions.
+
+    Args:
+        root: the repo folder.
+        tag: the tag being released (it may not exist yet).
+        now: epoch seconds to use when the tag does not exist yet (None: the current time).
+
+    Returns:
+        A list of finding strings (empty on pass).
+    """
+    times = _tag_times(root)
+    ref = times.get(tag, int(now if now is not None else time.time()))
+    out = []
+    for name, ts in times.items():
+        if name == tag:
+            continue
+        gap = (ref - ts) / 3600
+        if gap < MIN_HOURS:
+            out.append(f"cadence: tag {name} was created {gap:.1f} h before {tag}: a kit release needs at least {MIN_HOURS} h "
+                       f"after the last kit tag (no exemption, a revert PATCH too)")
+    return out
+
+
+def check_fleet_record(root, tag):
+    """Refuse unless docs/releases/<version>-fleet-test.json at the tagged commit shows all 8 apps passing.
+
+    Args:
+        root: the repo folder.
+        tag: the tag being released (a missing tag means HEAD).
+
+    Returns:
+        A list of finding strings (empty on pass).
+    """
+    m = KIT_TAG_RE.fullmatch(tag)
+    if not m:
+        return [f"fleet record: tag {tag!r} is not v<MAJOR>.<MINOR>.<PATCH> or kit-v<...>"]
+    ver = m.group(1)
+    commit = git(root, "rev-parse", "--verify", "-q", f"{tag}^{{commit}}") or git(root, "rev-parse", "HEAD")
+    rel = f"docs/releases/{ver}-fleet-test.json"
+    text = git(root, "show", f"{commit}:{rel}")
+    if not text:
+        return [f"fleet record: {rel} is missing at the tagged commit: test the candidate on all 8 apps and add the record in the release PR"]
+    try:
+        rec = json.loads(text)
+    except ValueError:
+        return [f"fleet record: {rel} is not valid JSON"]
+    if not isinstance(rec, dict):
+        return [f"fleet record: {rel} must be a JSON object"]
+    out = []
+    if rec.get("version") != ver:
+        out.append(f"fleet record: version {rec.get('version')!r} does not match the tag version {ver!r}")
+    apps = rec.get("apps") if isinstance(rec.get("apps"), dict) else {}
+    bad = [a for a in FLEET_APPS if apps.get(a) != "pass"]
+    if bad:
+        out.append(f"fleet record: not \"pass\" for: {', '.join(bad)}")
+    tested = rec.get("commit_tested")
+    ok_commits = {commit, git(root, "rev-parse", "--verify", "-q", f"{commit}^")} - {""}
+    full = git(root, "rev-parse", "--verify", "-q", f"{tested}^{{commit}}") if isinstance(tested, str) and tested else ""
+    if not full or full not in ok_commits:
+        out.append("fleet record: commit_tested must be the tagged commit or its parent")
+    return out
+
+
+def check_tag(root, tag, now=None):
+    """Run both tag refusals (cadence, fleet test record); return the findings list."""
+    return check_cadence(root, tag, now) + check_fleet_record(root, tag)
+
+
 def main(argv=None):
     """Run the check on a folder and print the result.
 
@@ -205,7 +300,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("folder", nargs="?", default=str(ROOT))
     ap.add_argument("--test", action="store_true", help="run the self-test")
+    ap.add_argument("--tag", help="refuse a release of this tag (vX.Y.Z or kit-vX.Y.Z): cadence and fleet test record")
     args = ap.parse_args(argv)
+    if args.tag:
+        found = check_tag(pathlib.Path(args.folder).resolve(), args.tag)
+        for f in found:
+            print(f)
+        print(f"RELEASE GUARD FAIL: {len(found)} findings" if found else "RELEASE GUARD PASS (tag)")
+        return 1 if found else 0
     if args.test:
         return selftest()
     skip, found = findings(pathlib.Path(args.folder).resolve())
