@@ -1,0 +1,16 @@
+{
+  "version": "1.7.0",
+  "commit_tested": "92ca82b549ed22f2e07ea62c5020a2222ba54168",
+  "apps": {
+    "anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+    "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"
+  },
+  "method": "Per app: full lane (scripts/check.sh, serial) on the app's locked kit, then sync_baseline.py --apply to the candidate, the candidate kit package installed at 92ca82b, and the same full lane. Pass = the candidate adds no failed check (kit package --verify: KIT PACKAGE PASS in all 8).",
+  "app_commits": {
+    "kanon": "a81100c (branch claude/kanon-paged-read: its fix of 3 NIPR-RECON findings from the kit 1.5.0 rules; on Kanon main 64eac90 the candidate shows those 3)",
+    "others": "origin/main on 2026-12-08"
+  },
+  "notes": [
+    "Failures already there before the sync are not counted; the candidate clears some (Kanon content check, Ion app ui standard)."
+  ]
+}
