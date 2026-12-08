@@ -698,6 +698,8 @@ def case_self_update(fx):
     fx.sh(kit, "git", "add", ".")
     fx.sh(kit, "git", "commit", "-q", "-m", "kit")
     fx.sh(kit, "git", "tag", "v1.9.0")
+    fx.sh(kit, "git", "tag", "v26.0.0")  # an old-series tag from before the version reset must never win (audit LEV-2)
+    fx.expect("release tag: the current series wins over v26.0.0", tl.release_tag(kit), "v1.9.0")
     os.environ["TOKEN_LOG_HOME"] = os.path.join(root, "update-home")
     fx.expect("self-update: newer copy replaces the file", tl.self_update(target, kit, now=1e9), "updated")
     with open(target) as f:

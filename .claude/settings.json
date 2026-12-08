@@ -132,7 +132,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "for f in \"$CLAUDE_PROJECT_DIR\"/scripts/checkin_clones.sh \"$CLAUDE_PROJECT_DIR\"/*/scripts/checkin_clones.sh; do [ -f \"$f\" ] && exec bash \"$f\" \"$CLAUDE_PROJECT_DIR\"; done; echo \"CHECK-IN FAIL: no scripts/checkin_clones.sh in the project folder or a clone under it, so no push check was installed (cached mode: run scripts/check.sh --kit-install in each clone, then bash scripts/session_checkin.sh there)\"",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/checkin_clones.sh; if [ -f \"$f\" ]; then exec bash \"$f\" \"$CLAUDE_PROJECT_DIR\"; fi; for f in \"$CLAUDE_PROJECT_DIR\"/*/scripts/checkin_clones.sh; do [ -f \"$f\" ] && [ -f \"$(dirname \"$(dirname \"$f\")\")/.check.lock\" ] && exec bash \"$f\" \"$CLAUDE_PROJECT_DIR\"; done; f=\"$CLAUDE_PROJECT_DIR\"/scripts/session_checkin.sh; if [ -f \"$f\" ]; then exec bash \"$f\"; fi; echo \"CHECK-IN FAIL: no scripts/checkin_clones.sh in the project folder or a clone under it, so no push check was installed (cached mode: run scripts/check.sh --kit-install in each clone, then bash scripts/session_checkin.sh there)\"",
             "timeout": 180
           }
         ]
