@@ -42,12 +42,9 @@ jobs:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       PYTHONUTF8: "1"
       NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe or python.exe from the PR checkout
-      # Line endings: actions/checkout runs git with its own HOME, so a global setting is not read; Git for Windows then
-      # checks out CRLF and every kit hash and SVG tile differs. These variables reach every git call of the job.
-      GIT_CONFIG_COUNT: "1"
-      GIT_CONFIG_KEY_0: core.autocrlf
-      GIT_CONFIG_VALUE_0: "false"
     steps:
+      - name: Keep repository line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
