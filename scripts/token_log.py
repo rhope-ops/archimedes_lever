@@ -898,6 +898,9 @@ def same_file(a, b):
         return f.read() == g.read()
 
 
+SERIES_END = 20   # the kit restarted at 1.0.0 (2026-12-05); tags from v20 up belong to the old series and must never win
+
+
 def release_tag(url):
     """The kit's newest release tag (vMAJOR.MINOR.PATCH, highest by number), or None (none, or no answer)."""
     try:
@@ -907,6 +910,7 @@ def release_tag(url):
         return None
     refs = [ln.split("\t", 1)[-1] for ln in r.stdout.splitlines() if r.returncode == 0]
     tags = [x[10:] for x in refs if x.startswith("refs/tags/") and re.fullmatch(r"v\d+\.\d+\.\d+", x[10:])]
+    tags = [t for t in tags if int(t[1:].split(".")[0]) < SERIES_END]   # the current series only: the pre-reset v2x tags stay out
     return max(tags, key=lambda t: tuple(int(x) for x in t[1:].split(".")), default=None)
 
 

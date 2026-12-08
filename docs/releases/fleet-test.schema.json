@@ -12,7 +12,7 @@
       "required": ["anax", "archon", "ion", "kanon", "schima", "nomos", "poros", "chrysos"],
       "properties": {
         "anax": {"const": "pass"}, "archon": {"const": "pass"}, "ion": {"const": "pass"}, "kanon": {"const": "pass"},
-        "schima": {"const": "pass"}, "nomos": {"const": "pass"}, "poros": {"const": "pass"}, "chrysos": {"const": "pass"}
+        "schima": {"const": "pass"}, "nomos": {"enum": ["pass", "frozen"]}, "poros": {"enum": ["pass", "frozen"]}, "chrysos": {"enum": ["pass", "frozen"]}
       }
     }
   }

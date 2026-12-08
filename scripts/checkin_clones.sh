@@ -69,8 +69,13 @@ if [ "${1:-}" = "--test" ]; then
   mkdir -p "$tmp/root/a/scripts" "$tmp/root/b" "$tmp/root/notrepo"
   printf 'profile: dod\n' > "$tmp/root/a/.check"
   git -C "$tmp/root/a" init -q && git -C "$tmp/root/b" init -q
+  # The fake check-in installs a kit-like pre-push hook (it holds the word check_content) and sets core.hooksPath.
   # shellcheck disable=SC2016  # the $PWD must expand in the written script, not here
-  printf '#!/usr/bin/env bash\nmkdir -p scripts/git-hooks; printf \"#!/bin/sh\\n# check_content\\n\" > scripts/git-hooks/pre-push; chmod +x scripts/git-hooks/pre-push; git config core.hooksPath "$PWD/scripts/git-hooks"; echo "hooks: set (installed now)"\n' > "$tmp/root/a/scripts/session_checkin.sh"
+  {
+    printf '#!/usr/bin/env bash\nmkdir -p scripts/git-hooks\n'
+    printf 'printf "#!/bin/sh\\n# check_content\\n" > scripts/git-hooks/pre-push; chmod +x scripts/git-hooks/pre-push\n'
+    printf 'git config core.hooksPath "$PWD/scripts/git-hooks"; echo "hooks: set (installed now)"\n'
+  } > "$tmp/root/a/scripts/session_checkin.sh"
   printf 'def load_denylist():\n    import os\n    return [x for x in os.environ.get("T_DENY", "").split(",") if x]\n' > "$tmp/root/a/scripts/check_content_scan.py"
   out=$(T_DENY=x checkin "$tmp/root"); rc=$?
   ok "runs the check-in in a clone under the root" "$(grep -q '^\[a\] hooks: set' <<<"$out"; echo $?)"

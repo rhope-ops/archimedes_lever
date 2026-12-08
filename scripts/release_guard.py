@@ -18,7 +18,8 @@ Tag mode (`--tag vX.Y.Z`, run before the tag exists or on the tagged commit; ref
   2. Fleet test record: `docs/releases/<version>-fleet-test.json` must exist at the tagged commit (the tag, else HEAD):
      {"version": "X.Y.Z", "commit_tested": "<sha>", "apps": {"anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
       "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"}}
-     version equals the tag version, all 8 apps equal "pass" (no other key allowed missing), and commit_tested is the tagged
+     version equals the tag version, all 8 apps equal "pass" ("frozen" is also allowed for nomos, poros and chrysos, which get no
+     work; any other text, such as "carried over", is refused; no app may be missing), and commit_tested is the tagged
      commit or its parent (the release PR writes the record after the candidate was tested). Schema: docs/releases/fleet-test.schema.json.
 Outputs: one line per finding, then `RELEASE GUARD PASS` (exit 0) or `RELEASE GUARD FAIL: <n> findings` (exit 1).
 Prevents: two sessions in parallel that pick the same version (2026-12-01: PR 299 took 23.0.0 while another branch also
@@ -38,6 +39,7 @@ import time
 
 MIN_HOURS = 20
 FLEET_APPS = ("anax", "archon", "ion", "kanon", "schima", "nomos", "poros", "chrysos")
+FROZEN_APPS = ("nomos", "poros", "chrysos")   # frozen by rule 25: no work, so their record may say "frozen"
 KIT_TAG_RE = re.compile(r"(?:kit-)?v(\d+\.\d+\.\d+)")
 CADENCE_TAG_RE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 CADENCE_FROM = (1, 7, 0)   # the guard counts from the first release that carries it: only v>=1.7.0 tags start a window
@@ -45,7 +47,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 NOTES = "docs/changes"
 GUARDED = ("KIT_VERSION", "docs/CHANGELOG.md")
 LEVEL_RANK = {"PATCH": 1, "MINOR": 2, "MAJOR": 3}
-SYNCED_PREFIXES = ("scripts/", "docs/brand/", ".claude/", ".agents/rules/")
+SYNCED_PREFIXES = ("scripts/", "docs/brand/", ".claude/", ".agents/rules/", "docs/rules/", "docs/templates/app-shell/", "docs/standards/")
 SYNCED_EXACT = frozenset({"AGENTS.md"})
 
 
@@ -272,9 +274,9 @@ def check_fleet_record(root, tag):
     if rec.get("version") != ver:
         out.append(f"fleet record: version {rec.get('version')!r} does not match the tag version {ver!r}")
     apps = rec.get("apps") if isinstance(rec.get("apps"), dict) else {}
-    bad = [a for a in FLEET_APPS if apps.get(a) != "pass"]
+    bad = [a for a in FLEET_APPS if apps.get(a) not in (("pass", "frozen") if a in FROZEN_APPS else ("pass",))]
     if bad:
-        out.append(f"fleet record: not \"pass\" for: {', '.join(bad)}")
+        out.append(f"fleet record: not \"pass\" (or \"frozen\" for {', '.join(FROZEN_APPS)}) for: {', '.join(bad)}")
     tested = rec.get("commit_tested")
     ok_commits = {commit, git(root, "rev-parse", "--verify", "-q", f"{commit}^")} - {""}
     full = git(root, "rev-parse", "--verify", "-q", f"{tested}^{{commit}}") if isinstance(tested, str) and tested else ""

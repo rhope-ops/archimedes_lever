@@ -143,11 +143,13 @@ class CheckinHookChoice(unittest.TestCase):
         self.fail("no SessionStart hook runs checkin_clones.sh")
 
     def _run(self, project):
+        """Run the SessionStart check-in command in project and return the finished process."""
         env = {**os.environ, "CLAUDE_PROJECT_DIR": project}
         return run(["bash", "-c", self._command()], project, env=env, timeout=TIMEOUT)
 
     def _make(self, folder, marker):
-        os.makedirs(os.path.join(folder, "scripts"))
+        """Write folder/scripts/checkin_clones.sh, a script that prints marker."""
+        os.makedirs(os.path.join(folder, "scripts"), exist_ok=True)
         with open(os.path.join(folder, "scripts", "checkin_clones.sh"), "w", encoding="utf-8") as fh:
             fh.write("#!/usr/bin/env bash\necho " + marker + "\n")
 
@@ -179,7 +181,6 @@ class CheckinHookChoice(unittest.TestCase):
                 fh.write("#!/usr/bin/env bash\necho FALLBACK-RAN\n")
             self.assertIn("FALLBACK-RAN", self._run(project).stdout)
             self._make(project, "OWN-RAN")
-            os.rename(os.path.join(project, "scripts", "checkin_clones.sh"), os.path.join(project, "scripts", "checkin_clones.sh"))
             out = self._run(project).stdout
             self.assertIn("OWN-RAN", out)
 
