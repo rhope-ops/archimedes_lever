@@ -35,7 +35,7 @@ checkin() {
       bad=1
     fi
     hooks=$(git -C "$d" config --local --get core.hooksPath || true)  # the clone's own value: a global one is not its push check
-    case "$hooks" in /*|'') ;; *) hooks="$d/$hooks" ;; esac  # git reads a relative hooks path from the clone
+    case "$hooks" in /*|[A-Za-z]:[/\\]*|'') ;; *) hooks="$d/$hooks" ;; esac  # git reads a relative hooks path from the clone; C:/dir (Windows) is absolute
     # The kit pre-push hook must be there and executable: any folder that exists is not a push check.
     if [ -z "$hooks" ] || [ ! -x "$hooks/pre-push" ] || ! grep -q 'check_content' "$hooks/pre-push" 2>/dev/null; then
       echo "[$n] PUSH CHECK FAIL: no kit pre-push hook is installed here, so a push from this clone runs no content check; run bash scripts/session_checkin.sh in $d"
