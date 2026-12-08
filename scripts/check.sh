@@ -557,6 +557,23 @@ fi
   && run "readme scripts" python3 scripts/readme_script_check.py
 # Only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), in the kit (docs/changes/ exists).
 [ -f scripts/release_guard.py ] && [ -d docs/changes ] && run "release guard" python3 scripts/release_guard.py
+# App workflow pins (trace row F37, 26-12-08): each caller workflow of a project pins the kit tag its .check.lock says it has
+# synced (v<version>). A project still on an older tag runs old workflow code: the sync PR must move the pins too.
+# The kit itself (kit.config.json) is checked by scripts/workflow_pins.py.
+[ ! -f kit.config.json ] && [ -f .check.lock ] && [ -d .github/workflows ] && run "kit workflow pins" python3 -c '
+import json, pathlib, re, sys
+ver = json.loads(pathlib.Path(".check.lock").read_text(encoding="utf-8")).get("version", "")
+bad = []
+for f in sorted(pathlib.Path(".github/workflows").glob("*.y*ml")):
+    for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+        m = re.search(r"uses:\s*rhope-ops/archimedes_lever/\.github/workflows/\S+@(\S+)", line)
+        if m and ver and m.group(1) != "v" + ver:
+            bad.append(f"{f}:{n}: pins @{m.group(1)}, the synced kit is v{ver}")
+if bad:
+    print("FAIL  kit workflow pins: " + "; ".join(bad))
+    sys.exit(1)
+print(f"kit workflow pins: every caller pins v{ver}" if ver else "kit workflow pins: no version in .check.lock (skipped)")
+'
 # Lightweight dual cap on AGENTS.md: kit text (below the project header) <=1,920 tokens (warn >1,200); whole file <=120 lines and <=2,400 tokens.
 [ -f AGENTS.md ] && run "AGENTS.md cap" python3 -c '
 import pathlib, sys
