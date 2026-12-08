@@ -693,7 +693,7 @@ fi
 # (app ui standard, fleet guard, python lint) is soft only when its output holds no safety finding; a Python traceback is never soft.
 # NIPR, secrets and personal data, git safety, PS 5.1 parse and ASCII, and app tests are not listed here: they stay hard.
 soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
-  local name="$1" out="$2" hard=""
+  local name="$1" out="$2" hard="" o=""
   grep -q 'Traceback (most recent call last)' "$out" 2>/dev/null && return 1
   case "$name" in
     "instructions"*|"AGENTS.md cap"|"code standard"|"skills well-formed"|"site from README"|"teams card"|"app html build") return 0 ;;
@@ -701,8 +701,12 @@ soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
     "project log"|"decisions approval quote"|"plan coverage"*) return 0 ;;
     "kit lock") [ "${GITHUB_ACTIONS:-}" = "true" ] && return 1; return 0 ;;  # the CI content job still verifies the lock
     "app ui standard") hard='UI-1[123]' ;;
-    "fleet guard") hard='NIPR|FG-(HEADER|ASCII|PARSE)' ;;
-    "python lint") grep -E '(^|: )[A-Z]+[0-9]+ |invalid-syntax|SyntaxError' "$out" 2>/dev/null | grep -qvE '(^|: )E501 ' && return 1; return 0 ;;
+    "fleet guard") [ -s "$out" ] || return 1; hard='NIPR|FG-(HEADER|ASCII|PARSE)|SyntaxError|Error:' ;;  # a broken guard or empty output is hard
+    "python lint")  # no pipe: grep -q would end the first grep early and pipefail would then read that as "no findings"
+      o=$(grep -E '(^|: )[A-Z]+[0-9]+ |invalid-syntax|SyntaxError' "$out" 2>/dev/null || true)
+      [ -n "$o" ] || return 1   # a failure with no rule code is hard
+      grep -qvE '(^|: )E501 ' <<<"$o" && return 1
+      return 0 ;;
     *) return 1 ;;
   esac
   ! grep -Eq "$hard" "$out" 2>/dev/null
