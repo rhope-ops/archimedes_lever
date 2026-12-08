@@ -1,6 +1,7 @@
 /* Canonical Shared Runtime (window.RhopeShell) for all Rhope-Ops HTML WebUI apps.
  * Network: localhost loopback only (http://127.0.0.1:<port>/api/* via same-origin fetch when hosted by WebBridge).
- * Writes: localStorage UI preferences only (theme and buttonStyle). The signed-in user is kept in memory only.
+ * Writes: localStorage UI preferences (theme, buttonStyle) and list views (sort, columns, page, fixed-option filters; never search text or row data). The signed-in user is kept in memory only.
+ * Downloads: a CSV file built in the page and saved to the device (nothing is sent).
  * Credentials: reads ephemeral session X-Anax-Token provided by local WebBridge.
  */
 (function (global) {
@@ -10,7 +11,7 @@
   var cfg = { appName: 'App', slug: 'app', version: '', tutorialSteps: [], hooks: {} };
   var state = {
     theme: 'system', buttonStyle: 'default', activeView: 'home', tutorialIdx: 0,
-    tutorialDone: false, modalStack: [], lastOpener: null, bridgeToken: '',
+    tutorialDone: false, modalStack: [], modalClose: {}, lastOpener: null, bridgeToken: '',
     bridgeAvailable: false, initialized: false, lastConfig: null,
     toastTimer: 0, popTimer: 0, pingTimer: 0, signedInUser: null, whoamiPromise: null
   };
@@ -221,6 +222,8 @@
     var modal = el(id);
     if (modal) modal.hidden = true;
     state.modalStack = state.modalStack.filter(function (x) { return x !== id; });
+    var onClose = state.modalClose[id];
+    if (onClose) { delete state.modalClose[id]; onClose(); }
     if (state.modalStack.length === 0 && state.lastOpener && typeof state.lastOpener.focus === 'function') {
       state.lastOpener.focus();
       state.lastOpener = null;
@@ -679,6 +682,34 @@
     return ok;
   }
 
+  /**
+   * Make one safe CSV cell. A text that starts with = + - @ (or a tab or return) gets a leading ' so a
+   * spreadsheet never reads it as a formula. Quotes, commas and line breaks are escaped. Numbers stay numbers.
+   * @param {*} value - Cell value.
+   * @returns {string} CSV text for the cell.
+   */
+  function csvCell(value) {
+    if (value == null) return '';
+    var s = String(value);
+    if (typeof value !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  /**
+   * Build the CSV text of rows. Columns with csv:false are left out.
+   * @param {Array} cols - Column definitions ({key, label}).
+   * @param {Array} rows - Row objects.
+   * @returns {string} CSV text with CRLF line ends.
+   */
+  function buildCsv(cols, rows) {
+    var use = cols.filter(function (c) { return c.csv !== false; });
+    var lines = [use.map(function (c) { return csvCell(c.label || c.key); }).join(',')];
+    rows.forEach(function (r) {
+      lines.push(use.map(function (c) { return csvCell(cellValue(c, r)); }).join(','));
+    });
+    return lines.join('\r\n') + '\r\n';
+  }
+
   // Raw value of one cell (a column may give its own text through format).
   function cellValue(col, row) {
     var v = row ? row[col.key] : '';
@@ -774,6 +805,20 @@
   // Storage key of one list view. It holds the app slug and the list id only.
   function viewKey(listId) { return VIEW_PREFIX + cfg.slug + '_' + String(listId).replace(/[^\w-]/g, '_') + '_v1'; }
 
+  // Read the stored view of a list ({} when storage is blocked or empty).
+  function loadView(listId, setup) {
+    try { return sanitizeView(JSON.parse(localStorage.getItem(viewKey(listId)) || 'null'), setup); } catch (_) { return sanitizeView(null, setup); }
+  }
+
+  // Store the view of a list. Filters without fixed options and search text are not stored.
+  function saveView(listId, view, setup) {
+    var keep = { sort: view.sort, hidden: view.hidden, pageSize: view.pageSize, page: view.page, filters: {} };
+    (setup.filters || []).forEach(function (f) {
+      if (Array.isArray(f.options) && view.filters[f.key]) keep.filters[f.key] = view.filters[f.key];
+    });
+    try { localStorage.setItem(viewKey(listId), JSON.stringify(keep)); } catch (_) { /* storage blocked: the view is not kept */ }
+  }
+
   /**
    * Make an element with attributes and children (text children use textContent, never markup).
    * @param {string} tag - Tag name.
@@ -819,7 +864,75 @@
   }
 
   /**
-   * Build the toolbar of a list: search and filters.
+   * Build the bulk preview dialog once, on first use.
+   * @returns {*} The dialog element.
+   */
+  function ensurePreviewModal() {
+    if (el('bulkPreviewModal')) return el('bulkPreviewModal');
+    var back = h('button', { type: 'button', 'class': 'btn', id: 'btnBulkCancel', text: 'Cancel' });
+    var ok = h('button', { type: 'button', 'class': 'btn btn-primary', id: 'btnBulkConfirm', text: 'Confirm' });
+    var box = h('div', { id: 'bulkPreviewModal', 'class': 'modal-backdrop', hidden: true, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'bulkPreviewTitle' }, [
+      h('div', { 'class': 'modal-box' }, [
+        h('div', { 'class': 'modal-head' }, [h('h2', { id: 'bulkPreviewTitle', text: 'Check before you change' })]),
+        h('div', { 'class': 'modal-scroll-body', id: 'bulkPreviewBody' }),
+        h('div', { 'class': 'modal-footer' }, [h('div', { 'class': 'btn-row' }, [back, ok])])
+      ])
+    ]);
+    document.body.appendChild(box);
+    return box;
+  }
+
+  /**
+   * Show what a bulk change will do and wait for a confirm. Nothing changes until the person confirms.
+   * @param {object} opts - {title, items: array of text labels, change: text of the change, confirmLabel}.
+   * @returns {Promise} Resolves true on confirm; false on Cancel or Esc.
+   */
+  function previewBulk(opts) {
+    var o = opts || {};
+    var items = Array.isArray(o.items) ? o.items : [];
+    ensurePreviewModal();
+    var body = el('bulkPreviewBody');
+    var count = items.length;
+    var shown = items.slice(0, 100);
+    body.textContent = '';
+    el('bulkPreviewTitle').textContent = o.title ? String(o.title) : 'Check before you change';
+    body.appendChild(h('p', { 'class': 'bulk-count', text: count === 1 ? '1 item will change.' : count + ' items will change.' }));
+    if (o.change) body.appendChild(h('p', { text: 'Change: ' + o.change }));
+    body.appendChild(h('ul', { 'class': 'bulk-items', 'aria-label': 'Items that will change' }, shown.map(function (t) { return h('li', { text: String(t) }); })));
+    if (count > shown.length) body.appendChild(h('p', { 'class': 'field-hint', text: 'And ' + (count - shown.length) + ' more.' }));
+    el('btnBulkConfirm').textContent = o.confirmLabel || 'Confirm';
+    return new Promise(function (resolve) {
+      var answer = false;
+      // Close the dialog with the answer; closeModal then settles the promise.
+      var finish = function (yes) { answer = yes; closeModal('bulkPreviewModal'); };
+      el('btnBulkConfirm').onclick = function () { finish(count > 0); };
+      el('btnBulkCancel').onclick = function () { finish(false); };
+      state.modalClose.bulkPreviewModal = function () { resolve(answer); };
+      openModal('bulkPreviewModal', document.activeElement);
+      el('btnBulkCancel').focus();
+    });
+  }
+
+  /**
+   * Make a text file in the page and download it to the device. Nothing is sent anywhere.
+   * @param {string} name - File name.
+   * @param {string} text - File text.
+   * @param {string} type - MIME type.
+   * @returns {void}
+   */
+  function downloadText(name, text, type) {
+    var blob = new Blob(['﻿' + text], { type: type || 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = h('a', { href: url, download: name, hidden: true });
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    // Free the file URL after the browser started the download.
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  /**
+   * Build the toolbar of a list: search, filters, columns, export and bulk buttons.
    * @param {*} ctl - List controller.
    * @returns {*} The toolbar element.
    */
@@ -833,6 +946,12 @@
         on: { change: function (e) { ctl.view.filters[f.key] = e.target.value; ctl.view.page = 1; ctl.render(); } } });
       ctl.filterSelects[f.key] = sel;
       bar.appendChild(sel);
+    });
+    bar.appendChild(h('button', { type: 'button', 'class': 'btn', id: ctl.id + 'Columns', 'aria-haspopup': 'true', 'aria-expanded': 'false', text: 'Columns',
+      on: { click: function () { ctl.toggleColumns(); } } }));
+    bar.appendChild(h('button', { type: 'button', 'class': 'btn', id: ctl.id + 'Export', text: 'Export CSV', on: { click: function () { ctl.exportCsv(); } } }));
+    (s.bulkActions || []).forEach(function (a) {
+      bar.appendChild(h('button', { type: 'button', 'class': 'btn', 'data-bulk': a.id, text: a.label, 'aria-disabled': 'true', 'data-disabled-reason': 'Select at least one row first.', on: { click: function () { ctl.runBulk(a); } } }));
     });
     return bar;
   }
@@ -869,6 +988,10 @@
    */
   function buildHead(ctl, cols) {
     var tr = h('tr');
+    if ((ctl.setup.bulkActions || []).length) {
+      tr.appendChild(h('th', { scope: 'col', 'class': 'list-check' }, [h('input', { type: 'checkbox', 'aria-label': 'Select all rows on this page', 'data-select-all': true,
+        on: { change: function (e) { ctl.selectPage(e.target.checked); } } })]));
+    }
     cols.forEach(function (c) {
       var cur = ctl.view.sort && ctl.view.sort.key === c.key ? ctl.view.sort.dir : '';
       var th = h('th', { scope: 'col', 'aria-sort': cur ? (cur === 'asc' ? 'ascending' : 'descending') : (c.sortable === false ? null : 'none') });
@@ -887,9 +1010,14 @@
    * @returns {*} The tbody element.
    */
   function buildBody(ctl, cols, rows) {
+    var bulk = (ctl.setup.bulkActions || []).length > 0;
     return h('tbody', {}, rows.map(function (r) {
       var id = String(r[ctl.setup.rowKey]);
       var tr = h('tr', { 'data-row': id });
+      if (bulk) {
+        tr.appendChild(h('td', { 'class': 'list-check' }, [h('input', { type: 'checkbox', 'aria-label': 'Select ' + ctl.rowLabel(r), checked: ctl.selected[id] ? true : false,
+          on: { change: function (e) { ctl.select(id, e.target.checked); } } })]));
+      }
       cols.forEach(function (c) { var v = cellValue(c, r); tr.appendChild(h('td', { text: v == null ? '' : String(v) })); });
       return tr;
     }));
@@ -908,24 +1036,26 @@
   }
 
   /**
-   * Create one shared list. It shows states, search, filters, sort and pages.
+   * Create one shared list. It shows states, search, filters, sort, columns, pages, CSV export and bulk actions,
+   * and keeps the view (sort, columns, page, filters with fixed options) in this page's local storage.
    * @param {object} setup - {id, label, mount (element or id), columns [{key,label,sortable,csv,format}], rowKey,
-   *   filters [{key,label,options}], pageSizes,
-   *   emptyText, onRetry}.
+   *   filters [{key,label,options}], pageSizes, bulkActions [{id,label,change,confirmLabel,run(items)}],
+   *   rowText(row), emptyText, onRetry}.
    * @returns {object} Controller: setRows, setLoading, setError, refresh, getView.
    */
   function createList(setup) {
     var s = setup;
     s.pageSizes = s.pageSizes || [10, 25, 50, 100];
     var mount = typeof s.mount === 'string' ? el(s.mount) : s.mount;
-    var ctl = { setup: s, id: String(s.id).replace(/[^\w-]/g, '_'), rows: [], search: '', filterSelects: {}, status: 'loading' };
-    ctl.view = sanitizeView(null, s);
+    var ctl = { setup: s, id: String(s.id).replace(/[^\w-]/g, '_'), rows: [], search: '', selected: {}, filterSelects: {}, status: 'loading' };
+    ctl.view = loadView(ctl.id, s);
     if (!ctl.view.pageSize) ctl.view.pageSize = s.pageSizes[1] || s.pageSizes[0];
     var bar = buildToolbar(ctl);
+    var colMenu = h('div', { 'class': 'list-colmenu card', id: ctl.id + 'ColMenu', hidden: true, role: 'group', 'aria-label': 'Choose columns' });
     var area = h('div', { 'class': 'table-wrap' });
     mount.textContent = '';
-    [bar, area].forEach(function (n) { mount.appendChild(n); });
-    attachActions(ctl, area);
+    [bar, colMenu, area].forEach(function (n) { mount.appendChild(n); });
+    attachActions(ctl, colMenu, area);
     ctl.render();
     return ctl.api;
   }
@@ -940,10 +1070,18 @@
   /**
    * Add the actions and the render function to a list controller.
    * @param {*} ctl - List controller.
+   * @param {*} colMenu - Column choice element.
    * @param {*} area - Table area element.
    */
-  function attachActions(ctl, area) {
+  function attachActions(ctl, colMenu, area) {
     var s = ctl.setup;
+    ctl.rowLabel = function (r) { return typeof s.rowText === 'function' ? String(s.rowText(r)) : String(r[s.rowKey]); };
+    ctl.select = function (id, on) { if (on) ctl.selected[id] = true; else delete ctl.selected[id]; ctl.updateBulk(); };
+    ctl.selectPage = function (on) {
+      var pg = pageRows(visibleRows(ctl).rows, ctl.view.page, ctl.view.pageSize);
+      pg.rows.forEach(function (r) { ctl.select(String(r[s.rowKey]), on); });
+      ctl.render();
+    };
     ctl.goPage = function (p) { ctl.view.page = p; ctl.render(); };
     ctl.sortBy = function (key) {
       var cur = ctl.view.sort;
@@ -952,8 +1090,60 @@
       var again = area.querySelector('[data-sort="' + key + '"]');
       if (again) again.focus();
     };
+    ctl.toggleColumns = function () {
+      colMenu.hidden = !colMenu.hidden;
+      el(ctl.id + 'Columns').setAttribute('aria-expanded', String(!colMenu.hidden));
+      if (!colMenu.hidden) { buildColumnMenu(ctl, colMenu); var first = colMenu.querySelector('input'); if (first) first.focus(); }
+    };
+    colMenu.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !colMenu.hidden) { e.stopPropagation(); ctl.toggleColumns(); el(ctl.id + 'Columns').focus(); }
+    });
+    ctl.exportCsv = function () {
+      var v = visibleRows(ctl);
+      downloadText((cfg.slug + '-' + ctl.id + '.csv').replace(/[^\w.-]/g, '_'), buildCsv(v.cols, v.rows));
+      toast('CSV file saved to your Downloads folder.');
+    };
+    ctl.updateBulk = function () {
+      var n = Object.keys(ctl.selected).length;
+      (s.bulkActions || []).forEach(function (a) {
+        var b = el(ctl.id + 'Tools').querySelector('[data-bulk="' + a.id + '"]');
+        if (b) b.setAttribute('aria-disabled', n ? 'false' : 'true');
+      });
+    };
+    ctl.runBulk = function (a) { runBulkAction(ctl, a); };
     ctl.render = function () { renderList(ctl, area); };
     ctl.api = makeListApi(ctl);
+  }
+
+  /**
+   * Build the column choice menu (check boxes; one column always stays).
+   * @param {*} ctl - List controller.
+   * @param {*} menu - Menu element.
+   */
+  function buildColumnMenu(ctl, menu) {
+    menu.textContent = '';
+    ctl.setup.columns.forEach(function (c) {
+      var on = ctl.view.hidden.indexOf(c.key) === -1;
+      var box = h('input', { type: 'checkbox', checked: on, id: ctl.id + 'Col_' + c.key, on: { change: function (e) {
+        var hid = ctl.view.hidden.filter(function (k) { return k !== c.key; });
+        if (!e.target.checked) hid.push(c.key);
+        if (hid.length >= ctl.setup.columns.length) { e.target.checked = true; toast('Keep at least one column.'); return; }
+        ctl.view.hidden = hid;
+        ctl.render();
+      } } });
+      menu.appendChild(h('label', { 'class': 'list-colopt', 'for': ctl.id + 'Col_' + c.key }, [box, h('span', { text: ' ' + (c.label || c.key) })]));
+    });
+  }
+
+  // Run one bulk action: preview, confirm, then run. Nothing changes before the confirm.
+  function runBulkAction(ctl, a) {
+    var items = ctl.rows.filter(function (r) { return ctl.selected[String(r[ctl.setup.rowKey])]; });
+    if (!items.length) { toast('Select at least one row first.'); return Promise.resolve(false); }
+    var change = typeof a.change === 'function' ? a.change(items) : a.change;
+    return previewBulk({ title: a.label, items: items.map(ctl.rowLabel), change: change, confirmLabel: a.confirmLabel || a.label }).then(function (yes) {
+      if (!yes) return false;
+      return Promise.resolve(a.run(items)).then(function () { ctl.selected = {}; ctl.render(); return true; });
+    }).catch(function (err) { recordError(err); toast('The change failed. Nothing more was changed.'); return false; });
   }
 
   /**
@@ -963,12 +1153,18 @@
    */
   function makeListApi(ctl) {
     return {
-      setRows: function (rows) { ctl.rows = Array.isArray(rows) ? rows.slice() : []; ctl.status = 'ready'; ctl.render(); },
+      setRows: function (rows) { ctl.rows = Array.isArray(rows) ? rows.slice() : []; ctl.status = 'ready'; ctl.selected = {}; ctl.render(); },
       setLoading: function () { ctl.status = 'loading'; ctl.render(); },
       setError: function (message, code) { ctl.status = 'error'; ctl.errorText = message; recordError(null, code); ctl.render(); },
       refresh: function () { ctl.render(); },
       getView: function () { return JSON.parse(JSON.stringify(ctl.view)); },
-      getVisibleRows: function () { return visibleRows(ctl).rows; }
+      getVisibleRows: function () { return visibleRows(ctl).rows; },
+      select: function (id, on) { ctl.select(String(id), on); },
+      exportCsv: function () { ctl.exportCsv(); },
+      runBulk: function (id) {
+        var a = (ctl.setup.bulkActions || []).filter(function (x) { return x.id === id; })[0];
+        return a ? runBulkAction(ctl, a) : Promise.resolve(false);
+      }
     };
   }
 
@@ -979,6 +1175,7 @@
    */
   function renderList(ctl, area) {
     var s = ctl.setup;
+    var focusKey = focusToken(area);
     fillFilters(ctl);
     if (ctl.status === 'loading') { renderState(area, 'loading', { text: 'Wait while the list loads.' }); return; }
     if (ctl.status === 'error') {
@@ -998,6 +1195,9 @@
     area.textContent = '';
     area.appendChild(table);
     area.appendChild(buildPager(ctl, pg));
+    ctl.updateBulk();
+    saveView(ctl.id, ctl.view, s);
+    restoreFocus(area, focusKey);
   }
 
   // Clear the search text and the filters of a list, then redraw it.
@@ -1009,15 +1209,31 @@
     ctl.render();
   }
 
+  // Note which control in the list has focus, so a redraw can give it back.
+  function focusToken(area) {
+    var a = document.activeElement;
+    if (!a || !area.contains(a)) return null;
+    return a.getAttribute('data-sort') ? ['data-sort', a.getAttribute('data-sort')] : (a.getAttribute('aria-label') ? ['aria-label', a.getAttribute('aria-label')] : null);
+  }
+
+  // Give focus back to the same control after a redraw (a person using the keyboard keeps their place).
+  function restoreFocus(area, token) {
+    if (!token) return;
+    var nodes = area.querySelectorAll('[' + token[0] + ']');
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].getAttribute(token[0]) === token[1]) { nodes[i].focus(); return; }
+    }
+  }
+
   global.RhopeShell = {
     init: init, esc: esc, toast: toast, setInlineAlert: setInlineAlert,
     switchView: switchView, openModal: openModal, closeModal: closeModal,
     openTutorial: openTutorial, applyTheme: applyTheme, applyButtonStyle: applyButtonStyle,
     apiGet: apiGet, apiPost: apiPost, whoami: whoami,
-    createList: createList, renderState: renderState,
+    createList: createList, renderState: renderState, previewBulk: previewBulk, downloadText: downloadText,
     copyDiagnostics: copyDiagnostics, buildDiagnostics: buildDiagnostics, recordError: recordError,
     shellVersion: SHELL_VERSION,
-    tools: { filterRows: filterRows, sortRows: sortRows, pageRows: pageRows,
+    tools: { csvCell: csvCell, buildCsv: buildCsv, filterRows: filterRows, sortRows: sortRows, pageRows: pageRows,
       sanitizeView: sanitizeView, scrubText: scrubText, viewKey: viewKey },
     get signedInUser() { return state.signedInUser; }, getState: function () { return state; }
   };

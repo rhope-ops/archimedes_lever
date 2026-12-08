@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Run the shared list tests of the app shell (search, sort, pages, list states, diagnostics).
+"""Run the shared list tests of the app shell (CSV, search, sort, pages, remembered view, states, bulk preview, diagnostics).
 
 Usage:
     python3 scripts/shell_lists_test.py --test    # prints SHELL LISTS TEST PASS or the failed lines
 Inputs: docs/templates/app-shell/shell-runtime.js and scripts/shell_lists_test.js (Node.js runs it on a fake page).
 Outputs: one line per check; exit 0 on pass, 1 on failure; a SKIP line and exit 0 when Node.js is missing.
 Standard library only.
-Prevents: a shell change that breaks list states, search, sort, pages, view checks or diagnostics scrubbing.
+Prevents: a shell change that breaks list states, view memory, CSV formula guard, bulk confirm or diagnostics scrubbing.
 Network: none.
 Writes: none.
 Credentials: none.
