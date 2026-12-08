@@ -149,7 +149,7 @@ App front pages (`README.md` on GitHub) and DoD Microsoft Teams channel cards (`
 
 ### No large embedded images (`UI-17`)
 
-App HTML holds no base64 data-URI payload over 20 KB. Use an inline SVG or a separate file. `scripts/check_app_ui.py` fails the build otherwise.
+App HTML holds no base64 data-URI payload over 20 KB. Use an inline SVG or a separate file. `scripts/check_app_ui.py` fails the build otherwise. The inline SVG logo is the kit tile as saved (already optimized); the size budget per tile and the trim rules are in `docs/standards/logo-optimization.md`.
 
 ### `docs/TEAMS_CARD.md` & User-Facing UI (`UI-16`)
 - Channel readers work in Microsoft Teams on a gov computer and **cannot** open private GitHub repositories, `go.md`, `docs/SPEC.md`, `docs/PRIVACY_GATE.md`, `anax.lock.json`, or `paste_bundles.json`. Never link or mention them in `docs/TEAMS_CARD.md`.

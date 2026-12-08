@@ -142,6 +142,33 @@ def _simplify_path_d(d: str) -> str:
     return " ".join(out)
 
 
+def optimize_svg(svg_text: str) -> str:
+    """Apply the logo optimization standard to SVG text: drop straight-line vertices, then cut geometry decimals.
+
+    The standard (docs/standards/logo-optimization.md): vertex tolerance LOGO_PATH_TOLERANCE (0.05 of a 512 view box), 1 decimal
+    on coordinates, transform factors untouched. A kit mark that was optimized at its source comes back unchanged (no-op).
+
+    Args:
+        svg_text: SVG file contents.
+
+    Returns:
+        The optimized SVG text.
+    """
+    out = svg_text
+    # One pass can leave a vertex that the cut decimals made collinear, so the pass repeats until the text holds still
+    # (2 passes for every kit mark). The result is a fixed point: a second call returns it unchanged.
+    for _ in range(8):
+        # Straight-line vertices of the polyline paths go first (full precision), then the decimals are cut.
+        step = RE_SVG_PATH_D.sub(lambda m: m.group(1) + _simplify_path_d(m.group(2)) + m.group(3), out)
+        # Geometry cut to 1 decimal (0.1 of a 512 view box is 0.025 px at 128 px): the USAF tiles were about 84 KB each, and
+        # a paste near the 3,000,000-byte content check limit (Ion) went over it with 2 of them.
+        step = RE_SVG_GEOM.sub(lambda m: m.group(1) + '="' + RE_LONG_DECIMAL.sub(r"\1", m.group(2)) + '"', step)
+        if step == out:
+            break
+        out = step
+    return out
+
+
 def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> str:
     """Normalize an SVG element with target class, explicit pixel dimensions, and aria-hidden.
 
@@ -154,12 +181,7 @@ def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> 
     Returns:
         Inline <svg ...> markup with XML declaration stripped.
     """
-    cleaned = RE_XML_DECL.sub("", svg_text).strip()
-    # Straight-line vertices of the polyline paths go first (full precision), then the decimals are cut.
-    cleaned = RE_SVG_PATH_D.sub(lambda m: m.group(1) + _simplify_path_d(m.group(2)) + m.group(3), cleaned)
-    # Geometry cut to 1 decimal (0.1 of a 512 view box is 0.025 px at 128 px): the USAF tiles are about 84 KB each, and
-    # a paste near the 3,000,000-byte content check limit (Ion) went over it with 2 of them; this saves about 20%.
-    cleaned = RE_SVG_GEOM.sub(lambda m: m.group(1) + '="' + RE_LONG_DECIMAL.sub(r"\1", m.group(2)) + '"', cleaned)
+    cleaned = optimize_svg(RE_XML_DECL.sub("", svg_text).strip())
 
     # Inject explicit class, width, height, and aria-hidden on root <svg> open tag.
     def _rewrite(match: re.Match[str]) -> str:
@@ -436,6 +458,9 @@ def self_test() -> int:
                  'transform="scale(0.0512) matrix(0.866025 0 0 1 0 0)"') == 1),
             ("inline logo drops collinear polyline vertices",
              'd="M0.0 0.0 L4.0 0.0 L4.0 4.0 Z"' in _prep_inline_svg('<svg viewBox="0 0 8 8"><path d="M0 0 L1 0 L2 0.01 L3 0 L4 0 L4 4 Z"/></svg>', "x", 8, 8)),
+            ("optimize_svg is a fixed point (a second run changes nothing)",
+             optimize_svg(optimize_svg('<svg><path d="M0 0.04 L1 0 L2 0.04 L3 0 L4 0.06 L4 4 Z"/></svg>'))
+             == optimize_svg('<svg><path d="M0 0.04 L1 0 L2 0.04 L3 0 L4 0.06 L4 4 Z"/></svg>')),
             ("inline logo keeps curve paths as they are",
              _prep_inline_svg('<svg viewBox="0 0 8 8"><path d="M0 0 Q1 1 2 0 L3 0 L4 0 Z"/></svg>', "x", 8, 8).count('d="M0 0 Q1 1 2 0 L3 0 L4 0 Z"') == 1),
             ("tutorial uses the USAF tiles only", 'aria-label="core-usaf-light"' in out_html and "logo-hc-light" not in out_html),
