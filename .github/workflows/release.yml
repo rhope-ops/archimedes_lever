@@ -51,6 +51,12 @@ jobs:
             echo "ERROR: kit.config.json kit_tag '$kit_tag' must be 'v${kit_ver}' (KIT_VERSION); set it in the release PR"
             exit 1
           fi
+      - name: Release cadence and fleet test record
+        # Refuses a tag less than 20 h after the last v1.7.0+ tag, and a tag without
+        # docs/releases/<version>-fleet-test.json showing all 8 apps "pass" at this commit. No bypass.
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: python3 scripts/release_guard.py --tag "$INPUT_TAG"
       - name: Run full checks
         run: bash scripts/check.sh
       - name: Extract CHANGELOG.md entry
