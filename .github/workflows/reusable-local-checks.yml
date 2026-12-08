@@ -97,6 +97,7 @@ jobs:
           GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
         run: bash scripts/check.sh
       - name: Playwright WebUI matrix and stress gate (only a repo that has the gate)
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
@@ -125,7 +126,10 @@ jobs:
           "$py" -m venv "$venv"
           vbin="$venv/Scripts"; [ -d "$vbin" ] || vbin="$venv/bin"
           vpy="$vbin/python"
-          if [ -f requirements.txt ]; then "$vpy" -m pip install -q --require-hashes -r requirements.txt && "$vpy" -m pip check
+          if [ -f requirements.txt ]; then
+            # requirements.txt is made on Linux; bandit needs colorama on Windows (hash checked on PyPI 26-12-08, wheel 0.4.6).
+            { cat requirements.txt; printf 'colorama==0.4.6 \\\n    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6\n'; } > "$RUNNER_TEMP/requirements-win.txt"
+            "$vpy" -m pip install -q --require-hashes -r "$RUNNER_TEMP/requirements-win.txt" && "$vpy" -m pip check
           else "$vpy" -m pip install -q bandit==1.9.4; fi
           if [ -f .check.lock ]; then bash scripts/check.sh --kit-install; fi
           "$vpy" -m bandit -r scripts/ -ll
