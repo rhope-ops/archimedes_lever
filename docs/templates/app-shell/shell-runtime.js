@@ -1024,7 +1024,12 @@
     }));
   }
 
-  // Build the pager: status line plus Previous and Next buttons.
+  /**
+   * Build the pager: status line, rows-per-page choice, and Previous and Next buttons.
+   * @param {Object} ctl - The list controller.
+   * @param {Object} pg - The page facts (from, to, total, page, pages).
+   * @returns {HTMLElement} The pager element.
+   */
   function buildPager(ctl, pg) {
     var label = pg.total ? 'Showing ' + pg.from + ' to ' + pg.to + ' of ' + pg.total + '. Page ' + pg.page + ' of ' + pg.pages + '.' : 'Showing 0 items.';
     var prev = h('button', { type: 'button', 'class': 'btn', text: 'Previous', 'aria-label': 'Previous page', 'aria-disabled': pg.page <= 1 ? 'true' : 'false',
