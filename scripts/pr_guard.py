@@ -11,9 +11,13 @@
     PR-ACCEPT    the pull-request text has a "## Acceptance criteria" section (any heading level) with at least one
                  line of real content: not blank, not an HTML comment, not an empty "- [ ]" box, not the template's
                  placeholder ("<criterion>").
+    PR-REVIEW    the pull-request text has a line "Review: ..." that states a finding count ("0 findings", "3 findings,
+                 3 fixed"). "pending" and the template's "<who reviewed>" placeholder do not count (weekly review harvest,
+                 approved by the Administrator 2026-12-07). Why: a merge says what the review found, not only that one ran.
 Usage:
     python3 scripts/pr_guard.py --size --base <sha> --head <sha> [--max 400] [--exclude GLOB]... [--labels "a,b"]
     python3 scripts/pr_guard.py --body-env PR_BODY     the pull-request text from an environment variable (no shell quoting)
+    python3 scripts/pr_guard.py --review-env PR_BODY   PR-REVIEW on the same text
     python3 scripts/pr_guard.py --test                 self-test in a temporary repo
 Prevents: a pull request too large to review well, or one with no stated acceptance criteria
 Network: none (local git only).
@@ -44,6 +48,8 @@ BINARY_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".bmp", ".pdf",
 RE_HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(?P<title>.+?)\s*#*\s*$")
 RE_EMPTY_BOX = re.compile(r"^\s*[-*]\s*\[[ xX]?\]\s*$")
 RE_PLACEHOLDER = re.compile(r"<[^<>]*criterion[^<>]*>", re.I)
+RE_REVIEW = re.compile(r"^\s*(?:[-*]\s*)?(?:\**Review:\**|\**Review\**:)\s*(?P<text>.*?)\s*$", re.I | re.M)
+RE_FINDINGS = re.compile(r"\b(\d+|no|zero)\s+(?:\w+\s+)?findings?\b", re.I)
 
 
 def changed_lines(base: str, head: str, excludes: list[str], cwd: str = ".") -> tuple[int, list[str]]:
@@ -111,6 +117,33 @@ def acceptance_section(body: str) -> list[str]:
         if inside and line.strip() and not RE_EMPTY_BOX.match(line) and not RE_PLACEHOLDER.search(line):
             lines.append(line.strip())
     return lines
+
+
+def review_line(body: str) -> str:
+    """Return the "Review:" line text of a pull-request body when it states a finding count, else "".
+
+    Args:
+        body: the pull-request text.
+
+    Returns:
+        The text after "Review:", or "" when the line is missing, a placeholder, or has no finding count.
+    """
+    text = re.sub(r"<!--.*?-->", "", body or "", flags=re.S)
+    for m in RE_REVIEW.finditer(text):
+        if RE_FINDINGS.search(m.group("text")) and "<" not in m.group("text"):
+            return m.group("text")
+    return ""
+
+
+def check_review(body: str) -> int:
+    """Run PR-REVIEW on a pull-request text and print the result; returns the exit code."""
+    found = review_line(body)
+    if found:
+        print(f"PR-REVIEW PASS: Review: {found}")
+        return 0
+    print('PR-REVIEW FAIL: the pull-request text needs a line "Review: <who>, <N> findings (<M> fixed)" '
+          '("0 findings" is fine; "pending" is not)')
+    return 1
 
 
 def check_size(args: argparse.Namespace) -> int:
@@ -201,6 +234,13 @@ def self_test() -> int:
         ("other sections do not count", not acceptance_section("## Acceptance criteria\n\n## Notes\nmany notes\n")),
         ("a ### heading and prose count", bool(acceptance_section("### Acceptance Criteria\nThe page loads in 2 s.\n"))),
         ("an empty body fails", not acceptance_section("")),
+        ("Review with a count passes", bool(review_line("x\n\nReview: fresh reviewer, 3 findings (3 fixed)\n"))),
+        ("Review with 0 findings passes", bool(review_line("Review: cross-lab, 0 findings"))),
+        ("Review in bold with the colon after passes", bool(review_line("**Review**: 0 findings"))),
+        ("Review pending fails", not review_line("Review: pending")),
+        ("Review placeholder fails", not review_line("Review: <who reviewed, or \"pending\">")),
+        ("Review without a count fails", not review_line("Review: looks fine to me")),
+        ("no Review line fails", not review_line("## Summary\nx\n")),
     ]
     with tempfile.TemporaryDirectory() as tmp:
         cases += _size_case(tmp)
@@ -229,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exclude", action="append", default=[], help="a glob that does not count (repeatable)")
     parser.add_argument("--labels", default="", help="the pull request's labels, comma-separated")
     parser.add_argument("--body-env", help="the environment variable that holds the pull-request text")
+    parser.add_argument("--review-env", help="the environment variable that holds the pull-request text (PR-REVIEW)")
     parser.add_argument("--test", action="store_true", help="run the self-test")
     args = parser.parse_args(argv)
     if args.test:
@@ -237,6 +278,8 @@ def main(argv: list[str] | None = None) -> int:
         if not (args.base and args.head):
             parser.error("--size needs --base and --head")
         return check_size(args)
+    if args.review_env:
+        return check_review(os.environ.get(args.review_env, ""))
     if args.body_env:
         return check_body(os.environ.get(args.body_env, ""))
     parser.error("give --size, --body-env or --test")

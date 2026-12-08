@@ -297,7 +297,7 @@ cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; th
 # This script's own self-test (not inside that self-test: it runs this script in temporary repos): scripts/check_sh_test.sh.
 [ -z "${CHECK_IN_TEST:-}" ] && [ -f scripts/check_sh_test.sh ] && selftest check.sh scripts/check.sh scripts/check_sh_test.sh -- bash scripts/check_sh_test.sh
 selftest stop_check scripts/stop_check.py -- python3 scripts/stop_check.py --test
-[ -f scripts/worker_guard_scan_samples.json ] && selftest worker_guard scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/check_content_scan.py \
+[ -f scripts/worker_guard_scan_samples.json ] && selftest worker_guard scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/guard_bypass_corpus.json scripts/check_content_scan.py \
   -- python3 scripts/worker_guard.py --test
 selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 # A script whose cases or parts live in sibling modules lists them, so the fast lane reruns its self-test when they change.
@@ -344,7 +344,7 @@ extension check_instructions_local scripts/check_instructions_local.py scripts/c
 selftest skill_use scripts/skill_use.py -- python3 scripts/skill_use.py --test
 selftest deliver scripts/deliver.py scripts/deliver_test.py -- python3 scripts/deliver.py --test
 selftest fleet_harvest scripts/fleet_harvest.py scripts/fleet_harvest_test.py -- python3 scripts/fleet_harvest.py --test
-selftest check_blocks scripts/check_blocks.py .claude/settings.json -- python3 scripts/check_blocks.py --test
+selftest check_blocks scripts/check_blocks.py scripts/guard_bypass_corpus.json .claude/settings.json -- python3 scripts/check_blocks.py --test
 selftest check_lock scripts/check_lock.py -- python3 scripts/check_lock.py --test
 selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs/brand/fulcrum.css -- python3 scripts/fulcrum_palette.py --test
 selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scripts/tile_check.py --test
@@ -559,6 +559,25 @@ fi
   && run "readme scripts" python3 scripts/readme_script_check.py
 # Only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), in the kit (docs/changes/ exists).
 [ -f scripts/release_guard.py ] && [ -d docs/changes ] && run "release guard" python3 scripts/release_guard.py
+# App workflow pins (trace row F37, 26-12-08): each caller workflow of a project pins the kit tag its .check.lock says it has
+# synced (v<version>). A project still on an older tag runs old workflow code: the sync PR must move the pins too.
+# The kit itself (kit.config.json) is checked by scripts/workflow_pins.py.
+[ ! -f kit.config.json ] && [ -f .check.lock ] && [ -d .github/workflows ] && run "kit workflow pins" python3 -c '
+import json, pathlib, re, sys
+ver = json.loads(pathlib.Path(".check.lock").read_text(encoding="utf-8")).get("version", "")
+bad = []
+for f in sorted(pathlib.Path(".github/workflows").glob("*.y*ml")):
+    for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        m = re.search(r"uses:\s*[\x27\"]?rhope-ops/archimedes_lever/\.github/workflows/[^\s\x27\"]+@([^\s\x27\"#]+)", line)
+        if m and ver and m.group(1) != "v" + ver:
+            bad.append(f"{f}:{n}: pins @{m.group(1)}, the synced kit is v{ver}")
+if bad:
+    print("FAIL  kit workflow pins: " + "; ".join(bad))
+    sys.exit(1)
+print(f"kit workflow pins: every caller pins v{ver}" if ver else "kit workflow pins: no version in .check.lock (skipped)")
+'
 # Lightweight dual cap on AGENTS.md: kit text (below the project header) <=1,920 tokens (warn >1,200); whole file <=120 lines and <=2,400 tokens.
 [ -f AGENTS.md ] && run "AGENTS.md cap" python3 -c '
 import pathlib, sys

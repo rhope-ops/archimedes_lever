@@ -27,6 +27,7 @@ class Node_ {
   get style() { return this._style || (this._style = {}); }
   set textContent(v) { this.kids.forEach((k) => { k.parentNode = null; }); this.kids = []; this._text = String(v); }
   get textContent() { return this._text + this.kids.map((k) => k.textContent).join(''); }
+  get nodeType() { return 1; }
   get checked() { return 'checked' in this.attrs; }
   set checked(v) { if (v) this.attrs.checked = ''; else delete this.attrs.checked; }
   get offsetParent() { return this.hidden ? null : {}; }
@@ -205,6 +206,18 @@ S.createList({ id: 'nums', label: 'Numbers', mount: 'listMount3', rowKey: 'id', 
 mount3.querySelector('[data-filter]').value = '9'; mount3.querySelector('[data-filter]').fire('change');
 check('list: a number option stays chosen in its filter', mount3.querySelector('[data-filter]').value === '9' && mount3.querySelectorAll('[data-row]').length === 1);
 list.setRows(rows);
+
+// cell render hook: a column may draw a chip or a row button; text stays text; a throwing renderer keeps the plain text
+const mount4 = doc.body.appendChild(new Node_('div'));
+mount4.id = 'listMount4';
+let clicked = '';
+const rcols = [{ key: 'name', label: 'Name', render: (v) => { const b = doc.createElement('button'); b.setAttribute('data-act', v); b.click = () => { clicked = v; }; return b; } },
+  { key: 'st', label: 'Status', render: (v) => '<b>' + v + '</b>' }, { key: 'n', label: 'Count', render: () => { throw new Error('bad'); } }];
+S.createList({ id: 'render', label: 'Render items', mount: 'listMount4', rowKey: 'id', columns: rcols, pageSizes: [25] }).setRows(rows);
+check('render: an element is drawn in the cell', mount4.querySelectorAll('[data-act]').length === 3);
+check('render: a text result is text, not HTML', !mount4.querySelector('b') && /<b>open<\/b>/.test(mount4.textContent));
+check('render: a throwing renderer keeps the plain text', /Count/.test(mount4.textContent) && /100/.test(mount4.textContent));
+check('render: CSV still uses the plain value', T.buildCsv(rcols, [rows[0]]) === 'Name,Status,Count\r\nBravo,open,10\r\n');
 
 // bulk
 const bulkBtn = () => doc.querySelector('[data-bulk="close"]');
