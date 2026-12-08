@@ -17,6 +17,7 @@ The rules (each finding starts with its code):
                (reusable-ps51.yml) parses the same files on Windows.
     FG-LESSON  each lesson bullet of docs/LESSONS_LEARNED.md has a "Check:" field that names the guard or test that
                enforces it, or "Check: none (<reason>)". With --staged, only the bullets the commit adds or edits.
+               A warning only (the owner, 2026-12-08, blocker audit): it prints WARN and never fails the scan.
 
 Per-line allow: FG-ASCII only. A FG-ASCII finding is dropped when its own line ends with a comment (#, //, /* or <!--)
 "guard-allow: FG-ASCII <reason of 10+ characters>" (for example `# guard-allow: FG-ASCII the u-umlaut is the vendor's
@@ -566,7 +567,10 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as err:
         print(f"FLEET GUARD FAIL: {err}")
         return 1
-    for line in notes + findings:
+    # FG-LESSON is a paperwork rule: it warns and never blocks (the owner, 2026-12-08). Every other finding blocks.
+    warned = [f for f in findings if "FG-LESSON" in f]
+    findings = [f for f in findings if "FG-LESSON" not in f]
+    for line in notes + [f"WARN  {w}" for w in warned] + findings:
         print(line)
     print("FLEET GUARD PASS" if not findings else f"FLEET GUARD FAIL ({len(findings)} findings)")
     return 1 if findings else 0

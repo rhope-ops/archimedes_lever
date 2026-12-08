@@ -127,6 +127,23 @@ def _test_staged_lessons() -> bool:
     return not good and len(bad) == 1 and ":5:" in bad[0] and len(tracked) == 3
 
 
+def _test_lesson_warns() -> bool:
+    """A lesson with no Check field prints WARN and exits 0; a missing header still exits 1 (blocker audit, row 28)."""
+    import contextlib
+    import fleet_guard
+    import io
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        _write_repo(root, {LESSONS: b"# L\n\n- **B.** Do y.\n"})
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            soft = fleet_guard.main(["--root", str(root)])
+        _write_repo(root, {"a.ps1": b"Write-Host 'hi'\n"})
+        with contextlib.redirect_stdout(io.StringIO()):
+            hard = fleet_guard.main(["--root", str(root), "--only", "header"])
+    return soft == 0 and "WARN  " in buf.getvalue() and "FG-LESSON" in buf.getvalue() and hard == 1
+
+
 def _test_add_headers() -> bool:
     """--add-headers adds the block below a shebang, keeps CRLF, and a second run changes nothing."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -221,6 +238,7 @@ def self_test() -> int:
     for label, ok in (("glob ** spans folders", bool(glob_regex("**/paste/*.txt").match("scripts/gov/paste/a.txt"))),
                       ("glob * stays in one folder", not glob_regex("app/*.js").match("app/x/a.js")),
                       ("--staged lessons: only changed bullets", _test_staged_lessons()),
+                      ("FG-LESSON warns, never fails", _test_lesson_warns()),
                       ("--add-headers", _test_add_headers()),
                       ("--add-headers into the <# block", _test_add_headers_block()),
                       ("FG-PARSE", _test_parse()),
