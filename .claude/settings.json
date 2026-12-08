@@ -132,8 +132,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/session_checkin.sh; [ -f \"$f\" ] || { echo \"session check-in: scripts/session_checkin.sh is missing, so it did not run (cached mode: run scripts/check.sh --kit-install, then bash scripts/session_checkin.sh)\"; exit 0; }; cd \"$CLAUDE_PROJECT_DIR\" && bash \"$f\"",
-            "timeout": 60
+            "command": "for f in \"$CLAUDE_PROJECT_DIR\"/scripts/checkin_clones.sh \"$CLAUDE_PROJECT_DIR\"/*/scripts/checkin_clones.sh; do [ -f \"$f\" ] && exec bash \"$f\" \"$CLAUDE_PROJECT_DIR\"; done; echo \"CHECK-IN FAIL: no scripts/checkin_clones.sh in the project folder or a clone under it, so no push check was installed (cached mode: run scripts/check.sh --kit-install in each clone, then bash scripts/session_checkin.sh there)\"",
+            "timeout": 180
           }
         ]
       }
