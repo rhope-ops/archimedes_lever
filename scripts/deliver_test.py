@@ -116,10 +116,9 @@ def case_merge_receipt(mod, lines):
 
 
 def case_merge_refusals(mod, lines):
-    """merge refuses, before any write, a text with no Review: or Hand steps: line, a closed one, another base."""
+    """merge refuses, before any write, a closed pull request or another base (a text with no Review: line no longer refuses)."""
     ok = True
-    for kwargs in ({"body": "Hand steps: none"}, {"body": "Review: done"}, {"body": "Review: pending\nHand steps: none"},
-                   {"state": "closed"}, {"base": "dev"}):
+    for kwargs in ({"state": "closed"}, {"base": "dev"}):
         fake = Fake(pr_answers(**kwargs))
         ok = ok and mod.main(["merge", "7"], fake, lines.append) == 1 and not fake.ran(("gh", "api", "-X", "PUT"))
     return ok and lines[-1].startswith("REFUSED")

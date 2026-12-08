@@ -73,9 +73,9 @@ class SkillSliceGuardTest(unittest.TestCase):
 
     def test_settings_command_in_a_project(self):
         """The settings command exits 0 in a project with no script, and runs the script when it is there."""
-        with open(os.path.join(os.path.dirname(GUARD), "..", ".claude", "settings.json"), encoding="utf-8") as f:
-            entries = json.load(f)["hooks"]["PreToolUse"]
-        command = next(e["hooks"][0]["command"] for e in entries if e.get("matcher") == "^Bash$")
+        # The hook is off in .claude/settings.json (the owner, 2026-12-08); a project that turns it on uses this command.
+        command = ('f="$CLAUDE_PROJECT_DIR"/scripts/skill_slice_guard.py; [ -f "$f" ] || { echo "skill slice guard: scripts/skill_slice_guard.py '
+                   'is missing, so the call is allowed (cached mode: run scripts/check.sh --kit-install)" >&2; exit 0; }; python3 "$f"')
         self.assertNotIn("exit 2", command)
         with tempfile.TemporaryDirectory() as project:
             def run(command_text, stderr=False):

@@ -122,7 +122,7 @@ class SyncedHooks(unittest.TestCase):
             built = build_project(project)
             self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
             commands = hook_commands(project)
-            for guard in ("skill_slice_guard", "preview_guard"):
+            for guard in ("preview_guard",):  # the skill slice guard and the instructions hook are off (the owner, 2026-12-08)
                 self.assertTrue(any(guard in c for _, _, c in commands), guard + ": the entry is missing")
             with ThreadPoolExecutor(max_workers=len(commands)) as pool:
                 problems = [p for p in pool.map(lambda c: run_hook(project, *c), commands) if p]

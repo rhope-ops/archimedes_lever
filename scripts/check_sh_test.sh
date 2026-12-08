@@ -263,7 +263,7 @@ group_docs() {
   printf '%s\n' '# Decisions' '' '## Decisions' '' '| Date | Decision | By | Replaces |' '|---|---|---|---|' \
     '| 2026-12-01 | Sample unquoted decision | the Administrator | - |' > "$t/r/docs/DECISIONS.md"
   out="$(c)"; rc=$?
-  ok "T6 gate runs decisions approval quote and fails on unquoted row" "$rc:$(printf '%s\n' "$out" | grep -c '^FAIL  decisions approval quote')" "1:1"
+  ok "T6 gate runs decisions approval quote and only warns on an unquoted row (owner, 2026-12-08)" "$rc:$(printf '%s\n' "$out" | grep -c '^WARN  decisions approval quote')" "0:1"
   printf '%s\n' '# Decisions' '' '## Decisions' '' '| Date | Decision | By | Replaces |' '|---|---|---|---|' \
     '| 2026-12-01 | Sample quoted decision | the Administrator: "I approve" (2026-12-01) | - |' > "$t/r/docs/DECISIONS.md"
   out="$(c)"; rc=$?
