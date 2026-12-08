@@ -239,15 +239,15 @@ RE_DEFAULT_CREDS_TRUE = re.compile(r"(?i)UseDefaultCredentials\s*=\s*\$true\b")
 
 # No-reconnaissance guard (AGENTS.md "No reconnaissance"; migrated from anax/scripts/no_recon.py).
 RECON_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("host or port test", re.compile(r"(?i)\b(?:Test-Connection|Test-NetConnection|Test-WSMan)\b")),
-    ("ping", re.compile(r"(?i)(?:(?<![/\w.-])(?:ping\.exe\b|ping(?=\s+[^=\s]))|\bWin32_PingStatus\b)")),
+    ("host or port test", re.compile(r"(?i)\b(?:Test-Connection|Test-NetConnection|Test-WSMan)\b|(?<![\w$./-])tnc(?=\s+[^=\s])")),
+    ("ping", re.compile(r"(?i)(?:(?<![/\w.-])(?:ping\.exe\b|ping(?=\s+[^=\s]))|\bWin32_PingStatus\b|\bNetworkInformation\.Ping\b)")),
     ("name lookup", re.compile(
         r"(?i)\b(?:Resolve-DnsName|nslookup|GetHostEntry|GetHostAddresses|GetHostByName)\b|\[(?:System\.)?Net\.Dns\]"
     )),
     ("network map", re.compile(
         r"(?i)\b(?:Get-NetNeighbor|Get-NetRoute|Find-NetRoute|Get-NetTCPConnection"
         r"|tracert|pathping|nbtstat|netstat|arp|nmap|portqry|nltest)\b"
-        r"|\bnet(?:\.exe)?\s+view\b|\bqwinsta\b"
+        r"|\bnet(?:\.exe)?\s+(?:view|user|group|localgroup|accounts|share|session)\b|\bqwinsta\b"
     )),
     ("raw socket", re.compile(r"(?i)\bSockets\.(?:TcpClient|UdpClient|TcpListener|Socket)\b")),
     ("directory search", re.compile(
@@ -255,14 +255,17 @@ RECON_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"|Trust|Site|Subnet|RootDSE|ServiceAccount|Principal|Account|Replication|FineGrained|DefaultDomain)[A-Za-z]*\b"
         r"|\bDirectory(?:Searcher|Entry)\b|\[adsi(?:searcher)?\]"
     )),
-    ("other computer", re.compile(r"(?i)\b(?:New-PSSession|Enter-PSSession|New-CimSession)\b|(?<!\w)-ComputerName\b")),
+    ("other computer", re.compile(r"(?i)\b(?:New-PSSession|Enter-PSSession|New-CimSession)\b|(?<!\w)-ComputerName\b"
+        r"|(?<![\w-])-(?:Cn|Compu(?:t(?:e(?:r(?:N(?:a(?:m)?)?)?)?)?)?)(?![\w-])")),
     # Added 2026-12-07 (the Administrator, host/recon rule set item 8): tenant-wide, directory, search and posture reads.
     ("tenant-wide listing", re.compile(r"(?i)\bGet-PnP(?:TenantSite|SiteCollection|HubSite)[A-Za-z]*\b")),
     ("Entra or Microsoft 365 group listing", re.compile(
         r"(?i)\bGet-PnP(?:AzureAD|EntraID|Microsoft365Group)[A-Za-z]*\b"
     )),
-    ("tenant search", re.compile(r"(?i)\bSubmit-PnPSearchQuery\b|/_api/search\b")),
-    ("Graph directory listing", re.compile(r"(?i)graph\.microsoft\.[a-z]+/[^\s'\"]*?/(?:users|groups|devices)\b")),
+    ("tenant search", re.compile(r"(?i)\b(?:Submit-PnPSearchQuery|Get-PnPSiteSearchQueryResults)\b|/_api/search\b")),
+    ("Graph directory listing", re.compile(
+        r"(?i)graph\.microsoft\.[a-z]+/[^\s'\"]*?/(?:users|groups|devices)\b|(?<![\w/])(?:v1\.0|beta)/(?:users|groups|devices)\b"
+    )),
     ("effective permissions probe", re.compile(r"(?i)\bgetusereffectivepermissions\b")),
     ("host posture read", re.compile(
         r"(?i)\b(?:Get-HotFix|Get-WinEvent|Get-EventLog|Get-AppLockerPolicy|Get-NetFirewall[A-Za-z]*|netsh"
@@ -1767,6 +1770,15 @@ def _recon_tenant_found() -> list[tuple[str, str]]:
         ("Get-PnPEntraIDGroup", "Get-PnP" + "EntraIDGroup"),
         ("Get-PnPMicrosoft365Group", "Get-PnP" + "Microsoft365Group"),
         ("Submit-PnPSearchQuery", "Submit-PnP" + "SearchQuery -Query x"),
+        ("Get-PnPSiteSearchQueryResults", "Get-PnPSite" + "SearchQueryResults -Query x"),
+        ("Graph relative /groups", "Invoke-PnPGraphMethod -Url 'v1.0/" + "groups'"),
+        ("tnc alias", "tn" + "c $h -Port 443"),
+        ("-CN alias", "Invoke-Command -C" + "N $h { 1 }"),
+        ("-Computer prefix", "Get-CimInstance Win32_Bios -Compu" + "ter $h"),
+        (".NET Ping", "New-Object System.Net.NetworkInformation." + "Ping"),
+        ("net group /domain", "ne" + "t group \"Domain Admins\" /domain"),
+        ("net user /domain", "ne" + "t user /domain"),
+        ("net localgroup", "ne" + "t localgroup administrators"),
         ("_api/search", "$u = \"$site/_api/" + "search/query?querytext='x'\""),
         ("Graph /users", "$u = 'https://graph.microsoft.us/v1.0/" + "users'"),
         ("Graph /groups", "$u = 'https://graph.microsoft.com/beta/" + "groups?$top=5'"),
@@ -1831,6 +1843,10 @@ def _recon_test_cases() -> list[tuple[str, str, str, str]]:
         ("Get-PnPFlow own flows", "Get-PnPFlow -Environment $e"),
         ("Get-PnPList", "Get-PnPList -Identity $name"),
         ("Graph me", "$u = 'https://graph.microsoft.us/v1.0/me'"),
+        ("-Comp is not -Computer", "Set-Thing -Comp" + " 1"),
+        ("-Compress is not -Computer", "Compress-Archive -Compress" + "ionLevel Optimal"),
+        ("tnc as a variable", "$tnc = 1"),
+        ("net in prose", "$msg = 'in the net result'"),
         ("search word in prose", "$msg = 'search the list for a title'"),
         ("HKCU read", "Get-ItemProperty 'HKCU:\\SOFTWARE\\Example'"),
         ("Loopback TcpListener", "$tcp = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)"),
