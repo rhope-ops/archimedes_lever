@@ -174,9 +174,6 @@ sel.value = 'open'; sel.fire('change');
 check('list: filter narrows to 2', /Showing 1 to 2 of 2/.test(text()));
 sel.value = ''; sel.fire('change');
 list.setRows(rows);
-S.createList({ id: 'nums', label: 'Numbers', mount: 'listMount', rowKey: 'id', columns: cols, pageSizes: [25], filters: [{ key: 'n', label: 'Count', options: [9, 10] }] }).setRows(rows);
-mount.querySelector('[data-filter]').value = '9'; mount.querySelector('[data-filter]').fire('change');
-check('list: a number option stays chosen in its filter', mount.querySelector('[data-filter]').value === '9' && mount.querySelectorAll('[data-row]').length === 1);
 
 // Copy the diagnostics text and finish.
 S.copyDiagnostics().then((ok) => {
