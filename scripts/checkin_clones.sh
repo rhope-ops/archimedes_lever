@@ -23,7 +23,7 @@ print("yes" if s.load_denylist() else "no")' "$1" 2>/dev/null || echo unknown
 # checkin ROOT: run session_checkin.sh in ROOT and in each git clone one level under it. Prints a few lines per clone.
 # Returns 1 when a clone has no push check or no name denylist (the session must fix it before a push), else 0.
 checkin() {
-  local root="$1" d n hooks deny bad=0 seen_deny="" dodn=0
+  local root="$1" d n hooks deny bad=0 seen_deny=""
   for d in "$root" "$root"/*/; do
     d="${d%/}"
     [ -e "$d/.git" ] || continue
@@ -41,16 +41,11 @@ checkin() {
       echo "[$n] PUSH CHECK FAIL: no kit pre-push hook is installed here, so a push from this clone runs no content check; run bash scripts/session_checkin.sh in $d"
       bad=1
     fi
-    # Only the DoD tier needs a name denylist (the minimum tier allows none).
-    if grep -qiE '^profile: *dod' "$d/.check" 2>/dev/null; then
-      dodn=$((dodn + 1))
-      deny=$(deny_state "$d/scripts")
-      [ "$deny" = unknown ] || seen_deny="$deny"
-    fi
+    # Every clone needs the name denylist, whatever its .check profile says (the Administrator, 26-12-08, option A).
+    deny=$(deny_state "$d/scripts")
+    [ "$deny" = unknown ] || seen_deny="$deny"
   done
-  if [ "$dodn" = 0 ]; then
-    :  # no DoD-tier clone: no name denylist is needed
-  elif [ -z "$seen_deny" ]; then
+  if [ -z "$seen_deny" ]; then
     echo "NAME CHECK WARN: no clone could run its name denylist lookup (scripts/check_content_scan.py), so this check-in cannot tell whether names are checked"
   elif [ "$seen_deny" = no ]; then
     echo "NAME CHECK FAIL: no name denylist in this session (PII_GUARD_DENYLIST, PII_GUARD_DENYLIST_FILE or" \
@@ -98,9 +93,10 @@ if [ "${1:-}" = "--test" ]; then
   mkdir -p "$tmp/root3/d/scripts"; printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/root3/d/scripts/session_checkin.sh"
   out=$(T_DENY=x checkin "$tmp/root3"); rc=$?
   ok "an empty hooks folder: PUSH CHECK FAIL and return 1" "$(grep -q '^\[d\] PUSH CHECK FAIL' <<<"$out" && [ "$rc" = 1 ]; echo $?)"
-  # The name check applies only to a clone whose .check says profile: dod (audit LEV-8).
+  # The name check applies to every clone, whatever its .check profile says (the Administrator, 26-12-08).
+  cp "$tmp/root/a/scripts/check_content_scan.py" "$tmp/root3/d/scripts/check_content_scan.py"
   out=$(T_DENY='' checkin "$tmp/root3"); rc=$?
-  ok "minimum tier, no denylist: no NAME CHECK line" "$(grep -q 'NAME CHECK FAIL' <<<"$out"; [ $? = 1 ]; echo $?)"
+  ok "minimum tier, no denylist: NAME CHECK FAIL and return 1" "$(grep -q 'NAME CHECK FAIL' <<<"$out" && [ "$rc" = 1 ]; echo $?)"
   [ "$fail" = 0 ] && echo "CHECKIN CLONES TEST PASS" || echo "CHECKIN CLONES TEST FAIL"
   exit "$fail"
 fi
