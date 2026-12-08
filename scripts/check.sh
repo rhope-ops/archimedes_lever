@@ -323,6 +323,8 @@ selftest nipr_guard scripts/nipr_guard.py -- python3 scripts/nipr_guard.py --tes
 selftest fleet_guard scripts/fleet_guard_test.py scripts/fleet_guard.py scripts/nipr_guard.py -- python3 scripts/fleet_guard_test.py
 # The pull-request guard (size cap, acceptance criteria): reusable-pr-guard.yml runs it; here its self-test.
 selftest pr_guard scripts/pr_guard.py -- python3 scripts/pr_guard.py --test
+# The paste lane (tests/paste_lane.py, kit only): its rule checks everywhere; its paste runs only where Windows PowerShell is.
+selftest paste_lane tests/paste_lane.py -- python3 tests/paste_lane.py --test
 # The UI before/after screenshot helper (docs/standards/ui-before-after.md): its browser-free self-test.
 selftest ui_shots scripts/ui_shots.py scripts/check_app_playwright.py -- python3 scripts/ui_shots.py --test
 # A project's own extension files (the kit has none): each proves itself when it has a self-test. The deps are the
