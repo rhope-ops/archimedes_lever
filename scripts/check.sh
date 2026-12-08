@@ -666,6 +666,26 @@ else
   skip "project checks" "no scripts/check.local.sh: no project tests yet; the review gate guards main (.claude/skills/deliver/SKILL.md)"
 fi
 
+# Soft steps (the owner, 2026-12-08, blocker audit docs: fleet-audit/2026-12-08-blocker-audit.md): a step about wording, style,
+# size, generated copies or review paperwork warns and never fails the lane. A step that mixes those with a safety finding
+# (app ui standard, fleet guard, python lint) is soft only when its output holds no safety finding; a Python traceback is never soft.
+# NIPR, secrets and personal data, git safety, PS 5.1 parse and ASCII, and app tests are not listed here: they stay hard.
+soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
+  local name="$1" out="$2" hard=""
+  grep -q 'Traceback (most recent call last)' "$out" 2>/dev/null && return 1
+  case "$name" in
+    "instructions"*|"AGENTS.md cap"|"code standard"|"skills well-formed"|"site from README"|"teams card"|"app html build") return 0 ;;
+    "usaf palette"|"app tiles"|"generated marks"|"readme scripts"|"fleet reuse"|"release guard") return 0 ;;
+    "project log"|"decisions approval quote"|"plan coverage"*) return 0 ;;
+    "kit lock") [ "${GITHUB_ACTIONS:-}" = "true" ] && return 1; return 0 ;;  # the CI content job still verifies the lock
+    "app ui standard") hard='UI-1[123]' ;;
+    "fleet guard") hard='NIPR|FG-(HEADER|ASCII|PARSE)' ;;
+    "python lint") grep -E '(^|: )[A-Z]+[0-9]+ |invalid-syntax|SyntaxError' "$out" 2>/dev/null | grep -qvE '(^|: )E501 ' && return 1; return 0 ;;
+    *) return 1 ;;
+  esac
+  ! grep -Eq "$hard" "$out" 2>/dev/null
+}
+
 wait
 times="" items=()
 for ((i = 1; i <= n; i++)); do
@@ -674,6 +694,9 @@ for ((i = 1; i <= n; i++)); do
   if [ "$rc" = 0 ]; then
     echo "PASS  ${names[i]}"; pass=$((pass + 1))
     grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)
+  elif soft_fail "${names[i]}" "$tmp/$i.out"; then
+    echo "WARN  ${names[i]} (soft: a wording, style, size or paperwork finding; it never fails the lane)"
+    sed 's/^/      /' "$tmp/$i.out" 2>/dev/null | tail -n 25; pass=$((pass + 1))
   else
     echo "FAIL  ${names[i]}"; sed 's/^/      /' "$tmp/$i.out" 2>/dev/null | tail -n 25; fail=$((fail + 1))
   fi

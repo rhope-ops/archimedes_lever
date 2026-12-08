@@ -73,6 +73,7 @@ jobs:
           fi
       - name: PR size
         if: ${{ steps.kit.outputs.script != '' }}
+        continue-on-error: true  # the owner, 2026-12-08: a size warning never fails the pull request
         env:
           SCRIPT: ${{ steps.kit.outputs.script }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -101,6 +102,7 @@ jobs:
           python3 -I "$SCRIPT" --size --base "$BASE_SHA" --head "$HEAD_SHA" --max "$MAX_LINES" --labels "$LABELS" ${extra[@]+"${extra[@]}"}
       - name: Acceptance criteria in the PR text
         if: ${{ always() && steps.kit.outputs.script != '' }}
+        continue-on-error: true  # the owner, 2026-12-08: a missing section never fails the pull request
         env:
           SCRIPT: ${{ steps.kit.outputs.script }}
           PR_BODY: ${{ github.event.pull_request.body }}
