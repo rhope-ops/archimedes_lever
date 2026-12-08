@@ -388,7 +388,7 @@
       state.bridgeAvailable = true;
       whoami();
       if (el('standaloneBanner')) el('standaloneBanner').hidden = true;
-      if (el('railStatus')) el('railStatus').textContent = h && h.statusText ? h.statusText : 'Bridge connected';
+      if (el('railStatus')) el('railStatus').textContent = h && h.statusText ? h.statusText : 'Connected';
       apiGet('/api/prefs').then(function (p) {
         if (!p) return;
         if (p.theme === 'light' || p.theme === 'dark' || p.theme === 'system') applyTheme(p.theme);
@@ -409,7 +409,7 @@
       }).catch(function () {});
     }).catch(function () {
       if (el('standaloneBanner')) el('standaloneBanner').hidden = false;
-      if (el('railStatus')) el('railStatus').textContent = 'Bridge unavailable';
+      if (el('railStatus')) el('railStatus').textContent = 'Not connected. Start the app again from its desktop shortcut.';
       showWelcome('Not signed in');
     });
     state.pingTimer = setInterval(function () { if (state.bridgeAvailable) apiPost('/api/ping', {}).catch(function () {}); }, 30000);
