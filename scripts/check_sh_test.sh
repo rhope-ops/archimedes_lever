@@ -321,8 +321,27 @@ group_shard() {
   ok "CHECK_SERIAL=1 and CHECK_JOBS=1 run the same steps" "$(CHECK_SERIAL=1 c | steps):$(CHECK_JOBS=1 c | steps)" "$all:$all"
 }
 
+# soft_fail (in check.sh) must never turn a broken guard or a big lint failure into a warning (audit ION-4, SCH-3).
+group_softfail() {
+  local f="$base/softfail.sh" d="$base/softfail"; mkdir -p "$d"
+  { echo 'set -uo pipefail'; sed -n '/^soft_fail() {/,/^}/p' "$self"; } >"$f"
+  sf() { bash -c ". '$f'; soft_fail \"\$1\" \"\$2\" && echo SOFT || echo HARD" _ "$1" "$2"; }
+  python3 -c "print('\n'.join('x.py:1:1: F401 unused' for _ in range(2000)))" >"$d/big"
+  ok "soft_fail: 2,000 lint findings are hard" "$(sf 'python lint' "$d/big")" HARD
+  echo "CODE-STANDARD fail: x" >"$d/cs"
+  ok "soft_fail: a lint failure with no rule code is hard" "$(sf 'python lint' "$d/cs")" HARD
+  printf 'x.py:1:1: E501 long\n' >"$d/e5"
+  ok "soft_fail: only E501 findings are soft" "$(sf 'python lint' "$d/e5")" SOFT
+  printf '  File "a"\nSyntaxError: bad\n' >"$d/se"
+  ok "soft_fail: a bare SyntaxError of the fleet guard is hard" "$(sf 'fleet guard' "$d/se")" HARD
+  : >"$d/em"
+  ok "soft_fail: empty fleet guard output is hard" "$(sf 'fleet guard' "$d/em")" HARD
+  printf 'FG-OTHER warn\n' >"$d/fo"
+  ok "soft_fail: another fleet guard warning is soft" "$(sf 'fleet guard' "$d/fo")" SOFT
+}
+
 # ---- Run the groups: at most the core count at once ----
-groups=(lanes fail lint env package docs shard)
+groups=(lanes fail lint env package docs shard softfail)
 max="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
 case "$max" in ''|*[!0-9]*) max=2 ;; esac
 (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )) || max=1
@@ -337,7 +356,7 @@ for name in "${groups[@]}"; do
     setup >"$t.setup" 2>&1 || { echo "FAIL $name: setup failed"; cat "$t.setup"; echo 1 >"$t.rc"; exit 1; }
     case "$name" in  # each group by name (a direct call, so shellcheck sees it)
       lanes) group_lanes ;; fail) group_fail ;; lint) group_lint ;; env) group_env ;;
-      package) group_package ;; docs) group_docs ;; shard) group_shard ;;
+      package) group_package ;; docs) group_docs ;; shard) group_shard ;; softfail) group_softfail ;;
       *) echo "FAIL unknown group $name"; fails=1 ;;
     esac
     echo "$fails" >"$t.rc"
