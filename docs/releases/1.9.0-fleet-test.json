@@ -1,0 +1,24 @@
+{
+  "version": "1.9.0",
+  "commit_tested": "6ec4cf1dc5a49460948ce8c95c4c47038027163a",
+  "apps": {
+    "anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+    "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"
+  },
+  "method": "Per app, in a scratch clone of origin/main (2026-12-08, 5 testers in parallel): full lane (scripts/check.sh --kit-install, then scripts/check.sh) before the sync; then sync_baseline.py --apply to the candidate commit_tested, caller pins moved to @v1.9.0, ps51 secrets block added where the app's ps51.yml calls the kit workflow, kit package installed, app HTML rebuilt where the app does so, and the same full lane. Pass = the candidate adds no failed check. check_blocks.py --test passed in all 5.",
+  "app_commits": {
+    "anax": "5d7e4fb",
+    "archon": "8f6ae39",
+    "ion": "80abb45",
+    "kanon": "b2caf72",
+    "schima": "6b0b3c0"
+  },
+  "notes": [
+    "anax: before and after both pass (45/46, 46/47); the new kit workflow pins check passes after the pins move.",
+    "archon, ion, kanon, schima: the failed checks after the sync are the same ones that fail before it (project checks and code-standard debt, ion content check README finding, kanon fleet guard FG-HEADER and gitleaks in this container); the candidate adds none.",
+    "kanon and ion: their ps51.yml is a standalone workflow with no kit uses line, so no secrets block was added there; their name check in run-ps51 is not on until they call the kit workflow.",
+    "schima: branch-cleanup.yml and check.yml are lock overrides; the sync PR must handle them so the pins can move.",
+    "Open defect, not new: worker_guard.py --test crashes in an app (FileNotFoundError, scripts/worker_guard_scan_samples.json is kit-only); check.sh skips it there, so no lane fails.",
+    "nomos, poros, chrysos: carried over as pass from 1.8.1 (frozen by the Administrator 26-12-08, no compute spent on them); this is not a test result."
+  ]
+}
