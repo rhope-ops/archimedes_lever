@@ -11,4 +11,4 @@ permissions: { contents: read }
 jobs:
   audit-due:
     permissions: { contents: read, issues: write }
-    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-audit-due.yml@v1.7.0
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-audit-due.yml@v1.7.1
