@@ -532,6 +532,13 @@ def self_test():
         checks.append(len(check(d)) == 12)
         write(d)
         checks.append(check(d) == [])
+    # balance(): core keeps ridge group a at the tile width and drops group b (fails if the master's shape changes).
+    ridges = ('<g data-ridges="a" fill="none"><path d="M1 1" stroke="#00308F" stroke-width="12.2"></path>'
+              '<path d="M1 1" stroke="#FFCD00" stroke-width="4.2"></path></g>'
+              '<g data-ridges="b" fill="none"><path d="M2 2" stroke="#00308F" stroke-width="12.2"></path>'
+              '<path d="M2 2" stroke="#FFCD00" stroke-width="4.2"></path></g>')
+    cored = balance("core", ridges, "#00308F", "#FFCD00")
+    checks.append('d="M2 2"' not in cored and 'stroke-width="18.4"' in cored and 'stroke-width="8.4"' in cored)
     print("MARKS TEST %s" % ("PASS" if all(checks) else "FAIL %s" % checks))
     return 0 if all(checks) else 1
 
