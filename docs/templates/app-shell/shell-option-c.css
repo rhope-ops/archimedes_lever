@@ -168,7 +168,7 @@ table.data-table { width: 100%; border-collapse: collapse; }
 :root[data-button-style="icons"] .btn-uniform .btn-lbl { display: none; }
 .btn-primary, .btn-pri { background: var(--usaf-blue); border-color: var(--usaf-blue); color: var(--usaf-on-blue); }
 .btn-primary:hover, .btn-pri:hover { background: var(--usaf-focus); border-color: var(--usaf-focus); color: var(--usaf-on-blue); }
-.btn-success { background: var(--usaf-green); border-color: var(--usaf-green); color: var(--usaf-on-blue); }
+.btn-success, .btn-ok { background: var(--usaf-green); border-color: var(--usaf-green); color: var(--usaf-on-blue); }
 .btn-warn { background: var(--usaf-yellow); border-color: var(--usaf-yellow); color: var(--usaf-on-yellow); }
 .btn-danger { background: var(--usaf-red); border-color: var(--usaf-red); color: var(--usaf-on-blue); }
 .btn[aria-disabled="true"], .btn:disabled {
