@@ -141,7 +141,7 @@
 
   <!-- First-Run Interactive Live-Switching Tutorial Modal -->
   <div id="tutorialModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="tutModalTitle">
-    <div class="modal-box modal-wide">
+    <div class="modal-box" id="tutorialBox">
       <div class="modal-head">
         <h2 id="tutModalTitle">Welcome to {{APP_NAME}}</h2>
         <button type="button" class="btn btn-icon" id="btnTutCloseIcon" aria-label="Close tutorial">
@@ -150,9 +150,9 @@
       </div>
       <div class="modal-scroll-body">
         <div class="tut-hero" id="tutHeroWrap">
-          {{TUT_LOGO_LIGHT}}{{TUT_LOGO_DARK}}
-          <p id="tutStepHeading" style="font-size: 16px; font-weight: 700; margin: 0;">This is {{APP_NAME}}. Let's get started.</p>
+          {{TUT_LOGO_LIGHT}}{{TUT_LOGO_DARK}}{{TUT_LOGO_HC_LIGHT}}{{TUT_LOGO_HC_DARK}}
         </div>
+        <p id="tutStepHeading" class="tut-step-heading">This is {{APP_NAME}}. Let's get started.</p>
         <p id="tutStepBody" style="margin: 0;"></p>
         <div class="inline-alert inline-alert--ok" id="tutViewHint"></div>
       </div>

@@ -260,6 +260,7 @@
 
   /**
    * Render current tutorial walkthrough step, show 128px logo on step 0, and switch underlying view.
+   * Step 0 and kind "setup" steps show the wide dialog; other steps show the small corner tour card.
    * @returns {void}
    */
   function renderTutorialStep() {
@@ -274,6 +275,11 @@
     var step = steps[state.tutorialIdx];
     var hero = el('tutHeroWrap');
     if (hero) hero.hidden = (state.tutorialIdx !== 0);
+    // Step 1 (welcome) uses the normal dialog; steps with kind "setup" (import, OPRs, first settings) the wide one.
+    // Every other step only shows a screen: a small card in the lower right corner, no dark backdrop.
+    var tm = el('tutorialModal');
+    if (tm) tm.classList.toggle('tut-tour', state.tutorialIdx !== 0 && step.kind !== 'setup');
+    if (el('tutorialBox')) el('tutorialBox').classList.toggle('modal-wide', step.kind === 'setup');
     if (el('tutStepHeading')) el('tutStepHeading').textContent = step.heading || ('Step ' + (state.tutorialIdx + 1));
     if (el('tutStepBody')) el('tutStepBody').textContent = step.body || '';
     if (el('tutViewHint')) el('tutViewHint').textContent = step.hint || ('Viewing: ' + (step.view || 'home'));
@@ -342,8 +348,26 @@
   }
 
   // Show welcome text in the header status element (textContent only, never markup).
-  function showWelcome(text) {
-    if (el('shellWelcome')) el('shellWelcome').textContent = text;
+  // hover: optional 2-line tooltip (name line, then branch and office line); empty clears it.
+  function showWelcome(text, hover) {
+    var w = el('shellWelcome');
+    if (!w) return;
+    w.textContent = text;
+    if (hover) w.title = hover; else w.removeAttribute('title');
+  }
+
+  /**
+   * Put the wing prefix that the bridge found in the signed-in person's own display name into the
+   * empty Wing Prefix setting, as a suggestion. It is saved only when the person selects Save.
+   * @returns {void}
+   */
+  function suggestWingPrefix() {
+    var f = el('cfgWingPrefix');
+    var u = state.signedInUser;
+    var saved = state.lastConfig && state.lastConfig.wingPrefix;
+    if (!f || saved || f.value || !u || !u.wingPrefixSuggestion) return;
+    f.value = String(u.wingPrefixSuggestion);
+    f.title = 'Suggested from your account name. Select Save to keep it.';
   }
 
   /**
@@ -357,7 +381,9 @@
     state.whoamiPromise = apiGet('/api/whoami').then(function (w) {
       if (w && w.signedIn === true) {
         state.signedInUser = w;
-        showWelcome('Welcome, ' + (w.Title ? String(w.Title) : 'user'));
+        var hover = [w.detail1, w.detail2].filter(function (x) { return x; }).join('\n');
+        showWelcome(w.welcome ? String(w.welcome) : 'Welcome, ' + (w.Title ? String(w.Title) : 'user'), hover);
+        suggestWingPrefix();
         return w;
       }
       state.signedInUser = null;
@@ -397,6 +423,7 @@
       apiGet('/api/config').then(function (c) {
         state.lastConfig = c || {};
         if (c && c.wingPrefix && el('cfgWingPrefix')) el('cfgWingPrefix').value = c.wingPrefix;
+        suggestWingPrefix();
         if (c && c.siteUrl && el('cfgSiteUrl')) el('cfgSiteUrl').value = c.siteUrl;
         if (typeof cfg.hooks.onConfig === 'function') cfg.hooks.onConfig(state.lastConfig);
       }).catch(function () {});

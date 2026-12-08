@@ -96,25 +96,30 @@ def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> 
     return RE_SVG_OPEN.sub(_rewrite, cleaned, count=1)
 
 
-def _format_band_title(app_name: str, subtitle: str, version: str) -> str:
-    """Build single-line Option C top band title while deduplicating repeated app name prefixes.
+def _format_band_title(app_name: str, subtitle: str) -> str:
+    """Build the two-line top band name block, as the Anax window band shows it (no version).
+
+    Line 1 is the app name (shown in capitals by the shell CSS); line 2 is the subtitle, muted.
+    A subtitle that starts with the app name loses that repeated prefix.
 
     Args:
         app_name: short canonical application name.
         subtitle: short descriptor of the workspace.
-        version: version or round tag (e.g., v1.0.0).
 
     Returns:
-        HTML-escaped single-line title formatted as 'AppName - Subtitle - Version'.
+        HTML for the band-title element: a band-name span, then a band-sub span when a subtitle exists.
     """
+    name = app_name.strip()
     sub = subtitle.strip()
-    prefix_re = re.compile(rf"^{re.escape(app_name.strip())}(?:\s+[-:·]*\s*|\s*[-:·]+\s*)", re.I)
-    if sub and app_name.strip():
+    prefix_re = re.compile(rf"^{re.escape(name)}(?:\s+[-:·]*\s*|\s*[-:·]+\s*)", re.I)
+    if sub and name:
         trimmed = prefix_re.sub("", sub).strip()
         if trimmed:
             sub = trimmed
-    parts = [p for p in (app_name.strip(), sub, version.strip()) if p]
-    return html.escape(" - ".join(parts))
+    out = f'<span class="band-name">{html.escape(name)}</span>'
+    if sub and sub.lower() != name.lower():
+        out += f'<span class="band-sub">{html.escape(sub)}</span>'
+    return out
 
 
 def _render_nav_items(nav_items: list[dict]) -> str:
@@ -166,6 +171,19 @@ def _resolve_version(root: pathlib.Path, data: dict) -> str:
     return "v0.1.0"
 
 
+def _has_svg(search_dirs: list[pathlib.Path], name: str) -> bool:
+    """Tell whether name exists in any of search_dirs.
+
+    Args:
+        search_dirs: ordered list of candidate mark directories.
+        name: SVG file name.
+
+    Returns:
+        True when the file is found.
+    """
+    return any((d / name).is_file() for d in search_dirs)
+
+
 def _load_brand_svgs(root: pathlib.Path, mark: str) -> dict[str, str]:
     """Load the 4 inline logo SVGs plus non-base64 favicon tag for mark.
 
@@ -174,7 +192,8 @@ def _load_brand_svgs(root: pathlib.Path, mark: str) -> dict[str, str]:
         mark: Greek mark identifier (e.g., alpha, delta, gamma).
 
     Returns:
-        Dictionary mapping TOP_LOGO_LIGHT, TOP_LOGO_DARK, TUT_LOGO_LIGHT, TUT_LOGO_DARK, and FAVICON_TAG.
+        Dictionary mapping TOP_LOGO_LIGHT, TOP_LOGO_DARK, TUT_LOGO_LIGHT, TUT_LOGO_DARK, TUT_LOGO_HC_LIGHT,
+        TUT_LOGO_HC_DARK, and FAVICON_TAG.
     """
     dirs = [
         root / "docs/brand/marks" / mark,
@@ -185,8 +204,19 @@ def _load_brand_svgs(root: pathlib.Path, mark: str) -> dict[str, str]:
     ]
     top_light = _find_svg(dirs, [f"{mark}-app-element-white.svg", f"{mark}-app-white.svg", f"{mark}-app-blue.svg"])
     top_dark = _find_svg(dirs, [f"{mark}-app-element-blue.svg", f"{mark}-app-blue.svg"])
-    tut_light = _find_svg(dirs, [f"{mark}-usaf-light.svg", f"{mark}-app-white.svg", f"{mark}-app-blue.svg"])
-    tut_dark = _find_svg(dirs, [f"{mark}-usaf.svg", f"{mark}-app-blue.svg"])
+    # Tutorial hero logo (docs/brand/tiles.json roles tutorial_light / tutorial_dark): only the USAF tiles.
+    # No fallback to an app tile: a missing file stops the build (R56: Kanon showed the white app tile).
+    missing = [n for n in (f"{mark}-usaf-light.svg", f"{mark}-usaf.svg") if not _has_svg(dirs, n)]
+    if missing:
+        raise SystemExit(
+            "FAIL tutorial logo missing: " + ", ".join(missing) + ". Copy it from the kit docs/brand/marks/"
+            + mark + "/ into assets/logo/."
+        )
+    tut_light = _find_svg(dirs, [f"{mark}-usaf-light.svg"])
+    tut_dark = _find_svg(dirs, [f"{mark}-usaf.svg"])
+    # High contrast: the monochrome glyph (black on Light HC, white on Dark HC); the USAF tile when not present.
+    tut_hc_light = _find_svg(dirs, [f"{mark}-black.svg", f"{mark}-usaf-light.svg"])
+    tut_hc_dark = _find_svg(dirs, [f"{mark}-white.svg", f"{mark}-usaf.svg"])
     fav_svg = _find_svg(dirs, [f"{mark}-app-blue.svg", f"{mark}-app-element-blue.svg"])
     fav_clean = RE_XML_DECL.sub("", fav_svg).strip()
     fav_href = "data:image/svg+xml," + urllib.parse.quote(fav_clean, safe="")
@@ -195,6 +225,8 @@ def _load_brand_svgs(root: pathlib.Path, mark: str) -> dict[str, str]:
         "TOP_LOGO_DARK": _prep_inline_svg(top_dark, "band-logo logo-dark", 40, 40),
         "TUT_LOGO_LIGHT": _prep_inline_svg(tut_light, "tut-logo logo-light", 128, 128),
         "TUT_LOGO_DARK": _prep_inline_svg(tut_dark, "tut-logo logo-dark", 128, 128),
+        "TUT_LOGO_HC_LIGHT": _prep_inline_svg(tut_hc_light, "tut-logo logo-hc-light", 128, 128),
+        "TUT_LOGO_HC_DARK": _prep_inline_svg(tut_hc_dark, "tut-logo logo-hc-dark", 128, 128),
         "FAVICON_TAG": f'<link rel="icon" type="image/svg+xml" href="{fav_href}">',
     }
 
@@ -228,9 +260,9 @@ def render_from_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> tup
     svgs = _load_brand_svgs(root, mark)
     zip_js = (shell_dir / "zip-store.js").read_text(encoding="utf-8") if data.get("includeZipStore") else ""
     subs = {
-        "HTML_TITLE": html.escape(f"{app_name} - {subtitle} - {version}"),
+        "HTML_TITLE": html.escape(f"{app_name} - {version}"),
         "APP_NAME": html.escape(app_name),
-        "BAND_TITLE": _format_band_title(app_name, subtitle, version),
+        "BAND_TITLE": _format_band_title(app_name, subtitle),
         "NAV_ITEMS": _render_nav_items(list(data.get("navItems") or [])),
         "RAIL_STATUS": html.escape(str(data.get("railStatus") or "Ready")),
         "TOKENS_CSS": (shell_dir / "palette.css").read_text(encoding="utf-8").strip(),
@@ -316,6 +348,11 @@ def self_test() -> int:
         (r / "app/src/demo.body.html").write_text('<section id="viewHome" class="view-section"><h1>Demo</h1></section>', encoding="utf-8")
         (r / "app/src/demo.css").write_text(".demo-note { color: var(--usaf-gray); }", encoding="utf-8")
         (r / "app/src/demo.js").write_text("console.log('demo', '{{APP_NAME}}');", encoding="utf-8")
+        (r / "assets/logo").mkdir(parents=True)
+        for tile in ("core-usaf-light", "core-usaf"):
+            (r / "assets/logo" / (tile + ".svg")).write_text(
+                f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" aria-label="{tile}"><rect width="8" height="8"/></svg>',
+                encoding="utf-8")
         cnt, errs = process_repo(r, check_only=False)
         out_html = (r / "app/demo.html").read_text(encoding="utf-8")
         _, stale_none = process_repo(r, check_only=True)
@@ -324,8 +361,12 @@ def self_test() -> int:
         whoami_src = out_html.split("function showWelcome")[1].split("function initWebBridge")[0]
         checks = [
             ("renders 1 manifest", cnt == 1 and not errs),
-            ("deduplicates double appName in header", "Demo - Workflow Manager - v1.2.3" in out_html),
-            ("preserves word starting with appName", _format_band_title("Ion", "Ionic Workspace", "v0.1.0") == "Ion - Ionic Workspace - v0.1.0"),
+            ("tutorial uses the USAF tiles only", 'aria-label="core-usaf-light"' in out_html and "logo-hc-light" in out_html),
+            ("window title is name and version only", "<title>Demo - v1.2.3</title>" in out_html),
+            ("band stacks name over deduplicated subtitle, no version",
+             '<span class="band-name">Demo</span><span class="band-sub">Workflow Manager</span></div>' in out_html),
+            ("preserves word starting with appName", _format_band_title("Ion", "Ionic Workspace")
+             == '<span class="band-name">Ion</span><span class="band-sub">Ionic Workspace</span>'),
             ("keeps literal placeholders inside APP_JS", "'{{APP_NAME}}'" in out_html),
             ("zero unexpanded chrome placeholders", "{{BODY_HTML}}" not in out_html),
             ("zero base64 URIs in output HTML", ";base64," not in out_html),
@@ -333,6 +374,7 @@ def self_test() -> int:
             ("header has welcome status element", 'id="shellWelcome" role="status"' in out_html),
             ("runtime calls /api/whoami", "/api/whoami" in out_html and "signedInUser" in out_html),
             ("welcome text set with textContent only", "innerHTML" not in whoami_src),
+            ("welcome uses bridge name texts and hover", "w.welcome" in whoami_src and "w.detail2" in whoami_src),
             ("runtime never stores identity", "localStorage" not in whoami_src),
             ("--check passes on clean output", stale_none == []),
             ("--check fails on modified output", len(stale_caught) == 1),
