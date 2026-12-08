@@ -77,9 +77,10 @@ jobs:
           echo "$vbin" >> "$GITHUB_PATH"
           export PATH="$vbin:$PATH"
           # Versions come from toolchain.json when the repo has it; else these pins (as reusable-check.yml).
-          specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; print(" ".join(f"{k}=={t[k]}" for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if k in t))')"
+          # A toolchain.json value must look like a version: it becomes a pip argument.
+          specs="$(python3 -I -c 'import json, os, re; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; names = [k for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if k in t]; assert all(re.fullmatch(r"[0-9][0-9A-Za-z.]*", str(t[k])) for k in names), "bad version in toolchain.json"; print(" ".join(f"{k}=={t[k]}" for k in names))')"
           # shellcheck disable=SC2086  # the specs are split on purpose
-          python3 -m pip install -q $specs
+          python3 -I -m pip install -q $specs
       - name: Tool versions (one line each; a missing tool is a SKIP, not a failure)
         shell: bash
         run: |
@@ -104,8 +105,8 @@ jobs:
           if [ -f scripts/check_app_playwright.py ]; then
             # Chromium goes into the runner tool cache, so later runs reuse it (no admin, no system Chrome).
             export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/ms-playwright"
-            python3 -m pip install -q playwright==1.65.2
-            python3 -m playwright install chromium
+            python3 -I -m pip install -q playwright==1.65.2
+            python3 -I -m playwright install chromium
             python3 scripts/check_app_playwright.py --test
             python3 scripts/check_app_playwright.py
           else
@@ -128,29 +129,38 @@ jobs:
           vpy="$vbin/python"
           if [ -f requirements.txt ]; then
             # requirements.txt is made on Linux; bandit needs colorama on Windows (hash checked on PyPI 26-12-08, wheel 0.4.6).
-            { cat requirements.txt; printf 'colorama==0.4.6 \\\n    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6\n'; } > "$RUNNER_TEMP/requirements-win.txt"
-            "$vpy" -m pip install -q --require-hashes -r "$RUNNER_TEMP/requirements-win.txt" && "$vpy" -m pip check
-          else "$vpy" -m pip install -q bandit==1.9.4; fi
+            cp requirements.txt "$RUNNER_TEMP/requirements-win.txt"
+            if ! grep -qi '^colorama' requirements.txt; then
+              printf '\ncolorama==0.4.6 \\\n    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6\n' >> "$RUNNER_TEMP/requirements-win.txt"
+            fi
+            "$vpy" -I -m pip install -q --require-hashes -r "$RUNNER_TEMP/requirements-win.txt"
+            "$vpy" -I -m pip check
+          else "$vpy" -I -m pip install -q bandit==1.9.4; fi
           if [ -f .check.lock ]; then bash scripts/check.sh --kit-install; fi
-          "$vpy" -m bandit -r scripts/ -ll
+          "$vpy" -I -m bandit -r scripts/ -ll
       # gitleaks: the release zip is checked against the release checksums file before use; the copy is cached per version.
       - name: Gitleaks (working tree)
         if: ${{ !cancelled() }}
         shell: bash
         env:
           GITLEAKS_VERSION: 8.30.1
+          # sha256 of the release zip (from the release checksums file, 26-12-08); a new version needs a new value.
+          GITLEAKS_ZIP_SHA256: d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e
         run: |
           set -euo pipefail
           cache="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/gitleaks/$GITLEAKS_VERSION"
           exe="$cache/gitleaks.exe"
+          # The cached exe must match the hash stored when it was unpacked from the verified zip; else it is fetched again.
+          if [ -f "$exe" ] && [ "$(sha256sum "$exe" | cut -d' ' -f1)" != "$(cat "$cache/gitleaks.exe.sha256" 2>/dev/null || true)" ]; then rm -f "$exe"; fi
           if [ ! -f "$exe" ]; then
             base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
             zip="gitleaks_${GITLEAKS_VERSION}_windows_x64.zip"
             tmp="$RUNNER_TEMP/gitleaks-dl"; rm -rf "$tmp"; mkdir -p "$tmp" "$cache"
             curl -sSfL -o "$tmp/$zip" "$base/$zip"
-            curl -sSfL -o "$tmp/checksums.txt" "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
-            (cd "$tmp" && grep " $zip\$" checksums.txt | sha256sum --check --strict -)
+            echo "$GITLEAKS_ZIP_SHA256  $zip" > "$tmp/pinned.sha256"
+            (cd "$tmp" && sha256sum --check --strict pinned.sha256)
             python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract("gitleaks.exe", sys.argv[2])' "$tmp/$zip" "$cache"
+            sha256sum "$exe" | cut -d' ' -f1 > "$cache/gitleaks.exe.sha256"
           fi
           "$exe" detect --no-git --source . --redact
       # pr-guard: trusted pr_guard.py from the kit commit that the PR base .check.lock names (as reusable-pr-guard.yml).
