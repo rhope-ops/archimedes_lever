@@ -31,6 +31,7 @@ html, body {
 .band-logo { width: 40px; height: 40px; border-radius: 8px; }
 .logo-dark { display: none; }
 .logo-light { display: block; }
+.logo-hc-light, .logo-hc-dark { display: none; }
 :root[data-theme="dark"] .logo-dark { display: block; }
 :root[data-theme="dark"] .logo-light { display: none; }
 @media (prefers-color-scheme: dark) {
@@ -292,5 +293,12 @@ table.data-table { width: 100%; border-collapse: collapse; }
 }
 @media (forced-colors: active) {
   .btn, .card, .modal-box, .rail-nav-btn, .rail-icon-btn { border: 1px solid ButtonText; }
+  /* Tutorial logo in high contrast: black glyph on Light HC, white glyph on Dark HC. */
+  .tut-logo.logo-light, .tut-logo.logo-dark { display: none !important; }
+  .tut-logo.logo-hc-light { display: block !important; forced-color-adjust: none; }
   :focus-visible { outline: 2px solid Highlight; }
+}
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+  .tut-logo.logo-hc-light { display: none !important; }
+  .tut-logo.logo-hc-dark { display: block !important; forced-color-adjust: none; }
 }
