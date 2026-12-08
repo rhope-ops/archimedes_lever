@@ -1,0 +1,23 @@
+{
+  "version": "1.10.1",
+  "commit_tested": "5aed82d20ccad6d02f6c5cffff3ea1db69c8494e",
+  "apps": {
+    "anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+    "schima": "pass", "nomos": "frozen", "poros": "frozen", "chrysos": "frozen"
+  },
+  "method": "Kit 1.10.1 changes one rule line in AGENTS.md (Hard Rule 6), one DECISIONS row and the version files; no script and no workflow changes since v1.10.0. Per active app the check run \"runner / ps51\" succeeded on every step at the v1.10.0 kit candidate (2026-12-08, about 22:30 to 23:40 UTC); the merged v1.10.0 sync PRs ran it again: archon#106 (4dfabbe), anax#344 (2f620c7), schima#109 (ecb75d1), kanon#397 (de3289d). Ion: a dry run of the sync at the candidate (105865f) shows the kit Hard Rule 6 is the only AGENTS.md difference. Kit lane: scripts/check.sh CHECK PASS at commit_tested and at the release commit.",
+  "app_commits": {
+    "anax": "2f620c7",
+    "archon": "4dfabbe",
+    "ion": "29fb518",
+    "kanon": "de3289d",
+    "schima": "ecb75d1"
+  },
+  "deviations": [
+    "ion: no v1.10.0 run: its sync is blocked until this release (Hard Rule 6 text); the ps51 result for Ion is the 1.10.0 candidate run (ion#285, 0313a42, closed unmerged) and the merged ion main 29fb518 is the base.",
+    "Each app's local-checks job is not a required check and was red on app-side debt or the cloud-only items listed in the v1.10.0 record; this release does not change it."
+  ],
+  "notes": [
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ]
+}
