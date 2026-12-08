@@ -1,0 +1,16 @@
+{
+  "version": "1.7.1",
+  "commit_tested": "b16229d2993c55995d27cbcba58e96797cc2ccda",
+  "apps": {
+    "anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+    "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"
+  },
+  "method": "Per app: full lane (scripts/check.sh, serial) on the app's locked kit; then sync_baseline.py --apply to the candidate, kit package installed at the candidate, app HTML and pastes rebuilt (build_app_html.py, anax_stub.py build, build_paste.py, anax_build.py for anax rounds), and the same full lane. Pass = the candidate adds no failed check. The rebuilt app HTML holds the escaped byte order mark in all 7 apps with a shell; FG-ASCII passes.",
+  "app_commits": {
+    "kanon": "a81100c (branch claude/kanon-paged-read: fix of 3 NIPR-RECON findings from the kit 1.5.0 rules)",
+    "others": "origin/main on 2026-12-08"
+  },
+  "notes": [
+    "Failures already there before the sync are not counted; the candidate clears some (Kanon content check, Ion app ui standard). Left after the sync: Ion and Kanon check.local.sh, which fail before the sync too."
+  ]
+}
