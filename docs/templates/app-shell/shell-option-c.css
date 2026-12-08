@@ -190,6 +190,22 @@ table.data-table { width: 100%; border-collapse: collapse; }
   font: 400 14px/1.4 inherit;
 }
 .input::placeholder { color: var(--usaf-placeholder); }
+/* Dropdown chevron (select). One slim 2 px chevron in the Ink token, 14 px from the edge, replaces the browser arrow.
+   Light uses Ink 14243B; dark uses Ink E6ECF4. High contrast (forced colors) gets the native arrow back. */
+:root { --usaf-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='%2314243B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root[data-theme="dark"] { --usaf-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='%23E6ECF4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --usaf-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='%23E6ECF4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+}
+select.input {
+  -webkit-appearance: none; appearance: none; cursor: pointer; text-overflow: ellipsis;
+  padding-right: 40px;
+  background-image: var(--usaf-chevron); background-repeat: no-repeat;
+  background-position: right 12px center; background-size: 16px 16px;
+}
+select.input:hover { border-color: var(--usaf-ink); }
+select.input:focus-visible { outline: 2px solid var(--usaf-ink); outline-offset: 2px; border-color: var(--usaf-ink); }
+select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
 .inline-alert {
   padding: 12px 16px; border-radius: 8px; font-size: 13px; line-height: 1.45;
   overflow-wrap: anywhere; word-break: break-word;
@@ -315,6 +331,7 @@ table.data-table { width: 100%; border-collapse: collapse; }
 }
 @media (forced-colors: active) {
   .btn, .card, .modal-box, .rail-nav-btn, .rail-icon-btn { border: 1px solid ButtonText; }
+  select.input { -webkit-appearance: auto; appearance: auto; background-image: none; padding-right: 12px; }
   /* Tutorial logo in high contrast: black glyph on Light HC, white glyph on Dark HC. */
   .tut-logo.logo-light, .tut-logo.logo-dark { display: none !important; }
   .tut-logo.logo-hc-light { display: block !important; forced-color-adjust: none; }
