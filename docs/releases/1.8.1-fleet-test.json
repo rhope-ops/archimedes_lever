@@ -1,0 +1,21 @@
+{
+  "version": "1.8.1",
+  "commit_tested": "3b53f1f2795701b7d8bb75ca04516bf07f2d92bd",
+  "apps": {
+    "anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+    "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"
+  },
+  "method": "Per app, in a scratch clone of origin/main (2026-12-08): full lane (scripts/check.sh) before the sync; then sync_baseline.py --apply to the candidate commit_tested, kit package installed, app HTML rebuilt (build_app_html.py), and the same full lane. Pass = the candidate adds no failed check. anax and kanon had their 2 workflow overrides removed in the scratch clone only, so that the sync could write the candidate files.",
+  "app_commits": {
+    "anax": "9be8cc4",
+    "archon": "553c11a",
+    "ion": "52dbf8a",
+    "kanon": "4c3c432",
+    "schima": "426111c"
+  },
+  "notes": [
+    "archon, ion, kanon, schima: the failed checks after the sync are the same ones that fail before it (app playwright, project checks or code-standard debt in tests and gitleaks in this container); the candidate adds none.",
+    "anax: was at kit 1.7.1, so the sync took 1.7.1 to 1.8.1 and the 1.8.0 step (2 USAF tiles in assets/logo) was done. The full lane twice failed webbridge_contract.ps1 (GetResponse, local 127.0.0.1 request) under load; the same test passed alone, and scripts/check.local.sh passed alone (rc 0). Its other failures equal the pre-sync run.",
+    "nomos, poros, chrysos: carried over as pass from 1.8.0 (frozen by the Administrator 26-12-08, no compute spent on them)."
+  ]
+}
