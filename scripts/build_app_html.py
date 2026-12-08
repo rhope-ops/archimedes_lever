@@ -73,7 +73,8 @@ def _find_svg(search_dirs: list[pathlib.Path], names: list[str]) -> str:
     )
 
 
-RE_SVG_GEOM = re.compile(r'\b(d|points|transform|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2)="([^"]*)"')
+# Coordinates only: transform holds scale() and matrix() factors, where 0.05 must not become 0.0.
+RE_SVG_GEOM = re.compile(r'\b(d|points|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2)="([^"]*)"')
 RE_LONG_DECIMAL = re.compile(r"(\d\.\d)\d+")
 
 
@@ -364,6 +365,9 @@ def self_test() -> int:
             ("renders 1 manifest", cnt == 1 and not errs),
             ("inline logo geometry is cut to 1 decimal",
              _prep_inline_svg('<svg viewBox="0 0 8 8"><path d="M1.2345 2.5 L3.98"/></svg>', "x", 8, 8).count('d="M1.2 2.5 L3.9"') == 1),
+            ("inline logo transform factors keep their decimals",
+             _prep_inline_svg('<svg viewBox="0 0 8 8"><g transform="scale(0.0512) matrix(0.866025 0 0 1 0 0)"/></svg>', "x", 8, 8).count(
+                 'transform="scale(0.0512) matrix(0.866025 0 0 1 0 0)"') == 1),
             ("tutorial uses the USAF tiles only", 'aria-label="core-usaf-light"' in out_html and "logo-hc-light" not in out_html),
             ("window title is name and version only", "<title>Demo - v1.2.3</title>" in out_html),
             ("band stacks name over deduplicated subtitle, no version",

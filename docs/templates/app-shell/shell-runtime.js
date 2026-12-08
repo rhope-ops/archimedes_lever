@@ -365,8 +365,11 @@
     var f = el('cfgWingPrefix');
     var u = state.signedInUser;
     var saved = state.lastConfig && state.lastConfig.wingPrefix;
-    if (!f || saved || f.value || !u || !u.wingPrefixSuggestion) return;
-    f.value = String(u.wingPrefixSuggestion);
+    // Wait for the saved settings: a saved prefix always wins over a suggestion (the two requests run at the same time).
+    if (!f || !state.lastConfig || saved || f.value || !u || !u.wingPrefixSuggestion) return;
+    var sug = String(u.wingPrefixSuggestion).toUpperCase();
+    if (!/^[A-Z0-9]{3,10}$/.test(sug)) return;
+    f.value = sug;
     f.title = 'Suggested from your account name. Select Save to keep it.';
   }
 
@@ -422,7 +425,10 @@
       }).catch(function () {});
       apiGet('/api/config').then(function (c) {
         state.lastConfig = c || {};
-        if (c && c.wingPrefix && el('cfgWingPrefix')) el('cfgWingPrefix').value = c.wingPrefix;
+        if (c && c.wingPrefix && el('cfgWingPrefix')) {
+          el('cfgWingPrefix').value = c.wingPrefix;
+          el('cfgWingPrefix').removeAttribute('title');  // a saved value is not a suggestion
+        }
         suggestWingPrefix();
         if (c && c.siteUrl && el('cfgSiteUrl')) el('cfgSiteUrl').value = c.siteUrl;
         if (typeof cfg.hooks.onConfig === 'function') cfg.hooks.onConfig(state.lastConfig);
@@ -1012,13 +1018,17 @@
    * Build the table head: sortable column buttons with aria-sort.
    * @param {*} ctl - List controller.
    * @param {*} cols - Columns that are shown.
+   * @param {*} rows - Rows of the current page (the select-all box shows checked when all of them are selected).
    * @returns {*} The thead element.
    */
-  function buildHead(ctl, cols) {
+  function buildHead(ctl, cols, rows) {
     var tr = h('tr');
     if ((ctl.setup.bulkActions || []).length) {
-      tr.appendChild(h('th', { scope: 'col', 'class': 'list-check' }, [h('input', { type: 'checkbox', 'aria-label': 'Select all rows on this page', 'data-select-all': true,
-        on: { change: function (e) { ctl.selectPage(e.target.checked); } } })]));
+      var allOn = rows.length > 0 && rows.every(function (r) { return !!ctl.selected[String(r[ctl.setup.rowKey])]; });
+      var box = h('input', { type: 'checkbox', 'aria-label': 'Select all rows on this page', 'data-select-all': true,
+        on: { change: function (e) { ctl.selectPage(e.target.checked); } } });
+      if (allOn) box.checked = true;
+      tr.appendChild(h('th', { scope: 'col', 'class': 'list-check' }, [box]));
     }
     cols.forEach(function (c) {
       var cur = ctl.view.sort && ctl.view.sort.key === c.key ? ctl.view.sort.dir : '';
@@ -1226,7 +1236,7 @@
     }
     var pg = pageRows(v.rows, ctl.view.page, ctl.view.pageSize);
     ctl.view.page = pg.page;
-    var table = h('table', { 'class': 'data-table', 'aria-label': s.label }, [buildHead(ctl, v.cols), buildBody(ctl, v.cols, pg.rows)]);
+    var table = h('table', { 'class': 'data-table', 'aria-label': s.label }, [buildHead(ctl, v.cols, pg.rows), buildBody(ctl, v.cols, pg.rows)]);
     area.textContent = '';
     area.appendChild(table);
     area.appendChild(buildPager(ctl, pg));
