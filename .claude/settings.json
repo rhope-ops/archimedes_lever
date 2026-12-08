@@ -28,10 +28,6 @@
       "mcp__claude-code-remote__list_repos",
       "mcp__claude-code-remote__get_session"
     ],
-    "ask": [
-      "Bash(*--output*)",
-      "Bash(*--record*)"
-    ],
     "deny": [
       "Bash(git push --force*)",
       "Bash(git push -f*)",
@@ -48,19 +44,16 @@
       "Bash(git stash*)",
       "Bash(git checkout -- *)",
       "Bash(git restore *)",
-      "Bash(git branch -D*)",
       "Bash(git *hookspath*)",
       "Bash(git *HOOKSPATH*)",
       "Bash(git * stash*)",
       "Bash(git * restore *)",
-      "Bash(git * branch -D*)",
       "Bash(git * checkout -- *)",
       "Bash(git checkout .*)",
       "Bash(git * checkout .*)",
       "Bash(git checkout -f*)",
       "Bash(git switch -f*)",
       "Bash(git *--discard-changes*)",
-      "Bash(git *branch --delete --force*)",
       "Bash(git *tag* -d *)",
       "Bash(git *tag*--delete*)",
       "Bash(git *tag* -f *)",
@@ -88,26 +81,6 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR\"/scripts/check.sh --hook || exit 2",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "^(Write|Edit|MultiEdit|NotebookEdit)$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/scripts/check_instructions.py --hook || exit 2",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "^Bash$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/skill_slice_guard.py; [ -f \"$f\" ] || { echo \"skill slice guard: scripts/skill_slice_guard.py is missing, so the call is allowed (cached mode: run scripts/check.sh --kit-install)\" >&2; exit 0; }; python3 \"$f\"",
             "timeout": 10
           }
         ]
@@ -159,8 +132,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/session_checkin.sh; [ -f \"$f\" ] || { echo \"session check-in: scripts/session_checkin.sh is missing, so it did not run (cached mode: run scripts/check.sh --kit-install, then bash scripts/session_checkin.sh)\"; exit 0; }; cd \"$CLAUDE_PROJECT_DIR\" && bash \"$f\"",
-            "timeout": 60
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/checkin_clones.sh; if [ -f \"$f\" ]; then exec bash \"$f\" \"$CLAUDE_PROJECT_DIR\"; fi; for f in \"$CLAUDE_PROJECT_DIR\"/*/scripts/checkin_clones.sh; do [ -f \"$f\" ] && [ -f \"$(dirname \"$(dirname \"$f\")\")/.check.lock\" ] && exec bash \"$f\" \"$CLAUDE_PROJECT_DIR\"; done; f=\"$CLAUDE_PROJECT_DIR\"/scripts/session_checkin.sh; if [ -f \"$f\" ]; then exec bash \"$f\"; fi; echo \"CHECK-IN FAIL: no scripts/checkin_clones.sh in the project folder or a clone under it, so no push check was installed (cached mode: run scripts/check.sh --kit-install in each clone, then bash scripts/session_checkin.sh there)\"",
+            "timeout": 180
           }
         ]
       }

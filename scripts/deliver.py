@@ -115,11 +115,7 @@ def merge_refusal(pr, number):
         return f"pull request #{number} is not open"
     if (pr.get("base") or {}).get("ref") != DEFAULT_BRANCH:
         return f"pull request #{number} does not target {DEFAULT_BRANCH}"
-    body = pr.get("body") or ""
-    if not has_record(body):
-        return "the pull request text has no filled-in \"Review:\" line (deliver step 3)"
-    if not HAND_STEPS_LINE.search(body):
-        return "the pull request text has no \"Hand steps:\" line (deliver step 5)"
+    # The owner, 2026-12-08: a missing "Review:" or "Hand steps:" line no longer refuses a merge (the lines stay good practice).
     return ""
 
 

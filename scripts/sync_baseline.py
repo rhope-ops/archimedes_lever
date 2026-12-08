@@ -36,7 +36,7 @@ What it changes:
                            Keeps this project's "## Commands" section and everything from "## Project rules" on.
                            An AGENTS.md without the baseline layout goes under "## Project rules" as it is.
     CLAUDE.md              Adds "@AGENTS.md" at the top if it is missing. Keeps the rest.
-    scripts/session_checkin.sh, scripts/stop_check.py, scripts/worker_guard.py,
+    scripts/session_checkin.sh, scripts/checkin_clones.sh, scripts/stop_check.py, scripts/worker_guard.py,
     .claude/skills/ (every kit skill), scripts/check_instructions.py, scripts/check_instructions_test.py,
     .claude/agents/worker.md, scout.md, reviewer.md, implementer.md, cross-lab-reviewer.md, nipr-auditor.md, ps51-tester.md
                            Replaced with the baseline copies.
@@ -136,6 +136,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/brand/usaf.css",
     "docs/brand/usaf.json",
     "docs/code-standard.md",
+    "docs/rules/rounds.md",
     "docs/standards/app-ui-standard.md",
     "docs/standards/fleet-modules.md",
     "docs/standards/ui-before-after.md",
@@ -167,6 +168,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/fleet_guard_test.py",
     "scripts/git-hooks/pre-commit",
     "scripts/git-hooks/pre-push",
+    "scripts/guard_bypass_corpus.json",
     "scripts/kit",
     "scripts/log_check.py",
     "scripts/nipr_guard.py",
@@ -174,6 +176,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/preview_guard.py",
     "scripts/readme_script_check.py",
     "scripts/schima_stub.py",
+    "scripts/checkin_clones.sh",
     "scripts/session_checkin.sh",
     "scripts/skill_slice_guard.py",
     "scripts/stop_check.py",
@@ -388,7 +391,7 @@ def show_diff(root, new):
     changed = []
     for rel, text in new.items():
         path = root / rel
-        old = path.read_text() if path.exists() else ""
+        old = path.read_text(encoding="utf-8") if path.exists() else ""
         if old == text:
             continue
         changed.append(rel)
@@ -419,11 +422,11 @@ def dod_files(base, root, rels):
     for rel in rels:
         if not (base / rel).exists():
             continue
-        text, path = (base / rel).read_text(), root / rel
+        text, path = (base / rel).read_text(encoding="utf-8"), root / rel
         if not path.exists():
             new[rel] = text
             continue
-        mine = path.read_bytes()
+        mine = path.read_bytes().replace(b"\r\n", b"\n")   # a Windows checkout may hold CRLF
         if mine == text.encode():
             continue
         old = kit_history(base, rel)
@@ -486,7 +489,7 @@ def write_files(base, root, new, changed, kit_files, mode=None):
     for rel in changed:
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(new[rel])
+        path.write_text(new[rel], encoding="utf-8", newline="\n")
         if rel.endswith((".sh", ".py")) or rel.startswith("scripts/git-hooks/") or rel == "scripts/kit":
             shutil.copymode(base / rel, path) if (base / rel).exists() else None
     version = write_lock(base, root, new, kit_files, mode=mode)
@@ -507,7 +510,7 @@ def write_lock(base, root, files, kit_files, commit=None, mode=None):
     Returns:
         The kit version that the lock records.
     """
-    version = (base / "KIT_VERSION").read_text().strip() if (base / "KIT_VERSION").exists() else "unknown"
+    version = (base / "KIT_VERSION").read_text(encoding="utf-8").strip() if (base / "KIT_VERSION").exists() else "unknown"
     try:
         prev = check_lock.load(root) or {}
     except ValueError:
@@ -656,7 +659,7 @@ def is_dod_repo(root):
 def set_tier(root, tier):
     """Bootstrap step: apply the tier and DoD markers to this repo in place."""
     agents = root / "AGENTS.md"
-    agents.write_text(apply_dod(apply_tier(agents.read_text(), tier), is_dod_repo(root)).replace("{{TIER}}", tier))
+    agents.write_text(apply_dod(apply_tier(agents.read_text(encoding="utf-8"), tier), is_dod_repo(root)).replace("{{TIER}}", tier))
     if tier == "starter":
         for rel in ADVANCED_FILES:
             (root / rel).unlink(missing_ok=True)
@@ -717,12 +720,12 @@ def copy_state(base, root, rel, owner):
         an earlier kit version, with or without the Administrator word applied: never tuned), "tuned" (anything else) and
         "unknown" (it differs, and the baseline has no git history to tell an older copy from a tuned one).
     """
-    text = (base / rel).read_text()
+    text = (base / rel).read_text(encoding="utf-8")
     text = text if rel in NO_OWNER_RENAME else apply_owner(text, owner)
     path = root / rel
     if not path.exists():
         return "missing", text
-    mine = path.read_bytes()
+    mine = path.read_bytes().replace(b"\r\n", b"\n")
     if mine == text.encode():
         return "same", text
     old = kit_history(base, rel)
@@ -878,15 +881,15 @@ def new_log(base, root, proj_text, agents_text, owner, tier):
     if upgrading and not log.is_file() and not re.search(r"(?i)project log", rules or "") and log_template(base).exists():
         zone = header_timezone(agents_text) or "UTC"
         stamp = log_stamp(zone)
-        text = re.sub(r"(?m)^> Template: first use fills in.*\n", "", log_template(base).read_text())  # kit-only note, as bootstrap.sh
+        text = re.sub(r"(?m)^> Template: first use fills in.*\n", "", log_template(base).read_text(encoding="utf-8"))  # kit-only note, as bootstrap.sh
         name, _, _ = header_values(agents_text)
         for key, val in (("PROJECT_NAME", name or "Project"), ("TIMEZONE", zone),
                          ("DATE", stamp[:10]), ("TIME", stamp[11:])):
             text = text.replace("{{" + key + "}}", val)
         result = apply_owner(text, owner)
     if log.is_file():
-        migrated = migrate_arcs(log.read_text())
-        if migrated != log.read_text():
+        migrated = migrate_arcs(log.read_text(encoding="utf-8"))
+        if migrated != log.read_text(encoding="utf-8"):
             result = migrated
     return result
 
@@ -901,7 +904,7 @@ def project_owner(root, args):
         The Administrator word; the sync stops when it holds a character that the baseline text cannot hold.
     """
     proj_agents = root / "AGENTS.md"
-    owner = args.owner or header_owner(proj_agents.read_text() if proj_agents.exists() else "") or BASELINE_OWNER
+    owner = args.owner or header_owner(proj_agents.read_text(encoding="utf-8") if proj_agents.exists() else "") or BASELINE_OWNER
     if not re.fullmatch(OWNER_RE, owner):
         die(f"owner {owner!r}: use letters, digits, space . _ , ( ) - only")
     return owner
@@ -918,7 +921,7 @@ def planned_files(base, root, args):
         (new, tier): a dict of project path to the synced text, and the tier.
     """
     proj_agents = root / "AGENTS.md"
-    proj_text = proj_agents.read_text() if proj_agents.exists() else None
+    proj_text = proj_agents.read_text(encoding="utf-8") if proj_agents.exists() else None
     owner = project_owner(root, args)
     tier = args.tier or header_tier(proj_text or "")
     copy_files, copy_if_missing = tier_files(tier)
@@ -933,18 +936,19 @@ def planned_files(base, root, args):
     tracked_scripts = set()
     if cached_mode:
         tracked_scripts = set(git("ls-files", "-z", "--", "scripts/", cwd=root).split("\0"))
-        tracked_scripts.update({"scripts/kit", "scripts/check.sh", "scripts/git-hooks/pre-push"})
+        tracked_scripts.update({"scripts/kit", "scripts/check.sh", "scripts/git-hooks/pre-push",
+                           "scripts/checkin_clones.sh", "scripts/session_checkin.sh"})  # the SessionStart hook calls them before any kit install
     new = {}
-    new["AGENTS.md"] = build_agents((base / "AGENTS.md").read_text(), proj_text, args, owner, tier, is_dod=is_dod_repo(root))
+    new["AGENTS.md"] = build_agents((base / "AGENTS.md").read_text(encoding="utf-8"), proj_text, args, owner, tier, is_dod=is_dod_repo(root))
     claude = root / "CLAUDE.md"
-    old_claude = claude.read_text() if claude.exists() else ""
+    old_claude = claude.read_text(encoding="utf-8") if claude.exists() else ""
     if not any(ln.strip() == "@AGENTS.md" for ln in old_claude.splitlines()):
         new["CLAUDE.md"] = "@AGENTS.md\n" + ("\n" + old_claude if old_claude.strip() else "")
     for rel in copy_files:
         if cached_mode and rel.startswith("scripts/") and rel not in tracked_scripts:
             continue
         if (base / rel).exists():
-            text = (base / rel).read_text()
+            text = (base / rel).read_text(encoding="utf-8")
             new[rel] = text if rel in NO_OWNER_RENAME else apply_owner(text, owner)
     dod, dod_notes = dod_files(base, root, DOD_FILES)
     new.update(dod)
@@ -953,8 +957,8 @@ def planned_files(base, root, args):
     COPY_NOTES[:] = notes + dod_notes
     decisions = root / "docs/DECISIONS.md"
     if "scripts/log_check.py" in copy_files and decisions.is_file():
-        marked = decisions_marker(decisions.read_text())
-        if marked != decisions.read_text():
+        marked = decisions_marker(decisions.read_text(encoding="utf-8"))
+        if marked != decisions.read_text(encoding="utf-8"):
             new["docs/DECISIONS.md"] = marked
     if (base / ".claude/settings.json").exists():
         new[".claude/settings.json"] = merge_settings(base / ".claude/settings.json", root / ".claude/settings.json")
@@ -964,7 +968,7 @@ def planned_files(base, root, args):
     if log_text is not None:
         new["docs/LOG.md"] = log_text
     if (base / "LICENSE").exists():
-        new["docs/archimedes_lever-LICENSE.txt"] = (base / "LICENSE").read_text()
+        new["docs/archimedes_lever-LICENSE.txt"] = (base / "LICENSE").read_text(encoding="utf-8")
     return new, tier
 
 
@@ -978,11 +982,15 @@ def run_fleet(kit_root, args):
         Exit code 0 if all present repos succeeded, 1 if any failed.
     """
     sources = kit_config.value("token_log_sources") or []
+    if not sources:
+        die("fleet sync: kit.config.json lists no token_log_sources")
     parent = kit_root.parent
     failed = []
     for url in sources:
-        name = url.rstrip("/").rsplit("/", 1)[-1]
+        name = url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
         repo = parent / name
+        if repo.resolve() == kit_root.resolve():
+            continue  # the kit repo is the baseline, not a target
         if not (repo / ".git").exists():
             print(f"SKIP  {name}: not cloned at {repo}")
             continue
@@ -1040,13 +1048,13 @@ def main():
         if not changed:
             print("No changes: the project already matches the baseline.")
             if args.apply:
-                write_lock(base, root, new, COPY_FILES, mode=args.mode)
+                write_lock(base, root, new, tier_files(tier)[0], mode=args.mode)
             return
         print(f"\n{len(changed)} file(s) to change: {', '.join(changed)}")
         if not args.apply:
             print("Dry run: nothing written. Run again with --apply to write.")
             return
-        write_files(base, root, new, changed, COPY_FILES, mode=args.mode)
+        write_files(base, root, new, changed, tier_files(tier)[0], mode=args.mode)
 
 
 if __name__ == "__main__":

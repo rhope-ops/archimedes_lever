@@ -27,7 +27,7 @@ Every operational HTML WebUI app (`app/*.html`, `engine/admin/*.html`) uses one 
 
 - **Top Band (`64 px` height, full viewport width, `z-index` above rail and canvas):**
   - Background `--usaf-band` (`#0B2545` Light / `#08101C` Dark), text `--usaf-band-ink`, bottom border `3 px solid var(--usaf-gold)`.
-  - **Left cluster:** `40 × 40 px` canonical app tile (`*-app-element-white.svg` / `*-app-element-blue.svg` or `*-app-blue.svg`) + single-line identity `AppName - Subtitle - Version/Round #` (never repeat `AppName` twice).
+  - **Left cluster:** `40 × 40 px` canonical app tile (`*-app-element-white.svg` / `*-app-element-blue.svg` or `*-app-blue.svg`) + two-line identity block: `AppName` over `Subtitle`, with no version (the version and round number are in the window title and in Help; never repeat `AppName` twice).
   - **Right cluster:** optional compact update indicator + one vertically centered `40 × 40 px` red `X` Close button (`right: 16 px`, centered inside the `61 px` band above the gold rule). Never float the close button with `position: fixed`, never place it inside `.main`, and never label it `"✕ Close"`.
 - **Left Side Rail (`208 px` width = `13 × 16`, USAF Navy `--usaf-band`, directly under the Top Band with zero seam):**
   - **Navigation only:** no duplicate app logo, app name, or subtitle in the rail.
@@ -146,6 +146,10 @@ App front pages (`README.md` on GitHub) and DoD Microsoft Teams channel cards (`
 - Keep `README.md` concise, product-focused, and matter-of-fact, preserving the standard `[**Open the script**](paste/<AppName>.txt)` + `go.md` link block required when `.check` enables `readme-scripts`.
 - Never use `"the Administrator"`, `kit-v*`, `Kit kit-v*`, internal release chatter (`pre-pilot`, `Phase 0`, `PRIVACY_GATE`, `fake data`, `synthetic test data`, `not tested yet`), decorative `🔺` emojis, or promotional fluff (`"Keep your eyes on..."`, `"let you focus more on the mission..."`). Write in plain operational office English + ASD-STE100 numbered steps.
 - **Owner-locked line.** When the owner decides that one `README.md` line stays as written, put the HTML comment `<!-- locked: owner YYYY-MM-DD -->` alone on the line above it (the date of the decision). UI-16 then skips that one line only. The marker does not apply to the next lines, to `docs/TEAMS_CARD.md` or to app HTML, and a marker without a date does nothing. Add it only on the owner's decision.
+
+### No large embedded images (`UI-17`)
+
+App HTML holds no base64 data-URI payload over 20 KB. Use an inline SVG or a separate file. `scripts/check_app_ui.py` fails the build otherwise. The inline SVG logo is the kit tile as saved (already optimized); the size budget per tile and the trim rules are in `docs/standards/logo-optimization.md`.
 
 ### `docs/TEAMS_CARD.md` & User-Facing UI (`UI-16`)
 - Channel readers work in Microsoft Teams on a gov computer and **cannot** open private GitHub repositories, `go.md`, `docs/SPEC.md`, `docs/PRIVACY_GATE.md`, `anax.lock.json`, or `paste_bundles.json`. Never link or mention them in `docs/TEAMS_CARD.md`.

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Kit release fleet test record: docs/releases/<version>-fleet-test.json",
-  "description": "Written in the release PR after the candidate passed on all 8 apps. commit_tested is the tagged commit or its parent. Checked by scripts/release_guard.py --tag.",
+  "description": "Written in the release PR after the candidate passed on every active app. commit_tested is the tagged commit or its parent. nomos, poros and chrysos may read \"frozen\" (no work on them); no other app may. The words \"carried over\" are refused. Checked by scripts/release_guard.py --tag.",
   "type": "object",
   "required": ["version", "commit_tested", "apps"],
   "properties": {
@@ -12,7 +12,7 @@
       "required": ["anax", "archon", "ion", "kanon", "schima", "nomos", "poros", "chrysos"],
       "properties": {
         "anax": {"const": "pass"}, "archon": {"const": "pass"}, "ion": {"const": "pass"}, "kanon": {"const": "pass"},
-        "schima": {"const": "pass"}, "nomos": {"const": "pass"}, "poros": {"const": "pass"}, "chrysos": {"const": "pass"}
+        "schima": {"const": "pass"}, "nomos": {"enum": ["pass", "frozen"]}, "poros": {"enum": ["pass", "frozen"]}, "chrysos": {"enum": ["pass", "frozen"]}
       }
     }
   }

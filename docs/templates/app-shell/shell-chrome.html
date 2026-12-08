@@ -127,7 +127,7 @@
               </div>
               {{EXTRA_SETTINGS_FIELDS}}
             </div>
-            <div class="btn-row" style="margin-top: 16px;">
+            <div class="btn-row mt-16">
               <button type="button" class="btn btn-primary btn-uniform" id="btnSaveSharedSettings" aria-label="Save settings">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
                 <span class="btn-lbl">Save</span>
@@ -141,7 +141,7 @@
 
   <!-- First-Run Interactive Live-Switching Tutorial Modal -->
   <div id="tutorialModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="tutModalTitle">
-    <div class="modal-box modal-wide">
+    <div class="modal-box" id="tutorialBox">
       <div class="modal-head">
         <h2 id="tutModalTitle">Welcome to {{APP_NAME}}</h2>
         <button type="button" class="btn btn-icon" id="btnTutCloseIcon" aria-label="Close tutorial">
@@ -151,13 +151,13 @@
       <div class="modal-scroll-body">
         <div class="tut-hero" id="tutHeroWrap">
           {{TUT_LOGO_LIGHT}}{{TUT_LOGO_DARK}}
-          <p id="tutStepHeading" style="font-size: 16px; font-weight: 700; margin: 0;">This is {{APP_NAME}}. Let's get started.</p>
         </div>
-        <p id="tutStepBody" style="margin: 0;"></p>
+        <p id="tutStepHeading" class="tut-step-heading">This is {{APP_NAME}}. Let's get started.</p>
+        <p id="tutStepBody" class="m-0"></p>
         <div class="inline-alert inline-alert--ok" id="tutViewHint"></div>
       </div>
       <div class="modal-footer">
-        <span id="tutStepCount" style="margin-right: auto; font-size: 12.5px; color: var(--usaf-gray);">Step 1 of 1</span>
+        <span id="tutStepCount" class="tut-step-count">Step 1 of 1</span>
         <div class="btn-row">
           <button type="button" class="btn btn-icon" id="btnTutBack" aria-label="Previous step" title="Back">
             <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
@@ -185,11 +185,15 @@
         </button>
       </div>
       <div class="modal-scroll-body">
-        <p style="margin: 0;">Press <strong>F1</strong> for this dialog, <strong>F5</strong> to refresh the active view, <strong>Esc</strong> to dismiss modals, <strong>Ctrl+,</strong> for Settings, <strong>Ctrl+1..9</strong> to switch navigation views, and <strong>Ctrl+F</strong> to focus search.</p>
+        <p class="m-0">Press <strong>F1</strong> for this dialog, <strong>F5</strong> to refresh the active view, <strong>Esc</strong> to dismiss modals, <strong>Ctrl+,</strong> for Settings, <strong>Ctrl+1..9</strong> to switch navigation views, and <strong>Ctrl+F</strong> to focus search. Select <strong>Copy diagnostics</strong> to copy the app version and the last error for support.</p>
         {{HELP_EXTRA_HTML}}
       </div>
       <div class="modal-footer">
         <div class="btn-row">
+          <button type="button" class="btn" id="btnCopyDiagnostics" title="Copy app and shell version and the last error. No names, e-mail addresses, web addresses or paths.">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>Copy diagnostics</span>
+          </button>
           <button type="button" class="btn" id="btnReplayTutorialHelp">
             <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             <span>Replay Tutorial</span>
@@ -213,7 +217,7 @@
         </button>
       </div>
       <div class="modal-scroll-body">
-        <p style="margin: 0;">This saves your display settings, closes the local WebBridge cleanly, and ends your active browser session.</p>
+        <p class="m-0">This saves your display settings and closes the app.</p>
       </div>
       <div class="modal-footer">
         <div class="btn-row">
@@ -236,7 +240,7 @@
         <h2 id="endedTitle">{{APP_NAME}} Session Ended</h2>
       </div>
       <div class="modal-scroll-body">
-        <p style="margin: 0;">The local WebBridge stopped cleanly. You may now close this browser window or relaunch from the desktop shortcut.</p>
+        <p class="m-0">The app is closed. You can close this browser window, or start the app again from its desktop shortcut.</p>
       </div>
       <div class="modal-footer">
         <div class="btn-row">

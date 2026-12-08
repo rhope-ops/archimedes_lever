@@ -112,6 +112,19 @@ class TagGuardTest(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertIn("ion", out[0])
 
+    def test_record_frozen_app_allowed_only_for_frozen_apps(self):
+        """frozen is accepted for nomos, poros and chrysos, refused for the others and for "carried over" text."""
+        self.release_commit({"version": "1.2.0", "commit_tested": self.tested, "apps": dict(APPS, nomos="frozen", poros="frozen")})
+        self.assertEqual(rg.check_fleet_record(self.root, "v1.2.0"), [])
+        for apps in (dict(APPS, anax="frozen"), dict(APPS, nomos="carried over from 1.8.0")):
+            self.release_commit({"version": "1.2.0", "commit_tested": self.tested, "apps": apps})
+            self.assertTrue(any("not \"pass\"" in line for line in rg.check_fleet_record(self.root, "v1.2.0")), apps)
+
+    def test_rules_templates_and_standards_are_synced_files(self):
+        """An edit in docs/rules, docs/templates/app-shell or docs/standards needs a change note like a script."""
+        for rel in ("docs/rules/rounds.md", "docs/templates/app-shell/shell-runtime.js", "docs/standards/app-ui-standard.md"):
+            self.assertTrue(rel.startswith(rg.SYNCED_PREFIXES), rel)
+
     def test_record_missing_app_refused(self):
         """test record missing app refused."""
         apps = {k: v for k, v in APPS.items() if k != "poros"}
@@ -134,6 +147,34 @@ class TagGuardTest(unittest.TestCase):
         run(self.root, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "record")
         # the record's commit_tested is now the parent of the tagged (HEAD) commit
         self.assertEqual(rg.check_fleet_record(self.root, "v1.2.0"), [])
+
+    def test_record_frozen_allowed_for_the_three_only(self):
+        """test record frozen allowed for nomos, poros and chrysos only."""
+        apps = dict(APPS, nomos="frozen", poros="frozen", chrysos="frozen")
+        self.release_commit({"version": "1.2.0", "commit_tested": self.tested, "apps": apps})
+        self.assertEqual(rg.check_fleet_record(self.root, "v1.2.0"), [])
+
+    def test_record_frozen_refused_for_an_active_app(self):
+        """test record frozen refused for an active app."""
+        apps = dict(APPS, ion="frozen")
+        self.release_commit({"version": "1.2.0", "commit_tested": self.tested, "apps": apps})
+        out = rg.check_fleet_record(self.root, "v1.2.0")
+        self.assertEqual(len(out), 1)
+        self.assertIn("ion", out[0])
+
+    def test_record_carried_over_text_refused(self):
+        """test record carried over text refused."""
+        rec = {"version": "1.2.0", "commit_tested": self.tested, "apps": dict(APPS), "notes": ["poros: carried over from 1.1.0"]}
+        self.release_commit(rec)
+        out = rg.check_fleet_record(self.root, "v1.2.0")
+        self.assertEqual(len(out), 1)
+        self.assertIn("carried over", out[0])
+
+    def test_record_deviations_must_be_strings(self):
+        """test record deviations must be a list of strings."""
+        rec = {"version": "1.2.0", "commit_tested": self.tested, "apps": dict(APPS), "deviations": [1]}
+        self.release_commit(rec)
+        self.assertEqual(len(rg.check_fleet_record(self.root, "v1.2.0")), 1)
 
 
 if __name__ == "__main__":

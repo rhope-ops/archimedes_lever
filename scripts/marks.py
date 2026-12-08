@@ -3,6 +3,7 @@
 
 Usage:
     python3 scripts/marks.py --write                 # rewrite every derived SVG in docs/brand/marks/<mark>/
+    python3 scripts/marks.py --optimize              # rewrite each master at the logo optimization standard (vertices, decimals)
     python3 scripts/marks.py --check                 # fail when a derived SVG differs from what --write would write
     python3 scripts/marks.py --png DIR               # also render PNG files into DIR (needs node and Playwright)
     python3 scripts/marks.py --test                  # self-test; prints MARKS TEST PASS
@@ -30,6 +31,8 @@ import re
 import subprocess
 import sys
 import tempfile
+
+from build_app_html import optimize_svg  # the logo optimization standard (docs/standards/logo-optimization.md)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MARKS = ROOT / "docs/brand/marks"
@@ -75,7 +78,7 @@ def swap(text, mapping):
 
 def page(label, inner):
     """Return a complete SVG file with an accessible label."""
-    return HEAD % label + "<title>%s</title>" % label + inner + "</svg>\n"
+    return optimize_svg(HEAD % label + "<title>%s</title>" % label + inner + "</svg>\n")
 
 
 def text_group(inner):
@@ -418,6 +421,22 @@ def plan(marks_dir=MARKS):
     return out
 
 
+def optimize_masters(marks_dir=MARKS):
+    """Rewrite each Fulcrum master at the logo optimization standard; return the names of the masters that changed.
+
+    A master that already holds the standard is left alone (optimize_svg returns a fixed point).
+    """
+    changed = []
+    for master in sorted(marks_dir.glob("*/*-fulcrum.svg")):
+        text = master.read_text(encoding="utf-8")
+        new = optimize_svg(text)
+        if new != text:
+            master.write_text(new, encoding="utf-8")
+            changed.append(master.name)
+    print("MARKS optimized %d masters%s" % (len(changed), ": " + ", ".join(changed) if changed else ""))
+    return changed
+
+
 def write(marks_dir=MARKS):
     """Write every derived file; return the number written."""
     files = plan(marks_dir)
@@ -427,11 +446,26 @@ def write(marks_dir=MARKS):
     return len(files)
 
 
+def budget_findings(marks_dir=MARKS):
+    """Return one line for each mark file over its size budget (marks.json "size_budget": full, element, plain)."""
+    budget = json.loads((marks_dir / "marks.json").read_text(encoding="utf-8"))["size_budget"]
+    over = []
+    for path in sorted(marks_dir.glob("*/*.svg")):
+        kind = "element" if "-app-element-" in path.name else "plain" if ("-small-" in path.name or "-app-" in path.name) else "full"
+        size = path.stat().st_size
+        if size > budget[kind]:
+            over.append("%s is %d bytes, over the %s budget of %d" % (path.name, size, kind, budget[kind]))
+    return over
+
+
 def check(marks_dir=MARKS):
     """Return the list of derived files that are missing or differ from the master."""
     files = plan(marks_dir)
     stale = [str(p.relative_to(marks_dir)) for p, t in files.items()
              if not p.is_file() or p.read_text(encoding="utf-8") != t]
+    stale += ["%s (master is not optimized: run --optimize)" % m.relative_to(marks_dir)
+              for m in sorted(marks_dir.glob("*/*-fulcrum.svg")) if optimize_svg(m.read_text(encoding="utf-8")) != m.read_text(encoding="utf-8")]
+    stale += budget_findings(marks_dir)
     stale += ["%s (not derived from a master: remove it)" % p.relative_to(marks_dir) for p in sorted(marks_dir.glob("*/*.svg"))
               if p not in files and not p.name.endswith("-fulcrum.svg")]
     print("MARKS CHECK %s" % ("PASS" if not stale else "FAIL: stale, run --write: " + ", ".join(stale)))
@@ -544,11 +578,16 @@ def self_test():
         d = pathlib.Path(tmp)
         (d / "t").mkdir()
         (d / "t" / "t-fulcrum.svg").write_text(master, encoding="utf-8")
-        (d / "marks.json").write_text(json.dumps({"marks": {"t": {"name": "T", "tile_centre": [256, 256]}}}),
-                                      encoding="utf-8")
+        (d / "marks.json").write_text(json.dumps({"size_budget": {"full": 10**6, "element": 10**6, "plain": 10**6},
+                                                 "marks": {"t": {"name": "T", "tile_centre": [256, 256]}}}), encoding="utf-8")
         checks.append(len(check(d)) == 12)
         write(d)
         checks.append(check(d) == [])
+        (d / "marks.json").write_text(json.dumps({"size_budget": {"full": 10, "element": 10, "plain": 10},
+                                                 "marks": {"t": {"name": "T", "tile_centre": [256, 256]}}}), encoding="utf-8")
+        checks.append(len(budget_findings(d)) == 13)  # 12 derived files + the master, all over a 10-byte budget
+        (d / "t" / "t-fulcrum.svg").write_text(master.replace("</svg>", '<path d="M0 0 L1 0 L2 0 L3 0 L3 3 Z"/></svg>'), encoding="utf-8")
+        checks.append(any("master is not optimized" in f for f in check(d)))
     print("MARKS TEST %s" % ("PASS" if all(checks) else "FAIL %s" % checks))
     return 0 if all(checks) else 1
 
@@ -562,14 +601,17 @@ def main():
     ap = argparse.ArgumentParser(description="Derive every mark version from its Fulcrum master.")
     ap.add_argument("--write", action="store_true", help="rewrite the derived SVG files")
     ap.add_argument("--check", action="store_true", help="fail when a derived SVG is stale")
+    ap.add_argument("--optimize", action="store_true", help="rewrite the masters at the logo optimization standard")
     ap.add_argument("--png", type=pathlib.Path, help="render PNG files into this folder")
     ap.add_argument("--test", action="store_true", help="run the self-test")
     args = ap.parse_args()
     if args.test:
         return self_test()
-    if not (args.write or args.check or args.png):
+    if not (args.write or args.check or args.png or args.optimize):
         ap.error("give --write, --check, --png or --test")
     code = 0
+    if args.optimize:
+        optimize_masters()
     if args.write:
         write()
     if args.check and check():

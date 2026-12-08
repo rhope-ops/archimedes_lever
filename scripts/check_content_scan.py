@@ -590,6 +590,8 @@ def _gates(kinds, words, folded):
         free = [g for k in kinds for g in GATES[k][1]]
         for w in words:   # each word is one more case-free gate: the word, or its longest ASCII part when it is not ASCII
             part = w if w.isascii() else max(re.findall(r"[ -~]+", w) or [""], key=len)
+            if w.isascii() and len(w.split()) > 1:   # a name of several words: any match holds its longest word (the gap may differ)
+                part = max(w.split(), key=len)
             if w.isascii() or len(part) >= 3:
                 free.append(re.escape(part.lower()))
             else:   # too short a part: the name pattern's own search
@@ -763,12 +765,27 @@ _NAME_RES = {}    # (the words, in order) -> the compiled name pattern: compiled
 _ALLOW_RES = {}   # (the allow lines, in order) -> their compiled patterns
 
 
+_NAME_GAP = r"[\s._,-]+"   # what may stand between the words of one name: spaces, line breaks, dots, commas, hyphens, underscores
+
+
+def _name_alternatives(entry):
+    """The pattern text of one denylist entry: its words with any gap (and a middle initial) between them, and for a
+    two-word entry also the reversed order ("Last, First"). One word gives that word."""
+    toks = [t for t in re.split(r"\s+", entry.strip()) if t]
+    if len(toks) < 2:
+        return re.escape(entry)
+    forward = (_NAME_GAP + r"(?:[A-Za-z]\.?" + _NAME_GAP + ")?").join(re.escape(t) for t in toks)
+    if len(toks) == 2:
+        return forward + "|" + _NAME_GAP.join(re.escape(t) for t in reversed(toks))
+    return forward
+
+
 def _name_re(words):
     """The compiled whole-word, any-case pattern of words (a tuple), from the cache; None when words is empty."""
     if words not in _NAME_RES:
         if len(_NAME_RES) > 64:   # many word lists in one process (the self-test): keep the cache small, as _gates does
             _NAME_RES.clear()
-        _NAME_RES[words] = re.compile(r"(?i)(?<![A-Za-z0-9])(" + "|".join(re.escape(w) for w in words) + r")(?![A-Za-z0-9])") if words else None
+        _NAME_RES[words] = re.compile(r"(?i)(?<![A-Za-z0-9])(" + "|".join(_name_alternatives(w) for w in words) + r")(?![A-Za-z0-9])") if words else None
     return _NAME_RES[words]
 
 

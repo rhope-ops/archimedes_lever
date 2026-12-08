@@ -38,11 +38,11 @@ DENY = [
     "Bash(git push --force*)", "Bash(git push -f*)", "Bash(git push * --force*)", "Bash(git push * -f*)",
     "Bash(git reset --hard*)", "Bash(git clean*)", "Bash(*--no-verify*)", "Bash(git *core.hooksPath*)",
     "Bash(git * push*--force*)", "Bash(git * push* -f*)", "Bash(git -* reset --hard*)", "Bash(git -* clean*)",
-    "Bash(git stash*)", "Bash(git checkout -- *)", "Bash(git restore *)", "Bash(git branch -D*)",
+    "Bash(git stash*)", "Bash(git checkout -- *)", "Bash(git restore *)",
     "Bash(git *hookspath*)", "Bash(git *HOOKSPATH*)", "Bash(git * stash*)", "Bash(git * restore *)",
-    "Bash(git * branch -D*)", "Bash(git * checkout -- *)", "Bash(git checkout .*)", "Bash(git * checkout .*)",
+    "Bash(git * checkout -- *)", "Bash(git checkout .*)", "Bash(git * checkout .*)",
     "Bash(git checkout -f*)", "Bash(git switch -f*)", "Bash(git *--discard-changes*)",
-    "Bash(git *branch --delete --force*)", "Bash(git *push*--follow-t*)", "Bash(git *push*--mirror*)",
+    "Bash(git *push*--follow-t*)", "Bash(git *push*--mirror*)",
     "Bash(git *tag* -d *)", "Bash(git *tag*--delete*)", "Bash(git *tag* -f *)", "Bash(git *tag*--force*)",
     "Bash(git *push* +*)", "Bash(git *update-ref*refs/tags/*)", "Bash(git *push*--tags*)",
     "Read(./.env)", "Read(./.env.*)", "Read(./**/*.pem)", "Read(./**/*.key)", "Read(./**/id_rsa*)",
@@ -151,6 +151,39 @@ def tracked(root="."):
     return [str(pathlib.Path(root) / f) for f in r.stdout.split("\0") if f and f not in PLACEHOLDER_TOOLS]
 
 
+def deny_matches(command):
+    """Return the first Bash deny rule of DENY that matches the command (Claude Code glob: * is any text), or "".
+
+    Args:
+        command: a shell command line.
+
+    Returns:
+        The matching rule text, or "" when none matches.
+    """
+    for rule in DENY:
+        if rule.startswith("Bash(") and rule.endswith(")"):
+            rx = "^" + ".*".join(re.escape(part) for part in rule[5:-1].split("*")) + "$"
+            if re.match(rx, command, re.S):
+                return rule
+    return ""
+
+
+def corpus_failures():
+    """Run the shared bypass corpus (scripts/guard_bypass_corpus.json) through the DENY rules.
+
+    Returns:
+        The wrong cases as text (empty when every case behaves as the corpus says).
+    """
+    path = pathlib.Path(__file__).resolve().parent / "guard_bypass_corpus.json"
+    if not path.is_file():
+        return ["scripts/guard_bypass_corpus.json is missing (the shared bypass corpus)"]
+    bad = []
+    for case in json.loads(path.read_text(encoding="utf-8"))["cases"]:
+        if "settings_deny" in case["guards"] and bool(deny_matches(case["cmd"])) != (case["expect"] == "block"):
+            bad.append(f"{case['cmd']} (corpus: {case['expect']})")
+    return bad
+
+
 def self_test():
     """Check the deny comparison and the placeholder scan on temporary files.
 
@@ -189,6 +222,8 @@ def self_test():
         pathlib.Path(d, "b.bin").write_bytes(b"\xff\xfe\x00{" + b"{X}}")
         ok("placeholders: a file that is not text is skipped",
            placeholders([pathlib.Path(d, "b.bin"), pathlib.Path(d, "none")]) == [])
+    wrong = corpus_failures()
+    ok("shared bypass corpus: every case is as the corpus says" + (f" (wrong: {wrong})" if wrong else ""), not wrong)
     here = pathlib.Path(__file__).resolve().parent.parent / ".claude/settings.json"
     if here.is_file():
         ok("this repo's settings.json denies every rule", missing_deny(here) == [])

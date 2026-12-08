@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
 import pathlib
 import re
 import sys
@@ -73,6 +74,101 @@ def _find_svg(search_dirs: list[pathlib.Path], names: list[str]) -> str:
     )
 
 
+# Coordinates only: transform holds scale() and matrix() factors, where 0.05 must not become 0.0.
+RE_SVG_GEOM = re.compile(r'\b(d|points|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2)="([^"]*)"')
+RE_LONG_DECIMAL = re.compile(r"(\d\.\d)\d+")
+
+RE_SVG_PATH_D = re.compile(r'(<path\b[^>]*?\sd=")([^"]*)(")')
+RE_POLY_ONLY = re.compile(r"^[MLZz\s\d.,eE+-]+$")
+RE_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+# Largest shape error the logo may take: 0.05 of a 512 view box is 0.0125 px at 128 px (the tiles are polylines with a vertex
+# about every 0.9 units on a curve, so most vertices lie on a straight line within this error).
+LOGO_PATH_TOLERANCE = 0.05
+
+
+def _rdp(pts: list[tuple[float, float]], eps: float) -> list[tuple[float, float]]:
+    """Reduce a polyline with the Ramer-Douglas-Peucker rule (iterative, keeps both end points).
+
+    Args:
+        pts: points of one open polyline.
+        eps: largest allowed distance between the original points and the reduced line.
+
+    Returns:
+        The kept points, in order.
+    """
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        lo, hi = stack.pop()
+        ax, ay = pts[lo]
+        bx, by = pts[hi]
+        dx, dy = bx - ax, by - ay
+        length = math.hypot(dx, dy)
+        far, far_i = -1.0, lo
+        for i in range(lo + 1, hi):
+            px, py = pts[i]
+            dist = abs(dx * (ay - py) - (ax - px) * dy) / length if length else math.hypot(px - ax, py - ay)
+            if dist > far:
+                far, far_i = dist, i
+        if far > eps:
+            keep[far_i] = True
+            stack += [(lo, far_i), (far_i, hi)]
+    return [p for p, k in zip(pts, keep, strict=True) if k]
+
+
+def _simplify_path_d(d: str) -> str:
+    """Drop vertices that lie on a straight line inside LOGO_PATH_TOLERANCE from one path "d" value.
+
+    Args:
+        d: path data.
+
+    Returns:
+        New path data, or d itself when it has curves, relative commands or anything but M, L and Z.
+    """
+    if not RE_POLY_ONLY.match(d) or re.search(r"[eE]", d):
+        return d
+    out = []
+    for sub in re.findall(r"[Mm][^Mm]*", d):
+        if sub[0] != "M" or re.search(r"[ml]", sub):
+            return d
+        nums = [float(n) for n in RE_NUMBER.findall(sub)]
+        if len(nums) < 6 or len(nums) % 2:
+            return d
+        pts = list(zip(nums[0::2], nums[1::2], strict=True))
+        closed = sub.rstrip().endswith(("Z", "z"))
+        kept = _rdp(pts, LOGO_PATH_TOLERANCE)
+        out.append("M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in kept) + (" Z" if closed else ""))
+    return " ".join(out)
+
+
+def optimize_svg(svg_text: str) -> str:
+    """Apply the logo optimization standard to SVG text: drop straight-line vertices, then cut geometry decimals.
+
+    The standard (docs/standards/logo-optimization.md): vertex tolerance LOGO_PATH_TOLERANCE (0.05 of a 512 view box), 1 decimal
+    on coordinates, transform factors untouched. A kit mark that was optimized at its source comes back unchanged (no-op).
+
+    Args:
+        svg_text: SVG file contents.
+
+    Returns:
+        The optimized SVG text.
+    """
+    out = svg_text
+    # One pass can leave a vertex that the cut decimals made collinear, so the pass repeats until the text holds still
+    # (2 passes for every kit mark). The result is a fixed point: a second call returns it unchanged.
+    for _ in range(8):
+        # Straight-line vertices of the polyline paths go first (full precision), then the decimals are cut.
+        step = RE_SVG_PATH_D.sub(lambda m: m.group(1) + _simplify_path_d(m.group(2)) + m.group(3), out)
+        # Geometry cut to 1 decimal (0.1 of a 512 view box is 0.025 px at 128 px): the USAF tiles were about 84 KB each, and
+        # a paste near the 3,000,000-byte content check limit (Ion) went over it with 2 of them.
+        step = RE_SVG_GEOM.sub(lambda m: m.group(1) + '="' + RE_LONG_DECIMAL.sub(r"\1", m.group(2)) + '"', step)
+        if step == out:
+            break
+        out = step
+    return out
+
+
 def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> str:
     """Normalize an SVG element with target class, explicit pixel dimensions, and aria-hidden.
 
@@ -85,7 +181,7 @@ def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> 
     Returns:
         Inline <svg ...> markup with XML declaration stripped.
     """
-    cleaned = RE_XML_DECL.sub("", svg_text).strip()
+    cleaned = optimize_svg(RE_XML_DECL.sub("", svg_text).strip())
 
     # Inject explicit class, width, height, and aria-hidden on root <svg> open tag.
     def _rewrite(match: re.Match[str]) -> str:
@@ -96,25 +192,30 @@ def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> 
     return RE_SVG_OPEN.sub(_rewrite, cleaned, count=1)
 
 
-def _format_band_title(app_name: str, subtitle: str, version: str) -> str:
-    """Build single-line Option C top band title while deduplicating repeated app name prefixes.
+def _format_band_title(app_name: str, subtitle: str) -> str:
+    """Build the two-line top band name block, as the Anax window band shows it (no version).
+
+    Line 1 is the app name (shown in capitals by the shell CSS); line 2 is the subtitle, muted.
+    A subtitle that starts with the app name loses that repeated prefix.
 
     Args:
         app_name: short canonical application name.
         subtitle: short descriptor of the workspace.
-        version: version or round tag (e.g., v1.0.0).
 
     Returns:
-        HTML-escaped single-line title formatted as 'AppName - Subtitle - Version'.
+        HTML for the band-title element: a band-name span, then a band-sub span when a subtitle exists.
     """
+    name = app_name.strip()
     sub = subtitle.strip()
-    prefix_re = re.compile(rf"^{re.escape(app_name.strip())}(?:\s+[-:·]*\s*|\s*[-:·]+\s*)", re.I)
-    if sub and app_name.strip():
+    prefix_re = re.compile(rf"^{re.escape(name)}(?:\s+[-:·]*\s*|\s*[-:·]+\s*)", re.I)
+    if sub and name:
         trimmed = prefix_re.sub("", sub).strip()
         if trimmed:
             sub = trimmed
-    parts = [p for p in (app_name.strip(), sub, version.strip()) if p]
-    return html.escape(" - ".join(parts))
+    out = f'<span class="band-name">{html.escape(name)}</span>'
+    if sub and sub.lower() != name.lower():
+        out += f'<span class="band-sub">{html.escape(sub)}</span>'
+    return out
 
 
 def _render_nav_items(nav_items: list[dict]) -> str:
@@ -166,6 +267,19 @@ def _resolve_version(root: pathlib.Path, data: dict) -> str:
     return "v0.1.0"
 
 
+def _has_svg(search_dirs: list[pathlib.Path], name: str) -> bool:
+    """Tell whether name exists in any of search_dirs.
+
+    Args:
+        search_dirs: ordered list of candidate mark directories.
+        name: SVG file name.
+
+    Returns:
+        True when the file is found.
+    """
+    return any((d / name).is_file() for d in search_dirs)
+
+
 def _load_brand_svgs(root: pathlib.Path, mark: str) -> dict[str, str]:
     """Load the 4 inline logo SVGs plus non-base64 favicon tag for mark.
 
@@ -185,8 +299,16 @@ def _load_brand_svgs(root: pathlib.Path, mark: str) -> dict[str, str]:
     ]
     top_light = _find_svg(dirs, [f"{mark}-app-element-white.svg", f"{mark}-app-white.svg", f"{mark}-app-blue.svg"])
     top_dark = _find_svg(dirs, [f"{mark}-app-element-blue.svg", f"{mark}-app-blue.svg"])
-    tut_light = _find_svg(dirs, [f"{mark}-usaf-light.svg", f"{mark}-app-white.svg", f"{mark}-app-blue.svg"])
-    tut_dark = _find_svg(dirs, [f"{mark}-usaf.svg", f"{mark}-app-blue.svg"])
+    # Tutorial hero logo (docs/brand/tiles.json roles tutorial_light / tutorial_dark): only the USAF tiles.
+    # No fallback to an app tile: a missing file stops the build (R56: Kanon showed the white app tile).
+    missing = [n for n in (f"{mark}-usaf-light.svg", f"{mark}-usaf.svg") if not _has_svg(dirs, n)]
+    if missing:
+        raise SystemExit(
+            "FAIL tutorial logo missing: " + ", ".join(missing) + ". Copy it from the kit docs/brand/marks/"
+            + mark + "/ into assets/logo/."
+        )
+    tut_light = _find_svg(dirs, [f"{mark}-usaf-light.svg"])
+    tut_dark = _find_svg(dirs, [f"{mark}-usaf.svg"])
     fav_svg = _find_svg(dirs, [f"{mark}-app-blue.svg", f"{mark}-app-element-blue.svg"])
     fav_clean = RE_XML_DECL.sub("", fav_svg).strip()
     fav_href = "data:image/svg+xml," + urllib.parse.quote(fav_clean, safe="")
@@ -228,9 +350,9 @@ def render_from_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> tup
     svgs = _load_brand_svgs(root, mark)
     zip_js = (shell_dir / "zip-store.js").read_text(encoding="utf-8") if data.get("includeZipStore") else ""
     subs = {
-        "HTML_TITLE": html.escape(f"{app_name} - {subtitle} - {version}"),
+        "HTML_TITLE": html.escape(f"{app_name} - {version}"),
         "APP_NAME": html.escape(app_name),
-        "BAND_TITLE": _format_band_title(app_name, subtitle, version),
+        "BAND_TITLE": _format_band_title(app_name, subtitle),
         "NAV_ITEMS": _render_nav_items(list(data.get("navItems") or [])),
         "RAIL_STATUS": html.escape(str(data.get("railStatus") or "Ready")),
         "TOKENS_CSS": (shell_dir / "palette.css").read_text(encoding="utf-8").strip(),
@@ -316,6 +438,11 @@ def self_test() -> int:
         (r / "app/src/demo.body.html").write_text('<section id="viewHome" class="view-section"><h1>Demo</h1></section>', encoding="utf-8")
         (r / "app/src/demo.css").write_text(".demo-note { color: var(--usaf-gray); }", encoding="utf-8")
         (r / "app/src/demo.js").write_text("console.log('demo', '{{APP_NAME}}');", encoding="utf-8")
+        (r / "assets/logo").mkdir(parents=True)
+        for tile in ("core-usaf-light", "core-usaf"):
+            (r / "assets/logo" / (tile + ".svg")).write_text(
+                f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" aria-label="{tile}"><rect width="8" height="8"/></svg>',
+                encoding="utf-8")
         cnt, errs = process_repo(r, check_only=False)
         out_html = (r / "app/demo.html").read_text(encoding="utf-8")
         _, stale_none = process_repo(r, check_only=True)
@@ -324,8 +451,24 @@ def self_test() -> int:
         whoami_src = out_html.split("function showWelcome")[1].split("function initWebBridge")[0]
         checks = [
             ("renders 1 manifest", cnt == 1 and not errs),
-            ("deduplicates double appName in header", "Demo - Workflow Manager - v1.2.3" in out_html),
-            ("preserves word starting with appName", _format_band_title("Ion", "Ionic Workspace", "v0.1.0") == "Ion - Ionic Workspace - v0.1.0"),
+            ("inline logo geometry is cut to 1 decimal",
+             _prep_inline_svg('<svg viewBox="0 0 8 8"><path d="M1.2345 2.5 L3.98"/></svg>', "x", 8, 8).count('d="M1.2 2.5 L3.9"') == 1),
+            ("inline logo transform factors keep their decimals",
+             _prep_inline_svg('<svg viewBox="0 0 8 8"><g transform="scale(0.0512) matrix(0.866025 0 0 1 0 0)"/></svg>', "x", 8, 8).count(
+                 'transform="scale(0.0512) matrix(0.866025 0 0 1 0 0)"') == 1),
+            ("inline logo drops collinear polyline vertices",
+             'd="M0.0 0.0 L4.0 0.0 L4.0 4.0 Z"' in _prep_inline_svg('<svg viewBox="0 0 8 8"><path d="M0 0 L1 0 L2 0.01 L3 0 L4 0 L4 4 Z"/></svg>', "x", 8, 8)),
+            ("optimize_svg is a fixed point (a second run changes nothing)",
+             optimize_svg(optimize_svg('<svg><path d="M0 0.04 L1 0 L2 0.04 L3 0 L4 0.06 L4 4 Z"/></svg>'))
+             == optimize_svg('<svg><path d="M0 0.04 L1 0 L2 0.04 L3 0 L4 0.06 L4 4 Z"/></svg>')),
+            ("inline logo keeps curve paths as they are",
+             _prep_inline_svg('<svg viewBox="0 0 8 8"><path d="M0 0 Q1 1 2 0 L3 0 L4 0 Z"/></svg>', "x", 8, 8).count('d="M0 0 Q1 1 2 0 L3 0 L4 0 Z"') == 1),
+            ("tutorial uses the USAF tiles only", 'aria-label="core-usaf-light"' in out_html and "logo-hc-light" not in out_html),
+            ("window title is name and version only", "<title>Demo - v1.2.3</title>" in out_html),
+            ("band stacks name over deduplicated subtitle, no version",
+             '<span class="band-name">Demo</span><span class="band-sub">Workflow Manager</span></div>' in out_html),
+            ("preserves word starting with appName", _format_band_title("Ion", "Ionic Workspace")
+             == '<span class="band-name">Ion</span><span class="band-sub">Ionic Workspace</span>'),
             ("keeps literal placeholders inside APP_JS", "'{{APP_NAME}}'" in out_html),
             ("zero unexpanded chrome placeholders", "{{BODY_HTML}}" not in out_html),
             ("zero base64 URIs in output HTML", ";base64," not in out_html),
@@ -333,6 +476,7 @@ def self_test() -> int:
             ("header has welcome status element", 'id="shellWelcome" role="status"' in out_html),
             ("runtime calls /api/whoami", "/api/whoami" in out_html and "signedInUser" in out_html),
             ("welcome text set with textContent only", "innerHTML" not in whoami_src),
+            ("welcome uses bridge name texts and hover", "w.welcome" in whoami_src and "w.detail2" in whoami_src),
             ("runtime never stores identity", "localStorage" not in whoami_src),
             ("--check passes on clean output", stale_none == []),
             ("--check fails on modified output", len(stale_caught) == 1),

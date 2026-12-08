@@ -1,0 +1,17 @@
+{
+  "version": "1.8.0",
+  "commit_tested": "dbebd1aed54d1a62ab82f4d9f23bdb2e5d34862e",
+  "apps": {
+    "anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+    "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"
+  },
+  "method": "Per app: full lane (scripts/check.sh, serial) on the app's locked kit; then sync_baseline.py --apply to the candidate, the 2 USAF tiles put in assets/logo (the 1.8.0 'A project must' step), kit package installed at the candidate, app HTML and pastes rebuilt (build_app_html.py, anax_stub.py build, build_paste.py, anax_build.py for anax rounds), and the same full lane. Pass = the candidate adds no failed check.",
+  "app_commits": {
+    "kanon": "a81100c (branch claude/kanon-paged-read)",
+    "others": "origin/main on 2026-12-08"
+  },
+  "notes": [
+    "anax, archon, ion, kanon, schima: tested at commit_tested (12:13Z to 12:24Z, 26-12-08). archon, schima, anax: CHECK PASS. ion, kanon: only check.local.sh fails, which fails before the sync too.",
+    "nomos, poros, chrysos: pass (6201bb4, 11:30Z), frozen by the Administrator 26-12-08 (no more compute on these 3 apps). Changes after 6201bb4: check-in review fixes, inline logo geometry cut to 1 decimal, and the #443 shell audit."
+  ]
+}

@@ -1,5 +1,6 @@
 {
   "_about": "Brand marks: one Fulcrum master per mark (drawn on the Logo Studies canvas to the Rho family standard); scripts/marks.py derives every other version. tile_centre: the centre of the symbol's ink box on the 512 px mark grid (from the approved app tiles, 2026-11-29). element_scale: the size of the element tile's mark about the centre (default 1.13 in scripts/marks.py). Sigma's tile_centre is the centre of its bowl (v3, 2026-11-30). tiles: which tile each place uses; scripts/tile_check.py builds docs/brand/tiles.json from this file and checks every repo against it.",
+  "size_budget": {"_about": "Largest size in bytes of one derived or master file, by kind (logo optimization standard, docs/standards/logo-optimization.md; scripts/marks.py --check fails above it). full = fulcrum, usaf, usaf-light, black and white marks; element = the app-element tiles; plain = the small marks and the plain letter and contrast tiles.", "full": 70000, "element": 32000, "plain": 4000},
   "marks": {
     "core": {"name": "Core", "project": "the kit (family set only)", "tile_centre": [256.0, 256.0]},
     "rho": {"name": "Rho", "project": "Anax", "tile_centre": [261.4, 256.0]},
