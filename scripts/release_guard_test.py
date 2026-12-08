@@ -148,6 +148,34 @@ class TagGuardTest(unittest.TestCase):
         # the record's commit_tested is now the parent of the tagged (HEAD) commit
         self.assertEqual(rg.check_fleet_record(self.root, "v1.2.0"), [])
 
+    def test_record_frozen_allowed_for_the_three_only(self):
+        """test record frozen allowed for nomos, poros and chrysos only."""
+        apps = dict(APPS, nomos="frozen", poros="frozen", chrysos="frozen")
+        self.release_commit({"version": "1.2.0", "commit_tested": self.tested, "apps": apps})
+        self.assertEqual(rg.check_fleet_record(self.root, "v1.2.0"), [])
+
+    def test_record_frozen_refused_for_an_active_app(self):
+        """test record frozen refused for an active app."""
+        apps = dict(APPS, ion="frozen")
+        self.release_commit({"version": "1.2.0", "commit_tested": self.tested, "apps": apps})
+        out = rg.check_fleet_record(self.root, "v1.2.0")
+        self.assertEqual(len(out), 1)
+        self.assertIn("ion", out[0])
+
+    def test_record_carried_over_text_refused(self):
+        """test record carried over text refused."""
+        rec = {"version": "1.2.0", "commit_tested": self.tested, "apps": dict(APPS), "notes": ["poros: carried over from 1.1.0"]}
+        self.release_commit(rec)
+        out = rg.check_fleet_record(self.root, "v1.2.0")
+        self.assertEqual(len(out), 1)
+        self.assertIn("carried over", out[0])
+
+    def test_record_deviations_must_be_strings(self):
+        """test record deviations must be a list of strings."""
+        rec = {"version": "1.2.0", "commit_tested": self.tested, "apps": dict(APPS), "deviations": [1]}
+        self.release_commit(rec)
+        self.assertEqual(len(rg.check_fleet_record(self.root, "v1.2.0")), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
