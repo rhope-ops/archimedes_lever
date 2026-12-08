@@ -6,7 +6,8 @@ Usage:
 Inputs: docs/templates/app-shell/shell-runtime.js and scripts/shell_lists_test.js (Node.js runs it on a fake page).
 Outputs: one line per check; exit 0 on pass, 1 on failure; a SKIP line and exit 0 when Node.js is missing.
 Standard library only.
-Prevents: a shell change that breaks list states, view memory, CSV formula guard, bulk confirm or diagnostics scrubbing.
+Prevents: a shell change that breaks list states, view memory, CSV formula guard, bulk confirm or diagnostics scrubbing,
+    and a non-ASCII byte in a shell file (apps build their HTML and pastes from it; the fleet guard FG-ASCII refuses it).
 Network: none.
 Writes: none.
 Credentials: none.
@@ -35,6 +36,11 @@ def main(argv: list[str]) -> int:
     if argv != ["--test"]:
         print(__doc__.splitlines()[0])
         return 2
+    bad = [f"{f.relative_to(ROOT)}:{n}" for f in sorted(RUNTIME.parent.glob("shell-*")) if f.is_file()
+           for n, line in enumerate(f.read_bytes().split(b"\n"), 1) if any(b > 127 for b in line)]
+    if bad:
+        print("FAIL non-ASCII byte in a shell file (write it as an escape, for example '\\uFEFF'): " + ", ".join(bad))
+        return 1
     node = shutil.which("node")
     if not node:
         print("SKIP shell lists test: Node.js is missing")
