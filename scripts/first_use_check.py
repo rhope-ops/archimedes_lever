@@ -121,6 +121,37 @@ def hook_source(raw):
         return ""
 
 
+def read_pipe_threaded(fd):
+    """Read a pipe where select does not work (Windows): a reader thread, the same limits as read_hook_input.
+
+    Args:
+        fd: the file descriptor of stdin.
+
+    Returns:
+        The input as text, or "" when nothing arrives within 2 s.
+    """
+    import threading
+    import time
+    chunks, state = [], {"size": 0}
+
+    def pump():
+        """Read chunks until EOF or 1 MB."""
+        while state["size"] < 1_000_000:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            state["size"] += len(chunk)
+
+    start = time.monotonic()
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    reader.join(2.0)
+    if chunks and reader.is_alive():
+        reader.join(max(0.0, 5.0 - (time.monotonic() - start)))
+    return b"".join(list(chunks)).decode("utf-8", "replace")
+
+
 def read_hook_input():
     """The hook input on stdin; "" for a terminal or when nothing arrives within 2 s. Stops at 1 MB or 5 s (never hangs).
 
@@ -130,6 +161,8 @@ def read_hook_input():
     try:
         if sys.stdin is None or sys.stdin.isatty():
             return ""
+        if os.name == "nt":  # select works on sockets only there
+            return read_pipe_threaded(sys.stdin.fileno())
         import select
         import time
         fd, chunks, wait, size, end = sys.stdin.fileno(), [], 2.0, 0, time.monotonic() + 5
@@ -142,7 +175,7 @@ def read_hook_input():
             size += len(chunk)
             wait = 0.2
         return b"".join(chunks).decode("utf-8", "replace")
-    except Exception:  # no select on this stdin (for example a Windows pipe): treat as a new session
+    except Exception:  # no usable stdin: treat as a new session
         return ""
 
 

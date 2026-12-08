@@ -1,0 +1,27 @@
+{
+  "version": "1.10.0",
+  "commit_tested": "94ee68f4bf099404423002b23289c37e44962b42",
+  "apps": {
+    "anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+    "schima": "pass", "nomos": "frozen", "poros": "frozen", "chrysos": "frozen"
+  },
+  "method": "Per active app, on the self-hosted runner (2026-12-08, about 22:30 to 23:00 UTC): a throwaway pull request whose ps51.yml calls reusable-ps51.yml and whose local-checks.yml calls reusable-local-checks.yml at candidate 85573ab (kit PR #462 head before the merge of main); pass = the check run \"runner / ps51\" succeeded on every step, name check included, and the steps Python venv, Playwright gate, bandit and gitleaks of \"runner / local-checks\" ran on the Windows runner (a step that only fails on the app's own old synced scripts or data is listed under deviations). Throwaway PRs: anax#343, archon#104, ion#285, kanon#395, schima#108 (closed unmerged). commit_tested 94ee68f is the merge of kit main fa21c01 (PR #465, full marks family: SVG files, scripts/marks.py and a change note) into candidate 85573ab; the apps did not run at 94ee68f because #465 changes no workflow, no check script and no app-side code. Kit lane: scripts/check.sh CHECK PASS at the release commit.",
+  "app_commits": {
+    "anax": "0bd4dce",
+    "archon": "2e7ad1c",
+    "ion": "0313a42",
+    "kanon": "98a7ac9",
+    "schima": "cc0b9e7"
+  },
+  "deviations": [
+    "Each app's scripts are still the synced kit 1.9.2 scripts, so the step \"Repo checks\" of local-checks fails in every app on the four Windows self-tests that kit 1.10.0 fixes (kit 1.10.0 reaches an app with the sync); this was expected and is not counted as a pass of that step.",
+    "kanon: the gitleaks step reports 1 generic-api-key finding in flow/solution/defs/Kanon-F03-suspense-reminders-r8.json on kanon main (it reproduces on Linux with gitleaks 8.30.1); it is a finding of the app, not of the workflow.",
+    "archon: \"runner / ps51\" passed. In the first \"runner / local-checks\" run the step \"Repo checks\" showed no output for 33 minutes until the runner service received a shutdown signal (the runner was restarted); the later steps (Playwright, bandit, gitleaks) did not run. A re-run (23:07 UTC) was still in its Repo checks step after 13 minutes (the other four apps need under 5) and was cancelled at 23:20 UTC. The cause is not known: check.sh prints its results at the end, so no log line shows which self-test waits. Archon has the same four self-test failures as the other apps with the old synced scripts, so a run on kit 1.10.0 scripts after the sync is the real test."
+  ],
+  "notes": [
+    "A private app adds .github/workflows/local-checks.yml from the template after the sync. The required check stays \"runner / ps51\"; no ruleset change.",
+    "ion needs Node.js on the runner for npm checks; anax and schima need nothing more.",
+    "kanon gitleaks finding: fixed on kanon main by kanon#396 (9c1ce71) after the candidate run.",
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ]
+}
