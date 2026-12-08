@@ -47,12 +47,12 @@
  "marks": {
   "core": {
    "files": {
-    "core-app-blue.svg": "fdb497aeb21af575551845f9b049f7f63763716de7801e67ac8f34e65498a15d",
-    "core-app-element-blue.svg": "51c05d1538dafabb510d17a8084b4118d415629b8e61eca69dcf86ccca9ad794",
-    "core-app-element-white.svg": "f5a59dbe744caed3d954b851d4989498daaec249ac8c30774fc3ccc55a227591",
-    "core-app-hc-black.svg": "90dd2c1342e0a1948f0c7e48aaf9660a9de95b67a60747bc995ed014fc9df68b",
-    "core-app-hc-white.svg": "0537287e4753e536e0765b23a38ffe4c93d5abb357ac0e92137a8f4d664ec873",
-    "core-app-white.svg": "9d30d613d002291b02374259e6437e3fe7b888e3b0dc1f8ca9eceaa75ff5ee60"
+    "core-app-blue.svg": "22aabe082f9be980ffe8d3d662ebf4a499f5ff24ada17953d065fc3bf15b5e7e",
+    "core-app-element-blue.svg": "4fb78d4fa29cc114a3bf94a248c83a70f467d92977443f8eaa3b81cfb99ce8a6",
+    "core-app-element-white.svg": "34aaef4b7acc2614195caf063d682bcb05128cc8a4c2ec991af595c86ea2f3c0",
+    "core-app-hc-black.svg": "9cfa107ccdab4a5ff7fbd34bbee517d343e41ceeb856b92c167b0b1722e47f69",
+    "core-app-hc-white.svg": "0eee0e885c72edfaa1c32740db4d99b0450de71870ecde4c8220a9adfff930b8",
+    "core-app-white.svg": "1adceed5522d8721c8599f85d410daa3ca82933ab8596682ee18506bf3debbb7"
    }
   },
   "rho": {
