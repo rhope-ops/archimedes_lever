@@ -31,6 +31,7 @@ html, body {
 .band-logo { width: 40px; height: 40px; border-radius: 8px; }
 .logo-dark { display: none; }
 .logo-light { display: block; }
+.logo-hc-light, .logo-hc-dark { display: none; }
 :root[data-theme="dark"] .logo-dark { display: block; }
 :root[data-theme="dark"] .logo-light { display: none; }
 @media (prefers-color-scheme: dark) {
@@ -38,8 +39,17 @@ html, body {
   :root:not([data-theme="light"]) .logo-light { display: none; }
 }
 .band-title {
-  font-size: 16px; font-weight: 700; color: var(--usaf-band-ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  display: flex; flex-direction: column; justify-content: center; gap: 0; min-width: 0;
+  color: var(--usaf-band-ink); line-height: 1.2;
+}
+/* Two-line name block, as in the Anax window band: app name in capitals, subtitle under it, muted. */
+.band-name {
+  font-size: 17px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.band-sub {
+  font-size: 13px; font-weight: 400; color: var(--usaf-band-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .band-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .band-welcome {
@@ -205,6 +215,28 @@ table.data-table { width: 100%; border-collapse: collapse; }
 .modal-head h2 { margin: 0; font-size: 18px; }
 .modal-scroll-body { max-height: 448px; overflow-y: auto; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 12px; }
 .modal-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+/* Tour card: a tutorial step that shows a screen. Small, lower right, the screen stays visible and usable. */
+#tutorialModal.tut-tour {
+  background: transparent; pointer-events: none;
+  align-items: flex-end; justify-content: flex-end; padding: 24px;
+}
+#tutorialModal.tut-tour .modal-box {
+  pointer-events: auto; width: min(360px, calc(100vw - 48px)); padding: 16px; gap: 10px;
+  border-color: var(--usaf-gold, #FFCD00); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+}
+/* The card keeps its dialog name for screen readers but drops the title row; the close button sits by the step heading. */
+#tutorialModal.tut-tour .modal-head { position: absolute; top: 8px; right: 8px; }
+#tutorialModal.tut-tour .modal-box { position: relative; }
+#tutorialModal.tut-tour .modal-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#tutorialModal.tut-tour .tut-step-heading { padding-right: 48px; }
+#tutorialModal.tut-tour .modal-scroll-body { max-height: 40vh; gap: 8px; }
+#tutorialModal.tut-tour #tutViewHint { padding: 8px 10px; font-size: 13px; }
+#tutorialModal.tut-tour .modal-footer #tutStepCount { flex-basis: 100%; }
+#tutorialModal.tut-tour .btn-row { margin-left: auto; }
+.tut-step-heading { font-size: 16px; font-weight: 700; margin: 0; }
+#tutorialModal:not(.tut-tour) .tut-hero:not([hidden]) + .tut-step-heading,
+#tutorialModal:not(.tut-tour) .tut-hero:not([hidden]) ~ #tutStepBody { text-align: center; }
+#tutorialModal.tut-tour .tut-step-heading { font-size: 15px; }
 .tut-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 8px 0; }
 .tut-logo { width: 128px; height: 128px; flex: 0 0 128px; border-radius: 20px; }
 .disabled-popover {
@@ -270,7 +302,8 @@ table.data-table { width: 100%; border-collapse: collapse; }
 }
 @media (max-width: 640px) {
   .app-top-band { padding: 0 12px; }
-  .band-title { font-size: 14px; }
+  .band-name { font-size: 15px; }
+  .band-sub { font-size: 12px; }
   .band-welcome { max-width: 140px; font-size: 12px; }
   .main-canvas { padding: 16px 12px 24px; }
   .form-grid { grid-template-columns: 1fr; }
@@ -282,5 +315,12 @@ table.data-table { width: 100%; border-collapse: collapse; }
 }
 @media (forced-colors: active) {
   .btn, .card, .modal-box, .rail-nav-btn, .rail-icon-btn { border: 1px solid ButtonText; }
+  /* Tutorial logo in high contrast: black glyph on Light HC, white glyph on Dark HC. */
+  .tut-logo.logo-light, .tut-logo.logo-dark { display: none !important; }
+  .tut-logo.logo-hc-light { display: block !important; forced-color-adjust: none; }
   :focus-visible { outline: 2px solid Highlight; }
+}
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+  .tut-logo.logo-hc-light { display: none !important; }
+  .tut-logo.logo-hc-dark { display: block !important; forced-color-adjust: none; }
 }
