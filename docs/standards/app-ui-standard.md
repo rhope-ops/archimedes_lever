@@ -27,7 +27,7 @@ Every operational HTML WebUI app (`app/*.html`, `engine/admin/*.html`) uses one 
 
 - **Top Band (`64 px` height, full viewport width, `z-index` above rail and canvas):**
   - Background `--usaf-band` (`#0B2545` Light / `#08101C` Dark), text `--usaf-band-ink`, bottom border `3 px solid var(--usaf-gold)`.
-  - **Left cluster:** `40 × 40 px` canonical app tile (`*-app-element-white.svg` / `*-app-element-blue.svg` or `*-app-blue.svg`) + single-line identity `AppName - Subtitle - Version/Round #` (never repeat `AppName` twice).
+  - **Left cluster:** `40 × 40 px` canonical app tile (`*-app-element-white.svg` / `*-app-element-blue.svg` or `*-app-blue.svg`) + two-line identity block: `AppName` over `Subtitle`, with no version (the version and round number are in the window title and in Help; never repeat `AppName` twice).
   - **Right cluster:** optional compact update indicator + one vertically centered `40 × 40 px` red `X` Close button (`right: 16 px`, centered inside the `61 px` band above the gold rule). Never float the close button with `position: fixed`, never place it inside `.main`, and never label it `"✕ Close"`.
 - **Left Side Rail (`208 px` width = `13 × 16`, USAF Navy `--usaf-band`, directly under the Top Band with zero seam):**
   - **Navigation only:** no duplicate app logo, app name, or subtitle in the rail.
