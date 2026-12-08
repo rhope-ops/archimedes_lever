@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
 import pathlib
 import re
 import sys
@@ -77,6 +78,69 @@ def _find_svg(search_dirs: list[pathlib.Path], names: list[str]) -> str:
 RE_SVG_GEOM = re.compile(r'\b(d|points|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2)="([^"]*)"')
 RE_LONG_DECIMAL = re.compile(r"(\d\.\d)\d+")
 
+RE_SVG_PATH_D = re.compile(r'(<path\b[^>]*?\sd=")([^"]*)(")')
+RE_POLY_ONLY = re.compile(r"^[MLZz\s\d.,eE+-]+$")
+RE_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+# Largest shape error the logo may take: 0.05 of a 512 view box is 0.0125 px at 128 px (the tiles are polylines with a vertex
+# about every 0.9 units on a curve, so most vertices lie on a straight line within this error).
+LOGO_PATH_TOLERANCE = 0.05
+
+
+def _rdp(pts: list[tuple[float, float]], eps: float) -> list[tuple[float, float]]:
+    """Reduce a polyline with the Ramer-Douglas-Peucker rule (iterative, keeps both end points).
+
+    Args:
+        pts: points of one open polyline.
+        eps: largest allowed distance between the original points and the reduced line.
+
+    Returns:
+        The kept points, in order.
+    """
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        lo, hi = stack.pop()
+        ax, ay = pts[lo]
+        bx, by = pts[hi]
+        dx, dy = bx - ax, by - ay
+        length = math.hypot(dx, dy)
+        far, far_i = -1.0, lo
+        for i in range(lo + 1, hi):
+            px, py = pts[i]
+            dist = abs(dx * (ay - py) - (ax - px) * dy) / length if length else math.hypot(px - ax, py - ay)
+            if dist > far:
+                far, far_i = dist, i
+        if far > eps:
+            keep[far_i] = True
+            stack += [(lo, far_i), (far_i, hi)]
+    return [p for p, k in zip(pts, keep) if k]
+
+
+def _simplify_path_d(d: str) -> str:
+    """Drop vertices that lie on a straight line inside LOGO_PATH_TOLERANCE from one path "d" value.
+
+    Args:
+        d: path data.
+
+    Returns:
+        New path data, or d itself when it has curves, relative commands or anything but M, L and Z.
+    """
+    if not RE_POLY_ONLY.match(d) or re.search(r"[eE]", d):
+        return d
+    out = []
+    for sub in re.findall(r"[Mm][^Mm]*", d):
+        if sub[0] != "M" or re.search(r"[ml]", sub):
+            return d
+        nums = [float(n) for n in RE_NUMBER.findall(sub)]
+        if len(nums) < 6 or len(nums) % 2:
+            return d
+        pts = list(zip(nums[0::2], nums[1::2]))
+        closed = sub.rstrip().endswith(("Z", "z"))
+        kept = _rdp(pts, LOGO_PATH_TOLERANCE)
+        out.append("M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in kept) + (" Z" if closed else ""))
+    return " ".join(out)
+
 
 def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> str:
     """Normalize an SVG element with target class, explicit pixel dimensions, and aria-hidden.
@@ -91,6 +155,8 @@ def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> 
         Inline <svg ...> markup with XML declaration stripped.
     """
     cleaned = RE_XML_DECL.sub("", svg_text).strip()
+    # Straight-line vertices of the polyline paths go first (full precision), then the decimals are cut.
+    cleaned = RE_SVG_PATH_D.sub(lambda m: m.group(1) + _simplify_path_d(m.group(2)) + m.group(3), cleaned)
     # Geometry cut to 1 decimal (0.1 of a 512 view box is 0.025 px at 128 px): the USAF tiles are about 84 KB each, and
     # a paste near the 3,000,000-byte content check limit (Ion) went over it with 2 of them; this saves about 20%.
     cleaned = RE_SVG_GEOM.sub(lambda m: m.group(1) + '="' + RE_LONG_DECIMAL.sub(r"\1", m.group(2)) + '"', cleaned)
@@ -368,6 +434,10 @@ def self_test() -> int:
             ("inline logo transform factors keep their decimals",
              _prep_inline_svg('<svg viewBox="0 0 8 8"><g transform="scale(0.0512) matrix(0.866025 0 0 1 0 0)"/></svg>', "x", 8, 8).count(
                  'transform="scale(0.0512) matrix(0.866025 0 0 1 0 0)"') == 1),
+            ("inline logo drops collinear polyline vertices",
+             'd="M0.0 0.0 L4.0 0.0 L4.0 4.0 Z"' in _prep_inline_svg('<svg viewBox="0 0 8 8"><path d="M0 0 L1 0 L2 0.01 L3 0 L4 0 L4 4 Z"/></svg>', "x", 8, 8)),
+            ("inline logo keeps curve paths as they are",
+             _prep_inline_svg('<svg viewBox="0 0 8 8"><path d="M0 0 Q1 1 2 0 L3 0 L4 0 Z"/></svg>', "x", 8, 8).count('d="M0 0 Q1 1 2 0 L3 0 L4 0 Z"') == 1),
             ("tutorial uses the USAF tiles only", 'aria-label="core-usaf-light"' in out_html and "logo-hc-light" not in out_html),
             ("window title is name and version only", "<title>Demo - v1.2.3</title>" in out_html),
             ("band stacks name over deduplicated subtitle, no version",
