@@ -1,4 +1,0 @@
-MINOR
-Blocker audit, rows approved by the owner (2026-12-07 20:36 CT). A failed check of wording, style, size, a generated copy or review paperwork now prints WARN and does not fail the lane (`soft_fail` in `scripts/check.sh`). Safety findings stay hard: NIPR, ASCII and PS 5.1 parse, headers, secrets and personal data, UI-11 to UI-13, and any ruff rule except E501.
-The Claude hooks for the instructions skill and for skill slices are off. The two "ask" rules (`--output`, `--record`) and the three deny rules for `git branch -D` and forced branch delete are gone. `deliver.py merge` no longer refuses a text with no Review: or Hand steps: line. The PR size and acceptance-criteria steps and the release cadence step use `continue-on-error`.
-A project must do nothing now. After the 1.7.0 sync it gets the same behavior; its own `check.local.sh` locks are separate pull requests.
