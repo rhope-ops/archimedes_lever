@@ -48,7 +48,7 @@ BINARY_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".bmp", ".pdf",
 RE_HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(?P<title>.+?)\s*#*\s*$")
 RE_EMPTY_BOX = re.compile(r"^\s*[-*]\s*\[[ xX]?\]\s*$")
 RE_PLACEHOLDER = re.compile(r"<[^<>]*criterion[^<>]*>", re.I)
-RE_REVIEW = re.compile(r"^\s*(?:[-*]\s*)?\**Review:\**\s*(?P<text>.*?)\s*$", re.I | re.M)
+RE_REVIEW = re.compile(r"^\s*(?:[-*]\s*)?(?:\**Review:\**|\**Review\**:)\s*(?P<text>.*?)\s*$", re.I | re.M)
 RE_FINDINGS = re.compile(r"\b(\d+|no|zero)\s+(?:\w+\s+)?findings?\b", re.I)
 
 
@@ -236,6 +236,7 @@ def self_test() -> int:
         ("an empty body fails", not acceptance_section("")),
         ("Review with a count passes", bool(review_line("x\n\nReview: fresh reviewer, 3 findings (3 fixed)\n"))),
         ("Review with 0 findings passes", bool(review_line("Review: cross-lab, 0 findings"))),
+        ("Review in bold with the colon after passes", bool(review_line("**Review**: 0 findings"))),
         ("Review pending fails", not review_line("Review: pending")),
         ("Review placeholder fails", not review_line("Review: <who reviewed, or \"pending\">")),
         ("Review without a count fails", not review_line("Review: looks fine to me")),

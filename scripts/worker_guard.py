@@ -211,15 +211,44 @@ def commit_skips_hooks(rest):
     """
     skip = False
     for w in rest:
+        if w == '--':
+            return False
         if skip:
             skip = False
-        elif w in ('-m', '-F', '-C', '-c', '-t'):
-            skip = True
         elif w.startswith('-') and not w.startswith('--'):
-            for ch in w[1:]:
+            for k, ch in enumerate(w[1:], 1):
                 if ch == 'n':
                     return True
                 if ch in 'mFCctuS':   # a flag that takes a value: the rest of the word is that value (-mnew, -uno)
+                    skip = k == len(w) - 1   # the value is the next word when the flag ends the group (-am "msg")
+                    break
+    return False
+
+
+def tag_moves(rest):
+    """Return True when `git tag` words delete or force a tag: -d, -f, grouped (-af, -sf) or a long prefix (--de, --forc).
+
+    Args:
+        rest: the words after `git tag`.
+
+    Returns:
+        True when a delete or force flag is present; the values of -m, -F and -u are skipped.
+    """
+    skip = False
+    for w in rest:
+        if w == '--':
+            return False
+        if skip:
+            skip = False
+        elif w.startswith('--'):
+            if len(w) >= 3 and '--delete'.startswith(w) or len(w) >= 6 and '--force'.startswith(w):
+                return True
+        elif w.startswith('-') and len(w) > 1:
+            for k, ch in enumerate(w[1:], 1):
+                if ch in 'df':
+                    return True
+                if ch in 'mFu':
+                    skip = k == len(w) - 1
                     break
     return False
 
@@ -236,18 +265,20 @@ def history_rule(args, sub, rest):
         A reason (a text), or None.
     """
     low = [w.lower() for w in args]
-    sets_hooks = any('core.hookspath=' in w for w in low) or (sub == 'config' and 'core.hookspath' in low
-                                                              and not {'--get', '--list', '-l', '--get-all'} & set(low))
+    before = low[:low.index(sub.lower())] if sub.lower() in low else low   # global options only: not a commit message
+    # git config reads core.hooksPath only when the first word after config is a read flag ("-- core.hooksPath -l" sets it).
+    sets_hooks = any('core.hookspath=' in w for w in before) or (
+        sub == 'config' and 'core.hookspath' in low and (not rest or rest[0].lower() not in ('--get', '--get-all', '--list', '-l')))
     if sets_hooks or any(len(w) >= 6 and '--no-verify'.startswith(w) for w in args):  # git accepts an unambiguous prefix
         return 'no hook bypass (--no-verify, core.hooksPath); AGENTS.md "Git history"'
     if sub == 'commit' and commit_skips_hooks(rest):
         return 'no commit -n (it skips the hooks, like --no-verify); AGENTS.md "Git history"'
     if sub == 'stash':
         return 'no git stash (it hides uncommitted work); AGENTS.md "Git history"'
-    if sub == 'tag' and any(w in ('-d', '--delete', '-f', '--force') or w.startswith('--del') or w.startswith('--forc')
-                            for w in rest):
+    if sub == 'tag' and tag_moves(rest):
         return 'no tag delete or move; a tag is never reused (AGENTS.md "Git history")'
-    if sub == 'push' and any(w in ('--tags', '--follow-tags') or w.startswith('--follow-t') for w in rest):
+    if sub == 'push' and any(len(w) >= 4 and '--tags'.startswith(w) or len(w) >= 5 and '--follow-tags'.startswith(w)
+                             for w in rest):
         return 'no push of tags from a worker; the release step pushes the one tag'
     return None
 

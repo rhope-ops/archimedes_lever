@@ -568,7 +568,9 @@ ver = json.loads(pathlib.Path(".check.lock").read_text(encoding="utf-8")).get("v
 bad = []
 for f in sorted(pathlib.Path(".github/workflows").glob("*.y*ml")):
     for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
-        m = re.search(r"uses:\s*rhope-ops/archimedes_lever/\.github/workflows/\S+@(\S+)", line)
+        if line.lstrip().startswith("#"):
+            continue
+        m = re.search(r"uses:\s*[\x27\"]?rhope-ops/archimedes_lever/\.github/workflows/[^\s\x27\"]+@([^\s\x27\"#]+)", line)
         if m and ver and m.group(1) != "v" + ver:
             bad.append(f"{f}:{n}: pins @{m.group(1)}, the synced kit is v{ver}")
 if bad:

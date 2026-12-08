@@ -168,6 +168,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/fleet_guard_test.py",
     "scripts/git-hooks/pre-commit",
     "scripts/git-hooks/pre-push",
+    "scripts/guard_bypass_corpus.json",
     "scripts/kit",
     "scripts/log_check.py",
     "scripts/nipr_guard.py",
@@ -276,7 +277,6 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/stage_teams_bundles.py",
     "scripts/synced_hooks_test.py",
     "scripts/timeline.py",
-    "scripts/guard_bypass_corpus.json",
     "scripts/worker_guard_scan_samples.json",
 ]
 TIERS = ("starter", "full")
