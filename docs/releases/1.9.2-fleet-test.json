@@ -1,0 +1,23 @@
+{
+  "version": "1.9.2",
+  "commit_tested": "7edd956195439c5af149727c8ad23fdf2fef5b7a",
+  "apps": {
+    "anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+    "schima": "pass", "nomos": "frozen", "poros": "frozen", "chrysos": "frozen"
+  },
+  "method": "Per active app, on the self-hosted PS 5.1 runner (2026-12-08, about 20:35 UTC): a throwaway pull request whose ps51.yml calls reusable-ps51.yml at 7edd956 (the merge of kit PR #460) with the caller job renamed to runner; pass = the check run \"runner / ps51\" succeeded on every step, name check included. Throwaway PRs: anax#341, archon#100, ion#279, kanon#392, schima#104 (closed unmerged). Each app also ran scripts/check.sh in the cloud on a local kit 1.9.2 candidate sync: only the container-only failures of the 1.9.1 round remained. Kit lane: scripts/check.sh CHECK PASS at the kit PR #460 head.",
+  "app_commits": {
+    "anax": "310a730",
+    "archon": "5b07848",
+    "ion": "3eea773",
+    "kanon": "9cca623",
+    "schima": "84e8604"
+  },
+  "deviations": [
+    "schima: the first throwaway commit (919f064) changed only the pin and ran as run-ps51 / ps51; the second (84e8604) renamed the job and is the tested head."
+  ],
+  "notes": [
+    "The required check name changes from run-ps51 / ps51 to runner / ps51 (caller job runner, reusable job ps51). Each ruleset must switch before its app PR merges.",
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ]
+}
