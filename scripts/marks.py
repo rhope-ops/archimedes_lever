@@ -36,12 +36,17 @@ MARKS = ROOT / "docs/brand/marks"
 DISC, RING, ACCENT, DOTS, GOLD = "#15171D", "#F3EEE4", "#E4572E", "#5A5E6A", "#D4AF37"
 USAF = {DISC: "#00308F", RING: "#FFFFFF", ACCENT: "#FFCD00", GOLD: "#FFCD00", DOTS: "#FFFFFF"}
 # USAF light (preview, the Administrator, 2026-12-03): the USAF mark for a light page. White disc, USAF-blue ring and symbol;
-# the element takes the white tile's accent (#00539F), because USAF gold on white is too faint (contrast 1.4 to 1).
-USAF_LIGHT = {DISC: "#FFFFFF", RING: "#00308F", ACCENT: "#00539F", GOLD: "#00539F", DOTS: "#00308F"}
+# the element takes the white tile's accent (dark gold #B8860B since 2026-12-07), because USAF gold on white is too faint (1.4 to 1).
+USAF_LIGHT = {DISC: "#FFFFFF", RING: "#00308F", ACCENT: "#B8860B", GOLD: "#B8860B", DOTS: "#00308F"}
 # Tile palettes (the Administrator, 2026-11-30, universal theme; replaces the cream tile): (background, letter, edge, accent).
 # blue = the 16 and 24 px icon; white = the same on a light ground (roles: marks.json "tiles"). The white tile has a thin grey edge so it
 # shows on a white taskbar or page. The accent colours the mark's own element on the element tiles.
-TILES = {"blue": ("#00308F", "#FFFFFF", None, "#FFCD00"), "white": ("#FFFFFF", "#00308F", "#C9D2DD", "#00539F")}
+# The white tile's accent is dark gold #B8860B (the Administrator, 2026-12-07, Family review item 2): #00539F against the #00308F
+# letter was 1.5 : 1, so at 32 px the accent and the letter merged; the gold is 3.55 : 1 to the letter and 3.25 : 1 to white.
+TILES = {"blue": ("#00308F", "#FFFFFF", None, "#FFCD00"), "white": ("#FFFFFF", "#00308F", "#C9D2DD", "#B8860B")}
+# The plain letter tiles (app-blue, app-white) carry a 1u outline in place of 0.5u, so the 16 and 24 px icons do not fall to
+# 1 px strokes (the Administrator, 2026-12-07, Family review item 3). The symbol's outline strokes are doubled.
+PLAIN_OUTLINE_GROW = 2.0
 TILE_SCALE = 1.92274 * 0.84  # Core's family scale (0.96137 of the 256 grid), 16 % smaller so the symbol has clear space
 ELEMENT_SCALE = 1.13  # the element tile: the mark without disc, ring, dots and phrase, scaled about the centre
 # High-contrast tiles (the Administrator, 2026-11-30, every app; later the same day: the plain letter tile, no element,
@@ -218,6 +223,8 @@ def tile(name, inner, centre, palette):
         width = 12
     _, sym = symbol_pair(inner)
     sym = swap(sym, {RING: letter})
+    if palette in TILES:
+        sym = re.sub(r'stroke-width="([\d.]+)"', lambda g: 'stroke-width="%s"' % round(float(g.group(1)) * PLAIN_OUTLINE_GROW, 4), sym)
     out = ('%s%s<g transform="translate(256.0 256.0) scale(%s) translate(-%.2f -%.2f)">%s</g>'
            % (defs_of(inner, sym), tile_square(bg, edge, width), round(TILE_SCALE, 5), centre[0], centre[1], sym))
     return page("%s app logo, %s tile" % (name, palette), out)
@@ -296,6 +303,39 @@ def fill_arc_strokes(text):
     return ARC_RUN.sub(run, text)
 
 
+def balance(key, text, bg, accent):
+    """Return element tile text with the mark's accent weight evened out (the Administrator, 2026-12-07, Family review item 1).
+
+    One accent budget for the 32 px tile: sigma's gear ring was the heaviest, so its keyed centre grows from r 162 to r 174
+    (a thinner ring); epsilon's dividers and alpha's spiral arms nearly vanished at 32 px, so they thicken (keyline and
+    accent strokes) in the tile cut only. Other marks are unchanged. The masters and the full marks are unchanged.
+
+    Args:
+        key: the mark's folder name (lower-case display name).
+        text: the element tile's SVG text.
+        bg: the tile ground colour (also the keyline colour).
+        accent: the tile's accent colour.
+
+    Returns:
+        The SVG text with the mark's weight changes applied.
+    """
+    if key == "sigma":
+        text = text.replace('<circle cx="256" cy="256" r="162" fill="%s">' % bg, '<circle cx="256" cy="256" r="174" fill="%s">' % bg, 1)
+    elif key == "epsilon":
+        text = text.replace('<g fill="%s" stroke="%s" stroke-width="8"' % (bg, bg), '<g fill="%s" stroke="%s" stroke-width="13"' % (bg, bg), 1)
+        text = text.replace('<g fill="%s">' % accent, '<g fill="%s" stroke="%s" stroke-width="5" stroke-linejoin="round">' % (accent, accent), 1)
+        text = text.replace('stroke-width="20.0"', 'stroke-width="25.0"', 1)
+        i = text.find('<g fill="none" stroke="%s" stroke-linejoin="round" stroke-linecap="round">' % accent)
+        j = text.find('stroke-width="12', i) if i >= 0 else -1
+        if j > 0:
+            text = text[:j] + 'stroke-width="17' + text[j + len('stroke-width="12'):]
+    elif key == "alpha":
+        text = re.sub(r'fill="%s" stroke="%s" stroke-width="8" stroke-linejoin="round"/>' % (bg, bg),
+                      'fill="%s" stroke="%s" stroke-width="14" stroke-linejoin="round"/>' % (bg, bg), text)
+        text = text.replace('fill="%s"/>' % accent, 'fill="%s" stroke="%s" stroke-width="6" stroke-linejoin="round"/>' % (accent, accent))
+    return text
+
+
 def element_tile(name, inner, palette, scale):
     """Return the element tile: the mark without its disc, ring, dots and phrase (the symbol and the mark's own
     element), on a rounded square. The Administrator, 2026-11-30: the default app icon at 32 px and up.
@@ -325,7 +365,7 @@ def element_tile(name, inner, palette, scale):
     body = fill_arc_strokes(swap(rest.replace(defs, "") if defs else rest, {DISC: bg, RING: letter, ACCENT: accent, GOLD: accent}))
     out = ('%s%s<g transform="translate(256 256) scale(%s) translate(-256 -256)">%s</g>'
            % (defs, tile_square(bg, edge), scale, body))
-    return page("%s app logo, %s element tile" % (name, palette), out)
+    return balance(name.lower(), page("%s app logo, %s element tile" % (name, palette), out), bg, accent)
 
 
 def derive(key, entry, master):
@@ -457,13 +497,13 @@ def self_test():
         light.count('d="M2 2"') == 1 and 'fill="#FFFFFF"' in light and 'stroke="#C9D2DD"' in light and RING not in light,
         'd="M1 1" fill="#FFCD00"' in element and 'r="3.0"' not in element and 'd="M3 3"' not in element,
         'r="248"' not in element and 'r="230"' not in element and DISC not in element and element.count('d="M2 2"') == 2,
-        'd="M1 1" fill="#00539F"' in element_white and 'stroke="#C9D2DD"' in element_white,
+        'd="M1 1" fill="#B8860B"' in element_white and 'stroke="#C9D2DD"' in element_white,
         'id="c-t-el-blue"' in element and 'id="c"' not in element,
         hc_colours == {"#FFFFFF", "#000000"} and 'stroke-width="20"' in hc_black and 'r="3.0"' not in hc_black,
         'd="M1 1"' not in hc_black and hc_black.count('d="M2 2"') == 1 and "element" not in hc_black,
         len(files) == 12,
         DISC not in files["t-usaf-light.svg"] and 'r="248" fill="#FFFFFF"' in files["t-usaf-light.svg"]
-        and 'd="M1 1" fill="#00539F"' in files["t-usaf-light.svg"] and 'fill-opacity="0.75"' in files["t-usaf-light.svg"]
+        and 'd="M1 1" fill="#B8860B"' in files["t-usaf-light.svg"] and 'fill-opacity="0.75"' in files["t-usaf-light.svg"]
         and 'stroke="#00308F"' in files["t-usaf-light.svg"] and 'fill="#00308F" fill-opacity="0.75"' in files["t-usaf-light.svg"]
         and RING not in files["t-usaf-light.svg"],
         "clipPath" not in small and "clipPath" not in light and "clipPath" in black,
