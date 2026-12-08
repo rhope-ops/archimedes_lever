@@ -325,6 +325,7 @@ group_shard() {
 group_softfail() {
   local f="$base/softfail.sh" d="$base/softfail"; mkdir -p "$d"
   { echo 'set -uo pipefail'; sed -n '/^soft_fail() {/,/^}/p' "$self"; } >"$f"
+  # sf FILE-NAME OUT: HARD or SOFT, as soft_fail answers for that step name and output file
   sf() { bash -c ". '$f'; soft_fail \"\$1\" \"\$2\" && echo SOFT || echo HARD" _ "$1" "$2"; }
   python3 -c "print('\n'.join('x.py:1:1: F401 unused' for _ in range(2000)))" >"$d/big"
   ok "soft_fail: 2,000 lint findings are hard" "$(sf 'python lint' "$d/big")" HARD
