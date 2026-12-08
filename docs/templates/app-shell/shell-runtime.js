@@ -849,7 +849,7 @@
       sel.textContent = '';
       sel.appendChild(h('option', { value: '', text: 'All ' + f.label }));
       opts.forEach(function (o) { sel.appendChild(h('option', { value: o, text: String(o) })); });
-      if (opts.indexOf(cur) === -1) { cur = ''; ctl.view.filters[f.key] = ''; }
+      if (opts.map(String).indexOf(String(cur)) === -1) { cur = ''; ctl.view.filters[f.key] = ''; }
       sel.value = cur;
     });
   }
@@ -965,7 +965,7 @@
     return {
       setRows: function (rows) { ctl.rows = Array.isArray(rows) ? rows.slice() : []; ctl.status = 'ready'; ctl.render(); },
       setLoading: function () { ctl.status = 'loading'; ctl.render(); },
-      setError: function (message) { ctl.status = 'error'; ctl.errorText = message; recordError(message); ctl.render(); },
+      setError: function (message, code) { ctl.status = 'error'; ctl.errorText = message; recordError(null, code); ctl.render(); },
       refresh: function () { ctl.render(); },
       getView: function () { return JSON.parse(JSON.stringify(ctl.view)); },
       getVisibleRows: function () { return visibleRows(ctl).rows; }
@@ -1004,7 +1004,7 @@
   function clearSearchAndFilters(ctl) {
     ctl.search = '';
     ctl.view.filters = {};
-    var box = document.querySelector('#' + ctl.id + 'Tools .list-search');
+    var box = el(ctl.id + 'Tools').querySelector('.list-search');
     if (box) box.value = '';
     ctl.render();
   }
