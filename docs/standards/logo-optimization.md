@@ -6,7 +6,7 @@ How every kit logo, favicon and tile SVG is stored and shipped (the Administrato
 
 1. **Optimize at the source.** The Fulcrum masters (`docs/brand/marks/<mark>/<mark>-fulcrum.svg`) are saved optimized. Run `python3 scripts/marks.py --optimize`, then `--write`, then `python3 scripts/tile_check.py --write`.
 2. **Vertex tolerance 0.05.** A polyline vertex that lies within 0.05 units of the line between its kept neighbours is dropped. The view box is 512 units, so 0.05 is 0.0125 px at 128 px.
-3. **One decimal.** Path, point and position numbers keep one decimal (0.1 unit is 0.025 px at 128 px). `transform` factors keep every decimal.
+3. **One decimal.** Path, point and position numbers keep one decimal (paths are rounded, other geometry attributes are cut after the first decimal) (0.1 unit is 0.025 px at 128 px). `transform` factors keep every decimal.
 4. **Only straight lines.** Only paths made of absolute `M`, `L` and `Z` are trimmed. Curves, arcs and relative commands stay as drawn.
 5. **Fixed point.** The trim repeats until the text no longer changes (two passes for every kit mark). A second run changes nothing, so `scripts/build_app_html.py` only trims a mark that was not saved optimized (a safety net).
 6. **Size budget.** One file may not exceed: full marks (fulcrum, usaf, usaf-light, black, white) 70,000 bytes; `app-element-*` tiles 32,000 bytes; small marks, plain letter tiles and contrast tiles 4,000 bytes. The budgets are in `docs/brand/marks/marks.json` (`size_budget`); `python3 scripts/marks.py --check` fails above them, and fails when a master is not optimized.
