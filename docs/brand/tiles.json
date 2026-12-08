@@ -47,72 +47,72 @@
  "marks": {
   "core": {
    "files": {
-    "core-app-blue.svg": "64efc67ecc18cc1de30958b0680f8df11306d260031d72327c076e6040cf114e",
+    "core-app-blue.svg": "fdb497aeb21af575551845f9b049f7f63763716de7801e67ac8f34e65498a15d",
     "core-app-element-blue.svg": "51c05d1538dafabb510d17a8084b4118d415629b8e61eca69dcf86ccca9ad794",
-    "core-app-element-white.svg": "cf2088c443f1be9d1d5468a1010727f2753a6fe5f9dbd8964fd53db172e81227",
+    "core-app-element-white.svg": "f5a59dbe744caed3d954b851d4989498daaec249ac8c30774fc3ccc55a227591",
     "core-app-hc-black.svg": "90dd2c1342e0a1948f0c7e48aaf9660a9de95b67a60747bc995ed014fc9df68b",
     "core-app-hc-white.svg": "0537287e4753e536e0765b23a38ffe4c93d5abb357ac0e92137a8f4d664ec873",
-    "core-app-white.svg": "5a7498b5828d3918d75f6c78830b707916efca777c5f2c46105286e2e56dde69"
+    "core-app-white.svg": "9d30d613d002291b02374259e6437e3fe7b888e3b0dc1f8ca9eceaa75ff5ee60"
    }
   },
   "rho": {
    "files": {
-    "rho-app-blue.svg": "fee492c3a3905a1eb513a03851c1361287213b3b0e5c86ad0bdd44143b296e1c",
+    "rho-app-blue.svg": "53ad8ba4490391ec9e14f313c23e6eabcc2f45c2ebbaf727579dc07c5a4918bf",
     "rho-app-element-blue.svg": "cbb18f2ff871c709dece7b5db5084b84f4b93ae66c59575f04dbfaef3a6503cf",
-    "rho-app-element-white.svg": "7f2f5f43a61b1ac8e0b933d402cbb2dca75e7eadb0a40f461c3ac80e619077d8",
+    "rho-app-element-white.svg": "a9dc3a8b3cdf52566f63e33314c2a37055a448b955e7720d474cb7dacf1f7e98",
     "rho-app-hc-black.svg": "21eb3dc57bad52c5e5ca81c3853276f23e9615e335fcafdbc0b55b7892017c85",
     "rho-app-hc-white.svg": "94096755aba7db5d2af06288862b56c4676185a6ff3da4655000b1a79a53ce5e",
-    "rho-app-white.svg": "8b05bf364e9d2b303ee46fc72248897ef34eb59a35183b99a2f116dec4adf9f7"
+    "rho-app-white.svg": "3d4e07b0e6bd81844a27720fb79ddf1bdc64df11bb4a0269c55d1ee8eabff06d"
    }
   },
   "gamma": {
    "files": {
-    "gamma-app-blue.svg": "917860f53c267e31a0531398e3ea4016b9861b6360ab7e39951e8b2320c3a963",
+    "gamma-app-blue.svg": "057df4e6883590a1fb6e50482bb1d81e6a6a638fb250f0b7bee6548951914fc3",
     "gamma-app-element-blue.svg": "acf6f109aad2bf6492a85e12bc167e2f2193b65389117aa1d659a20093ab3475",
-    "gamma-app-element-white.svg": "7d892dadeb9efd04205a36f69c5806da0725a2cb5eacd5018b5d2f78fa4fff61",
+    "gamma-app-element-white.svg": "c24ed5ee748f175a9cae668be778fe13588abde26c4b154211b520db0c3b87cd",
     "gamma-app-hc-black.svg": "4dd23a704dc1155f916c1f4be8598e2379ffc24267348a79c499a40b92063d4a",
     "gamma-app-hc-white.svg": "07df7250f6fb260e9bdb15c14454bf59c73bf334d3d01140caf5c3f4913adb58",
-    "gamma-app-white.svg": "9d4a9e29ec3dd8e51ef503e76ad9e960031bc0d83d758fc1b42c5e81fdef22c3"
+    "gamma-app-white.svg": "6bf6f6163c2f4a5fa2274064e30c4a14ba07c6e02746efbef9d9d6a87315124f"
    }
   },
   "sigma": {
    "files": {
-    "sigma-app-blue.svg": "4a1a0100755dc2028728f64a1ba9e5a1705c54b5a1983a380481df4b93b3fe72",
-    "sigma-app-element-blue.svg": "0c8047d3ed2540c22d9abcb34f200f4c9ff8f349d43a78a569e4a977345c2536",
-    "sigma-app-element-white.svg": "51c0f102f39459672cb2b42094905a0db55dbf8b0a13c37ceb7800892eb344c3",
+    "sigma-app-blue.svg": "01730b280701c996ae6f74988e7f9b83cae33d93ea3768b76f235a29f5fd726d",
+    "sigma-app-element-blue.svg": "b18f0a40a637d549891d285c5be96ab245db262714c2854899928df1379fccc2",
+    "sigma-app-element-white.svg": "afe269808223b2e6f1daf99d061781eba7f54203857f5b36c35edeea9f0baaa9",
     "sigma-app-hc-black.svg": "3fbd4d0a263f656ff2ef225bbe59bc0b9e979d51916c53da55fa478ad75fbaf4",
     "sigma-app-hc-white.svg": "af1427c4b96296ea2351c84790f5777d94ccd9be2fae78f535addb453e332d87",
-    "sigma-app-white.svg": "94379868cada6ebd21cf97909f3340e76cd1699862823d278d5d23ec8623c737"
+    "sigma-app-white.svg": "6bce906a4666d5724e4c8e43365b1c667370bd301c0ef0b6349545a59d7366bf"
    }
   },
   "delta": {
    "files": {
-    "delta-app-blue.svg": "6a4c69a542ba8feb4bacccfbbdcd3b47528aa2a78c05237e7c6bbb8da5db6aff",
+    "delta-app-blue.svg": "4c40beba70e8d6c47706033e115052e9aa6f0bee95c0fe2c94a5a40c44730461",
     "delta-app-element-blue.svg": "1acfef0cf2be2accb854998bcd6f4793034f0124490439affd71fe260cbcd997",
-    "delta-app-element-white.svg": "356050e62efb22651267743f34009707c30c1ea969a6c635b9184eac01b144c8",
+    "delta-app-element-white.svg": "8e0940f704e48bb673b6857d4c15d9fd6980c68c7f5b13044c1485195156b079",
     "delta-app-hc-black.svg": "f15e5f34035f67a2e61e0dc06d07ee18c6446f87c42d627d39c98db3d828bb9c",
     "delta-app-hc-white.svg": "474d707c5badabad345c8b15c0699b0c77274c01e36333a6fd9b7f8c17dcd3b4",
-    "delta-app-white.svg": "f0000b124b8d57077007a7a94aa3b61176e32fff7ad0f38c9fb738317b2cd592"
+    "delta-app-white.svg": "a7021f2f003bae1357e481893949b20adf88c9a04d33f9e48e9f0c0d76cea486"
    }
   },
   "epsilon": {
    "files": {
-    "epsilon-app-blue.svg": "0cabcb2ae8c8eb80d70313bc2e89faa9e5d6ab112b7f1a3990153226b136309f",
-    "epsilon-app-element-blue.svg": "ec4e06359e8a1255f6c8ebdd90853f0508fc980948dabc552206ac00df43973b",
-    "epsilon-app-element-white.svg": "44217a3baa2d212606a31f7a5eb12577bd82ddf22b99f81a68548fe190bbe973",
+    "epsilon-app-blue.svg": "ce287290bbf278cd308fcec65bedeb742b66642cde17fcb3bf1743afdd470f10",
+    "epsilon-app-element-blue.svg": "878d876fc6c9cca13a81f4b9f2e780d6f203e8bd52c2f5d914c99d8091cba524",
+    "epsilon-app-element-white.svg": "fcdcd35beb7190de508356b5688b5ba38cb54a54e242ffe24405ddd08f1cc980",
     "epsilon-app-hc-black.svg": "d388083ec1155495bc003e5c05603bbd6d00aae08512a6b46b1f62f7a72d1256",
     "epsilon-app-hc-white.svg": "8ab9ad22576fdde58b4b467caf7a5b5a80361b39bd5e16edc630c8b3e6160699",
-    "epsilon-app-white.svg": "21358f1b869b09df0e49107ef7d3d722421124d94a78bb38d25ccbdbba7df101"
+    "epsilon-app-white.svg": "3c1375798d1e8393069fcada7134970f8fc063e919a503b05061611fd454dd2e"
    }
   },
   "alpha": {
    "files": {
-    "alpha-app-blue.svg": "0e792ee4f374c86a4af9067ad6bc174fd1bba448fc642c69d79b0815f218bb4b",
-    "alpha-app-element-blue.svg": "a60b5dec1d8ab5040f7e06660e3b5c8941c4f5012aff938309a26eae864c2489",
-    "alpha-app-element-white.svg": "3071cf03d7844c89016fc959a03ede8aa29f8b54b053f5fb0e85498ac5e928e7",
+    "alpha-app-blue.svg": "0d2142efebcdcb2955ee61cdeb02693be7949a903b902a9f6a512f11b8a6aef4",
+    "alpha-app-element-blue.svg": "7bdb15d9b69385327f1e4ba44723b83a9073d4db4d75e13bc2356fa951fe195b",
+    "alpha-app-element-white.svg": "2b45c30e97463cf7ffaaa90f1db0aa9bdd01deca37b8389803bb16424668a35b",
     "alpha-app-hc-black.svg": "27b5a74928c0a4802d5e844283834854dfa8e6a3002aeced1796261a41ae5d05",
     "alpha-app-hc-white.svg": "5a45fc5dd8a7b81b9d225fb23eba4b71dda02ae779bf8a2f0b3633c31d529f4a",
-    "alpha-app-white.svg": "a2e7fe914f4cce11e743be9fc8eb72797ce25fcac0492c14a78c3c967d1d0677"
+    "alpha-app-white.svg": "b9975b614d84723b8131180221ccacd703abd2ad056248efbcdd7f892064ea17"
    }
   }
  }
