@@ -200,6 +200,51 @@ def _check_push(rest, branch):
     return None
 
 
+def commit_skips_hooks(rest):
+    """Return True when `git commit` words carry -n (alone or grouped, e.g. -nm), the short form of --no-verify.
+
+    Args:
+        rest: the words after `git commit`.
+
+    Returns:
+        True when a short-flag group has n; the value words of -m, -F, -C, -c and -t are skipped.
+    """
+    skip = False
+    for w in rest:
+        if skip:
+            skip = False
+        elif w in ('-m', '-F', '-C', '-c', '-t'):
+            skip = True
+        elif w.startswith('-') and not w.startswith('--') and 'n' in w[1:]:
+            return True
+    return False
+
+
+def history_rule(args, sub, rest):
+    """Return a reason to block a git command that breaks AGENTS.md "Git history" (shared bypass corpus, 26-12-08), or None.
+
+    Args:
+        args: the words after `git`.
+        sub: the git verb.
+        rest: the words after the verb.
+
+    Returns:
+        A reason (a text), or None.
+    """
+    if any('hookspath' in w.lower() for w in args) or any(w == '--no-verify' for w in args):
+        return 'no hook bypass (--no-verify, core.hooksPath); AGENTS.md "Git history"'
+    if sub == 'commit' and commit_skips_hooks(rest):
+        return 'no commit -n (it skips the hooks, like --no-verify); AGENTS.md "Git history"'
+    if sub == 'stash':
+        return 'no git stash (it hides uncommitted work); AGENTS.md "Git history"'
+    if sub == 'tag' and any(w in ('-d', '--delete', '-f', '--force') or w.startswith('--del') or w.startswith('--forc')
+                            for w in rest):
+        return 'no tag delete or move; a tag is never reused (AGENTS.md "Git history")'
+    if sub == 'push' and any(w in ('--tags', '--follow-tags') or w.startswith('--follow-t') for w in rest):
+        return 'no push of tags from a worker; the release step pushes the one tag'
+    return None
+
+
 def check_git(args, branch, readonly=False):
     """args: the words after `git`. Returns a reason to block, or None.
 
@@ -217,6 +262,9 @@ def check_git(args, branch, readonly=False):
     if i >= len(args):
         return None
     sub, rest = args[i], args[i + 1:]
+    why = history_rule(args, sub, rest)
+    if why:
+        return why
     if readonly and sub in WRITE_VERBS:
         return f'reviewers are read-only: no git {sub}'
     if sub == 'rebase':
@@ -524,6 +572,25 @@ def scan_selftest():
     return bad
 
 
+def corpus_selftest():
+    """Run the shared bypass corpus (scripts/guard_bypass_corpus.json) through this guard.
+
+    Returns:
+        The wrong cases, each as text (empty when every case behaves as the corpus says).
+    """
+    path = Path(__file__).parent / 'guard_bypass_corpus.json'
+    if not path.is_file():
+        return ['scripts/guard_bypass_corpus.json is missing (the shared bypass corpus)']
+    bad = []
+    for case in json.loads(path.read_text(encoding='utf-8'))['cases']:
+        if 'worker_guard' not in case['guards']:
+            continue
+        blocked = bool(reason(case['cmd'], 'claude/x'))
+        if blocked != (case['expect'] == 'block'):
+            bad.append(f"{case['cmd']} (corpus: {case['expect']})")
+    return bad
+
+
 def selftest():
     """Check sample commands that must block and must pass; print the wrong ones and the result.
 
@@ -571,6 +638,7 @@ def selftest():
               'bash -c "git log --oneline -3"', 'bash scripts/check.sh']:
         if reason(c, 'claude/x', readonly=True):
             bad.append(c + ' (readonly allow)')
+    bad += corpus_selftest()
     bad += scan_selftest()
     for c in bad:
         print('WRONG:', c)

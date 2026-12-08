@@ -39,6 +39,14 @@ on:
         type: string
         default: ""
 
+    secrets:
+      PII_GUARD_DENYLIST:
+        description: "Name denylist for the content check (newline or comma separated). The check fails when it is missing."
+        required: false
+      CHECK_TERMS:
+        description: "Optional blocked terms for the content check"
+        required: false
+
 permissions:
   contents: read
 
@@ -52,7 +60,52 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      # Name check on the runner (the Administrator, 26-12-08, option B): the required check is this job, so the
+      # content check runs here and fails when the name denylist is missing (--require-denylist). The scripts come from
+      # the kit commit that the PR base .check.lock names, never from the pull request (a PR cannot change its own check).
+      - name: Content check of files and commits (fails when the name denylist is missing)
+        shell: bash
+        env:
+          PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
+          CHECK_TERMS: ${{ secrets.CHECK_TERMS }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          ref="${BASE_SHA:-HEAD}"
+          if ! git cat-file -e "$ref:.check" 2>/dev/null && ! git cat-file -e "$ref:.pii-guard" 2>/dev/null; then
+            echo "no .check file on $ref: content check not enabled"; exit 0
+          fi
+          py=""
+          for c in python3 python py; do
+            if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' 2>/dev/null; then py="$c"; break; fi
+          done
+          if [ -z "$py" ]; then echo "ERROR: no Python 3 on this runner, so the content check cannot run" >&2; exit 1; fi
+          if ! git cat-file -e "$ref:.check.lock" 2>/dev/null; then
+            echo "ERROR: $ref has no .check.lock, so the trusted kit commit is unknown" >&2; exit 1
+          fi
+          commit="$(git show "$ref:.check.lock" | "$py" -I -c '
+          import json, re, sys
+          d = json.load(sys.stdin)
+          c = d.get("commit", "") if isinstance(d, dict) else ""
+          assert re.fullmatch(r"[0-9a-f]{40}", c), f"invalid lock commit: {c!r}"
+          print(c)')"
+          kitdir="$RUNNER_TEMP/trusted-kit"
+          rm -rf "$kitdir" && mkdir -p "$kitdir"
+          git -C "$kitdir" init -q
+          git -C "$kitdir" fetch -q --depth 1 "https://github.com/rhope-ops/archimedes_lever.git" "$commit"
+          git -C "$kitdir" checkout -q FETCH_HEAD
+          # A project's own extra content checks come from the PR base too.
+          while IFS= read -r f; do
+            if [ -n "$f" ] && [ ! -e "$kitdir/$f" ]; then git show "$ref:$f" > "$kitdir/$f"; fi
+          done < <(git ls-tree -r --name-only "$ref" scripts/ | grep -E '^scripts/check_content_[^/]+\.py$' || true)
+          cc="$kitdir/scripts/check_content.py"
+          if [ -n "${BASE_SHA:-}" ]; then
+            "$py" -Es "$cc" --require-denylist --all --range "$BASE_SHA..HEAD" --allow-from "$BASE_SHA"
+          else
+            "$py" -Es "$cc" --require-denylist --all
+          fi
       - name: Scan paste bundles with Windows Defender and PS 5.1 parser
         env:
           PASTE_DIR: ${{ inputs.paste_dir }}

@@ -297,7 +297,7 @@ cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; th
 # This script's own self-test (not inside that self-test: it runs this script in temporary repos): scripts/check_sh_test.sh.
 [ -z "${CHECK_IN_TEST:-}" ] && [ -f scripts/check_sh_test.sh ] && selftest check.sh scripts/check.sh scripts/check_sh_test.sh -- bash scripts/check_sh_test.sh
 selftest stop_check scripts/stop_check.py -- python3 scripts/stop_check.py --test
-[ -f scripts/worker_guard_scan_samples.json ] && selftest worker_guard scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/check_content_scan.py \
+[ -f scripts/worker_guard_scan_samples.json ] && selftest worker_guard scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/guard_bypass_corpus.json scripts/check_content_scan.py \
   -- python3 scripts/worker_guard.py --test
 selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 # A script whose cases or parts live in sibling modules lists them, so the fast lane reruns its self-test when they change.
@@ -342,7 +342,7 @@ extension check_instructions_local scripts/check_instructions_local.py scripts/c
 selftest skill_use scripts/skill_use.py -- python3 scripts/skill_use.py --test
 selftest deliver scripts/deliver.py scripts/deliver_test.py -- python3 scripts/deliver.py --test
 selftest fleet_harvest scripts/fleet_harvest.py scripts/fleet_harvest_test.py -- python3 scripts/fleet_harvest.py --test
-selftest check_blocks scripts/check_blocks.py .claude/settings.json -- python3 scripts/check_blocks.py --test
+selftest check_blocks scripts/check_blocks.py scripts/guard_bypass_corpus.json .claude/settings.json -- python3 scripts/check_blocks.py --test
 selftest check_lock scripts/check_lock.py -- python3 scripts/check_lock.py --test
 selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs/brand/fulcrum.css -- python3 scripts/fulcrum_palette.py --test
 selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scripts/tile_check.py --test

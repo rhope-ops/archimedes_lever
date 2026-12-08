@@ -4,6 +4,7 @@ name: reusable-pr-guard
 #              large-change (generated paths: pr_guard.py DEFAULT_EXCLUDES plus the input exclude_globs). The label
 #              counts only when its last "labeled" event is by a login in large_change_approvers: anyone with triage
 #              access can add a label (review of #396, 2026-12-07).
+#   pr-review  warns when the text has no "Review:" line with a finding count (weekly review harvest, 2026-12-07)
 #   pr-accept  fails a pull request whose text has no filled "## Acceptance criteria" section
 #              (.github/pull_request_template.md)
 # The script is trusted code: the kit commit that the base branch's .check.lock names (the content-check pattern of
@@ -107,3 +108,13 @@ jobs:
           SCRIPT: ${{ steps.kit.outputs.script }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: python3 -I "$SCRIPT" --body-env PR_BODY
+      - name: Review line with a finding count in the PR text
+        if: ${{ always() && steps.kit.outputs.script != '' }}
+        continue-on-error: true  # the owner, 2026-12-08: the text checks warn and never fail the pull request
+        env:
+          SCRIPT: ${{ steps.kit.outputs.script }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # An older kit commit has no --review-env: skip with a notice instead of failing.
+          if python3 -I "$SCRIPT" --help | grep -q -- --review-env; then python3 -I "$SCRIPT" --review-env PR_BODY
+          else echo "::notice::this kit commit has no PR-REVIEW check yet"; fi

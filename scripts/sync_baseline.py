@@ -276,6 +276,7 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/stage_teams_bundles.py",
     "scripts/synced_hooks_test.py",
     "scripts/timeline.py",
+    "scripts/guard_bypass_corpus.json",
     "scripts/worker_guard_scan_samples.json",
 ]
 TIERS = ("starter", "full")
