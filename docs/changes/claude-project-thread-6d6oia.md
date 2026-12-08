@@ -1,0 +1,3 @@
+MINOR
+New `reusable-local-checks.yml`: runs the repo checks (check.sh, no shards), the Playwright gate, bandit, gitleaks and the PR guard in one job on the self-hosted Windows runner (label ps51, NETWORK SERVICE, no admin). It installs its tools in a per-run venv and the runner tool cache; Node.js and gh are optional. The name check stays in `reusable-ps51.yml`. The kit's own hosted workflows do not change (the kit is public and never self-hosted).
+A private app adds `.github/workflows/local-checks.yml` (the release adds the template) and pins it to the release tag. The required check stays "runner / ps51"; no ruleset change.
