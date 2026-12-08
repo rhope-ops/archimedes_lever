@@ -215,6 +215,28 @@ table.data-table { width: 100%; border-collapse: collapse; }
 .modal-head h2 { margin: 0; font-size: 18px; }
 .modal-scroll-body { max-height: 448px; overflow-y: auto; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 12px; }
 .modal-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+/* Tour card: a tutorial step that shows a screen. Small, lower right, the screen stays visible and usable. */
+#tutorialModal.tut-tour {
+  background: transparent; pointer-events: none;
+  align-items: flex-end; justify-content: flex-end; padding: 24px;
+}
+#tutorialModal.tut-tour .modal-box {
+  pointer-events: auto; width: min(360px, calc(100vw - 48px)); padding: 16px; gap: 10px;
+  border-color: var(--usaf-gold, #FFCD00); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+}
+/* The card keeps its dialog name for screen readers but drops the title row; the close button sits by the step heading. */
+#tutorialModal.tut-tour .modal-head { position: absolute; top: 8px; right: 8px; }
+#tutorialModal.tut-tour .modal-box { position: relative; }
+#tutorialModal.tut-tour .modal-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#tutorialModal.tut-tour .tut-step-heading { padding-right: 48px; }
+#tutorialModal.tut-tour .modal-scroll-body { max-height: 40vh; gap: 8px; }
+#tutorialModal.tut-tour #tutViewHint { padding: 8px 10px; font-size: 13px; }
+#tutorialModal.tut-tour .modal-footer #tutStepCount { flex-basis: 100%; }
+#tutorialModal.tut-tour .btn-row { margin-left: auto; }
+.tut-step-heading { font-size: 16px; font-weight: 700; margin: 0; }
+#tutorialModal:not(.tut-tour) .tut-hero:not([hidden]) + .tut-step-heading,
+#tutorialModal:not(.tut-tour) .tut-hero:not([hidden]) ~ #tutStepBody { text-align: center; }
+#tutorialModal.tut-tour .tut-step-heading { font-size: 15px; }
 .tut-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 8px 0; }
 .tut-logo { width: 128px; height: 128px; flex: 0 0 128px; border-radius: 20px; }
 .disabled-popover {

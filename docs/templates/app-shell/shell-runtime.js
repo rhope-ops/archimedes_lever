@@ -260,6 +260,7 @@
 
   /**
    * Render current tutorial walkthrough step, show 128px logo on step 0, and switch underlying view.
+   * Step 0 and kind "setup" steps show the wide dialog; other steps show the small corner tour card.
    * @returns {void}
    */
   function renderTutorialStep() {
@@ -274,6 +275,11 @@
     var step = steps[state.tutorialIdx];
     var hero = el('tutHeroWrap');
     if (hero) hero.hidden = (state.tutorialIdx !== 0);
+    // Step 1 (welcome) uses the normal dialog; steps with kind "setup" (import, OPRs, first settings) the wide one.
+    // Every other step only shows a screen: a small card in the lower right corner, no dark backdrop.
+    var tm = el('tutorialModal');
+    if (tm) tm.classList.toggle('tut-tour', state.tutorialIdx !== 0 && step.kind !== 'setup');
+    if (el('tutorialBox')) el('tutorialBox').classList.toggle('modal-wide', step.kind === 'setup');
     if (el('tutStepHeading')) el('tutStepHeading').textContent = step.heading || ('Step ' + (state.tutorialIdx + 1));
     if (el('tutStepBody')) el('tutStepBody').textContent = step.body || '';
     if (el('tutViewHint')) el('tutViewHint').textContent = step.hint || ('Viewing: ' + (step.view || 'home'));
