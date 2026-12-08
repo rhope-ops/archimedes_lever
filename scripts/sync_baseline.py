@@ -935,7 +935,8 @@ def planned_files(base, root, args):
     tracked_scripts = set()
     if cached_mode:
         tracked_scripts = set(git("ls-files", "-z", "--", "scripts/", cwd=root).split("\0"))
-        tracked_scripts.update({"scripts/kit", "scripts/check.sh", "scripts/git-hooks/pre-push"})
+        tracked_scripts.update({"scripts/kit", "scripts/check.sh", "scripts/git-hooks/pre-push",
+                           "scripts/checkin_clones.sh", "scripts/session_checkin.sh"})  # the SessionStart hook calls them before any kit install
     new = {}
     new["AGENTS.md"] = build_agents((base / "AGENTS.md").read_text(encoding="utf-8"), proj_text, args, owner, tier, is_dod=is_dod_repo(root))
     claude = root / "CLAUDE.md"
