@@ -32,6 +32,7 @@ checkin() {
       (cd "$d" && bash scripts/session_checkin.sh 2>&1 | sed "s|^|[$n] |")  # every line: notices, TITLE, alarms
     else
       echo "[$n] CHECK-IN FAIL: no scripts/session_checkin.sh (cached mode?): run scripts/check.sh --kit-install, then bash scripts/session_checkin.sh in $d"
+      bad=1
     fi
     hooks=$(git -C "$d" config --get core.hooksPath || true)
     case "$hooks" in /*|'') ;; *) hooks="$d/$hooks" ;; esac  # git reads a relative hooks path from the clone
@@ -74,6 +75,11 @@ if [ "${1:-}" = "--test" ]; then
   ok "returns 0 when every clone has its push check and a denylist exists" "$([ "$rc" = 0 ]; echo $?)"
   out=$(T_DENY='' checkin "$tmp/root"); rc=$?
   ok "no denylist: NAME CHECK FAIL and return 1" "$(grep -q '^NAME CHECK FAIL' <<<"$out" && [ "$rc" = 1 ]; echo $?)"
+  # A clone with a hooks path but no check-in script must still fail (the FAIL line alone is not enough).
+  mkdir -p "$tmp/root2/c/scripts/git-hooks"; git -C "$tmp/root2/c" init -q
+  git -C "$tmp/root2/c" config core.hooksPath "$tmp/root2/c/scripts/git-hooks"
+  out=$(T_DENY=x checkin "$tmp/root2"); rc=$?
+  ok "no check-in script but a hooks path: CHECK-IN FAIL and return 1" "$(grep -q '^\[c\] CHECK-IN FAIL' <<<"$out" && [ "$rc" = 1 ]; echo $?)"
   [ "$fail" = 0 ] && echo "CHECKIN CLONES TEST PASS" || echo "CHECKIN CLONES TEST FAIL"
   exit "$fail"
 fi

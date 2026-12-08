@@ -168,6 +168,11 @@ check('state: empty text', /No items yet/.test(text()) && /Add the first item/.t
 list.setRows(rows);
 check('list: table labelled, select-all plus 3 column headers with scope', mount.querySelector('table').getAttribute('aria-label') === 'Test items' && mount.querySelectorAll('th').length === 4 && mount.querySelectorAll('th').every((t) => t.getAttribute('scope') === 'col'));
 check('list: row check boxes are labelled', mount.querySelectorAll('[data-row]').length === 3 && /^Select /.test(mount.querySelector('[data-row] input').getAttribute('aria-label')));
+// Select-all box: stays checked after the page rebuilds, and a second click clears the page.
+mount.querySelector('[data-select-all]').checked = true; mount.querySelector('[data-select-all]').fire('change', { target: mount.querySelector('[data-select-all]') });
+check('list: select-all stays checked when every row of the page is selected', mount.querySelector('[data-select-all]').checked === true);
+mount.querySelector('[data-select-all]').checked = false; mount.querySelector('[data-select-all]').fire('change', { target: mount.querySelector('[data-select-all]') });
+check('list: select-all clears the page and shows unchecked', mount.querySelector('[data-select-all]').checked === false && mount.querySelectorAll('[data-row] input').every((i) => !i.checked));
 const size = mount.querySelector('.list-size');
 size.value = '2'; size.fire('change');
 check('list: rows per page 2 shows 2 rows', mount.querySelectorAll('[data-row]').length === 2);
