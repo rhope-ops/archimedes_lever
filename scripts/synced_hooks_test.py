@@ -129,5 +129,61 @@ class SyncedHooks(unittest.TestCase):
             self.assertEqual(problems, [], "\n".join(problems))
 
 
+class CheckinHookChoice(unittest.TestCase):
+    """The SessionStart check-in hook runs only the project's own script, or a real fleet clone's (audit ION-6)."""
+
+    def _command(self):
+        """The SessionStart command of this kit's settings.json that names checkin_clones.sh."""
+        with open(os.path.join(KIT, ".claude", "settings.json"), encoding="utf-8") as fh:
+            data = json.load(fh)
+        for entry in data["hooks"]["SessionStart"]:
+            for hook in entry["hooks"]:
+                if "checkin_clones" in hook["command"]:
+                    return hook["command"]
+        self.fail("no SessionStart hook runs checkin_clones.sh")
+
+    def _run(self, project):
+        """Run the SessionStart check-in command in project and return the finished process."""
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": project}
+        return run(["bash", "-c", self._command()], project, env=env, timeout=TIMEOUT)
+
+    def _make(self, folder, marker):
+        """Write folder/scripts/checkin_clones.sh, a script that prints marker."""
+        os.makedirs(os.path.join(folder, "scripts"), exist_ok=True)
+        with open(os.path.join(folder, "scripts", "checkin_clones.sh"), "w", encoding="utf-8") as fh:
+            fh.write("#!/usr/bin/env bash\necho " + marker + "\n")
+
+    def test_a_folder_that_is_not_a_clone_is_not_run(self):
+        """A subfolder with scripts/checkin_clones.sh but no .check.lock must not run; the hook says CHECK-IN FAIL."""
+        with tempfile.TemporaryDirectory() as tmp:
+            project = os.path.realpath(tmp)
+            self._make(os.path.join(project, "stranger"), "STRANGER-RAN")
+            out = self._run(project)
+            self.assertNotIn("STRANGER-RAN", out.stdout)
+            self.assertIn("CHECK-IN FAIL", out.stdout)
+
+    def test_a_fleet_clone_is_run(self):
+        """A subfolder with .check.lock runs its own script."""
+        with tempfile.TemporaryDirectory() as tmp:
+            project = os.path.realpath(tmp)
+            clone = os.path.join(project, "clone")
+            self._make(clone, "CLONE-RAN")
+            with open(os.path.join(clone, ".check.lock"), "w", encoding="utf-8") as fh:
+                fh.write("{}\n")
+            self.assertIn("CLONE-RAN", self._run(project).stdout)
+
+    def test_the_project_script_wins_and_session_checkin_is_the_fallback(self):
+        """The project's own checkin_clones.sh runs first; with none, session_checkin.sh runs."""
+        with tempfile.TemporaryDirectory() as tmp:
+            project = os.path.realpath(tmp)
+            os.makedirs(os.path.join(project, "scripts"))
+            with open(os.path.join(project, "scripts", "session_checkin.sh"), "w", encoding="utf-8") as fh:
+                fh.write("#!/usr/bin/env bash\necho FALLBACK-RAN\n")
+            self.assertIn("FALLBACK-RAN", self._run(project).stdout)
+            self._make(project, "OWN-RAN")
+            out = self._run(project).stdout
+            self.assertIn("OWN-RAN", out)
+
+
 if __name__ == "__main__":
     unittest.main()

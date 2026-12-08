@@ -171,8 +171,12 @@ def outgoing(cmd):
     if "\\\n" in cmd or "\\\r" in cmd or CLIENTS.search(cmd):
         return True
     for part in re.split(r"[\n;|&]", cmd):
-        words = set(re.findall(r"[A-Za-z-]+", part))
-        if "git" in words and words & GIT_OUT:
+        clean = re.sub(r"[\\'\"]", "", part)   # g''it and "git" name the same program as git
+        words = set(re.findall(r"[A-Za-z-]+", clean))
+        if not words & GIT_OUT:
+            continue
+        # A variable can hold the program name ($G commit); that is treated like git.
+        if "git" in words or re.search(r"\$\{?\w+\}?\s+(?:" + "|".join(sorted(GIT_OUT)) + r")(?![\w-])", clean):
             return True
     return False
 
