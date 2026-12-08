@@ -81,6 +81,15 @@ jobs:
           specs="$(python3 -I -c 'import json, os, re; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; names = [k for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if k in t]; assert all(re.fullmatch(r"[0-9][0-9A-Za-z.]*", str(t[k])) for k in names), "bad version in toolchain.json"; print(" ".join(f"{k}=={t[k]}" for k in names))')"
           # shellcheck disable=SC2086  # the specs are split on purpose
           python3 -I -m pip install -q $specs
+          # The repo's own hash-pinned packages (jsonschema, markdown-it, python-docx ...) go in the same venv, as on the hosted lane.
+          # requirements.txt is made on Linux; bandit needs colorama on Windows (hash checked on PyPI 26-12-08, wheel 0.4.6).
+          if [ -f requirements.txt ]; then
+            cp requirements.txt "$RUNNER_TEMP/requirements-main.txt"
+            if ! grep -qi '^colorama' requirements.txt; then
+              printf '\ncolorama==0.4.6 \\\n    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6\n' >> "$RUNNER_TEMP/requirements-main.txt"
+            fi
+            python3 -I -m pip install -q --require-hashes -r "$RUNNER_TEMP/requirements-main.txt"
+          fi
       - name: Tool versions (one line each; a missing tool is a SKIP, not a failure)
         shell: bash
         run: |
@@ -135,7 +144,9 @@ jobs:
             fi
             "$vpy" -I -m pip install -q --require-hashes -r "$RUNNER_TEMP/requirements-win.txt"
             "$vpy" -I -m pip check
-          else "$vpy" -I -m pip install -q bandit==1.9.4; fi
+          fi
+          # A repo whose requirements.txt has no bandit (anax) gets the version check.sh names (GAP: not hash-locked until that repo adds it).
+          if ! "$vpy" -I -c 'import bandit' 2>/dev/null; then "$vpy" -I -m pip install -q bandit==1.9.4 colorama==0.4.6; fi
           if [ -f .check.lock ]; then bash scripts/check.sh --kit-install; fi
           "$vpy" -I -m bandit -r scripts/ -ll
       # gitleaks: the release zip is checked against the release checksums file before use; the copy is cached per version.
