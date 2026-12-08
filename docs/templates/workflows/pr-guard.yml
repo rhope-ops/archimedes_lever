@@ -11,7 +11,7 @@ permissions: { contents: read, issues: read, pull-requests: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   pr-guard:
-    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-pr-guard.yml@v1.9.0
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-pr-guard.yml@v1.9.1
     with:
       max_lines: 400
       exclude_globs: ""
