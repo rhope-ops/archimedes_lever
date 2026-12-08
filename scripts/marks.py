@@ -308,8 +308,9 @@ def balance(key, text, bg, accent):
 
     One accent budget for the 32 px tile: sigma's gear ring was the heaviest, so its keyed centre grows from r 162 to r 174
     (a thinner ring); epsilon's dividers and alpha's spiral arms nearly vanished at 32 px, so they thicken (keyline and
-    accent strokes) in the tile cut only; core's thumbprint keeps every second ridge at twice the width. Other marks are
-    unchanged. The masters and the full marks are unchanged.
+    accent strokes); core's thumbprint keeps every second ridge at twice the width. Other marks are unchanged. Since
+    2026-12-08 (the Administrator: "update them everywhere") the sigma, epsilon and alpha masters carry the same weights,
+    so for them this is a no-op that keeps an older master from slipping back into the tiles.
 
     Args:
         key: the mark's folder name (lower-case display name).
