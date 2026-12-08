@@ -127,10 +127,16 @@ check('scrub: url, email, paths removed', T.scrubText('fail https://usaf.dps.mil
 check('scrub: no raw url, email or drive letter left', !/https?:|@|C:|\/home/.test(T.scrubText('x https://h/p b@example.com C:\\a /home/me/f')));
 
 // ---- diagnostics ------------------------------------------------------------
-S.recordError(new Error('Could not read https://usaf.dps.mil/sites/<site> for a.b@example.com in C:\\Users\\x'));
+const leaks = ['Cannot open usaf.dps.mil/sites/x/Lists/y', 'Access denied for AREA52\\jane.doe', "Not found: '/sites/abc/Lists/Leave'", 'User Jane Doe not found'];
+leaks.forEach((m) => S.recordError(new Error(m)));
+S.recordError(new TypeError('Could not read https://usaf.dps.mil/sites/<site> for a.b@example.com in C:\\Users\\x'), 'E_LIST-1');
 const diag = S.buildDiagnostics();
-check('diagnostics: app, shell, last error lines', /^App: App/.test(diag) && /\nShell: 1\.7\.0\n/.test(diag) && /\nLast error: Error: /.test(diag));
+check('diagnostics: app, shell, last error lines', /^App: App/.test(diag) && /\nShell: 1\.7\.0\n/.test(diag) && /\nLast error: TypeError E_LIST-1 at \d{4}-\d\d-\d\dT/.test(diag));
 check('diagnostics: no url, email or path', !/https?:|@example|C:\\|usaf/.test(diag));
+S.recordError(new Error('x'), 'bad code with spaces');
+check('diagnostics: a code with free text is dropped', /\nLast error: Error at /.test(S.buildDiagnostics()));
+leaks.forEach((m) => { S.recordError(new Error(m)); S.recordError(m); });
+check('diagnostics: no free error text is kept', !/usaf|AREA52|jane|Jane|abc|Leave|Lists/.test(S.buildDiagnostics()));
 
 // ---- list: states and view --------------------------------------------------
 const mount = doc.body.appendChild(new Node_('div'));
@@ -172,6 +178,7 @@ list.setRows(rows);
 // Copy the diagnostics text and finish.
 S.copyDiagnostics().then((ok) => {
   check('diagnostics: copy writes the text to the clipboard', ok === true && copied.length === 1 && /^App: /.test(copied[0]));
+  check('diagnostics: copied text holds none of the test messages', !/usaf|AREA52|jane|Jane|abc|Leave|Lists/.test(copied[0]));
   const src = fs.readFileSync(process.argv[2], 'utf8');
   check('air gap: no outside host in the runtime', !/https?:\/\/(?!127\.0\.0\.1)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
   finished = true;

@@ -600,10 +600,11 @@
   var SHELL_VERSION = '1.7.0';
   var VIEW_PREFIX = 'rhope_view_';
   var lastError = '';
+  var lastErrorTime = '';
 
   /**
    * Remove names of places from a text: URLs, e-mail addresses and file paths become tags.
-   * @param {*} text - Any text, for example an error message.
+   * @param {*} text - Any text, for example the app name.
    * @returns {string} Scrubbed text, at most 200 characters.
    */
   function scrubText(text) {
@@ -618,25 +619,27 @@
   }
 
   /**
-   * Keep the last error for the diagnostics text. The text is scrubbed first.
-   * @param {*} err - An Error object or a message.
+   * Keep the last error for the diagnostics text. Only the error type, an optional short code and the time
+   * are kept. The error message is never kept: it can hold a name, a path or an address.
+   * @param {*} err - An Error object, or anything else (then the type is Error).
+   * @param {string} [code] - Short code from the app, upper case letters, digits, _ and - (1 to 40); other text is dropped.
    * @returns {void}
    */
-  function recordError(err) {
-    var name = err && err.name ? String(err.name) + ': ' : '';
-    var msg = err && err.message != null ? err.message : err;
-    lastError = scrubText(name + msg);
+  function recordError(err, code) {
+    var type = err && typeof err.name === 'string' && /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(err.name) ? err.name : 'Error';
+    lastError = type + (typeof code === 'string' && /^[A-Z0-9_-]{1,40}$/.test(code) ? ' ' + code : '');
+    lastErrorTime = new Date().toISOString();
   }
 
   /**
-   * Build the diagnostics text: app name and version, shell version, last error. Nothing else.
+   * Build the diagnostics text: app name and version, shell version, last error type and time. Nothing else.
    * @returns {string} Plain text, one fact per line.
    */
   function buildDiagnostics() {
     return [
       'App: ' + scrubText(cfg.appName) + ' ' + scrubText(cfg.version || 'unknown'),
       'Shell: ' + SHELL_VERSION,
-      'Last error: ' + (lastError || 'none')
+      'Last error: ' + (lastError || 'none') + (lastErrorTime ? ' at ' + lastErrorTime : '')
     ].join('\n');
   }
 
