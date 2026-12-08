@@ -11,9 +11,13 @@ const vm = require('vm');
 
 // ---- fake page --------------------------------------------------------------
 class Node_ {
+  // Make a node with a tag.
   constructor(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.parentNode = null; this.handlers = {}; this._text = ''; this.hidden = false; this.value = ''; this.disabled = false; }
+  // Set an attribute.
   setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'hidden') this.hidden = true; }
+  // Read an attribute (null when absent).
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  // Remove an attribute.
   removeAttribute(k) { delete this.attrs[k]; }
   get id() { return this.attrs.id || ''; }
   set id(v) { this.attrs.id = v; }
@@ -26,18 +30,30 @@ class Node_ {
   get checked() { return 'checked' in this.attrs; }
   set checked(v) { if (v) this.attrs.checked = ''; else delete this.attrs.checked; }
   get offsetParent() { return this.hidden ? null : {}; }
+  // Add a child node.
   appendChild(k) { k.parentNode = this; this.kids.push(k); return k; }
+  // Remove a child node.
   removeChild(k) { this.kids = this.kids.filter((x) => x !== k); k.parentNode = null; return k; }
   get firstChild() { return this.kids[0] || null; }
+  // True when n is this node or below it.
   contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }
+  // Store a handler for an event.
   addEventListener(ev, fn) { (this.handlers[ev] = this.handlers[ev] || []).push(fn); }
+  // Run the handlers of an event.
   fire(ev, extra) { const e = Object.assign({ type: ev, target: this, key: '', preventDefault() {}, stopPropagation() {} }, extra); (this.handlers[ev] || []).forEach((f) => f(e)); }
+  // Click: run handlers unless aria-disabled.
   click() { if (this.attrs['aria-disabled'] === 'true') return; this.fire('click'); if (this.onclick) this.onclick(); }
+  // Give this node the focus.
   focus() { doc.activeElement = this; }
+  // Fake text select.
   select() {}
+  // Fake box.
   getBoundingClientRect() { return { left: 0, top: 0, bottom: 0 }; }
+  // Fake: no ancestor match.
   closest() { return null; }
+  // List every node below this one.
   all() { let out = []; this.kids.forEach((k) => { out.push(k); out = out.concat(k.all()); }); return out; }
+  // True when the node fits a simple selector.
   matches(sel) {
     let m;
     if ((m = sel.match(/^\[([\w-]+)="([^"]*)"\]$/))) return this.attrs[m[1]] === m[2];
@@ -46,12 +62,14 @@ class Node_ {
     if ((m = sel.match(/^#([\w-]+)$/))) return this.id === m[1];
     return this.tag === sel;
   }
+  // All nodes that fit the selector.
   querySelectorAll(sel) {
     const parts = sel.trim().split(/\s+/);
     let pool = [this];
     parts.forEach((p) => { const next = []; pool.forEach((n) => n.all().forEach((c) => { if (c.matches(p) && next.indexOf(c) === -1) next.push(c); })); pool = next; });
     return pool;
   }
+  // First node that fits the selector.
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
 }
 const doc = new Node_('#document');
@@ -67,6 +85,7 @@ const copied = [];
 const downloads = [];
 const win = {
   document: doc, location: { protocol: 'file:', search: '' }, innerWidth: 1000, innerHeight: 800,
+  // Store a handler for an event.
   addEventListener() {}, matchMedia: () => ({ matches: false }), __RHOPE_MANUAL_INIT__: true, close() {}
 };
 doc.addEventListener = Node_.prototype.addEventListener;
@@ -87,7 +106,9 @@ const T = S.tools;
 let fails = 0;
 let finished = false;
 process.on('exit', () => { if (!finished) { console.log('FAIL the test chain did not finish'); process.exitCode = 1; } });
+// Print one result line and count a failure.
 function check(label, ok) { console.log((ok ? 'ok   ' : 'FAIL ') + label); if (!ok) fails++; }
+// Deep compare through JSON.
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- pure helpers -----------------------------------------------------------
@@ -131,6 +152,7 @@ const list = S.createList({
   bulkActions: [{ id: 'close', label: 'Close items', change: 'Status becomes done.', run: (items) => { ran.push(items.map((r) => r.id)); return Promise.resolve(); } }],
   emptyText: 'Add the first item.', rowText: (r) => r.name, onRetry() {}
 });
+// Text of the list mount.
 const text = () => mount.textContent;
 check('state: loading first, role status and busy', /Loading items/.test(text()) && mount.querySelector('[aria-busy]') !== null);
 list.setError('The list did not load.');
