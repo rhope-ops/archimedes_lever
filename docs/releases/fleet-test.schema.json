@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kit release fleet test record: docs/releases/<version>-fleet-test.json",
+  "description": "Written in the release PR after the candidate passed on all 8 apps. commit_tested is the tagged commit or its parent. Checked by scripts/release_guard.py --tag.",
+  "type": "object",
+  "required": ["version", "commit_tested", "apps"],
+  "properties": {
+    "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+    "commit_tested": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"},
+    "apps": {
+      "type": "object",
+      "required": ["anax", "archon", "ion", "kanon", "schima", "nomos", "poros", "chrysos"],
+      "properties": {
+        "anax": {"const": "pass"}, "archon": {"const": "pass"}, "ion": {"const": "pass"}, "kanon": {"const": "pass"},
+        "schima": {"const": "pass"}, "nomos": {"const": "pass"}, "poros": {"const": "pass"}, "chrysos": {"const": "pass"}
+      }
+    }
+  }
+}

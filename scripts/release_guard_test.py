@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Test of the tag refusals in scripts/release_guard.py (cadence and fleet test record).
+
+Run: python3 -m pytest scripts/release_guard_test.py   (or python3 scripts/release_guard_test.py)
+Network: none. Writes: temporary repos only. Credentials: none.
+"""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import release_guard as rg  # noqa: E402
+
+APPS = {a: "pass" for a in rg.FLEET_APPS}
+HOUR = 3600
+
+
+def run(root, *args, env=None):
+    """Run git in root; return stripped stdout."""
+    e = dict(os.environ, **(env or {}))
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True, env=e).stdout.strip()
+
+
+class TagGuardTest(unittest.TestCase):
+    """Each case builds a temporary repo with one prior tag and a release commit."""
+
+    def setUp(self):
+        self._t = tempfile.TemporaryDirectory()
+        self.addCleanup(self._t.cleanup)
+        self.root = pathlib.Path(self._t.name)
+        for a in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.invalid"], ["config", "user.name", "t"]):
+            run(self.root, *a)
+        (self.root / "f").write_text("a")
+        run(self.root, "add", "-A")
+        run(self.root, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base")
+        self.tested = run(self.root, "rev-parse", "HEAD")
+
+    def tag_at(self, name, epoch):
+        """Create an annotated tag whose creation date is epoch."""
+        d = f"@{epoch} +0000"
+        run(self.root, "-c", "tag.gpgsign=false", "tag", "-a", name, "-m", name, env={"GIT_COMMITTER_DATE": d})
+
+    def release_commit(self, record="ok"):
+        """Commit the fleet record (ok, or a dict, or None for no record) on top of the tested commit."""
+        if record == "ok":
+            record = {"version": "1.2.0", "commit_tested": self.tested, "apps": dict(APPS)}
+        if record is not None:
+            p = self.root / "docs/releases/1.2.0-fleet-test.json"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(record))
+        (self.root / "f").write_text("b")
+        run(self.root, "add", "-A")
+        run(self.root, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "release")
+
+    def test_cadence_3h_refused(self):
+        self.tag_at("v1.7.0", 1_000_000)
+        out = rg.check_cadence(self.root, "v1.7.1", now=1_000_000 + 3 * HOUR)
+        self.assertEqual(len(out), 1)
+        self.assertIn("3.0 h", out[0])
+
+    def test_cadence_3h_refused_existing_tag(self):
+        self.tag_at("v1.7.0", 1_000_000)
+        self.tag_at("v1.7.1", 1_000_000 + 3 * HOUR)
+        self.assertEqual(len(rg.check_cadence(self.root, "v1.7.1")), 1)
+
+    def test_cadence_25h_allowed(self):
+        self.tag_at("v1.7.0", 1_000_000)
+        self.assertEqual(rg.check_cadence(self.root, "v1.7.1", now=1_000_000 + 25 * HOUR), [])
+
+    def test_cadence_older_tag_does_not_count(self):
+        self.tag_at("v1.6.0", 1_000_000)
+        self.assertEqual(rg.check_cadence(self.root, "v1.7.0", now=1_000_000 + 3 * HOUR), [])
+
+    def test_cadence_kit_prefix_does_not_count(self):
+        self.tag_at("kit-v1.7.0", 1_000_000)
+        self.assertEqual(rg.check_cadence(self.root, "v1.7.1", now=1_000_000 + HOUR), [])
+
+    def test_record_ok(self):
+        self.release_commit()
+        self.assertEqual(rg.check_fleet_record(self.root, "v1.2.0"), [])
+
+    def test_record_missing_refused(self):
+        self.release_commit(None)
+        out = rg.check_fleet_record(self.root, "v1.2.0")
+        self.assertEqual(len(out), 1)
+        self.assertIn("missing", out[0])
+
+    def test_record_one_fail_refused(self):
+        apps = dict(APPS, ion="fail")
+        self.release_commit({"version": "1.2.0", "commit_tested": self.tested, "apps": apps})
+        out = rg.check_fleet_record(self.root, "v1.2.0")
+        self.assertEqual(len(out), 1)
+        self.assertIn("ion", out[0])
+
+    def test_record_missing_app_refused(self):
+        apps = {k: v for k, v in APPS.items() if k != "poros"}
+        self.release_commit({"version": "1.2.0", "commit_tested": self.tested, "apps": apps})
+        self.assertEqual(len(rg.check_fleet_record(self.root, "v1.2.0")), 1)
+
+    def test_record_wrong_commit_refused(self):
+        self.release_commit({"version": "1.2.0", "commit_tested": "0" * 40, "apps": dict(APPS)})
+        self.assertEqual(len(rg.check_fleet_record(self.root, "v1.2.0")), 1)
+
+    def test_record_commit_tested_may_be_tagged_commit(self):
+        self.release_commit(None)
+        head = run(self.root, "rev-parse", "HEAD")
+        p = self.root / "docs/releases/1.2.0-fleet-test.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"version": "1.2.0", "commit_tested": head, "apps": dict(APPS)}))
+        run(self.root, "add", "-A")
+        run(self.root, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "record")
+        # the record's commit_tested is now the parent of the tagged (HEAD) commit
+        self.assertEqual(rg.check_fleet_record(self.root, "v1.2.0"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
