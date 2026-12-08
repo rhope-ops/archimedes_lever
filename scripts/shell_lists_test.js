@@ -242,7 +242,13 @@ done.then((r) => {
   check('diagnostics: copy writes the text to the clipboard', ok === true && copied.length === 1 && /^App: /.test(copied[0]));
   check('diagnostics: copied text holds none of the test messages', !/usaf|AREA52|jane|Jane|abc|Leave|Lists/.test(copied[0]));
   const src = fs.readFileSync(process.argv[2], 'utf8');
-  check('air gap: no outside host in the runtime', !/https?:\/\/(?!127\.0\.0\.1)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
+  // Comments go; a "//" inside a URL (https://host) stays, because only a "//" at a line start or after a space is a comment.
+// Takes source text; gives it back without comments.
+const noComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+// Takes source text; says whether it names a host other than 127.0.0.1.
+const outsideHost = (t) => /https?:\/\/(?!127\.0\.0\.1)/.test(noComments(t));
+check('air gap: the check itself sees an outside host', outsideHost('fetch("https://example.com") // x') && !outsideHost('// https://example.com\nfetch("http://127.0.0.1/")'));
+check('air gap: no outside host in the runtime', !outsideHost(src));
   finished = true;
   console.log(fails ? 'SHELL LISTS TEST FAIL: ' + fails : 'SHELL LISTS TEST PASS');
   process.exit(fails ? 1 : 0);
