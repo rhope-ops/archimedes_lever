@@ -19,6 +19,7 @@ Checks enforced (docs/standards/app-ui-standard.md):
     UI-12. Zero inline on* attributes interpolating ${esc(...)} XSS vectors (use data-* delegation).
     UI-13. Reduced motion (@media (prefers-reduced-motion: reduce)), #mainContent skip link, no --chip standalone banner.
     UI-14. Canonical data-button-style root attribute (never data-btn-style).
+    UI-17. No base64 data-URI payload over 20 KB in app HTML (ship a file or an inline SVG, DEC 2026-12-08).
   Manifest & round docs (scripts/paste_bundles.json, README.md, go.md):
     UI-9. At least one mode='deploy' app entry with non-empty start and uninstall scripts (object root required).
     UI-10. E2E mode='test' rounds do not default Audit Site / Flow Prep / Flow Import steps to default=false.
@@ -84,6 +85,7 @@ RE_BAD_BUNDLE_TITLE = re.compile(
     r"|\bauto-open\s+app/|\bround\s+[a-z]?\d+\b)"
 )
 RE_ADMIN_TITLE = re.compile(r"\bthe\s+administrator\b", re.I)
+RE_BIG_DATA_URI = re.compile(r"data:[\w/+.-]+;base64,[A-Za-z0-9+/=]{20480,}")   # UI-17: a base64 payload over 20 KB in app HTML
 RE_JS_LINE_COMMENT = re.compile(r"(?m)(^|[ \t;{}()>])//[^\n]*")
 TEAMS_EXT_FORBIDDEN = (
     (re.compile(r"(?:https?://[^\s)>]*)?\b(?:github\.com|raw\.githubusercontent\.com)\b", re.I), "GitHub URL"),
@@ -337,7 +339,7 @@ def _strip_script_line_comments(text: str) -> str:
 
 
 def scan_html(rel_path: str, text: str) -> list[str]:
-    """Audit one HTML app file against UI-1 through UI-16 and return finding strings.
+    """Audit one HTML app file against UI-1 through UI-17 and return finding strings.
 
     Args:
         rel_path: repository-relative POSIX path to the HTML file.
@@ -383,6 +385,8 @@ def scan_html(rel_path: str, text: str) -> list[str]:
         findings.append(f"{rel_path}:1: UI-14 use canonical data-button-style attribute (not data-btn-style)")
     if RE_ADMIN_TITLE.search(_strip_script_line_comments(no_comments)):
         findings.append(f'{rel_path}:1: UI-16 internal role title ("the Administrator") forbidden in external app UI')
+    if RE_BIG_DATA_URI.search(no_comments):
+        findings.append(f'{rel_path}:1: UI-17 base64 data-URI payload over 20 KB (use inline SVG or a separate file)')
     return findings
 
 
@@ -727,6 +731,8 @@ def _extra_edge_checks(clean: str) -> list[tuple[str, bool]]:
     null_manifest = {"bundles": [{"steps": None, "apps": None}]}
     ok_dim_times = clean.replace("Copy", "Icons (40×40px)")
     return [
+        ("UI-17 catches a base64 payload over 20 KB", any("UI-17" in f for f in scan_html("app/d.html", clean + '<img src="data:image/png;base64,' + "A" * 20500 + '">'))),
+        ("UI-17 allows a small base64 payload", not any("UI-17" in f for f in scan_html("app/d.html", clean + '<img src="data:image/png;base64,' + "A" * 500 + '">'))),
         ("UI-7 survives nested <div> inside .card", any("UI-7" in f for f in scan_html("app/d.html", nested_two_pri))),
         ("UI-7 catches 2 primary CTAs across 2 bars in 1 card", any("UI-7" in f for f in scan_html("app/d.html", two_bars_two_pri))),
         ("UI-6 catches fixed .end-session-btn even with top band", any("UI-6" in f for f in scan_html("app/d.html", fixed_with_band))),
