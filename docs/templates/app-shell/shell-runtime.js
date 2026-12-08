@@ -1,16 +1,17 @@
 /* Canonical Shared Runtime (window.RhopeShell) for all Rhope-Ops HTML WebUI apps.
  * Network: localhost loopback only (http://127.0.0.1:<port>/api/* via same-origin fetch when hosted by WebBridge).
- * Writes: localStorage UI preferences only (theme and buttonStyle). The signed-in user is kept in memory only.
+ * Writes: localStorage UI preferences (theme, buttonStyle) and list views (sort, columns, page, fixed-option filters; never search text or row data). The signed-in user is kept in memory only.
+ * Downloads: a CSV file built in the page and saved to the device (nothing is sent).
  * Credentials: reads ephemeral session X-Anax-Token provided by local WebBridge.
  */
 (function (global) {
   'use strict';
 
   var PREF_KEY = 'rhope_ui_prefs_v1';
-  var cfg = { appName: 'App', slug: 'app', tutorialSteps: [], hooks: {} };
+  var cfg = { appName: 'App', slug: 'app', version: '', tutorialSteps: [], hooks: {} };
   var state = {
     theme: 'system', buttonStyle: 'default', activeView: 'home', tutorialIdx: 0,
-    tutorialDone: false, modalStack: [], lastOpener: null, bridgeToken: '',
+    tutorialDone: false, modalStack: [], modalClose: {}, lastOpener: null, bridgeToken: '',
     bridgeAvailable: false, initialized: false, lastConfig: null,
     toastTimer: 0, popTimer: 0, pingTimer: 0, signedInUser: null, whoamiPromise: null
   };
@@ -35,6 +36,12 @@
       cfg.slug = parsed.slug || cfg.slug;
       cfg.tutorialSteps = Array.isArray(parsed.tutorialSteps) ? parsed.tutorialSteps : [];
     } catch (_) { /* ignore malformed inline JSON fallback */ }
+  }
+
+  // Read the app version from the inline manifest (the diagnostics text uses it).
+  function readManifestVersion() {
+    var tag = el('rhopeManifestData');
+    try { cfg.version = JSON.parse(tag ? tag.textContent : '{}').version || ''; } catch (_) { cfg.version = ''; }
   }
 
   // Return localStorage completion key scoped by app slug.
@@ -215,6 +222,8 @@
     var modal = el(id);
     if (modal) modal.hidden = true;
     state.modalStack = state.modalStack.filter(function (x) { return x !== id; });
+    var onClose = state.modalClose[id];
+    if (onClose) { delete state.modalClose[id]; onClose(); }
     if (state.modalStack.length === 0 && state.lastOpener && typeof state.lastOpener.focus === 'function') {
       state.lastOpener.focus();
       state.lastOpener = null;
@@ -549,6 +558,13 @@
     });
   }
 
+  // Bind the Copy diagnostics button and record page errors for the diagnostics text.
+  function bindDiagnostics() {
+    if (el('btnCopyDiagnostics')) el('btnCopyDiagnostics').addEventListener('click', function () { copyDiagnostics(); });
+    global.addEventListener('error', function (e) { recordError(e.error || e.message); });
+    global.addEventListener('unhandledrejection', function (e) { recordError(e.reason); });
+  }
+
   /**
    * Initialize shared Option C shell state, DOM bindings, initial view, and walkthrough.
    * @param {object} [hooks] - App-defined callback hooks (onViewChange, onConfig, onRefresh, onTutorialComplete).
@@ -566,16 +582,644 @@
     }
     state.initialized = true;
     loadManifest();
+    readManifestVersion();
     readPrefs();
     applyTheme(state.theme);
     applyButtonStyle(state.buttonStyle);
     bindGlobalKeyAndFocusHandlers();
     bindRailAndModalControls();
     bindPreferenceControls();
+    bindDiagnostics();
     var firstNav = document.querySelector('.rail-nav-btn');
     if (firstNav) switchView(firstNav.getAttribute('data-view'));
     initWebBridge();
     if (!state.tutorialDone) openTutorial(false);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Shared lists (1.7.0): states, search/filter/sort/page, remembered view, CSV export,
+  // preview-before-bulk-change and Copy diagnostics. Pure helpers come first so tests can run them.
+  // ---------------------------------------------------------------------------
+  var SHELL_VERSION = '1.7.0';
+  var VIEW_PREFIX = 'rhope_view_';
+  var lastError = '';
+
+  /**
+   * Remove names of places from a text: URLs, e-mail addresses and file paths become tags.
+   * @param {*} text - Any text, for example an error message.
+   * @returns {string} Scrubbed text, at most 200 characters.
+   */
+  function scrubText(text) {
+    var out = String(text == null ? '' : text);
+    out = out.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[url]');
+    out = out.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]');
+    out = out.replace(/\\\\[^\s\\]+(?:\\[^\s\\]*)*/g, '[path]');
+    out = out.replace(/[A-Za-z]:[\\/][^\s]*/g, '[path]');
+    out = out.replace(/(^|[\s(])\/(?:[\w.~-]+\/)+[\w.~-]*/g, '$1[path]');
+    out = out.replace(/\s+/g, ' ').trim();
+    return out.length > 200 ? out.slice(0, 200) + '...' : out;
+  }
+
+  /**
+   * Keep the last error for the diagnostics text. The text is scrubbed first.
+   * @param {*} err - An Error object or a message.
+   * @returns {void}
+   */
+  function recordError(err) {
+    var name = err && err.name ? String(err.name) + ': ' : '';
+    var msg = err && err.message != null ? err.message : err;
+    lastError = scrubText(name + msg);
+  }
+
+  /**
+   * Build the diagnostics text: app name and version, shell version, last error. Nothing else.
+   * @returns {string} Plain text, one fact per line.
+   */
+  function buildDiagnostics() {
+    return [
+      'App: ' + scrubText(cfg.appName) + ' ' + scrubText(cfg.version || 'unknown'),
+      'Shell: ' + SHELL_VERSION,
+      'Last error: ' + (lastError || 'none')
+    ].join('\n');
+  }
+
+  /**
+   * Copy the diagnostics text to the clipboard and tell the person.
+   * @returns {Promise} Resolves with true when the copy worked.
+   */
+  function copyDiagnostics() {
+    var text = buildDiagnostics();
+    // Show the result and pass it on.
+    var done = function (ok) {
+      toast(ok ? 'Diagnostics copied.' : 'Copy failed. Select the text in Help and copy it by hand.');
+      return ok;
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return done(true); }, function () { return done(copyByTextarea(text)); });
+    }
+    return Promise.resolve(done(copyByTextarea(text)));
+  }
+
+  /**
+   * Older-browser copy: a hidden text box and the copy command.
+   * @param {*} text - Text to copy.
+   * @returns {*} True when the copy worked.
+   */
+  function copyByTextarea(text) {
+    var box = document.createElement('textarea');
+    box.value = text;
+    box.setAttribute('aria-hidden', 'true');
+    box.style.position = 'fixed';
+    box.style.left = '-9999px';
+    document.body.appendChild(box);
+    box.select();
+    var ok = false;
+    try { ok = !!document.execCommand('copy'); } catch (_) { ok = false; }
+    document.body.removeChild(box);
+    return ok;
+  }
+
+  /**
+   * Make one safe CSV cell. A text that starts with = + - @ (or a tab or return) gets a leading ' so a
+   * spreadsheet never reads it as a formula. Quotes, commas and line breaks are escaped. Numbers stay numbers.
+   * @param {*} value - Cell value.
+   * @returns {string} CSV text for the cell.
+   */
+  function csvCell(value) {
+    if (value == null) return '';
+    var s = String(value);
+    if (typeof value !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  /**
+   * Build the CSV text of rows. Columns with csv:false are left out.
+   * @param {Array} cols - Column definitions ({key, label}).
+   * @param {Array} rows - Row objects.
+   * @returns {string} CSV text with CRLF line ends.
+   */
+  function buildCsv(cols, rows) {
+    var use = cols.filter(function (c) { return c.csv !== false; });
+    var lines = [use.map(function (c) { return csvCell(c.label || c.key); }).join(',')];
+    rows.forEach(function (r) {
+      lines.push(use.map(function (c) { return csvCell(cellValue(c, r)); }).join(','));
+    });
+    return lines.join('\r\n') + '\r\n';
+  }
+
+  // Raw value of one cell (a column may give its own text through format).
+  function cellValue(col, row) {
+    var v = row ? row[col.key] : '';
+    return typeof col.format === 'function' ? col.format(v, row) : v;
+  }
+
+  // Lower-case text of a cell, for search and filter.
+  function cellText(col, row) {
+    var v = cellValue(col, row);
+    return v == null ? '' : String(v).toLowerCase();
+  }
+
+  /**
+   * Keep the rows that match the search text (any shown column) and every chosen filter value.
+   * @param {Array} rows - All rows.
+   * @param {Array} cols - Columns to search.
+   * @param {string} text - Search text ('' keeps all).
+   * @param {object} filters - Map of column key to wanted text value ('' keeps all).
+   * @returns {Array} The matching rows, in the same order.
+   */
+  function filterRows(rows, cols, text, filters) {
+    var needle = String(text || '').trim().toLowerCase();
+    var keys = Object.keys(filters || {}).filter(function (k) { return filters[k] !== '' && filters[k] != null; });
+    return rows.filter(function (r) {
+      for (var i = 0; i < keys.length; i++) {
+        if (String(r[keys[i]] == null ? '' : r[keys[i]]) !== String(filters[keys[i]])) return false;
+      }
+      if (!needle) return true;
+      return cols.some(function (c) { return cellText(c, r).indexOf(needle) !== -1; });
+    });
+  }
+
+  /**
+   * Sort rows by one column. The sort is stable. Numbers sort as numbers, other values as text.
+   * @param {Array} rows - Rows (not changed).
+   * @param {object} col - Column definition, or null for no sort.
+   * @param {string} dir - 'asc' or 'desc'.
+   * @returns {Array} A new sorted array.
+   */
+  function sortRows(rows, col, dir) {
+    var out = rows.map(function (r, i) { return { r: r, i: i }; });
+    if (col) {
+      var sign = dir === 'desc' ? -1 : 1;
+      out.sort(function (a, b) {
+        var x = a.r[col.key], y = b.r[col.key];
+        var c = (typeof x === 'number' && typeof y === 'number') ? x - y
+          : String(x == null ? '' : x).localeCompare(String(y == null ? '' : y), undefined, { numeric: true, sensitivity: 'base' });
+        return c ? c * sign : a.i - b.i;
+      });
+    }
+    return out.map(function (o) { return o.r; });
+  }
+
+  /**
+   * Cut one page out of the rows.
+   * @param {Array} rows - Rows after filter and sort.
+   * @param {number} page - Wanted page (1 is first); it is held inside the valid range.
+   * @param {number} size - Rows per page.
+   * @returns {object} {rows, page, pages, total, from, to} (from and to count from 1; 0 when empty).
+   */
+  function pageRows(rows, page, size) {
+    var per = Math.max(1, size | 0);
+    var pages = Math.max(1, Math.ceil(rows.length / per));
+    var p = Math.min(Math.max(1, page | 0), pages);
+    var start = (p - 1) * per;
+    return { rows: rows.slice(start, start + per), page: p, pages: pages, total: rows.length,
+      from: rows.length ? start + 1 : 0, to: Math.min(rows.length, start + per) };
+  }
+
+  /**
+   * Check a stored view against the list setup. Unknown keys and values are dropped.
+   * Only sort, hidden columns, page size, page and filters with fixed options are kept: no search text, no row data.
+   * @param {object} raw - Parsed storage value.
+   * @param {object} setup - {columns, filters, pageSizes}.
+   * @returns {object} A clean view object.
+   */
+  function sanitizeView(raw, setup) {
+    var view = { sort: null, hidden: [], pageSize: 0, page: 1, filters: {} };
+    if (!raw || typeof raw !== 'object') return view;
+    var keys = setup.columns.map(function (c) { return c.key; });
+    if (raw.sort && keys.indexOf(raw.sort.key) !== -1) view.sort = { key: raw.sort.key, dir: raw.sort.dir === 'desc' ? 'desc' : 'asc' };
+    if (Array.isArray(raw.hidden)) view.hidden = raw.hidden.filter(function (k) { return keys.indexOf(k) !== -1; });
+    if (view.hidden.length >= keys.length) view.hidden = [];
+    if ((setup.pageSizes || []).indexOf(raw.pageSize) !== -1) view.pageSize = raw.pageSize;
+    view.page = Math.max(1, raw.page | 0);
+    (setup.filters || []).forEach(function (f) {
+      var v = raw.filters ? raw.filters[f.key] : '';
+      if (Array.isArray(f.options) && f.options.indexOf(v) !== -1) view.filters[f.key] = v;
+    });
+    return view;
+  }
+
+  // Storage key of one list view. It holds the app slug and the list id only.
+  function viewKey(listId) { return VIEW_PREFIX + cfg.slug + '_' + String(listId).replace(/[^\w-]/g, '_') + '_v1'; }
+
+  // Read the stored view of a list ({} when storage is blocked or empty).
+  function loadView(listId, setup) {
+    try { return sanitizeView(JSON.parse(localStorage.getItem(viewKey(listId)) || 'null'), setup); } catch (_) { return sanitizeView(null, setup); }
+  }
+
+  // Store the view of a list. Filters without fixed options and search text are not stored.
+  function saveView(listId, view, setup) {
+    var keep = { sort: view.sort, hidden: view.hidden, pageSize: view.pageSize, page: view.page, filters: {} };
+    (setup.filters || []).forEach(function (f) {
+      if (Array.isArray(f.options) && view.filters[f.key]) keep.filters[f.key] = view.filters[f.key];
+    });
+    try { localStorage.setItem(viewKey(listId), JSON.stringify(keep)); } catch (_) { /* storage blocked: the view is not kept */ }
+  }
+
+  /**
+   * Make an element with attributes and children (text children use textContent, never markup).
+   * @param {string} tag - Tag name.
+   * @param {object} [attrs] - Attributes; 'text' sets textContent, 'on' maps event names to handlers.
+   * @param {Array} [kids] - Child elements.
+   * @returns {Element} The new element.
+   */
+  function h(tag, attrs, kids) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k];
+      if (k === 'text') node.textContent = v;
+      else if (k === 'on') Object.keys(v).forEach(function (ev) { node.addEventListener(ev, v[ev]); });
+      else if (v !== false && v != null) node.setAttribute(k, v === true ? '' : String(v));
+    });
+    (kids || []).forEach(function (kid) { if (kid) node.appendChild(kid); });
+    return node;
+  }
+
+  /**
+   * Show one list state in a container: loading, empty, error. Every list in every app uses this.
+   * @param {Element} box - Container; its old content is removed.
+   * @param {string} kind - 'loading', 'empty' or 'error'.
+   * @param {object} [opts] - {title, text, actionLabel, onAction}.
+   * @returns {void}
+   */
+  function renderState(box, kind, opts) {
+    var o = opts || {};
+    var texts = { loading: 'Loading items', empty: 'No items yet', error: 'The list did not load' };
+    var attrs = { 'class': 'list-state list-state--' + kind };
+    if (kind === 'error') attrs.role = 'alert';
+    else { attrs.role = 'status'; attrs['aria-live'] = 'polite'; }
+    if (kind === 'loading') attrs['aria-busy'] = 'true';
+    var kids = [];
+    if (kind === 'loading') kids.push(h('span', { 'class': 'list-spinner', 'aria-hidden': 'true' }));
+    kids.push(h('p', { 'class': 'list-state-title', text: o.title || texts[kind] || '' }));
+    if (o.text) kids.push(h('p', { 'class': 'list-state-text', text: o.text }));
+    if (o.actionLabel && typeof o.onAction === 'function') {
+      kids.push(h('button', { type: 'button', 'class': 'btn', text: o.actionLabel, on: { click: o.onAction } }));
+    }
+    box.textContent = '';
+    box.appendChild(h('div', attrs, kids));
+  }
+
+  /**
+   * Build the bulk preview dialog once, on first use.
+   * @returns {*} The dialog element.
+   */
+  function ensurePreviewModal() {
+    if (el('bulkPreviewModal')) return el('bulkPreviewModal');
+    var back = h('button', { type: 'button', 'class': 'btn', id: 'btnBulkCancel', text: 'Cancel' });
+    var ok = h('button', { type: 'button', 'class': 'btn btn-primary', id: 'btnBulkConfirm', text: 'Confirm' });
+    var box = h('div', { id: 'bulkPreviewModal', 'class': 'modal-backdrop', hidden: true, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'bulkPreviewTitle' }, [
+      h('div', { 'class': 'modal-box' }, [
+        h('div', { 'class': 'modal-head' }, [h('h2', { id: 'bulkPreviewTitle', text: 'Check before you change' })]),
+        h('div', { 'class': 'modal-scroll-body', id: 'bulkPreviewBody' }),
+        h('div', { 'class': 'modal-footer' }, [h('div', { 'class': 'btn-row' }, [back, ok])])
+      ])
+    ]);
+    document.body.appendChild(box);
+    return box;
+  }
+
+  /**
+   * Show what a bulk change will do and wait for a confirm. Nothing changes until the person confirms.
+   * @param {object} opts - {title, items: array of text labels, change: text of the change, confirmLabel}.
+   * @returns {Promise} Resolves true on confirm; false on Cancel or Esc.
+   */
+  function previewBulk(opts) {
+    var o = opts || {};
+    var items = Array.isArray(o.items) ? o.items : [];
+    ensurePreviewModal();
+    var body = el('bulkPreviewBody');
+    var count = items.length;
+    var shown = items.slice(0, 100);
+    body.textContent = '';
+    el('bulkPreviewTitle').textContent = o.title ? String(o.title) : 'Check before you change';
+    body.appendChild(h('p', { 'class': 'bulk-count', text: count === 1 ? '1 item will change.' : count + ' items will change.' }));
+    if (o.change) body.appendChild(h('p', { text: 'Change: ' + o.change }));
+    body.appendChild(h('ul', { 'class': 'bulk-items', 'aria-label': 'Items that will change' }, shown.map(function (t) { return h('li', { text: String(t) }); })));
+    if (count > shown.length) body.appendChild(h('p', { 'class': 'field-hint', text: 'And ' + (count - shown.length) + ' more.' }));
+    el('btnBulkConfirm').textContent = o.confirmLabel || 'Confirm';
+    return new Promise(function (resolve) {
+      var answer = false;
+      // Close the dialog with the answer; closeModal then settles the promise.
+      var finish = function (yes) { answer = yes; closeModal('bulkPreviewModal'); };
+      el('btnBulkConfirm').onclick = function () { finish(count > 0); };
+      el('btnBulkCancel').onclick = function () { finish(false); };
+      state.modalClose.bulkPreviewModal = function () { resolve(answer); };
+      openModal('bulkPreviewModal', document.activeElement);
+      (count > 0 ? el('btnBulkConfirm') : el('btnBulkCancel')).focus();
+    });
+  }
+
+  /**
+   * Make a text file in the page and download it to the device. Nothing is sent anywhere.
+   * @param {string} name - File name.
+   * @param {string} text - File text.
+   * @param {string} type - MIME type.
+   * @returns {void}
+   */
+  function downloadText(name, text, type) {
+    var blob = new Blob(['﻿' + text], { type: type || 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = h('a', { href: url, download: name, hidden: true });
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    // Free the file URL after the browser started the download.
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  /**
+   * Build the toolbar of a list: search, filters, columns, export and bulk buttons.
+   * @param {*} ctl - List controller.
+   * @returns {*} The toolbar element.
+   */
+  function buildToolbar(ctl) {
+    var s = ctl.setup;
+    var search = h('input', { type: 'search', 'class': 'input list-search', 'data-search-input': true, 'aria-label': 'Search ' + s.label, placeholder: 'Search',
+      on: { input: function (e) { ctl.search = e.target.value; ctl.view.page = 1; ctl.render(); } } });
+    var bar = h('div', { 'class': 'list-toolbar', id: ctl.id + 'Tools', role: 'group', 'aria-label': s.label + ' tools' }, [search]);
+    (s.filters || []).forEach(function (f) {
+      var sel = h('select', { 'class': 'input list-filter', 'aria-label': 'Filter by ' + f.label, 'data-filter': f.key,
+        on: { change: function (e) { ctl.view.filters[f.key] = e.target.value; ctl.view.page = 1; ctl.render(); } } });
+      ctl.filterSelects[f.key] = sel;
+      bar.appendChild(sel);
+    });
+    bar.appendChild(h('button', { type: 'button', 'class': 'btn', id: ctl.id + 'Columns', 'aria-haspopup': 'true', 'aria-expanded': 'false', text: 'Columns',
+      on: { click: function () { ctl.toggleColumns(); } } }));
+    bar.appendChild(h('button', { type: 'button', 'class': 'btn', id: ctl.id + 'Export', text: 'Export CSV', on: { click: function () { ctl.exportCsv(); } } }));
+    (s.bulkActions || []).forEach(function (a) {
+      bar.appendChild(h('button', { type: 'button', 'class': 'btn', 'data-bulk': a.id, text: a.label, 'aria-disabled': 'true', 'data-disabled-reason': 'Select at least one row first.', on: { click: function () { ctl.runBulk(a); } } }));
+    });
+    return bar;
+  }
+
+  /**
+   * Fill the filter selects; options come from the setup or from the rows.
+   * @param {*} ctl - List controller.
+   */
+  function fillFilters(ctl) {
+    (ctl.setup.filters || []).forEach(function (f) {
+      var sel = ctl.filterSelects[f.key];
+      var opts = Array.isArray(f.options) ? f.options : uniqueValues(ctl.rows, f.key);
+      var cur = ctl.view.filters[f.key] || '';
+      sel.textContent = '';
+      sel.appendChild(h('option', { value: '', text: 'All ' + f.label }));
+      opts.forEach(function (o) { sel.appendChild(h('option', { value: o, text: String(o) })); });
+      if (opts.indexOf(cur) === -1) { cur = ''; ctl.view.filters[f.key] = ''; }
+      sel.value = cur;
+    });
+  }
+
+  // Sorted list of the different values in one column.
+  function uniqueValues(rows, key) {
+    var seen = {};
+    rows.forEach(function (r) { if (r[key] != null && r[key] !== '') seen[String(r[key])] = true; });
+    return Object.keys(seen).sort();
+  }
+
+  /**
+   * Build the table head: sortable column buttons with aria-sort.
+   * @param {*} ctl - List controller.
+   * @param {*} cols - Columns that are shown.
+   * @returns {*} The thead element.
+   */
+  function buildHead(ctl, cols) {
+    var tr = h('tr');
+    if ((ctl.setup.bulkActions || []).length) {
+      tr.appendChild(h('th', { scope: 'col', 'class': 'list-check' }, [h('input', { type: 'checkbox', 'aria-label': 'Select all rows on this page', 'data-select-all': true,
+        on: { change: function (e) { ctl.selectPage(e.target.checked); } } })]));
+    }
+    cols.forEach(function (c) {
+      var cur = ctl.view.sort && ctl.view.sort.key === c.key ? ctl.view.sort.dir : '';
+      var th = h('th', { scope: 'col', 'aria-sort': cur ? (cur === 'asc' ? 'ascending' : 'descending') : (c.sortable === false ? null : 'none') });
+      if (c.sortable === false) th.textContent = c.label || c.key;
+      else th.appendChild(h('button', { type: 'button', 'class': 'list-sort', text: c.label || c.key, 'data-sort': c.key, on: { click: function () { ctl.sortBy(c.key); } } }));
+      tr.appendChild(th);
+    });
+    return h('thead', {}, [tr]);
+  }
+
+  /**
+   * Build the table body for one page of rows.
+   * @param {*} ctl - List controller.
+   * @param {*} cols - Columns that are shown.
+   * @param {*} rows - Rows of this page.
+   * @returns {*} The tbody element.
+   */
+  function buildBody(ctl, cols, rows) {
+    var bulk = (ctl.setup.bulkActions || []).length > 0;
+    return h('tbody', {}, rows.map(function (r) {
+      var id = String(r[ctl.setup.rowKey]);
+      var tr = h('tr', { 'data-row': id });
+      if (bulk) {
+        tr.appendChild(h('td', { 'class': 'list-check' }, [h('input', { type: 'checkbox', 'aria-label': 'Select ' + ctl.rowLabel(r), checked: ctl.selected[id] ? true : false,
+          on: { change: function (e) { ctl.select(id, e.target.checked); } } })]));
+      }
+      cols.forEach(function (c) { var v = cellValue(c, r); tr.appendChild(h('td', { text: v == null ? '' : String(v) })); });
+      return tr;
+    }));
+  }
+
+  // Build the pager: status line plus Previous and Next buttons.
+  function buildPager(ctl, pg) {
+    var label = pg.total ? 'Showing ' + pg.from + ' to ' + pg.to + ' of ' + pg.total + '. Page ' + pg.page + ' of ' + pg.pages + '.' : 'Showing 0 items.';
+    var prev = h('button', { type: 'button', 'class': 'btn', text: 'Previous', 'aria-label': 'Previous page', 'aria-disabled': pg.page <= 1 ? 'true' : 'false',
+      'data-disabled-reason': 'You are on the first page.', on: { click: function () { ctl.goPage(pg.page - 1); } } });
+    var next = h('button', { type: 'button', 'class': 'btn', text: 'Next', 'aria-label': 'Next page', 'aria-disabled': pg.page >= pg.pages ? 'true' : 'false',
+      'data-disabled-reason': 'You are on the last page.', on: { click: function () { ctl.goPage(pg.page + 1); } } });
+    var size = h('select', { 'class': 'input list-size', 'aria-label': 'Rows per page', on: { change: function (e) { ctl.view.pageSize = parseInt(e.target.value, 10); ctl.view.page = 1; ctl.render(); } } },
+      ctl.setup.pageSizes.map(function (n) { return h('option', { value: n, text: n + ' per page', selected: n === ctl.view.pageSize }); }));
+    return h('div', { 'class': 'list-pager' }, [h('span', { 'class': 'list-status', role: 'status', 'aria-live': 'polite', text: label }), h('div', { 'class': 'btn-row' }, [size, prev, next])]);
+  }
+
+  /**
+   * Create one shared list. It shows states, search, filters, sort, columns, pages, CSV export and bulk actions,
+   * and keeps the view (sort, columns, page, filters with fixed options) in this page's local storage.
+   * @param {object} setup - {id, label, mount (element or id), columns [{key,label,sortable,csv,format}], rowKey,
+   *   filters [{key,label,options}], pageSizes, bulkActions [{id,label,change,confirmLabel,run(items)}],
+   *   rowText(row), emptyText, onRetry}.
+   * @returns {object} Controller: setRows, setLoading, setError, refresh, getView.
+   */
+  function createList(setup) {
+    var s = setup;
+    s.pageSizes = s.pageSizes || [10, 25, 50, 100];
+    var mount = typeof s.mount === 'string' ? el(s.mount) : s.mount;
+    var ctl = { setup: s, id: String(s.id).replace(/[^\w-]/g, '_'), rows: [], search: '', selected: {}, filterSelects: {}, status: 'loading' };
+    ctl.view = loadView(ctl.id, s);
+    if (!ctl.view.pageSize) ctl.view.pageSize = s.pageSizes[1] || s.pageSizes[0];
+    var bar = buildToolbar(ctl);
+    var colMenu = h('div', { 'class': 'list-colmenu card', id: ctl.id + 'ColMenu', hidden: true, role: 'group', 'aria-label': 'Choose columns' });
+    var area = h('div', { 'class': 'table-wrap' });
+    mount.textContent = '';
+    [bar, colMenu, area].forEach(function (n) { mount.appendChild(n); });
+    attachActions(ctl, colMenu, area);
+    ctl.render();
+    return ctl.api;
+  }
+
+  // The visible rows after search, filter and sort (all pages).
+  function visibleRows(ctl) {
+    var shown = ctl.setup.columns.filter(function (c) { return ctl.view.hidden.indexOf(c.key) === -1; });
+    var col = ctl.view.sort ? ctl.setup.columns.filter(function (c) { return c.key === ctl.view.sort.key; })[0] : null;
+    return { cols: shown, rows: sortRows(filterRows(ctl.rows, shown, ctl.search, ctl.view.filters), col, ctl.view.sort ? ctl.view.sort.dir : 'asc') };
+  }
+
+  /**
+   * Add the actions and the render function to a list controller.
+   * @param {*} ctl - List controller.
+   * @param {*} colMenu - Column choice element.
+   * @param {*} area - Table area element.
+   */
+  function attachActions(ctl, colMenu, area) {
+    var s = ctl.setup;
+    ctl.rowLabel = function (r) { return typeof s.rowText === 'function' ? String(s.rowText(r)) : String(r[s.rowKey]); };
+    ctl.select = function (id, on) { if (on) ctl.selected[id] = true; else delete ctl.selected[id]; ctl.updateBulk(); };
+    ctl.selectPage = function (on) {
+      var pg = pageRows(visibleRows(ctl).rows, ctl.view.page, ctl.view.pageSize);
+      pg.rows.forEach(function (r) { ctl.select(String(r[s.rowKey]), on); });
+      ctl.render();
+    };
+    ctl.goPage = function (p) { ctl.view.page = p; ctl.render(); };
+    ctl.sortBy = function (key) {
+      var cur = ctl.view.sort;
+      ctl.view.sort = (cur && cur.key === key) ? { key: key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key: key, dir: 'asc' };
+      ctl.render();
+      var again = area.querySelector('[data-sort="' + key + '"]');
+      if (again) again.focus();
+    };
+    ctl.toggleColumns = function () {
+      colMenu.hidden = !colMenu.hidden;
+      el(ctl.id + 'Columns').setAttribute('aria-expanded', String(!colMenu.hidden));
+      if (!colMenu.hidden) { buildColumnMenu(ctl, colMenu); var first = colMenu.querySelector('input'); if (first) first.focus(); }
+    };
+    colMenu.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !colMenu.hidden) { e.stopPropagation(); ctl.toggleColumns(); el(ctl.id + 'Columns').focus(); }
+    });
+    ctl.exportCsv = function () {
+      var v = visibleRows(ctl);
+      downloadText((cfg.slug + '-' + ctl.id + '.csv').replace(/[^\w.-]/g, '_'), buildCsv(v.cols, v.rows));
+      toast('CSV file saved to your Downloads folder.');
+    };
+    ctl.updateBulk = function () {
+      var n = Object.keys(ctl.selected).length;
+      (s.bulkActions || []).forEach(function (a) {
+        var b = document.querySelector('#' + ctl.id + 'Tools [data-bulk="' + a.id + '"]');
+        if (b) b.setAttribute('aria-disabled', n ? 'false' : 'true');
+      });
+    };
+    ctl.runBulk = function (a) { runBulkAction(ctl, a); };
+    ctl.render = function () { renderList(ctl, area); };
+    ctl.api = makeListApi(ctl);
+  }
+
+  /**
+   * Build the column choice menu (check boxes; one column always stays).
+   * @param {*} ctl - List controller.
+   * @param {*} menu - Menu element.
+   */
+  function buildColumnMenu(ctl, menu) {
+    menu.textContent = '';
+    ctl.setup.columns.forEach(function (c) {
+      var on = ctl.view.hidden.indexOf(c.key) === -1;
+      var box = h('input', { type: 'checkbox', checked: on, id: ctl.id + 'Col_' + c.key, on: { change: function (e) {
+        var hid = ctl.view.hidden.filter(function (k) { return k !== c.key; });
+        if (!e.target.checked) hid.push(c.key);
+        if (hid.length >= ctl.setup.columns.length) { e.target.checked = true; toast('Keep at least one column.'); return; }
+        ctl.view.hidden = hid;
+        ctl.render();
+      } } });
+      menu.appendChild(h('label', { 'class': 'list-colopt', 'for': ctl.id + 'Col_' + c.key }, [box, h('span', { text: ' ' + (c.label || c.key) })]));
+    });
+  }
+
+  // Run one bulk action: preview, confirm, then run. Nothing changes before the confirm.
+  function runBulkAction(ctl, a) {
+    var items = ctl.rows.filter(function (r) { return ctl.selected[String(r[ctl.setup.rowKey])]; });
+    if (!items.length) { toast('Select at least one row first.'); return Promise.resolve(false); }
+    var change = typeof a.change === 'function' ? a.change(items) : a.change;
+    return previewBulk({ title: a.label, items: items.map(ctl.rowLabel), change: change, confirmLabel: a.confirmLabel || a.label }).then(function (yes) {
+      if (!yes) return false;
+      return Promise.resolve(a.run(items)).then(function () { ctl.selected = {}; return true; });
+    }).catch(function (err) { recordError(err); toast('The change failed. Nothing more was changed.'); return false; });
+  }
+
+  /**
+   * Make the public controller of one list.
+   * @param {*} ctl - List controller.
+   * @returns {*} Object with setRows, setLoading, setError, refresh and more.
+   */
+  function makeListApi(ctl) {
+    return {
+      setRows: function (rows) { ctl.rows = Array.isArray(rows) ? rows.slice() : []; ctl.status = 'ready'; ctl.selected = {}; ctl.render(); },
+      setLoading: function () { ctl.status = 'loading'; ctl.render(); },
+      setError: function (message) { ctl.status = 'error'; ctl.errorText = message; recordError(message); ctl.render(); },
+      refresh: function () { ctl.render(); },
+      getView: function () { return JSON.parse(JSON.stringify(ctl.view)); },
+      getVisibleRows: function () { return visibleRows(ctl).rows; },
+      select: function (id, on) { ctl.select(String(id), on); },
+      exportCsv: function () { ctl.exportCsv(); },
+      runBulk: function (id) {
+        var a = (ctl.setup.bulkActions || []).filter(function (x) { return x.id === id; })[0];
+        return a ? runBulkAction(ctl, a) : Promise.resolve(false);
+      }
+    };
+  }
+
+  /**
+   * Draw the list for its current state, then store the view.
+   * @param {*} ctl - List controller.
+   * @param {*} area - Table area element.
+   */
+  function renderList(ctl, area) {
+    var s = ctl.setup;
+    var focusKey = focusToken(area);
+    fillFilters(ctl);
+    if (ctl.status === 'loading') { renderState(area, 'loading', { text: 'Wait while the list loads.' }); return; }
+    if (ctl.status === 'error') {
+      renderState(area, 'error', { text: ctl.errorText || 'Try again. If it keeps failing, copy the diagnostics from Help.', actionLabel: 'Try again', onAction: s.onRetry });
+      return;
+    }
+    if (!ctl.rows.length) { renderState(area, 'empty', { text: s.emptyText || '' }); return; }
+    var v = visibleRows(ctl);
+    if (!v.rows.length) {
+      // The button clears the search text and the filters.
+      renderState(area, 'empty', { title: 'No items match', text: 'Change the search or the filters.', actionLabel: 'Clear search and filters', onAction: function () { clearSearchAndFilters(ctl); } });
+      return;
+    }
+    var pg = pageRows(v.rows, ctl.view.page, ctl.view.pageSize);
+    ctl.view.page = pg.page;
+    var table = h('table', { 'class': 'data-table', 'aria-label': s.label }, [buildHead(ctl, v.cols), buildBody(ctl, v.cols, pg.rows)]);
+    area.textContent = '';
+    area.appendChild(table);
+    area.appendChild(buildPager(ctl, pg));
+    ctl.updateBulk();
+    saveView(ctl.id, ctl.view, s);
+    restoreFocus(area, focusKey);
+  }
+
+  // Clear the search text and the filters of a list, then redraw it.
+  function clearSearchAndFilters(ctl) {
+    ctl.search = '';
+    ctl.view.filters = {};
+    var box = document.querySelector('#' + ctl.id + 'Tools .list-search');
+    if (box) box.value = '';
+    ctl.render();
+  }
+
+  // Note which control in the list has focus, so a redraw can give it back.
+  function focusToken(area) {
+    var a = document.activeElement;
+    if (!a || !area.contains(a)) return null;
+    return a.getAttribute('data-sort') ? ['data-sort', a.getAttribute('data-sort')] : (a.getAttribute('aria-label') ? ['aria-label', a.getAttribute('aria-label')] : null);
+  }
+
+  // Give focus back to the same control after a redraw (a person using the keyboard keeps their place).
+  function restoreFocus(area, token) {
+    if (!token) return;
+    var nodes = area.querySelectorAll('[' + token[0] + ']');
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].getAttribute(token[0]) === token[1]) { nodes[i].focus(); return; }
+    }
   }
 
   global.RhopeShell = {
@@ -583,6 +1227,11 @@
     switchView: switchView, openModal: openModal, closeModal: closeModal,
     openTutorial: openTutorial, applyTheme: applyTheme, applyButtonStyle: applyButtonStyle,
     apiGet: apiGet, apiPost: apiPost, whoami: whoami,
+    createList: createList, renderState: renderState, previewBulk: previewBulk, downloadText: downloadText,
+    copyDiagnostics: copyDiagnostics, buildDiagnostics: buildDiagnostics, recordError: recordError,
+    shellVersion: SHELL_VERSION,
+    tools: { csvCell: csvCell, buildCsv: buildCsv, filterRows: filterRows, sortRows: sortRows, pageRows: pageRows,
+      sanitizeView: sanitizeView, scrubText: scrubText, viewKey: viewKey },
     get signedInUser() { return state.signedInUser; }, getState: function () { return state; }
   };
 

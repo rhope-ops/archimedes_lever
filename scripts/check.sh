@@ -353,6 +353,8 @@ selftest check_app_ui scripts/check_app_ui.py -- python3 scripts/check_app_ui.py
 selftest build_app_html scripts/build_app_html.py docs/templates/app-shell/palette.css docs/templates/app-shell/shell-option-c.css \
   docs/templates/app-shell/shell-chrome.html docs/templates/app-shell/shell-runtime.js docs/templates/app-shell/zip-store.js \
   -- python3 scripts/build_app_html.py --test
+[ -f scripts/shell_lists_test.py ] && selftest shell_lists scripts/shell_lists_test.py scripts/shell_lists_test.js docs/templates/app-shell/shell-runtime.js \
+  -- python3 scripts/shell_lists_test.py --test
 [ -f scripts/build_teams_card_test.py ] && selftest build_teams_card scripts/build_teams_card.py scripts/build_teams_card_test.py docs/templates/TEAMS_CARD.md \
   -- python3 scripts/build_teams_card.py --test
 [ -f scripts/check_fleet_reuse.py ] && selftest check_fleet_reuse scripts/check_fleet_reuse.py docs/standards/fleet-modules.md \
