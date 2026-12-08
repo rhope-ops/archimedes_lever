@@ -921,7 +921,7 @@
    * @returns {void}
    */
   function downloadText(name, text, type) {
-    var blob = new Blob(['﻿' + text], { type: type || 'text/csv;charset=utf-8' });
+    var blob = new Blob(['\uFEFF' + text], { type: type || 'text/csv;charset=utf-8' });
     var url = URL.createObjectURL(blob);
     var a = h('a', { href: url, download: name, hidden: true });
     document.body.appendChild(a);
