@@ -198,6 +198,8 @@ def subprocess_ok(runner, cmd):
 def _ci_blocked_fallback(runner, slug, head):
     """Return a refusal reason if Actions runs for head are active, succeeded, or failed after executing jobs.
 
+    Runs whose jobs all ran on self-hosted runners are ignored: they do not hold the required `checks` status.
+
     Args:
         runner: the command runner (run, or a fake in the self-test).
         slug: repository owner/name.
@@ -207,14 +209,19 @@ def _ci_blocked_fallback(runner, slug, head):
     """
     runs = json.loads(runner(["gh", "api", f"repos/{slug}/actions/runs?head_sha={head}&per_page=10"])).get("workflow_runs", [])
     for run_obj in runs:
+        run_id = run_obj.get("id")
+        jobs = []
+        if run_id:
+            jobs = json.loads(runner(["gh", "api", f"repos/{slug}/actions/runs/{run_id}/jobs"])).get("jobs", [])
+        # A run whose jobs all ran on self-hosted runners (for example ps51) never holds the required `checks` status.
+        if jobs and all("self-hosted" in (j.get("labels") or []) for j in jobs):
+            continue
         status, conclusion = run_obj.get("status"), run_obj.get("conclusion")
         if status in ("in_progress", "queued") or conclusion == "success":
             return f"Actions runs are active or succeeded for {head[:7]}; T7 fallback is only for a billing cap stall"
         if conclusion == "failure":
-            run_id = run_obj.get("id")
             if not run_id:
                 return f"Actions run failed for {head[:7]} without an inspectable run id; refusing T7 fallback"
-            jobs = json.loads(runner(["gh", "api", f"repos/{slug}/actions/runs/{run_id}/jobs"])).get("jobs", [])
             if any(j.get("steps") for j in jobs):
                 return f"Actions run {run_id} executed jobs and failed for {head[:7]}; fix CI instead of using T7 fallback"
     return ""

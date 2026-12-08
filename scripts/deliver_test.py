@@ -204,8 +204,10 @@ def case_check_fallback_guards(mod, lines):
     ])
     ok = mod.main(["check-fallback", "7"], wrong_head, lines.append) == 1 and lines[-1].startswith("REFUSED")
     # Refused when Actions runs are active
-    active_run = json.dumps({"workflow_runs": [{"status": "in_progress", "conclusion": None}]})
+    active_run = json.dumps({"workflow_runs": [{"id": 98, "status": "in_progress", "conclusion": None}]})
     blocked = Fake([
+        (("gh", "api", "repos/example-owner/example-repo/actions/runs/98/jobs"),
+         json.dumps({"jobs": [{"name": "checks", "labels": ["ubuntu-latest"], "steps": []}]})),
         (("git", "remote", "get-url"), SLUG_URL),
         (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr)),
         (("git", "rev-parse", "HEAD"), HEAD_SHA),
@@ -240,8 +242,66 @@ def case_check_fallback_guards(mod, lines):
     return ok and mod.main(["check-fallback", "7"], closed, lines.append) == 1
 
 
+def selfhosted_fake(runs, jobs_by_id):
+    """A Fake for check-fallback with the given workflow runs and a jobs answer for each run id.
+
+    Args:
+        runs: the workflow run objects the runs list returns.
+        jobs_by_id: a dict of run id to the list of job objects for that run.
+    Returns:
+        A Fake that answers a clean, matching check-fallback.
+    """
+    pr = {"state": "open", "head": {"sha": HEAD_SHA}, "body": GOOD_BODY}
+    runs_url = f"repos/example-owner/example-repo/actions/runs?head_sha={HEAD_SHA}&per_page=10"
+    answers = [
+        (("git", "remote", "get-url"), SLUG_URL),
+        (("gh", "api", "repos/example-owner/example-repo/pulls/7"), json.dumps(pr)),
+        (("git", "rev-parse", "HEAD"), HEAD_SHA),
+        (("gh", "api", runs_url), json.dumps({"workflow_runs": runs})),
+        (("git", "status", "--porcelain"), ""),
+        (("git", "diff"), ""),
+        (("bash", "scripts/check.sh"), "CHECK PASS: 5 passed, 0 skipped, of 5\n"),
+    ]
+    for run_id, jobs in jobs_by_id.items():
+        answers.append((("gh", "api", f"repos/example-owner/example-repo/actions/runs/{run_id}/jobs"), json.dumps({"jobs": jobs})))
+    return Fake(answers)
+
+
+def case_check_fallback_selfhosted(mod, lines):
+    """A passing self-hosted run is ignored; the run that holds `checks` still decides.
+
+    Args:
+        mod: the deliver module.
+        lines: the list that collects the printed lines.
+    Returns:
+        True when every check holds.
+    """
+    ps51 = {"id": 1, "status": "completed", "conclusion": "success"}
+    ps51_jobs = [{"name": "run-ps51", "labels": ["self-hosted", "ps51"], "steps": [{"name": "Run"}]}]
+    hosted = [{"name": "checks", "labels": ["ubuntu-latest"], "steps": []}]
+    hosted_ran = [{"name": "checks", "labels": ["ubuntu-latest"], "steps": [{"name": "Run checks"}]}]
+
+    # Run check-fallback with ps51 plus the given checks run; return the exit code and the fake.
+    def go(checks_run, checks_jobs):
+        fake = selfhosted_fake([ps51, checks_run], {1: ps51_jobs, 2: checks_jobs})
+        return mod.main(["check-fallback", "7"], fake, lines.append), fake
+
+    # (a) ps51 succeeded + checks failed with 0 steps -> allowed
+    code, fake = go({"id": 2, "status": "completed", "conclusion": "failure"}, hosted)
+    ok = code == 0 and fake.ran(("bash", "scripts/check.sh"))
+    # (b) checks run succeeded -> refused
+    code, _ = go({"id": 2, "status": "completed", "conclusion": "success"}, hosted_ran)
+    ok = ok and code == 1 and lines[-1].startswith("REFUSED")
+    # (c) checks run failed after running steps -> refused
+    code, _ = go({"id": 2, "status": "completed", "conclusion": "failure"}, hosted_ran)
+    ok = ok and code == 1 and lines[-1].startswith("REFUSED")
+    # (d) checks run in progress -> refused
+    code, _ = go({"id": 2, "status": "in_progress", "conclusion": None}, hosted)
+    return ok and code == 1 and lines[-1].startswith("REFUSED")
+
+
 CASES = [case_status, case_commit, case_merge, case_merge_receipt, case_merge_refusals, case_merge_failures,
-         case_check_fallback, case_check_fallback_guards]
+         case_check_fallback, case_check_fallback_guards, case_check_fallback_selfhosted]
 
 
 def run(mod):
