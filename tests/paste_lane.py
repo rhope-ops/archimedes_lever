@@ -20,7 +20,10 @@ file and opened no window.
 
 Usage:
     python tests/paste_lane.py [--repo DIR] [--timeout 300]   run each paste/*.txt of the repo (default: this folder)
-    python tests/paste_lane.py --test                         self-test (runs where powershell.exe exists, else SKIP)
+    python tests/paste_lane.py --test                         self-test of the refuse rules (starts no PowerShell)
+    python tests/paste_lane.py --test --runs                  also run sample pastes (starts PowerShell; ask first)
+Rule (the Administrator, 2026-12-08 00:00 CT): never open a window on the Administrator's desktop. Before any run that
+can show UI, say in the project thread what will open and why, and wait for the Administrator's go.
 Network: none (the paste stops at its gate before any sign-in).
 Writes: one temporary folder per run (removed at the end).
 Credentials: none.
@@ -235,9 +238,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--repo", default=".")
     ap.add_argument("--timeout", type=int, default=300)
     ap.add_argument("--test", action="store_true")
+    ap.add_argument("--runs", action="store_true", help="with --test: also run the sample pastes")
     args = ap.parse_args(argv)
     if args.test:
-        return self_test()
+        return self_test(args.runs)
     if not shutil.which("powershell.exe"):
         print("SKIP paste lane: no powershell.exe (Windows only)")
         return 0
@@ -254,8 +258,11 @@ def main(argv: list[str]) -> int:
     return 1 if fails else 0
 
 
-def self_test() -> int:
-    """Self-test: the refuse rules always; the runs where powershell.exe exists.
+def self_test(with_runs: bool = False) -> int:
+    """Self-test: the refuse rules always (no PowerShell); the sample paste runs only with --runs.
+
+    Args:
+        with_runs: also run the sample pastes (starts Windows PowerShell; ask first).
 
     Returns:
         Exit code 0 when every case passes, else 1.
@@ -267,7 +274,9 @@ def self_test() -> int:
         ("NIPR name refused", bool(refuse_reason(lab, [".pc.lane-test.mil."]))),
         ("other name allowed", refuse_reason(lab, [".pc.home."]) == ""),
     ]
-    runs = shutil.which("powershell.exe") is not None and os.name == "nt"
+    # The sample runs start PowerShell, so they run only with --runs, after the Administrator's go in the thread.
+    # None of them shows UI: there is no window case (the Administrator, 2026-12-08: never open a window).
+    runs = with_runs and shutil.which("powershell.exe") is not None and os.name == "nt"
     if runs:
         gate = lab + f"Write-Host '{GATE_LINE}'\n"
         cases = {
@@ -275,9 +284,6 @@ def self_test() -> int:
             "writes.txt": (lab + "Set-Content -Path (Join-Path $env:LOCALAPPDATA 'x.txt') -Value 1\n" + gate, "wrote"),
             "dialog.txt": (lab + "$d = New-Object System.Windows.Forms.FolderBrowserDialog\n"
                            "if ($d.ShowDialog() -ne 'Cancel') { exit 1 }\n" + gate, "stubs: FolderBrowserDialog"),
-            "window.txt": (lab + "Add-Type -AssemblyName System.Windows.Forms\n"
-                           "$f = New-Object System.Windows.Forms.Form; $f.Text = 'lane'; $f.Show()\n"
-                           "Start-Sleep -Seconds 20\n" + gate, "window opened"),
             "multiline.txt": (lab + "$b = {\n  Write-Host 'in block'\n}\n. $b\n" + gate, "PASS"),
         }
         with tempfile.TemporaryDirectory() as tmp:
@@ -293,7 +299,7 @@ def self_test() -> int:
         fails += not ok
         print(("ok   " if ok else "FAIL ") + label)
     if not runs:
-        print("SKIP paste lane runs: no Windows PowerShell here")
+        print("SKIP paste lane sample runs (--runs on Windows, only after the Administrator's go)")
     print("PASTE LANE TEST PASS" if not fails else "PASTE LANE TEST FAIL")
     return 1 if fails else 0
 
