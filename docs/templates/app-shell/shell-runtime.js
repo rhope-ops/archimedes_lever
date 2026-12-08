@@ -1041,6 +1041,25 @@
   }
 
   /**
+   * Build one table cell. A column may give render(value, row): it returns an element (a status chip, a row button)
+   * that is added to the cell, or text. Text is set as text, never as HTML. Search, sort and CSV still use the
+   * column's format text, so a drawn cell stays searchable and exportable.
+   * @param {object} c - The column.
+   * @param {object} r - The row.
+   * @returns {HTMLElement} The td element.
+   */
+  function buildCell(c, r) {
+    var v = cellValue(c, r);
+    var td = h('td', { text: v == null ? '' : String(v) });
+    if (typeof c.render !== 'function') return td;
+    var out;
+    try { out = c.render(r ? r[c.key] : '', r); } catch (e) { return td; }  // a failing renderer keeps the plain text
+    if (out && typeof out === 'object' && out.nodeType === 1) { td.textContent = ''; td.appendChild(out); }
+    else if (typeof out === 'string') td.textContent = out;
+    return td;
+  }
+
+  /**
    * Build the table body for one page of rows.
    * @param {*} ctl - List controller.
    * @param {*} cols - Columns that are shown.
@@ -1056,7 +1075,7 @@
         tr.appendChild(h('td', { 'class': 'list-check' }, [h('input', { type: 'checkbox', 'aria-label': 'Select ' + ctl.rowLabel(r), checked: ctl.selected[id] ? true : false,
           on: { change: function (e) { ctl.select(id, e.target.checked); } } })]));
       }
-      cols.forEach(function (c) { var v = cellValue(c, r); tr.appendChild(h('td', { text: v == null ? '' : String(v) })); });
+      cols.forEach(function (c) { tr.appendChild(buildCell(c, r)); });
       return tr;
     }));
   }
@@ -1082,7 +1101,7 @@
   /**
    * Create one shared list. It shows states, search, filters, sort, columns, pages, CSV export and bulk actions,
    * and keeps the view (sort, columns, page, filters with fixed options) in this page's local storage.
-   * @param {object} setup - {id, label, mount (element or id), columns [{key,label,sortable,csv,format}], rowKey,
+   * @param {object} setup - {id, label, mount (element or id), columns [{key,label,sortable,csv,format,render(value,row)}], rowKey,
    *   filters [{key,label,options}], pageSizes, bulkActions [{id,label,change,confirmLabel,run(items)}],
    *   rowText(row), emptyText, onRetry}.
    * @returns {object} Controller: setRows, setLoading, setError, refresh, getView.
