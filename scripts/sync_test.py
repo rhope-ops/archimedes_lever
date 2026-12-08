@@ -445,6 +445,9 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertTrue((self.path / "scripts/check.sh").is_file())
         self.assertFalse((self.path / "scripts/check_lock.py").exists())
         self.assertIn("scripts/check_lock.py", lock["files"])
+        # LEV-1: the SessionStart hook calls these before any kit install, so a cached project keeps them in git.
+        self.assertTrue((self.path / "scripts/checkin_clones.sh").is_file())
+        self.assertTrue((self.path / "scripts/session_checkin.sh").is_file())
 
     def test_pylintrc_reported_as_leftover_moved_file(self):
         """Prove: .pylintrc is no longer copied and an existing .pylintrc is reported as a leftover moved file."""
