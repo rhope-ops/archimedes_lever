@@ -728,11 +728,13 @@ def _extra_edge_checks(clean: str) -> list[tuple[str, bool]]:
         '<img class="tut-logo" width="128" height="128" alt="Demo">',
         '<img width="128" height="128" class="tour-logo" alt="Demo">',
     )
+    big_uri = '<img src="data:image/png;base64,' + "A" * 20500 + '">'
+    small_uri = '<img src="data:image/png;base64,' + "A" * 500 + '">'
     null_manifest = {"bundles": [{"steps": None, "apps": None}]}
     ok_dim_times = clean.replace("Copy", "Icons (40×40px)")
     return [
-        ("UI-17 catches a base64 payload over 20 KB", any("UI-17" in f for f in scan_html("app/d.html", clean + '<img src="data:image/png;base64,' + "A" * 20500 + '">'))),
-        ("UI-17 allows a small base64 payload", not any("UI-17" in f for f in scan_html("app/d.html", clean + '<img src="data:image/png;base64,' + "A" * 500 + '">'))),
+        ("UI-17 catches a base64 payload over 20 KB", any("UI-17" in f for f in scan_html("app/d.html", clean + big_uri))),
+        ("UI-17 allows a small base64 payload", not any("UI-17" in f for f in scan_html("app/d.html", clean + small_uri))),
         ("UI-7 survives nested <div> inside .card", any("UI-7" in f for f in scan_html("app/d.html", nested_two_pri))),
         ("UI-7 catches 2 primary CTAs across 2 bars in 1 card", any("UI-7" in f for f in scan_html("app/d.html", two_bars_two_pri))),
         ("UI-6 catches fixed .end-session-btn even with top band", any("UI-6" in f for f in scan_html("app/d.html", fixed_with_band))),
