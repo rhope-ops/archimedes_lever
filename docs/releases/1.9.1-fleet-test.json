@@ -1,0 +1,24 @@
+{
+  "version": "1.9.1",
+  "commit_tested": "ac3a74944980fb8f09a7f5897350c753344dffdc",
+  "apps": {
+    "anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+    "schima": "pass", "nomos": "frozen", "poros": "frozen", "chrysos": "frozen"
+  },
+  "method": "Per active app, on the self-hosted PS 5.1 runner (2026-12-08, about 19:20 UTC): a throwaway pull request on top of the app's kit 1.9.0 sync branch, with ps51.yml calling reusable-ps51.yml at 66748a9 (the release branch before the guard commit); pass = the required check run-ps51 / ps51 succeeded on every step, name check included. Between 66748a9 and commit_tested only release_guard.py, its test and the record schema change; reusable-ps51.yml is identical. Throwaway PRs: anax#339, archon#98, ion#277, kanon#391, schima#103 (closed unmerged). Kit lane: scripts/check.sh CHECK PASS at 66748a9.",
+  "app_commits": {
+    "anax": "389bfcd",
+    "archon": "35ca004",
+    "ion": "8bcb120",
+    "kanon": "fbb15ff",
+    "schima": "694782d"
+  },
+  "deviations": [
+    "ion: the sync branch drops a .mil link on README.md line 268 that the name check flags; the Ion test PR carried the same change."
+  ],
+  "notes": [
+    "v1.9.0 failed at 'shell: bash' on the runner (bash not on PATH); 1.9.1 puts Git for Windows bash on PATH first.",
+    "kanon runs its own PS 5.1 driver (smoke_script tests/ps/Invoke-Ps51.ps1) in this run; ion keeps its ASCII paste check as a second job.",
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ]
+}
