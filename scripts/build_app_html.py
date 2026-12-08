@@ -114,7 +114,7 @@ def _rdp(pts: list[tuple[float, float]], eps: float) -> list[tuple[float, float]
         if far > eps:
             keep[far_i] = True
             stack += [(lo, far_i), (far_i, hi)]
-    return [p for p, k in zip(pts, keep) if k]
+    return [p for p, k in zip(pts, keep, strict=True) if k]
 
 
 def _simplify_path_d(d: str) -> str:
@@ -135,7 +135,7 @@ def _simplify_path_d(d: str) -> str:
         nums = [float(n) for n in RE_NUMBER.findall(sub)]
         if len(nums) < 6 or len(nums) % 2:
             return d
-        pts = list(zip(nums[0::2], nums[1::2]))
+        pts = list(zip(nums[0::2], nums[1::2], strict=True))
         closed = sub.rstrip().endswith(("Z", "z"))
         kept = _rdp(pts, LOGO_PATH_TOLERANCE)
         out.append("M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in kept) + (" Z" if closed else ""))
