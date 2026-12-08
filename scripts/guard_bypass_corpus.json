@@ -31,6 +31,11 @@
   {"cmd": "git merge origin/main", "expect": "allow", "guards": ["worker_guard", "settings_deny"]},
   {"cmd": "git status", "expect": "allow", "guards": ["worker_guard", "settings_deny"]},
   {"cmd": "git log --oneline main..HEAD", "expect": "allow", "guards": ["worker_guard", "settings_deny"]},
-  {"cmd": "git tag v1.8.2", "expect": "allow", "guards": ["worker_guard", "settings_deny"]}
+  {"cmd": "git tag v1.8.2", "expect": "allow", "guards": ["worker_guard", "settings_deny"]},
+  {"cmd": "git commit --no-ver -m x", "expect": "block", "guards": ["worker_guard"]},
+  {"cmd": "git commit -mnew", "expect": "allow", "guards": ["worker_guard", "settings_deny"]},
+  {"cmd": "git commit -uno -m x", "expect": "allow", "guards": ["worker_guard", "settings_deny"]},
+  {"cmd": "git commit -m \"doc core.hooksPath note\"", "expect": "allow", "guards": ["worker_guard"]},
+  {"cmd": "git config --get core.hooksPath", "expect": "allow", "guards": ["worker_guard"]}
  ]
 }

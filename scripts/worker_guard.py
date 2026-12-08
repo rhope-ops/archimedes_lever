@@ -215,8 +215,12 @@ def commit_skips_hooks(rest):
             skip = False
         elif w in ('-m', '-F', '-C', '-c', '-t'):
             skip = True
-        elif w.startswith('-') and not w.startswith('--') and 'n' in w[1:]:
-            return True
+        elif w.startswith('-') and not w.startswith('--'):
+            for ch in w[1:]:
+                if ch == 'n':
+                    return True
+                if ch in 'mFCctuS':   # a flag that takes a value: the rest of the word is that value (-mnew, -uno)
+                    break
     return False
 
 
@@ -231,7 +235,10 @@ def history_rule(args, sub, rest):
     Returns:
         A reason (a text), or None.
     """
-    if any('hookspath' in w.lower() for w in args) or any(w == '--no-verify' for w in args):
+    low = [w.lower() for w in args]
+    sets_hooks = any('core.hookspath=' in w for w in low) or (sub == 'config' and 'core.hookspath' in low
+                                                              and not {'--get', '--list', '-l', '--get-all'} & set(low))
+    if sets_hooks or any(len(w) >= 6 and '--no-verify'.startswith(w) for w in args):  # git accepts an unambiguous prefix
         return 'no hook bypass (--no-verify, core.hooksPath); AGENTS.md "Git history"'
     if sub == 'commit' and commit_skips_hooks(rest):
         return 'no commit -n (it skips the hooks, like --no-verify); AGENTS.md "Git history"'
