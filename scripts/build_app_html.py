@@ -73,6 +73,10 @@ def _find_svg(search_dirs: list[pathlib.Path], names: list[str]) -> str:
     )
 
 
+RE_SVG_GEOM = re.compile(r'\b(d|points|transform|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2)="([^"]*)"')
+RE_LONG_DECIMAL = re.compile(r"(\d\.\d)\d+")
+
+
 def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> str:
     """Normalize an SVG element with target class, explicit pixel dimensions, and aria-hidden.
 
@@ -86,6 +90,9 @@ def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> 
         Inline <svg ...> markup with XML declaration stripped.
     """
     cleaned = RE_XML_DECL.sub("", svg_text).strip()
+    # Geometry cut to 1 decimal (0.1 of a 512 view box is 0.025 px at 128 px): the USAF tiles are about 84 KB each, and
+    # a paste near the 3,000,000-byte content check limit (Ion) went over it with 2 of them; this saves about 20%.
+    cleaned = RE_SVG_GEOM.sub(lambda m: m.group(1) + '="' + RE_LONG_DECIMAL.sub(r"\1", m.group(2)) + '"', cleaned)
 
     # Inject explicit class, width, height, and aria-hidden on root <svg> open tag.
     def _rewrite(match: re.Match[str]) -> str:
@@ -355,6 +362,8 @@ def self_test() -> int:
         whoami_src = out_html.split("function showWelcome")[1].split("function initWebBridge")[0]
         checks = [
             ("renders 1 manifest", cnt == 1 and not errs),
+            ("inline logo geometry is cut to 1 decimal",
+             _prep_inline_svg('<svg viewBox="0 0 8 8"><path d="M1.2345 2.5 L3.98"/></svg>', "x", 8, 8).count('d="M1.2 2.5 L3.9"') == 1),
             ("tutorial uses the USAF tiles only", 'aria-label="core-usaf-light"' in out_html and "logo-hc-light" not in out_html),
             ("window title is name and version only", "<title>Demo - v1.2.3</title>" in out_html),
             ("band stacks name over deduplicated subtitle, no version",
