@@ -38,8 +38,17 @@ html, body {
   :root:not([data-theme="light"]) .logo-light { display: none; }
 }
 .band-title {
-  font-size: 16px; font-weight: 700; color: var(--usaf-band-ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  display: flex; flex-direction: column; justify-content: center; gap: 0; min-width: 0;
+  color: var(--usaf-band-ink); line-height: 1.2;
+}
+/* Two-line name block, as in the Anax window band: app name in capitals, subtitle under it, muted. */
+.band-name {
+  font-size: 17px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.band-sub {
+  font-size: 13px; font-weight: 400; color: var(--usaf-band-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .band-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .band-welcome {
@@ -270,7 +279,8 @@ table.data-table { width: 100%; border-collapse: collapse; }
 }
 @media (max-width: 640px) {
   .app-top-band { padding: 0 12px; }
-  .band-title { font-size: 14px; }
+  .band-name { font-size: 15px; }
+  .band-sub { font-size: 12px; }
   .band-welcome { max-width: 140px; font-size: 12px; }
   .main-canvas { padding: 16px 12px 24px; }
   .form-grid { grid-template-columns: 1fr; }

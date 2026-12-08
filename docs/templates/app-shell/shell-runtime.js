@@ -342,8 +342,26 @@
   }
 
   // Show welcome text in the header status element (textContent only, never markup).
-  function showWelcome(text) {
-    if (el('shellWelcome')) el('shellWelcome').textContent = text;
+  // hover: optional 2-line tooltip (name line, then branch and office line); empty clears it.
+  function showWelcome(text, hover) {
+    var w = el('shellWelcome');
+    if (!w) return;
+    w.textContent = text;
+    if (hover) w.title = hover; else w.removeAttribute('title');
+  }
+
+  /**
+   * Put the wing prefix that the bridge found in the signed-in person's own display name into the
+   * empty Wing Prefix setting, as a suggestion. It is saved only when the person selects Save.
+   * @returns {void}
+   */
+  function suggestWingPrefix() {
+    var f = el('cfgWingPrefix');
+    var u = state.signedInUser;
+    var saved = state.lastConfig && state.lastConfig.wingPrefix;
+    if (!f || saved || f.value || !u || !u.wingPrefixSuggestion) return;
+    f.value = String(u.wingPrefixSuggestion);
+    f.title = 'Suggested from your account name. Select Save to keep it.';
   }
 
   /**
@@ -357,7 +375,9 @@
     state.whoamiPromise = apiGet('/api/whoami').then(function (w) {
       if (w && w.signedIn === true) {
         state.signedInUser = w;
-        showWelcome('Welcome, ' + (w.Title ? String(w.Title) : 'user'));
+        var hover = [w.detail1, w.detail2].filter(function (x) { return x; }).join('\n');
+        showWelcome(w.welcome ? String(w.welcome) : 'Welcome, ' + (w.Title ? String(w.Title) : 'user'), hover);
+        suggestWingPrefix();
         return w;
       }
       state.signedInUser = null;
@@ -397,6 +417,7 @@
       apiGet('/api/config').then(function (c) {
         state.lastConfig = c || {};
         if (c && c.wingPrefix && el('cfgWingPrefix')) el('cfgWingPrefix').value = c.wingPrefix;
+        suggestWingPrefix();
         if (c && c.siteUrl && el('cfgSiteUrl')) el('cfgSiteUrl').value = c.siteUrl;
         if (typeof cfg.hooks.onConfig === 'function') cfg.hooks.onConfig(state.lastConfig);
       }).catch(function () {});

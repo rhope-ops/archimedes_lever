@@ -96,25 +96,30 @@ def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> 
     return RE_SVG_OPEN.sub(_rewrite, cleaned, count=1)
 
 
-def _format_band_title(app_name: str, subtitle: str, version: str) -> str:
-    """Build single-line Option C top band title while deduplicating repeated app name prefixes.
+def _format_band_title(app_name: str, subtitle: str) -> str:
+    """Build the two-line top band name block, as the Anax window band shows it (no version).
+
+    Line 1 is the app name (shown in capitals by the shell CSS); line 2 is the subtitle, muted.
+    A subtitle that starts with the app name loses that repeated prefix.
 
     Args:
         app_name: short canonical application name.
         subtitle: short descriptor of the workspace.
-        version: version or round tag (e.g., v1.0.0).
 
     Returns:
-        HTML-escaped single-line title formatted as 'AppName - Subtitle - Version'.
+        HTML for the band-title element: a band-name span, then a band-sub span when a subtitle exists.
     """
+    name = app_name.strip()
     sub = subtitle.strip()
-    prefix_re = re.compile(rf"^{re.escape(app_name.strip())}(?:\s+[-:·]*\s*|\s*[-:·]+\s*)", re.I)
-    if sub and app_name.strip():
+    prefix_re = re.compile(rf"^{re.escape(name)}(?:\s+[-:·]*\s*|\s*[-:·]+\s*)", re.I)
+    if sub and name:
         trimmed = prefix_re.sub("", sub).strip()
         if trimmed:
             sub = trimmed
-    parts = [p for p in (app_name.strip(), sub, version.strip()) if p]
-    return html.escape(" - ".join(parts))
+    out = f'<span class="band-name">{html.escape(name)}</span>'
+    if sub and sub.lower() != name.lower():
+        out += f'<span class="band-sub">{html.escape(sub)}</span>'
+    return out
 
 
 def _render_nav_items(nav_items: list[dict]) -> str:
@@ -228,9 +233,9 @@ def render_from_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> tup
     svgs = _load_brand_svgs(root, mark)
     zip_js = (shell_dir / "zip-store.js").read_text(encoding="utf-8") if data.get("includeZipStore") else ""
     subs = {
-        "HTML_TITLE": html.escape(f"{app_name} - {subtitle} - {version}"),
+        "HTML_TITLE": html.escape(f"{app_name} - {version}"),
         "APP_NAME": html.escape(app_name),
-        "BAND_TITLE": _format_band_title(app_name, subtitle, version),
+        "BAND_TITLE": _format_band_title(app_name, subtitle),
         "NAV_ITEMS": _render_nav_items(list(data.get("navItems") or [])),
         "RAIL_STATUS": html.escape(str(data.get("railStatus") or "Ready")),
         "TOKENS_CSS": (shell_dir / "palette.css").read_text(encoding="utf-8").strip(),
@@ -324,8 +329,11 @@ def self_test() -> int:
         whoami_src = out_html.split("function showWelcome")[1].split("function initWebBridge")[0]
         checks = [
             ("renders 1 manifest", cnt == 1 and not errs),
-            ("deduplicates double appName in header", "Demo - Workflow Manager - v1.2.3" in out_html),
-            ("preserves word starting with appName", _format_band_title("Ion", "Ionic Workspace", "v0.1.0") == "Ion - Ionic Workspace - v0.1.0"),
+            ("window title is name and version only", "<title>Demo - v1.2.3</title>" in out_html),
+            ("band stacks name over deduplicated subtitle, no version",
+             '<span class="band-name">Demo</span><span class="band-sub">Workflow Manager</span></div>' in out_html),
+            ("preserves word starting with appName", _format_band_title("Ion", "Ionic Workspace")
+             == '<span class="band-name">Ion</span><span class="band-sub">Ionic Workspace</span>'),
             ("keeps literal placeholders inside APP_JS", "'{{APP_NAME}}'" in out_html),
             ("zero unexpanded chrome placeholders", "{{BODY_HTML}}" not in out_html),
             ("zero base64 URIs in output HTML", ";base64," not in out_html),
@@ -333,6 +341,7 @@ def self_test() -> int:
             ("header has welcome status element", 'id="shellWelcome" role="status"' in out_html),
             ("runtime calls /api/whoami", "/api/whoami" in out_html and "signedInUser" in out_html),
             ("welcome text set with textContent only", "innerHTML" not in whoami_src),
+            ("welcome uses bridge name texts and hover", "w.welcome" in whoami_src and "w.detail2" in whoami_src),
             ("runtime never stores identity", "localStorage" not in whoami_src),
             ("--check passes on clean output", stale_none == []),
             ("--check fails on modified output", len(stale_caught) == 1),
