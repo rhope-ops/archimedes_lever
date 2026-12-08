@@ -1,6 +1,6 @@
 /* Test of the shared list tools in docs/templates/app-shell/shell-runtime.js, run by scripts/shell_lists_test.py.
- * A small fake page (no browser) runs the real runtime code: search, sort, pages, remembered view,
- * list states, diagnostics scrubbing and the copy of the diagnostics text.
+ * A small fake page (no browser) runs the real runtime code: CSV, search, sort, pages, remembered view,
+ * list states, preview-before-bulk-change, diagnostics and the Esc key.
  * Network: none.
  * Writes: none.
  * Credentials: none.
@@ -82,6 +82,7 @@ doc.cookie = '';
 doc.documentElement = new Node_('html');
 const store = {};
 const copied = [];
+const downloads = [];
 const win = {
   document: doc, location: { protocol: 'file:', search: '' }, innerWidth: 1000, innerHeight: 800,
   // Store a handler for an event.
@@ -91,6 +92,8 @@ doc.addEventListener = Node_.prototype.addEventListener;
 const sandbox = {
   window: win, document: doc, localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
   navigator: { clipboard: { writeText: (t) => { copied.push(t); return Promise.resolve(); } } },
+  Blob: class { constructor(parts) { this.text = parts.join(''); } },
+  URL: { createObjectURL: (b) => { downloads.push(b.text); return 'blob:x'; }, revokeObjectURL() {} },
   setTimeout, clearTimeout, setInterval, clearInterval, Promise, console, URLSearchParams, JSON, Math, Object, Array, String, Number
 };
 sandbox.global = win;
@@ -109,7 +112,14 @@ function check(label, ok) { console.log((ok ? 'ok   ' : 'FAIL ') + label); if (!
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- pure helpers -----------------------------------------------------------
+check('csv: plain text stays', T.csvCell('abc') === 'abc');
+check('csv: comma and quote are quoted', T.csvCell('a,"b"') === '"a,""b"""');
+['=1+1', '+1', '-1', '@SUM(A1)'].forEach((v) => check('csv: formula start ' + v + ' gets a leading quote', T.csvCell(v).charAt(0) === "'" && T.csvCell(v).indexOf(v) === 1));
+check('csv: formula text with a comma is prefixed then quoted', T.csvCell('=a,b') === '"\'=a,b"');
+check('csv: a number stays a number', T.csvCell(-5) === '-5' && T.csvCell(0) === '0');
+check('csv: null is empty', T.csvCell(null) === '');
 const cols = [{ key: 'name', label: 'Name' }, { key: 'n', label: 'Count' }, { key: 'x', label: 'Hidden', csv: false }];
+check('csv: header, rows and CRLF', T.buildCsv(cols, [{ name: '=cmd', n: 2, x: 'z' }]) === 'Name,Count\r\n\'=cmd,2\r\n');
 const rows = [{ id: 'a', name: 'Bravo', n: 10, st: 'open' }, { id: 'b', name: 'alpha', n: 9, st: 'done' }, { id: 'c', name: 'Charlie', n: 100, st: 'open' }];
 check('filter: search is case blind', eq(T.filterRows(rows, cols, 'ALPHA', {}).map((r) => r.id), ['b']));
 check('filter: value filter', eq(T.filterRows(rows, cols, '', { st: 'open' }).map((r) => r.id), ['a', 'c']));
@@ -127,18 +137,20 @@ check('scrub: url, email, paths removed', T.scrubText('fail https://usaf.dps.mil
 check('scrub: no raw url, email or drive letter left', !/https?:|@|C:|\/home/.test(T.scrubText('x https://h/p b@example.com C:\\a /home/me/f')));
 
 // ---- diagnostics ------------------------------------------------------------
+const mount = doc.body.appendChild(new Node_('div'));
+mount.id = 'listMount';
 S.recordError(new Error('Could not read https://usaf.dps.mil/sites/<site> for a.b@example.com in C:\\Users\\x'));
 const diag = S.buildDiagnostics();
 check('diagnostics: app, shell, last error lines', /^App: App/.test(diag) && /\nShell: 1\.7\.0\n/.test(diag) && /\nLast error: Error: /.test(diag));
 check('diagnostics: no url, email or path', !/https?:|@example|C:\\|usaf/.test(diag));
 
-// ---- list: states and view --------------------------------------------------
-const mount = doc.body.appendChild(new Node_('div'));
-mount.id = 'listMount';
+// ---- list: states, view, bulk, export --------------------------------------
+const ran = [];
 const list = S.createList({
   id: 'main list', label: 'Test items', mount: 'listMount', rowKey: 'id', columns: cols, pageSizes: [2, 25],
   filters: [{ key: 'st', label: 'Status', options: ['open', 'done'] }],
-  emptyText: 'Add the first item.', onRetry() {}
+  bulkActions: [{ id: 'close', label: 'Close items', change: 'Status becomes done.', run: (items) => { ran.push(items.map((r) => r.id)); return Promise.resolve(); } }],
+  emptyText: 'Add the first item.', rowText: (r) => r.name, onRetry() {}
 });
 // Text of the list mount.
 const text = () => mount.textContent;
@@ -148,29 +160,69 @@ check('state: error has role alert and a retry button', mount.querySelector('[ro
 list.setRows([]);
 check('state: empty text', /No items yet/.test(text()) && /Add the first item/.test(text()));
 list.setRows(rows);
-check('list: table labelled, 3 column headers with scope', mount.querySelector('table').getAttribute('aria-label') === 'Test items' && mount.querySelectorAll('th').length === 3 && mount.querySelectorAll('th').every((t) => t.getAttribute('scope') === 'col'));
+check('list: table labelled, select-all plus 3 column headers with scope', mount.querySelector('table').getAttribute('aria-label') === 'Test items' && mount.querySelectorAll('th').length === 4 && mount.querySelectorAll('th').every((t) => t.getAttribute('scope') === 'col'));
+check('list: row check boxes are labelled', mount.querySelectorAll('[data-row]').length === 3 && /^Select /.test(mount.querySelector('[data-row] input').getAttribute('aria-label')));
 const size = mount.querySelector('.list-size');
 size.value = '2'; size.fire('change');
 check('list: rows per page 2 shows 2 rows', mount.querySelectorAll('[data-row]').length === 2);
 mount.querySelector('[data-sort="n"]').click();
 check('list: sort sets aria-sort ascending', mount.querySelectorAll('th').filter((t) => t.getAttribute('aria-sort') === 'ascending').length === 1);
 check('list: focus stays on the sort button', doc.activeElement && doc.activeElement.getAttribute('data-sort') === 'n');
+const saved = JSON.parse(store['rhope_view_app_main_list_v1']);
+check('view: stored under an app key with sort and page size only', saved.sort.key === 'n' && saved.pageSize === 2 && !('search' in saved));
 check('list: pager status text', /Showing 1 to 2 of 3\. Page 1 of 2\./.test(text()));
 check('list: pager status is a live status', mount.querySelector('.list-status').getAttribute('aria-live') === 'polite');
 const search = mount.querySelector('.list-search');
 search.value = 'secret-name'; search.fire('input');
+check('view: search text is not stored', JSON.stringify(store).indexOf('secret-name') === -1);
 check('list: no match state and clear button', /No items match/.test(text()));
 mount.querySelectorAll('button').filter((b) => /Clear search/.test(b.textContent))[0].click();
 search.value = ''; search.fire('input');
 check('list: back to rows', /Showing 1 to 2 of 3/.test(text()));
 const sel = mount.querySelector('[data-filter]');
 sel.value = 'open'; sel.fire('change');
+check('view: fixed-option filter stored', JSON.parse(store['rhope_view_app_main_list_v1']).filters.st === 'open');
 check('list: filter narrows to 2', /Showing 1 to 2 of 2/.test(text()));
+const mount2 = doc.body.appendChild(new Node_('div'));
+mount2.id = 'listMount2';
+const again = S.createList({ id: 'main list', label: 'Test items', mount: 'listMount2', rowKey: 'id', columns: cols, pageSizes: [2, 25], filters: [{ key: 'st', label: 'Status', options: ['open', 'done'] }] });
+check('view: restored on next load', eq(again.getView().sort, { key: 'n', dir: 'asc' }) && again.getView().filters.st === 'open');
 sel.value = ''; sel.fire('change');
 list.setRows(rows);
 
-// Copy the diagnostics text and finish.
-S.copyDiagnostics().then((ok) => {
+// bulk
+const bulkBtn = () => doc.querySelector('[data-bulk="close"]');
+check('bulk: button locked until a row is chosen', bulkBtn().getAttribute('aria-disabled') === 'true');
+list.runBulk('close').then((r) => check('bulk: with nothing chosen nothing runs', r === false && ran.length === 0));
+list.select('a', true); list.select('c', true);
+const done = list.runBulk('close');
+const modal = doc.getElementById('bulkPreviewModal');
+check('bulk: preview names the count, the change and each item', /2 items will change\./.test(modal.textContent) && /Change: Status becomes done\./.test(modal.textContent) && /Bravo/.test(modal.textContent) && /Charlie/.test(modal.textContent));
+check('bulk: dialog is modal, labelled, open', modal.getAttribute('aria-modal') === 'true' && modal.getAttribute('aria-labelledby') === 'bulkPreviewTitle' && !modal.hidden);
+check('bulk: nothing ran before confirm', ran.length === 0);
+// Esc path: the shell closes the top dialog with closeModal, which must read as Cancel.
+win.RhopeShell.closeModal();
+done.then((r) => {
+  check('bulk: Esc (closeModal) cancels, nothing ran', r === false && ran.length === 0 && modal.hidden);
+  list.setRows(rows);
+  list.select('a', true);
+  const second = list.runBulk('close');
+  doc.getElementById('btnBulkConfirm').click();
+  return second.then((ok) => { check('bulk: confirm runs the action once with the chosen rows', ok === true && eq(ran, [['a']])); });
+}).then(() => {
+  list.setRows(rows);
+  list.select('a', true);
+  const third = list.runBulk('close');
+  doc.getElementById('btnBulkCancel').click();
+  return third.then((r) => check('bulk: Cancel button cancels', r === false && ran.length === 1));
+}).then(() => {
+  // export
+  downloads.length = 0;
+  list.setRows([{ id: 'z', name: '=HYPERLINK("x")', n: 1, st: 'open' }]);
+  list.exportCsv();
+  check('export: CSV built in the page, formula guarded, hidden column left out', downloads.length === 1 && /'=HYPERLINK/.test(downloads[0]) && !/Hidden/.test(downloads[0]));
+  return S.copyDiagnostics();
+}).then((ok) => {
   check('diagnostics: copy writes the text to the clipboard', ok === true && copied.length === 1 && /^App: /.test(copied[0]));
   const src = fs.readFileSync(process.argv[2], 'utf8');
   check('air gap: no outside host in the runtime', !/https?:\/\/(?!127\.0\.0\.1)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
