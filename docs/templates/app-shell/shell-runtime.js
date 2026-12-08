@@ -200,6 +200,12 @@
     return visible;
   }
 
+  // True while the top dialog is the tutorial tour card: the screen behind it stays usable, so no focus or key trap applies.
+  function tourCardOpen() {
+    var top = state.modalStack.length ? el(state.modalStack[state.modalStack.length - 1]) : null;
+    return !!(top && !top.hidden && top.id === 'tutorialModal' && top.classList.contains('tut-tour'));
+  }
+
   // Open a modal dialog onto the focus stack and focus its first interactive control.
   function openModal(modalId, opener) {
     var modal = el(modalId);
@@ -240,7 +246,7 @@
    * @returns {void}
    */
   function handleFocusTrap(e) {
-    if (!state.modalStack.length) return;
+    if (!state.modalStack.length || tourCardOpen()) return;
     var modal = el(state.modalStack[state.modalStack.length - 1]);
     if (!modal || modal.hidden) return;
     var focusables = getFocusable(modal);
@@ -278,7 +284,10 @@
     // Step 1 (welcome) uses the normal dialog; steps with kind "setup" (import, OPRs, first settings) the wide one.
     // Every other step only shows a screen: a small card in the lower right corner, no dark backdrop.
     var tm = el('tutorialModal');
-    if (tm) tm.classList.toggle('tut-tour', state.tutorialIdx !== 0 && step.kind !== 'setup');
+    if (tm) {
+      tm.classList.toggle('tut-tour', state.tutorialIdx !== 0 && step.kind !== 'setup');
+      tm.setAttribute('aria-modal', tm.classList.contains('tut-tour') ? 'false' : 'true');   // a tour card does not hide the screen
+    }
     if (el('tutorialBox')) el('tutorialBox').classList.toggle('modal-wide', step.kind === 'setup');
     if (el('tutStepHeading')) el('tutStepHeading').textContent = step.heading || ('Step ' + (state.tutorialIdx + 1));
     if (el('tutStepBody')) el('tutStepBody').textContent = step.body || '';
@@ -481,7 +490,7 @@
       if (pop && !pop.hidden && !pop.contains(e.target)) hideDisabledPopover();
     }, true);
     document.addEventListener('focusin', function (e) {
-      if (!state.modalStack.length) return;
+      if (!state.modalStack.length || tourCardOpen()) return;
       var modal = el(state.modalStack[state.modalStack.length - 1]);
       if (modal && !modal.hidden && !modal.contains(e.target)) {
         var f = getFocusable(modal);
@@ -491,7 +500,7 @@
     document.addEventListener('keydown', function (e) {
       handleFocusTrap(e);
       if (e.key === 'Escape') { hideDisabledPopover(); if (state.modalStack.length) closeModal(); return; }
-      if (state.modalStack.length > 0) return;
+      if (state.modalStack.length > 0 && !tourCardOpen()) return;
       if (e.key === 'F1') { e.preventDefault(); openModal('helpModal', document.activeElement); return; }
       if (e.key === 'F5') {
         e.preventDefault();
@@ -572,6 +581,7 @@
       var b = el(id);
       if (b) b.addEventListener('click', function () { applyButtonStyle(b.getAttribute('data-style-choice')); writePrefs(); });
     });
+    if (el('cfgWingPrefix')) el('cfgWingPrefix').addEventListener('input', function () { this.removeAttribute('title'); });  // typed text is not a suggestion
     if (el('btnSaveSharedSettings')) el('btnSaveSharedSettings').addEventListener('click', function () {
       var wp = el('cfgWingPrefix') ? el('cfgWingPrefix').value.trim().toUpperCase() : '';
       var su = el('cfgSiteUrl') ? el('cfgSiteUrl').value.trim() : '';
@@ -582,7 +592,12 @@
       setInlineAlert('settingsAlert', '', 'ok');
       writePrefs();
       if (state.bridgeAvailable) {
-        apiPost('/api/config', { wingPrefix: wp, siteUrl: su }).then(function () { toast('Settings saved.'); }).catch(function (err) {
+        apiPost('/api/config', { wingPrefix: wp, siteUrl: su }).then(function () {
+          // A saved prefix is no longer a suggestion: clear the tooltip and keep the saved value.
+          if (el('cfgWingPrefix')) el('cfgWingPrefix').removeAttribute('title');
+          if (state.lastConfig) state.lastConfig.wingPrefix = wp;
+          toast('Settings saved.');
+        }).catch(function (err) {
           setInlineAlert('settingsAlert', 'Failed to save configuration: ' + err.message, 'error');
         });
       } else {
