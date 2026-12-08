@@ -1,3 +1,0 @@
-MINOR
-The Core mark changes (approved 2026-12-07: P1 Whorl print). Capital omega now sits at the centre of an orange thumbprint (a whorl); the six letters on the dotted orbit are removed. Every Core file is derived again from the new master: the full Fulcrum, USAF and USAF light marks, the one-colour marks, the small marks and the six app tiles. The plain letter tiles (omega only) do not change in shape. The element tiles keep every second ridge at twice the width, so the print reads at 32 and 40 px. The kit's social preview card (docs/assets) shows the new mark.
-A project that uses a Core file must copy the new file from the kit (scripts/tile_check.py names any stale tile), and replace its Core images from the new Drive Brand zips.

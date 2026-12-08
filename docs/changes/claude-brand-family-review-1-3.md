@@ -1,3 +1,0 @@
-MINOR
-App tiles and the USAF light marks change (Family review, items 1 to 3, approved 2026-12-07). The white element tile and the USAF light mark use dark gold #B8860B for the accent in place of #00539F, so the accent and the letter no longer merge at 32 px. The plain letter tiles (app-blue, app-white) carry a 1u outline, so the 16 and 24 px icons are heavier. The element tiles of Sigma (thinner gear ring), Epsilon and Alpha (thicker accents) carry one accent weight. The masters and the full Fulcrum and USAF marks do not change.
-A project must copy the new tile files it uses from the kit (scripts/tile_check.py names any stale tile), and replace its brand images from the new Drive Brand zips.
