@@ -1,0 +1,212 @@
+name: reusable-local-checks
+# Reusable repo checks, security scans and PR guard for a SELF-HOSTED Windows runner (plan 26-12-08-local-checks-plan.md).
+# Why: hosted GitHub jobs of a private repo do not start (billing). This workflow runs the same checks on the runner
+# (label ps51, account NETWORK SERVICE, no admin rights) in ONE job, so one runner does one checkout and one setup.
+# Not for the kit itself (public repo: never self-hosted). The name check is NOT here: reusable-ps51.yml already runs it.
+# Each step installs what it needs under RUNNER_TEMP or RUNNER_TOOL_CACHE; Node.js and gh are optional (a missing tool
+# prints a SKIP line, never a failure). Same trusted-run rule as ps51.yml: the caller picks runs_on by an expression.
+on:
+  workflow_call:
+    inputs:
+      runs_on:
+        description: "JSON runner label(s), for example '[\"self-hosted\",\"ps51\"]'"
+        type: string
+        default: '["self-hosted","ps51"]'
+      pr_guard_max_lines:
+        description: "Most changed lines (generated paths excluded) without the large-change label"
+        type: number
+        default: 400
+      pr_guard_exclude_globs:
+        description: "Comma-separated extra globs that do not count toward the PR size"
+        type: string
+        default: ""
+      large_change_approvers:
+        description: "Comma-separated GitHub logins whose large-change label counts"
+        type: string
+        default: "rhope-ops"
+    secrets:
+      RHOPE_READ_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  local-checks:
+    name: local-checks
+    runs-on: ${{ fromJSON(inputs.runs_on) }}
+    timeout-minutes: 45
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONUTF8: "1"
+      NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe or python.exe from the PR checkout
+    steps:
+      - name: Keep repository line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The runner account has Git\cmd on PATH but not Git\bin: add the bash that ships with Git for Windows (as reusable-ps51.yml does).
+      - name: Put Git for Windows bash on PATH
+        shell: powershell
+        run: |
+          $git = (Get-Command git.exe -ErrorAction Stop).Source
+          $bin = Join-Path (Split-Path (Split-Path $git -Parent) -Parent) 'bin'
+          if (-not (Test-Path (Join-Path $bin 'bash.exe'))) { throw 'bash.exe not found next to git.exe' }
+          [System.IO.File]::AppendAllText($env:GITHUB_PATH, $bin + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
+      # A venv per run keeps pip off the machine Python. Windows has no `python3`: a small script of that name calls the venv Python.
+      - name: Python venv, pinned tools and the python3 name
+        shell: bash
+        run: |
+          set -euo pipefail
+          py=""
+          for c in python py; do
+            if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' 2>/dev/null; then py="$c"; break; fi
+          done
+          if [ -z "$py" ]; then echo "ERROR: no Python 3 on this runner" >&2; exit 1; fi
+          venv="$RUNNER_TEMP/venv"
+          rm -rf "$venv"
+          "$py" -m venv "$venv"
+          vbin="$venv/Scripts"; [ -d "$vbin" ] || vbin="$venv/bin"
+          vpy="$(cygpath -u "$vbin/python.exe" 2>/dev/null || echo "$vbin/python")"
+          printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$vpy" > "$vbin/python3"
+          chmod +x "$vbin/python3"
+          echo "$vbin" >> "$GITHUB_PATH"
+          export PATH="$vbin:$PATH"
+          # Versions come from toolchain.json when the repo has it; else these pins (as reusable-check.yml).
+          specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; print(" ".join(f"{k}=={t[k]}" for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if k in t))')"
+          # shellcheck disable=SC2086  # the specs are split on purpose
+          python3 -m pip install -q $specs
+      - name: Tool versions (one line each; a missing tool is a SKIP, not a failure)
+        shell: bash
+        run: |
+          for t in "python3 --version" "ruff --version" "shellcheck --version" "node --version" "gh --version"; do
+            set -- $t
+            if command -v "$1" >/dev/null 2>&1; then echo "TOOL $($t 2>&1 | head -n 1)"; else echo "SKIP tool missing: $1"; fi
+          done
+      - name: Kit package (package mode only; else it prints "not used")
+        shell: bash
+        run: bash scripts/check.sh --kit-install
+      # One runner runs the steps one at a time: no shards (check.sh runs its own steps in parallel, CHECK_JOBS).
+      - name: Repo checks
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
+        run: bash scripts/check.sh
+      - name: Playwright WebUI matrix and stress gate (only a repo that has the gate)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f scripts/check_app_playwright.py ]; then
+            # Chromium goes into the runner tool cache, so later runs reuse it (no admin, no system Chrome).
+            export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/ms-playwright"
+            python3 -m pip install -q playwright==1.65.2
+            python3 -m playwright install chromium
+            python3 scripts/check_app_playwright.py --test
+            python3 scripts/check_app_playwright.py
+          else
+            echo "SKIP Playwright gate: scripts/check_app_playwright.py is not in this repo"
+          fi
+      # bandit in its own venv: hash-pinned requirements.txt, and `pip check` must not see the linters.
+      - name: Bandit (medium severity and higher)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          py=""
+          for c in python py; do
+            if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' 2>/dev/null; then py="$c"; break; fi
+          done
+          venv="$RUNNER_TEMP/venv-bandit"
+          rm -rf "$venv"
+          "$py" -m venv "$venv"
+          vbin="$venv/Scripts"; [ -d "$vbin" ] || vbin="$venv/bin"
+          vpy="$vbin/python"
+          if [ -f requirements.txt ]; then "$vpy" -m pip install -q --require-hashes -r requirements.txt && "$vpy" -m pip check
+          else "$vpy" -m pip install -q bandit==1.9.4; fi
+          if [ -f .check.lock ]; then bash scripts/check.sh --kit-install; fi
+          "$vpy" -m bandit -r scripts/ -ll
+      # gitleaks: the release zip is checked against the release checksums file before use; the copy is cached per version.
+      - name: Gitleaks (working tree)
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          set -euo pipefail
+          cache="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/gitleaks/$GITLEAKS_VERSION"
+          exe="$cache/gitleaks.exe"
+          if [ ! -f "$exe" ]; then
+            base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+            zip="gitleaks_${GITLEAKS_VERSION}_windows_x64.zip"
+            tmp="$RUNNER_TEMP/gitleaks-dl"; rm -rf "$tmp"; mkdir -p "$tmp" "$cache"
+            curl -sSfL -o "$tmp/$zip" "$base/$zip"
+            curl -sSfL -o "$tmp/checksums.txt" "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+            (cd "$tmp" && grep " $zip\$" checksums.txt | sha256sum --check --strict -)
+            python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract("gitleaks.exe", sys.argv[2])' "$tmp/$zip" "$cache"
+          fi
+          "$exe" detect --no-git --source . --redact
+      # pr-guard: trusted pr_guard.py from the kit commit that the PR base .check.lock names (as reusable-pr-guard.yml).
+      # The size and text checks warn and never fail the pull request (the owner, 26-12-08).
+      - name: PR guard (size, acceptance criteria, review line)
+        if: ${{ github.event_name == 'pull_request' && !cancelled() }}
+        shell: bash
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          MAX_LINES: ${{ inputs.pr_guard_max_lines }}
+          EXCLUDES: ${{ inputs.pr_guard_exclude_globs }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          APPROVERS: ${{ inputs.large_change_approvers }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          kitdir="$RUNNER_TEMP/trusted-kit-guard"
+          rm -rf "$kitdir" && mkdir -p "$kitdir/scripts"
+          if git cat-file -e "$BASE_SHA:.check.lock" 2>/dev/null; then
+            commit="$(git show "$BASE_SHA:.check.lock" | python3 -I -c '
+          import json, re, sys
+          d = json.load(sys.stdin)
+          c = d.get("commit", "") if isinstance(d, dict) else ""
+          assert re.fullmatch(r"[0-9a-f]{40}", c), f"invalid lock commit: {c!r}"
+          sys.stdout.write(c)')"
+            commit="${commit%$'\r'}"
+            git -C "$kitdir" init -q
+            git -C "$kitdir" fetch -q --depth 1 "https://github.com/rhope-ops/archimedes_lever.git" "$commit"
+            git -C "$kitdir" checkout -q FETCH_HEAD
+          else
+            for f in pr_guard.py check_instructions.py check_settings.py check_content_scan.py; do
+              git show "$BASE_SHA:scripts/$f" >"$kitdir/scripts/$f" 2>/dev/null || rm -f "$kitdir/scripts/$f"
+            done
+          fi
+          script="$kitdir/scripts/pr_guard.py"
+          if [ ! -f "$script" ]; then echo "::notice::pr_guard.py is not on the base branch's kit yet: the PR guard passes"; exit 0; fi
+          # The large-change label counts only when an approver added it last. Without gh the label does not count.
+          if [[ ",$LABELS," == *",large-change,"* ]]; then
+            by=""
+            if command -v gh >/dev/null 2>&1; then
+              by="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/events" \
+                --jq '.[] | select(.event == "labeled" and .label.name == "large-change") | .actor.login' | tail -n 1)" || by=""
+            fi
+            if [[ ",${APPROVERS// /}," != *",$by,"* ]]; then
+              echo "::warning::the large-change label does not count (added by '$by', or gh is missing on this runner)"
+              LABELS="$(echo ",$LABELS," | sed 's/,large-change,/,/g; s/^,//; s/,$//')"
+            fi
+          fi
+          extra=()
+          IFS=',' read -ra globs <<<"$EXCLUDES"
+          for g in "${globs[@]}"; do g="${g// /}"; [ -n "$g" ] && extra+=(--exclude "$g"); done
+          rc=0
+          python3 -I "$script" --size --base "$BASE_SHA" --head "$HEAD_SHA" --max "$MAX_LINES" --labels "$LABELS" ${extra[@]+"${extra[@]}"} || rc=1
+          python3 -I "$script" --body-env PR_BODY || rc=1
+          help="$(python3 -I "$script" --help)"
+          if [[ "$help" == *--review-env* ]]; then python3 -I "$script" --review-env PR_BODY || rc=1
+          else echo "::notice::this kit commit has no PR-REVIEW check yet"; fi
+          exit "$rc"
