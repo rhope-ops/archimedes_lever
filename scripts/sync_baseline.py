@@ -36,7 +36,7 @@ What it changes:
                            Keeps this project's "## Commands" section and everything from "## Project rules" on.
                            An AGENTS.md without the baseline layout goes under "## Project rules" as it is.
     CLAUDE.md              Adds "@AGENTS.md" at the top if it is missing. Keeps the rest.
-    scripts/session_checkin.sh, scripts/stop_check.py, scripts/worker_guard.py,
+    scripts/session_checkin.sh, scripts/checkin_clones.sh, scripts/stop_check.py, scripts/worker_guard.py,
     .claude/skills/ (every kit skill), scripts/check_instructions.py, scripts/check_instructions_test.py,
     .claude/agents/worker.md, scout.md, reviewer.md, implementer.md, cross-lab-reviewer.md, nipr-auditor.md, ps51-tester.md
                            Replaced with the baseline copies.
@@ -136,6 +136,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/brand/usaf.css",
     "docs/brand/usaf.json",
     "docs/code-standard.md",
+    "docs/rules/rounds.md",
     "docs/standards/app-ui-standard.md",
     "docs/standards/fleet-modules.md",
     "docs/standards/ui-before-after.md",
@@ -174,6 +175,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/preview_guard.py",
     "scripts/readme_script_check.py",
     "scripts/schima_stub.py",
+    "scripts/checkin_clones.sh",
     "scripts/session_checkin.sh",
     "scripts/skill_slice_guard.py",
     "scripts/stop_check.py",

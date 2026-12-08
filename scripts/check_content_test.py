@@ -358,6 +358,11 @@ def case_cli_denylist(d, env):
     r = guard(d, env, "--all", "--require-denylist")
     good = r.returncode == 1 and "no denylist" in r.stdout and dod_mode(d) and not warn_mode(d)
     check("dod: no denylist blocks although the file says denylist: warn", good)
+    r = guard(d, env, "--all")
+    check("dod: no denylist fails without --require-denylist too", r.returncode == 1 and "no denylist" in r.stdout)
+    r = subprocess.run(ME + ["--hook"], env=dict(env, CLAUDE_PROJECT_DIR=d), capture_output=True, text=True,
+                       input=json.dumps({"tool_name": "Write", "cwd": d, "tool_input": {"file_path": "b.txt", "content": "x"}}))
+    check("dod: no denylist: the hook blocks (exit 2)", r.returncode == 2 and "no denylist" in r.stderr)
 
 
 def case_cli_profile(d, env):

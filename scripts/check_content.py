@@ -41,7 +41,8 @@ Word lists (never committed): one name or word per line, `#` comments, matched w
     terms (the Administrator's own blocked words: a client, a code name; optional)
                             env CHECK_TERMS (Actions secret CHECK_TERMS), else env CHECK_TERMS_FILE, else
                             ~/.config/check/terms.txt
-With no name denylist, names are not checked and the result line says so (exit code unchanged).
+With no name denylist: in the DoD tier every run and the hook fail (the Administrator, 26-12-08); in the minimum tier names
+are not checked and the result line says so (exit code unchanged).
 Fingerprint: 8 hex characters of SHA-256 over a list (lower case, no duplicates, sorted). Every copy of the same
 list prints the same fingerprint, whatever its order or separators: compare the places to find a copy that differs.
 
@@ -271,7 +272,8 @@ def _hook_root(project, cwd):
 
 def _hook(stdin_text):
     """PreToolUse hook. Exit 0 lets the call run; exit 2 blocks it and shows stderr to Claude. Bad input blocks
-    (fail closed). Names are checked only when a denylist exists; the hook never blocks for a missing list.
+    (fail closed). In the DoD tier a missing name denylist blocks (the Administrator, 26-12-08); in the minimum tier
+    names are checked only when a denylist exists.
     Args:
         stdin_text: the hook input as text (JSON).
     Returns:
@@ -298,6 +300,9 @@ def _hook(stdin_text):
     dod = prof == "dod"
     allow = {v for v in allow if not is_option_line(v)}
     deny, terms = load_denylist(), load_terms()
+    if dod and not deny:
+        print("check hook: blocked: names cannot be checked: " + MISSING_HELP, file=sys.stderr)
+        return 2
     name = str(event.get("tool_name", ""))
 
     def full(p):
@@ -515,7 +520,7 @@ def main():
     if a.push:
         revsets += push_revs(sys.stdin.read(), root)
     deletes_only = a.push and not revsets and not (a.all or a.files or a.range)
-    if a.require_denylist and not deny and not deletes_only:
+    if (a.require_denylist or dod) and not deny and not deletes_only:   # DoD: a missing list always fails (26-12-08)
         if not warn_only:
             print("CONTENT CHECK FAIL: " + MISSING_HELP)
             return 1

@@ -372,6 +372,7 @@ selftest drift scripts/drift.py @kit-tree scripts/sync_baseline.py scripts/sync_
   scripts/drift_test.py -- python3 scripts/drift.py --test
 selftest pre-push scripts/git-hooks/pre-push -- scripts/git-hooks/pre-push --test
 selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_checkin.sh --test
+selftest checkin_clones scripts/checkin_clones.sh -- bash scripts/checkin_clones.sh --test
 # --kit-self-test: run the kit-only self-tests below whether or not their files changed (a project has no kit.config.json).
 saved_changed="$changed"; [ "$kitself" = 1 ] && changed="*all*"
 [ -f kit.config.json ] && selftest kit_config scripts/kit_config.py kit.config.json -- python3 scripts/kit_config.py --test  # kit only

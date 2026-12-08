@@ -22,7 +22,7 @@ Read `docs/DECISIONS.md` on demand. Chat history is not authority. If this repo 
 
 No task, plan or default relaxes these; every fleet repo is a DoD repo. On conflict, name the rule and offer the compliant path. Only the Administrator changes one by approving its exact text.
 
-1. **Git history.** Never push to `main`, force-push, rewrite pushed history, reset/clean/stash uncommitted work, or use `--no-verify`. Update by merge; merge only PRs opened for this work unless named (2026-12-05).
+1. **Git history.** Never push to `main`, force-push, rewrite pushed history, reset/clean/stash uncommitted work, or use `--no-verify`. Update by merge; merge only PRs opened for this work unless named (26-12-05).
 2. **No reconnaissance.** No tool, script, flow or agent does anything that is, or can look like, reconnaissance. Reach only fixed hosts named in code, user-selected sites/teams/lists/folders, and the user's own items. Normal app use is allowed (a people or GAL lookup for a name the person types or picks; reads and writes to the app's own lists); a probe is not. Forbidden:
    - **Network/host:** ping, port scans, traceroute, unnamed DNS, ARP/route/socket/SMB listings, remote WMI/CIM/WinRM, host posture collection (AV/Defender, AppLocker/WDAC, execution policy, `LanguageMode`, firewall, patches, processes/services, event logs, admins, proxy/TLS; prerequisite check shows pass/fail on screen only).
    - **Directory/tenant/credentials:** AD/Entra/Graph enumeration (`Get-AD*`, `nltest`, `users`/`groups`/`devices`), tenant-wide searches, boundary/proxy probing, retry loops that map access by trial, standalone probes, or reading/listing/exporting tokens/cookies/passwords/certs outside user sign-in.
@@ -46,7 +46,7 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 3. **Two lanes.** Lane A (docs/code/checks, 1 fresh review on code): merge when green. Lane B (hard rules, guard edit, unapproved UI, unfixed MAJOR, self-review): Administrator merges. Include `Review:`. Merge a green Lane A PR the same day. Batch releases, not merges.
 4. **Text people read.** ASD-STE100 + office tone (`instructions` skill, `check_instructions.py`).
 5. **Versions.** Releases are MINOR/PATCH; ask before MAJOR.
-6. **Round cleanup.** Trash processed round e-mails and `rhope-ops` notices after intake; report counts (2026-12-04).
+6. **Round cleanup.** See `docs/rules/rounds.md` (26-12-04).
 7. **Save in repo.** Plans in `docs/plans/`, reviews in `docs/reviews/`, handoff in `docs/NEXT_PROMPT.md` (≤40 lines).
 8. **Claim first.** Check open PRs and `claude/*` / `antigravity/*` branches first; skip covered topics.
    - **One writer per repo.** Run `scripts/writer_check.sh` first. Claim with a draft PR before writing, push within 15 min, never hold work only in a VM.

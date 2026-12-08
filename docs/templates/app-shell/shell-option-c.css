@@ -35,7 +35,6 @@ html, body {
 .band-logo { width: 40px; height: 40px; border-radius: 8px; }
 .logo-dark { display: none; }
 .logo-light { display: block; }
-.logo-hc-light, .logo-hc-dark { display: none; }
 :root[data-theme="dark"] .logo-dark { display: block; }
 :root[data-theme="dark"] .logo-light { display: none; }
 @media (prefers-color-scheme: dark) {
@@ -348,15 +347,8 @@ select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed;
 @media (forced-colors: active) {
   .btn, .card, .modal-box, .rail-nav-btn, .rail-icon-btn { border: 1px solid ButtonText; }
   select.input { -webkit-appearance: auto; appearance: auto; background-image: none; padding-right: 12px; }
-  /* Tutorial logo in high contrast: black glyph on Light HC, white glyph on Dark HC. */
-  .tut-logo.logo-light, .tut-logo.logo-dark { display: none !important; }
-  .tut-logo.logo-hc-light { display: block !important; forced-color-adjust: none; }
   :focus-visible { outline: 2px solid Highlight; }
   /* Colors are replaced here, so the selected item needs a shape cue: a thicker edge and an underline. */
   .rail-nav-btn.is-active, .rail-nav-btn[aria-current="page"], .seg-btn[aria-pressed="true"] { border-width: 3px; text-decoration: underline; }
   .rail-icon-btn.is-active, .rail-icon-btn[aria-pressed="true"] { border-width: 3px; }
-}
-@media (forced-colors: active) and (prefers-color-scheme: dark) {
-  .tut-logo.logo-hc-light { display: none !important; }
-  .tut-logo.logo-hc-dark { display: block !important; forced-color-adjust: none; }
 }

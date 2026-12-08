@@ -73,6 +73,10 @@ def _find_svg(search_dirs: list[pathlib.Path], names: list[str]) -> str:
     )
 
 
+RE_SVG_GEOM = re.compile(r'\b(d|points|transform|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2)="([^"]*)"')
+RE_LONG_DECIMAL = re.compile(r"(\d\.\d)\d+")
+
+
 def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> str:
     """Normalize an SVG element with target class, explicit pixel dimensions, and aria-hidden.
 
@@ -86,6 +90,9 @@ def _prep_inline_svg(svg_text: str, css_class: str, width: int, height: int) -> 
         Inline <svg ...> markup with XML declaration stripped.
     """
     cleaned = RE_XML_DECL.sub("", svg_text).strip()
+    # Geometry cut to 1 decimal (0.1 of a 512 view box is 0.025 px at 128 px): the USAF tiles are about 84 KB each, and
+    # a paste near the 3,000,000-byte content check limit (Ion) went over it with 2 of them; this saves about 20%.
+    cleaned = RE_SVG_GEOM.sub(lambda m: m.group(1) + '="' + RE_LONG_DECIMAL.sub(r"\1", m.group(2)) + '"', cleaned)
 
     # Inject explicit class, width, height, and aria-hidden on root <svg> open tag.
     def _rewrite(match: re.Match[str]) -> str:
@@ -192,8 +199,7 @@ def _load_brand_svgs(root: pathlib.Path, mark: str) -> dict[str, str]:
         mark: Greek mark identifier (e.g., alpha, delta, gamma).
 
     Returns:
-        Dictionary mapping TOP_LOGO_LIGHT, TOP_LOGO_DARK, TUT_LOGO_LIGHT, TUT_LOGO_DARK, TUT_LOGO_HC_LIGHT,
-        TUT_LOGO_HC_DARK, and FAVICON_TAG.
+        Dictionary mapping TOP_LOGO_LIGHT, TOP_LOGO_DARK, TUT_LOGO_LIGHT, TUT_LOGO_DARK, and FAVICON_TAG.
     """
     dirs = [
         root / "docs/brand/marks" / mark,
@@ -214,9 +220,6 @@ def _load_brand_svgs(root: pathlib.Path, mark: str) -> dict[str, str]:
         )
     tut_light = _find_svg(dirs, [f"{mark}-usaf-light.svg"])
     tut_dark = _find_svg(dirs, [f"{mark}-usaf.svg"])
-    # High contrast: the monochrome glyph (black on Light HC, white on Dark HC); the USAF tile when not present.
-    tut_hc_light = _find_svg(dirs, [f"{mark}-black.svg", f"{mark}-usaf-light.svg"])
-    tut_hc_dark = _find_svg(dirs, [f"{mark}-white.svg", f"{mark}-usaf.svg"])
     fav_svg = _find_svg(dirs, [f"{mark}-app-blue.svg", f"{mark}-app-element-blue.svg"])
     fav_clean = RE_XML_DECL.sub("", fav_svg).strip()
     fav_href = "data:image/svg+xml," + urllib.parse.quote(fav_clean, safe="")
@@ -225,8 +228,6 @@ def _load_brand_svgs(root: pathlib.Path, mark: str) -> dict[str, str]:
         "TOP_LOGO_DARK": _prep_inline_svg(top_dark, "band-logo logo-dark", 40, 40),
         "TUT_LOGO_LIGHT": _prep_inline_svg(tut_light, "tut-logo logo-light", 128, 128),
         "TUT_LOGO_DARK": _prep_inline_svg(tut_dark, "tut-logo logo-dark", 128, 128),
-        "TUT_LOGO_HC_LIGHT": _prep_inline_svg(tut_hc_light, "tut-logo logo-hc-light", 128, 128),
-        "TUT_LOGO_HC_DARK": _prep_inline_svg(tut_hc_dark, "tut-logo logo-hc-dark", 128, 128),
         "FAVICON_TAG": f'<link rel="icon" type="image/svg+xml" href="{fav_href}">',
     }
 
@@ -361,7 +362,9 @@ def self_test() -> int:
         whoami_src = out_html.split("function showWelcome")[1].split("function initWebBridge")[0]
         checks = [
             ("renders 1 manifest", cnt == 1 and not errs),
-            ("tutorial uses the USAF tiles only", 'aria-label="core-usaf-light"' in out_html and "logo-hc-light" in out_html),
+            ("inline logo geometry is cut to 1 decimal",
+             _prep_inline_svg('<svg viewBox="0 0 8 8"><path d="M1.2345 2.5 L3.98"/></svg>', "x", 8, 8).count('d="M1.2 2.5 L3.9"') == 1),
+            ("tutorial uses the USAF tiles only", 'aria-label="core-usaf-light"' in out_html and "logo-hc-light" not in out_html),
             ("window title is name and version only", "<title>Demo - v1.2.3</title>" in out_html),
             ("band stacks name over deduplicated subtitle, no version",
              '<span class="band-name">Demo</span><span class="band-sub">Workflow Manager</span></div>' in out_html),
