@@ -951,7 +951,8 @@
       on: { click: function () { ctl.toggleColumns(); } } }));
     bar.appendChild(h('button', { type: 'button', 'class': 'btn', id: ctl.id + 'Export', text: 'Export CSV', on: { click: function () { ctl.exportCsv(); } } }));
     (s.bulkActions || []).forEach(function (a) {
-      bar.appendChild(h('button', { type: 'button', 'class': 'btn', 'data-bulk': a.id, text: a.label, 'aria-disabled': 'true', 'data-disabled-reason': 'Select at least one row first.', on: { click: function () { ctl.runBulk(a); } } }));
+      bar.appendChild(h('button', { type: 'button', 'class': 'btn', 'data-bulk': a.id, text: a.label, 'aria-disabled': 'true',
+        'data-disabled-reason': 'Select at least one row first.', on: { click: function () { ctl.runBulk(a); } } }));
     });
     return bar;
   }
@@ -1030,7 +1031,8 @@
       'data-disabled-reason': 'You are on the first page.', on: { click: function () { ctl.goPage(pg.page - 1); } } });
     var next = h('button', { type: 'button', 'class': 'btn', text: 'Next', 'aria-label': 'Next page', 'aria-disabled': pg.page >= pg.pages ? 'true' : 'false',
       'data-disabled-reason': 'You are on the last page.', on: { click: function () { ctl.goPage(pg.page + 1); } } });
-    var size = h('select', { 'class': 'input list-size', 'aria-label': 'Rows per page', on: { change: function (e) { ctl.view.pageSize = parseInt(e.target.value, 10); ctl.view.page = 1; ctl.render(); } } },
+    var size = h('select', { 'class': 'input list-size', 'aria-label': 'Rows per page',
+      on: { change: function (e) { ctl.view.pageSize = parseInt(e.target.value, 10); ctl.view.page = 1; ctl.render(); } } },
       ctl.setup.pageSizes.map(function (n) { return h('option', { value: n, text: n + ' per page', selected: n === ctl.view.pageSize }); }));
     return h('div', { 'class': 'list-pager' }, [h('span', { 'class': 'list-status', role: 'status', 'aria-live': 'polite', text: label }), h('div', { 'class': 'btn-row' }, [size, prev, next])]);
   }
@@ -1186,7 +1188,8 @@
     var v = visibleRows(ctl);
     if (!v.rows.length) {
       // The button clears the search text and the filters.
-      renderState(area, 'empty', { title: 'No items match', text: 'Change the search or the filters.', actionLabel: 'Clear search and filters', onAction: function () { clearSearchAndFilters(ctl); } });
+      renderState(area, 'empty', { title: 'No items match', text: 'Change the search or the filters.',
+        actionLabel: 'Clear search and filters', onAction: function () { clearSearchAndFilters(ctl); } });
       return;
     }
     var pg = pageRows(v.rows, ctl.view.page, ctl.view.pageSize);
