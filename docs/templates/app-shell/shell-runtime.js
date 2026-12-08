@@ -7,7 +7,7 @@
   'use strict';
 
   var PREF_KEY = 'rhope_ui_prefs_v1';
-  var cfg = { appName: 'App', slug: 'app', tutorialSteps: [], hooks: {} };
+  var cfg = { appName: 'App', slug: 'app', version: '', tutorialSteps: [], hooks: {} };
   var state = {
     theme: 'system', buttonStyle: 'default', activeView: 'home', tutorialIdx: 0,
     tutorialDone: false, modalStack: [], lastOpener: null, bridgeToken: '',
@@ -35,6 +35,12 @@
       cfg.slug = parsed.slug || cfg.slug;
       cfg.tutorialSteps = Array.isArray(parsed.tutorialSteps) ? parsed.tutorialSteps : [];
     } catch (_) { /* ignore malformed inline JSON fallback */ }
+  }
+
+  // Read the app version from the inline manifest (the diagnostics text uses it).
+  function readManifestVersion() {
+    var tag = el('rhopeManifestData');
+    try { cfg.version = JSON.parse(tag ? tag.textContent : '{}').version || ''; } catch (_) { cfg.version = ''; }
   }
 
   // Return localStorage completion key scoped by app slug.
@@ -379,7 +385,7 @@
       state.bridgeAvailable = true;
       whoami();
       if (el('standaloneBanner')) el('standaloneBanner').hidden = true;
-      if (el('railStatus')) el('railStatus').textContent = h && h.statusText ? h.statusText : 'Bridge connected';
+      if (el('railStatus')) el('railStatus').textContent = h && h.statusText ? h.statusText : 'Connected';
       apiGet('/api/prefs').then(function (p) {
         if (!p) return;
         if (p.theme === 'light' || p.theme === 'dark' || p.theme === 'system') applyTheme(p.theme);
@@ -400,7 +406,7 @@
       }).catch(function () {});
     }).catch(function () {
       if (el('standaloneBanner')) el('standaloneBanner').hidden = false;
-      if (el('railStatus')) el('railStatus').textContent = 'Bridge unavailable';
+      if (el('railStatus')) el('railStatus').textContent = 'Not connected. Start the app again from its desktop shortcut.';
       showWelcome('Not signed in');
     });
     state.pingTimer = setInterval(function () { if (state.bridgeAvailable) apiPost('/api/ping', {}).catch(function () {}); }, 30000);
@@ -549,6 +555,13 @@
     });
   }
 
+  // Bind the Copy diagnostics button and record page errors for the diagnostics text.
+  function bindDiagnostics() {
+    if (el('btnCopyDiagnostics')) el('btnCopyDiagnostics').addEventListener('click', function () { copyDiagnostics(); });
+    global.addEventListener('error', function (e) { recordError(e.error || e.message); });
+    global.addEventListener('unhandledrejection', function (e) { recordError(e.reason); });
+  }
+
   /**
    * Initialize shared Option C shell state, DOM bindings, initial view, and walkthrough.
    * @param {object} [hooks] - App-defined callback hooks (onViewChange, onConfig, onRefresh, onTutorialComplete).
@@ -566,23 +579,207 @@
     }
     state.initialized = true;
     loadManifest();
+    readManifestVersion();
     readPrefs();
     applyTheme(state.theme);
     applyButtonStyle(state.buttonStyle);
     bindGlobalKeyAndFocusHandlers();
     bindRailAndModalControls();
     bindPreferenceControls();
+    bindDiagnostics();
     var firstNav = document.querySelector('.rail-nav-btn');
     if (firstNav) switchView(firstNav.getAttribute('data-view'));
     initWebBridge();
     if (!state.tutorialDone) openTutorial(false);
   }
 
+  // ---------------------------------------------------------------------------
+  // Shared list tools (1.7.0): Copy diagnostics and pure list helpers (search, sort, pages, remembered view).
+  // The helpers have no page access, so tests can run them.
+  // ---------------------------------------------------------------------------
+  var SHELL_VERSION = '1.7.0';
+  var VIEW_PREFIX = 'rhope_view_';
+  var lastError = '';
+
+  /**
+   * Remove names of places from a text: URLs, e-mail addresses and file paths become tags.
+   * @param {*} text - Any text, for example an error message.
+   * @returns {string} Scrubbed text, at most 200 characters.
+   */
+  function scrubText(text) {
+    var out = String(text == null ? '' : text);
+    out = out.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[url]');
+    out = out.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]');
+    out = out.replace(/\\\\[^\s\\]+(?:\\[^\s\\]*)*/g, '[path]');
+    out = out.replace(/[A-Za-z]:[\\/][^\s]*/g, '[path]');
+    out = out.replace(/(^|[\s(])\/(?:[\w.~-]+\/)+[\w.~-]*/g, '$1[path]');
+    out = out.replace(/\s+/g, ' ').trim();
+    return out.length > 200 ? out.slice(0, 200) + '...' : out;
+  }
+
+  /**
+   * Keep the last error for the diagnostics text. The text is scrubbed first.
+   * @param {*} err - An Error object or a message.
+   * @returns {void}
+   */
+  function recordError(err) {
+    var name = err && err.name ? String(err.name) + ': ' : '';
+    var msg = err && err.message != null ? err.message : err;
+    lastError = scrubText(name + msg);
+  }
+
+  /**
+   * Build the diagnostics text: app name and version, shell version, last error. Nothing else.
+   * @returns {string} Plain text, one fact per line.
+   */
+  function buildDiagnostics() {
+    return [
+      'App: ' + scrubText(cfg.appName) + ' ' + scrubText(cfg.version || 'unknown'),
+      'Shell: ' + SHELL_VERSION,
+      'Last error: ' + (lastError || 'none')
+    ].join('\n');
+  }
+
+  /**
+   * Copy the diagnostics text to the clipboard and tell the person.
+   * @returns {Promise} Resolves with true when the copy worked.
+   */
+  function copyDiagnostics() {
+    var text = buildDiagnostics();
+    // Show the result and pass it on.
+    var done = function (ok) {
+      toast(ok ? 'Diagnostics copied.' : 'Copy failed. Select the text in Help and copy it by hand.');
+      return ok;
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return done(true); }, function () { return done(copyByTextarea(text)); });
+    }
+    return Promise.resolve(done(copyByTextarea(text)));
+  }
+
+  /**
+   * Older-browser copy: a hidden text box and the copy command.
+   * @param {*} text - Text to copy.
+   * @returns {*} True when the copy worked.
+   */
+  function copyByTextarea(text) {
+    var box = document.createElement('textarea');
+    box.value = text;
+    box.setAttribute('aria-hidden', 'true');
+    box.style.position = 'fixed';
+    box.style.left = '-9999px';
+    document.body.appendChild(box);
+    box.select();
+    var ok = false;
+    try { ok = !!document.execCommand('copy'); } catch (_) { ok = false; }
+    document.body.removeChild(box);
+    return ok;
+  }
+
+  // Raw value of one cell (a column may give its own text through format).
+  function cellValue(col, row) {
+    var v = row ? row[col.key] : '';
+    return typeof col.format === 'function' ? col.format(v, row) : v;
+  }
+
+  // Lower-case text of a cell, for search and filter.
+  function cellText(col, row) {
+    var v = cellValue(col, row);
+    return v == null ? '' : String(v).toLowerCase();
+  }
+
+  /**
+   * Keep the rows that match the search text (any shown column) and every chosen filter value.
+   * @param {Array} rows - All rows.
+   * @param {Array} cols - Columns to search.
+   * @param {string} text - Search text ('' keeps all).
+   * @param {object} filters - Map of column key to wanted text value ('' keeps all).
+   * @returns {Array} The matching rows, in the same order.
+   */
+  function filterRows(rows, cols, text, filters) {
+    var needle = String(text || '').trim().toLowerCase();
+    var keys = Object.keys(filters || {}).filter(function (k) { return filters[k] !== '' && filters[k] != null; });
+    return rows.filter(function (r) {
+      for (var i = 0; i < keys.length; i++) {
+        if (String(r[keys[i]] == null ? '' : r[keys[i]]) !== String(filters[keys[i]])) return false;
+      }
+      if (!needle) return true;
+      return cols.some(function (c) { return cellText(c, r).indexOf(needle) !== -1; });
+    });
+  }
+
+  /**
+   * Sort rows by one column. The sort is stable. Numbers sort as numbers, other values as text.
+   * @param {Array} rows - Rows (not changed).
+   * @param {object} col - Column definition, or null for no sort.
+   * @param {string} dir - 'asc' or 'desc'.
+   * @returns {Array} A new sorted array.
+   */
+  function sortRows(rows, col, dir) {
+    var out = rows.map(function (r, i) { return { r: r, i: i }; });
+    if (col) {
+      var sign = dir === 'desc' ? -1 : 1;
+      out.sort(function (a, b) {
+        var x = a.r[col.key], y = b.r[col.key];
+        var c = (typeof x === 'number' && typeof y === 'number') ? x - y
+          : String(x == null ? '' : x).localeCompare(String(y == null ? '' : y), undefined, { numeric: true, sensitivity: 'base' });
+        return c ? c * sign : a.i - b.i;
+      });
+    }
+    return out.map(function (o) { return o.r; });
+  }
+
+  /**
+   * Cut one page out of the rows.
+   * @param {Array} rows - Rows after filter and sort.
+   * @param {number} page - Wanted page (1 is first); it is held inside the valid range.
+   * @param {number} size - Rows per page.
+   * @returns {object} {rows, page, pages, total, from, to} (from and to count from 1; 0 when empty).
+   */
+  function pageRows(rows, page, size) {
+    var per = Math.max(1, size | 0);
+    var pages = Math.max(1, Math.ceil(rows.length / per));
+    var p = Math.min(Math.max(1, page | 0), pages);
+    var start = (p - 1) * per;
+    return { rows: rows.slice(start, start + per), page: p, pages: pages, total: rows.length,
+      from: rows.length ? start + 1 : 0, to: Math.min(rows.length, start + per) };
+  }
+
+  /**
+   * Check a stored view against the list setup. Unknown keys and values are dropped.
+   * Only sort, hidden columns, page size, page and filters with fixed options are kept: no search text, no row data.
+   * @param {object} raw - Parsed storage value.
+   * @param {object} setup - {columns, filters, pageSizes}.
+   * @returns {object} A clean view object.
+   */
+  function sanitizeView(raw, setup) {
+    var view = { sort: null, hidden: [], pageSize: 0, page: 1, filters: {} };
+    if (!raw || typeof raw !== 'object') return view;
+    var keys = setup.columns.map(function (c) { return c.key; });
+    if (raw.sort && keys.indexOf(raw.sort.key) !== -1) view.sort = { key: raw.sort.key, dir: raw.sort.dir === 'desc' ? 'desc' : 'asc' };
+    if (Array.isArray(raw.hidden)) view.hidden = raw.hidden.filter(function (k) { return keys.indexOf(k) !== -1; });
+    if (view.hidden.length >= keys.length) view.hidden = [];
+    if ((setup.pageSizes || []).indexOf(raw.pageSize) !== -1) view.pageSize = raw.pageSize;
+    view.page = Math.max(1, raw.page | 0);
+    (setup.filters || []).forEach(function (f) {
+      var v = raw.filters ? raw.filters[f.key] : '';
+      if (Array.isArray(f.options) && f.options.indexOf(v) !== -1) view.filters[f.key] = v;
+    });
+    return view;
+  }
+
+  // Storage key of one list view. It holds the app slug and the list id only.
+  function viewKey(listId) { return VIEW_PREFIX + cfg.slug + '_' + String(listId).replace(/[^\w-]/g, '_') + '_v1'; }
+
   global.RhopeShell = {
     init: init, esc: esc, toast: toast, setInlineAlert: setInlineAlert,
     switchView: switchView, openModal: openModal, closeModal: closeModal,
     openTutorial: openTutorial, applyTheme: applyTheme, applyButtonStyle: applyButtonStyle,
     apiGet: apiGet, apiPost: apiPost, whoami: whoami,
+    copyDiagnostics: copyDiagnostics, buildDiagnostics: buildDiagnostics, recordError: recordError,
+    shellVersion: SHELL_VERSION,
+    tools: { filterRows: filterRows, sortRows: sortRows, pageRows: pageRows,
+      sanitizeView: sanitizeView, scrubText: scrubText, viewKey: viewKey },
     get signedInUser() { return state.signedInUser; }, getState: function () { return state; }
   };
 
