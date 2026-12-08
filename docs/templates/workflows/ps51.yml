@@ -8,7 +8,7 @@ permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   run-ps51:
-    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v1.7.1
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v1.7.2
     with:
       # The self-hosted Windows PowerShell 5.1 runner takes only a pull request from a branch of this repo (no fork)
       # whose author and actor are not bots (user type Bot, or a login ending in "[bot]"), and a manual run by a
