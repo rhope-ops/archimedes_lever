@@ -46,7 +46,7 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 3. **Two lanes.** Lane A (docs/code/checks, 1 fresh review on code): merge when green. Lane B (hard rules, guard edit, unapproved UI, unfixed MAJOR, self-review): Administrator merges. Include `Review:`. Merge a green Lane A PR the same day. Batch releases, not merges.
 4. **Text people read.** ASD-STE100 + office tone (`instructions` skill, `check_instructions.py`).
 5. **Versions.** Releases are MINOR/PATCH; ask before MAJOR.
-6. **Round cleanup.** Trash processed round e-mails and `rhope-ops` notices after intake; report counts (26-12-04).
+6. **Round cleanup.** See `docs/rules/rounds.md` (26-12-04).
 7. **Save in repo.** Plans in `docs/plans/`, reviews in `docs/reviews/`, handoff in `docs/NEXT_PROMPT.md` (≤40 lines).
 8. **Claim first.** Check open PRs and `claude/*` / `antigravity/*` branches first; skip covered topics.
    - **One writer per repo.** Run `scripts/writer_check.sh` first. Claim with a draft PR before writing, push within 15 min, never hold work only in a VM.
