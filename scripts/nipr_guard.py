@@ -3,7 +3,7 @@
 
 Enforces the 7 non-overridable NIPR invariants across PowerShell, Python,
 shell scripts, workflows, and generated paste bundles:
-  1. Zero -ExecutionPolicy Bypass / Unrestricted anywhere (defensive clearing
+  1. Zero -ExecutionPolicy Bypass / Unrestricted, and zero Set-ExecutionPolicy (any value), anywhere (defensive clearing
      of inherited PSExecutionPolicyPreference is allowed).
   2. Zero arbitrary inline C# compilation (Add-Type -MemberDefinition/-TypeDefinition,
      csc.exe, CodeDomProvider). Narrow allowlist (Administrator Q1, 2026-12-06):
@@ -88,6 +88,8 @@ RE_EXEC_BYPASS = re.compile(
     r"(?:\s*:\s*|\s+)['\"]?(?:Bypass|Unrestricted)\b"
     r"|Set-ExecutionPolicy\s+[^\r\n]*\b(?:Bypass|Unrestricted)\b)"
 )
+# Any Set-ExecutionPolicy call changes the device policy (the Administrator, decision 14, 2026-12-09), whatever the value.
+RE_SET_EXECPOLICY = re.compile(r"(?i)(?<![\w-])Set-ExecutionPolicy\b")
 RE_UNBLOCK = re.compile(
     r"(?i)(?:\bUnblock-File\b"
     r"|(?:Remove-Item|Clear-Content|del|erase|ri|clc)\b[^\r\n]*Zone\.Identifier\b"
@@ -1115,6 +1117,8 @@ def _scan_statement(
         findings.append(f"{rel_path}:{lineno}: NIPR-1 -ExecutionPolicy Bypass/Unrestricted forbidden")
     if is_test:
         return findings
+    if RE_SET_EXECPOLICY.search(statement):
+        findings.append(f"{rel_path}:{lineno}: NIPR-1 Set-ExecutionPolicy forbidden (any value, any scope)")
     if RE_ENCODED_CMD.search(statement):
         findings.append(f"{rel_path}:{lineno}: NIPR-5 -EncodedCommand forbidden")
     if suffix in {".ps1", ".psm1", ".txt"} and RE_UNBLOCK.search(statement):
@@ -1394,6 +1398,11 @@ def _sweep_test_cases() -> list[tuple[str, str, str, str]]:
          "pwsh -exe Unre" + "stricted -File a.ps1", "NIPR-1"),
         ("NIPR-1 catches Set-ExecutionPolicy with a quoted value", "engine/run.ps1",
          "Set-" + ep[1:] + " " + ep + " '" + bp + "' -Scope Process", "NIPR-1"),
+        ("NIPR-1 catches Set-ExecutionPolicy RemoteSigned", "engine/run.ps1",
+         "Set-" + ep[1:] + " RemoteSigned -Scope Process", "NIPR-1"),
+        ("NIPR-1 catches Set-ExecutionPolicy in a paste", "paste/app.txt", "Set-" + ep[1:] + " -Scope CurrentUser Default", "NIPR-1"),
+        ("NIPR-1 skips Set-ExecutionPolicy in a test file", "tests/Run-Tests.ps1", "Set-" + ep[1:] + " RemoteSigned", ""),
+        ("NIPR-1 allows reading the policy preference clear", "engine/run.ps1", "Remove-Item Env:PSExecutionPolicyPreference", ""),
         ("NIPR-1 allows RemoteSigned", "engine/run.ps1", "powershell.exe " + ep + " RemoteSigned -File a.ps1", ""),
         ("NIPR-2 catches Add-Type continued by a backtick", "engine/ui.ps1",
          at + " `\n    -Type" + "Definition $src", "NIPR-2"),
