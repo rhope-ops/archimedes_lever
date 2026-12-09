@@ -1,0 +1,23 @@
+{
+  "version": "1.10.2",
+  "commit_tested": "712eb3b7f86d824d923f09e0447807a196d5f7b9",
+  "apps": {
+    "anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
+    "schima": "pass", "nomos": "frozen", "poros": "frozen", "chrysos": "frozen"
+  },
+  "method": "Kit 1.10.2 changes only the Repo checks step of reusable-local-checks.yml (timeout-minutes: 20, check.sh reads stdin from /dev/null) and the version files; no rule text and no script change since v1.10.1. The apps' required job \"runner / ps51\" does not call this workflow, so the v1.10.1 results stand: ion#290 (466ee82), anax#347 (b2d8662), kanon#400 (4aee81b) merged on a green ps51; archon#109 and schima#113 ran ps51 on the same kit files. Kit lane: scripts/check.sh --fast CHECK PASS at commit_tested; the kit has no self-hosted runner and does not call the changed workflow itself.",
+  "app_commits": {
+    "anax": "b2d8662",
+    "archon": "9ac51a5",
+    "ion": "466ee82",
+    "kanon": "4aee81b",
+    "schima": "808ad24"
+  },
+  "deviations": [
+    "The changed step runs only in each app's non-required local-checks job; its first real run is the apps' next local-checks run after they take v1.10.2. Until then the change is proved only by the kit lane and by reading the workflow (a timeout-minutes line and a stdin redirect).",
+    "archon#109 and schima#113: ps51 was queued, not finished, when this record was written; the v1.10.1 sync PRs of archon and schima are not merged yet."
+  ],
+  "notes": [
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ]
+}
