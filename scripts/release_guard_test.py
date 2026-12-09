@@ -177,5 +177,18 @@ class TagGuardTest(unittest.TestCase):
         self.assertEqual(len(rg.check_fleet_record(self.root, "v1.2.0")), 1)
 
 
+class ReleaseWorkflowTest(unittest.TestCase):
+    """The release workflow must not soften the cadence step."""
+
+    def test_repo_release_workflow_is_hard(self):
+        """test the kit release.yml cadence step has no continue-on-error."""
+        self.assertEqual(rg.workflow_findings(rg.ROOT), [])
+
+    def test_soft_step_is_found(self):
+        """test a soft cadence step is a finding."""
+        text = "      - name: x\n        continue-on-error: true\n        run: python3 scripts/release_guard.py --tag v1\n"
+        self.assertEqual(len(rg.step_softened(text)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

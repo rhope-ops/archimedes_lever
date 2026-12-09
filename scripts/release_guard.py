@@ -294,6 +294,41 @@ def check_tag(root, tag, now=None):
     return check_cadence(root, tag, now) + check_fleet_record(root, tag)
 
 
+def workflow_findings(root):
+    """Return findings when the release cadence step of .github/workflows/release.yml may not fail the release.
+
+    The step that runs `release_guard.py --tag` must not set `continue-on-error` (decision 14b, 2026-12-09:
+    one kit tag in 20 hours, no skip). A repo without that workflow gives no finding.
+
+    Args:
+        root: the repo folder (a Path).
+
+    Returns:
+        A list of finding strings (empty on pass).
+    """
+    wf = root / ".github" / "workflows" / "release.yml"
+    if not wf.is_file():
+        return []
+    return step_softened(wf.read_text(encoding="utf-8", errors="replace"))
+
+
+def step_softened(text):
+    """Return a one-item findings list when the step that runs `release_guard.py --tag` has `continue-on-error`.
+
+    Args:
+        text: the text of the workflow file.
+
+    Returns:
+        A list of finding strings (empty on pass).
+    """
+    steps = re.split(r"(?m)^\s*- (?=name:|uses:|run:)", text)
+    for step in steps:
+        code = "\n".join(ln for ln in step.splitlines() if not ln.lstrip().startswith("#"))
+        if "release_guard.py --tag" in code and re.search(r"(?m)^\s*continue-on-error:\s*(?!false\b)\S", code):
+            return ["release.yml: the release cadence step has continue-on-error; the 20-hour cadence must fail the release (no skip)"]
+    return []
+
+
 def main(argv=None):
     """Run the check on a folder and print the result.
 
@@ -320,6 +355,7 @@ def main(argv=None):
     if skip:
         print(f"SKIP  release guard: {skip}")
         return 0
+    found = found + workflow_findings(pathlib.Path(args.folder).resolve())
     for f in found:
         print(f)
     print(f"RELEASE GUARD FAIL: {len(found)} findings" if found else "RELEASE GUARD PASS")
@@ -437,6 +473,13 @@ def selftest():
         ("no merge base", lambda r: git(r, "update-ref", "-d", "refs/remotes/origin/main"), 1),
     ]
     bad = [f"{name}: want {want} findings, got {got}" for name, steps, want in cases if (got := _test_case(steps)) != want]
+    soft = "      - name: x\n        continue-on-error: true\n        run: python3 scripts/release_guard.py --tag \"$T\"\n"
+    hard = "      - name: x\n        run: python3 scripts/release_guard.py --tag \"$T\"\n"
+    other = "      - name: y\n        continue-on-error: true\n        run: echo hi\n"
+    for name, text, want in [("workflow: soft cadence step", soft, 1), ("workflow: hard cadence step", hard, 0),
+                             ("workflow: other soft step", other + hard, 0), ("workflow: soft step after hard", hard + soft, 1)]:
+        if len(step_softened(text)) != want:
+            bad.append(f"{name}: want {want} findings")
     for b in bad:
         print(f"FAIL  {b}")
     print("RELEASE GUARD TEST FAIL" if bad else "RELEASE GUARD TEST PASS")
