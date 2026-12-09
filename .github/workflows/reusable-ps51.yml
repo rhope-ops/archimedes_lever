@@ -62,6 +62,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The runner account (NETWORK SERVICE) has Git\cmd on PATH but not Git\bin, so `shell: bash` fails with "command not found".
+      # Add the bash that ships with Git for Windows to PATH for the next steps (found from the git on PATH; no download).
+      - name: Put Git for Windows bash on PATH
+        shell: powershell
+        run: |
+          $git = (Get-Command git.exe -ErrorAction Stop).Source
+          $bin = Join-Path (Split-Path (Split-Path $git -Parent) -Parent) 'bin'
+          if (-not (Test-Path (Join-Path $bin 'bash.exe'))) { throw 'bash.exe not found next to git.exe; the content check needs it' }
+          [System.IO.File]::AppendAllText($env:GITHUB_PATH, $bin + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
       # Name check on the runner (the Administrator, 26-12-08, option B): the required check is this job, so the
       # content check runs here and fails when the name denylist is missing (--require-denylist). The scripts come from
       # the kit commit that the PR base .check.lock names, never from the pull request (a PR cannot change its own check).

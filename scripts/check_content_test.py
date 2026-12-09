@@ -874,6 +874,17 @@ def case_hook_tools():
             t0 = time.process_time()
             slow = check_content.outgoing("git -a " * 16_000) or check_content.outgoing("x /" * 40_000)
             check("hook: a long Bash command is classified in linear time", not slow and time.process_time() - t0 < 1)
+            check("hook: g''it commit is outgoing (audit LEV-14)", check_content.outgoing("g''it commit -m x"))
+            check("hook: a variable that holds git is outgoing", check_content.outgoing("G=git; $G commit -m x"))
+            check("hook: git status is not outgoing", not check_content.outgoing("git status"))
+            name_re = check_content_scan._name_re(("Zorblaxq Quentarr",))
+            for variant in ("Zorblaxq Quentarr", "Zorblaxq  Quentarr", "Zorblaxq\nQuentarr", "Quentarr, Zorblaxq", "Zorblaxq.Quentarr",
+                            "Zorblaxq_Quentarr", "Zorblaxq-Quentarr", "Zorblaxq Q. Quentarr"):
+                check(f"names: the entry is found in {variant!r} (audit LEV-15)", bool(name_re.search(variant)))
+            found = check_content_scan.candidate_lines("x\nZorblaxq  Quentarr here\nQuentarr, Zorblaxq\ny", [], ("Zorblaxq Quentarr",), check_content_scan.FINDERS)
+            check("names: lines with another spacing or order pass the gate (audit LEV-15)", found is None or {1, 2} <= set(found))
+            for variant in ("Zorblaxqs Quentarr", "a Quentarrx"):
+                check(f"names: the whole-word rule holds for {variant!r}", not name_re.search(variant))
         finally:
             os.environ.pop("PII_GUARD_DENYLIST_FILE", None)
             os.environ.pop("CLAUDE_PROJECT_DIR", None)

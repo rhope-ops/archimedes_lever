@@ -1,0 +1,18 @@
+name: local-checks
+# Pin: the ref is kit.config.json "kit_tag", its one home (scripts/workflow_pins.py checks each template). Each
+# release PR sets it to v + KIT_VERSION; scripts/new_app.py writes it. A hand copy pins that tag.
+# Repo checks, Playwright gate, bandit, gitleaks and the PR guard on the self-hosted runner (no paid Actions minutes).
+# The name check is in ps51.yml. Same trusted-run rule as ps51.yml: forks and bots get a hosted runner (which fails on billing).
+on: [pull_request, workflow_dispatch]
+permissions: { contents: read, issues: read, pull-requests: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  runner:
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-local-checks.yml@v1.11.0
+    secrets:
+      RHOPE_READ_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
+    with:
+      runs_on: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && !endsWith(github.event.pull_request.user.login, '[bot]'))) && !endsWith(github.actor, '[bot]') && '["self-hosted","ps51"]' || '"windows-latest"' }}
+      pr_guard_max_lines: 400
+      pr_guard_exclude_globs: ""
+      large_change_approvers: "rhope-ops"

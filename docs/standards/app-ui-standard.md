@@ -16,7 +16,7 @@
   - `Info` (`--usaf-info`) / `Tint` (`--usaf-tint`): progress bars, percentages, and running state only.
   - `Gold` (`--usaf-gold`): the `3 px` accent rule under the top band or active stage only.
   - `Chip` (`--usaf-chip`): `YOUR TURN` status chip fill only.
-  - `Green` / `Amber` / `Red`: passed/success, warning/skip/needs review, failed/error/close/destructive — always paired with a word or icon (WCAG 1.4.1).
+  - `Green` / `Amber` / `Red` / `Skip`: passed/success, warning/needs review, failed/error/close/destructive, skipped (neutral slate `#475569` light, `#A9B8CC` dark; never mustard or amber; the Administrator, 2026-12-09) — always paired with a word or icon (WCAG 1.4.1).
   - **Selected navigation/tab state (Option D3):** `Face` fill + `FaceInk` bold text + `2 px Ink` outline. Never use `Blue`, `Info`, or `Yellow` for selected items.
 
 ---
@@ -27,7 +27,7 @@ Every operational HTML WebUI app (`app/*.html`, `engine/admin/*.html`) uses one 
 
 - **Top Band (`64 px` height, full viewport width, `z-index` above rail and canvas):**
   - Background `--usaf-band` (`#0B2545` Light / `#08101C` Dark), text `--usaf-band-ink`, bottom border `3 px solid var(--usaf-gold)`.
-  - **Left cluster:** `40 × 40 px` canonical app tile (`*-app-element-white.svg` / `*-app-element-blue.svg` or `*-app-blue.svg`) + single-line identity `AppName - Subtitle - Version/Round #` (never repeat `AppName` twice).
+  - **Left cluster:** `40 × 40 px` canonical app tile (`*-app-element-white.svg` / `*-app-element-blue.svg` or `*-app-blue.svg`) + two-line identity block: `AppName` over `Subtitle`, with no version (the version and round number are in the window title and in Help; never repeat `AppName` twice).
   - **Right cluster:** optional compact update indicator + one vertically centered `40 × 40 px` red `X` Close button (`right: 16 px`, centered inside the `61 px` band above the gold rule). Never float the close button with `position: fixed`, never place it inside `.main`, and never label it `"✕ Close"`.
 - **Left Side Rail (`208 px` width = `13 × 16`, USAF Navy `--usaf-band`, directly under the Top Band with zero seam):**
   - **Navigation only:** no duplicate app logo, app name, or subtitle in the rail.
@@ -37,7 +37,7 @@ Every operational HTML WebUI app (`app/*.html`, `engine/admin/*.html`) uses one 
     2. **Sun / Moon** theme toggle — scope `.rail-icon-btn .ico-sun { display: none; }` (higher specificity than `.rail-icon-btn svg`) so Sun and Moon **never** render together in either theme.
     3. **`?`** Help & Shortcuts (`F1`) + Replay Tutorial
     4. **Cogwheel** Settings (`Ctrl+,`, Option D3 active state when open)
-  - Compact single-line status indicator beneath the footer icons.
+  - The signed-in person's name beneath the footer icons (the app name and version are in the window title, not here; the Administrator, 2026-12-09), then a status line only when there is a problem to report.
 
 ---
 
@@ -146,6 +146,10 @@ App front pages (`README.md` on GitHub) and DoD Microsoft Teams channel cards (`
 - Keep `README.md` concise, product-focused, and matter-of-fact, preserving the standard `[**Open the script**](paste/<AppName>.txt)` + `go.md` link block required when `.check` enables `readme-scripts`.
 - Never use `"the Administrator"`, `kit-v*`, `Kit kit-v*`, internal release chatter (`pre-pilot`, `Phase 0`, `PRIVACY_GATE`, `fake data`, `synthetic test data`, `not tested yet`), decorative `🔺` emojis, or promotional fluff (`"Keep your eyes on..."`, `"let you focus more on the mission..."`). Write in plain operational office English + ASD-STE100 numbered steps.
 - **Owner-locked line.** When the owner decides that one `README.md` line stays as written, put the HTML comment `<!-- locked: owner YYYY-MM-DD -->` alone on the line above it (the date of the decision). UI-16 then skips that one line only. The marker does not apply to the next lines, to `docs/TEAMS_CARD.md` or to app HTML, and a marker without a date does nothing. Add it only on the owner's decision.
+
+### No large embedded images (`UI-17`)
+
+App HTML holds no base64 data-URI payload over 20 KB. Use an inline SVG or a separate file. `scripts/check_app_ui.py` fails the build otherwise. The inline SVG logo is the kit tile as saved (already optimized); the size budget per tile and the trim rules are in `docs/standards/logo-optimization.md`.
 
 ### `docs/TEAMS_CARD.md` & User-Facing UI (`UI-16`)
 - Channel readers work in Microsoft Teams on a gov computer and **cannot** open private GitHub repositories, `go.md`, `docs/SPEC.md`, `docs/PRIVACY_GATE.md`, `anax.lock.json`, or `paste_bundles.json`. Never link or mention them in `docs/TEAMS_CARD.md`.

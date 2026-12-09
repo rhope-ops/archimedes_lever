@@ -134,24 +134,26 @@ if [ "${1:-}" = "--test" ]; then
   fails=0
   # eq NAME GOT WANT: print ok or FAIL, and remember a failure
   eq() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (got '$2', want '$3')"; fails=1; fi; }
+  # peq NAME GOT WANT: like eq for a folder path. Git for Windows stores C:/dir where bash says /c/dir, so both go to the bash form.
+  peq() { if command -v cygpath >/dev/null 2>&1; then eq "$1" "$(cygpath -u "$2")" "$(cygpath -u "$3")"; else eq "$1" "$2" "$3"; fi; }
   # hp REPO: the core.hooksPath set in that repo
   hp() { git -C "$1" config --get core.hooksPath; }
   git init -q -b main "$t/r"; mkdir -p "$t/r/scripts/git-hooks"; echo '#!/bin/sh' > "$t/r/scripts/git-hooks/pre-push"
   git -C "$t/r" add -A; git -C "$t/r" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q -m a
   eq "no hooks path: set to the absolute path" "$(cd "$t/r" && fix_hooks)" "$t/r/scripts/git-hooks (installed now)"
-  eq "  stored" "$(hp "$t/r")" "$t/r/scripts/git-hooks"
-  eq "already right: kept, not set again" "$(cd "$t/r" && fix_hooks)" "$t/r/scripts/git-hooks"
+  peq "  stored" "$(hp "$t/r")" "$t/r/scripts/git-hooks"
+  peq "already right: kept, not set again" "$(cd "$t/r" && fix_hooks)" "$t/r/scripts/git-hooks"
   git -C "$t/r" config core.hooksPath scripts/git-hooks
-  eq "the old relative value: made absolute" "$(cd "$t/r" && fix_hooks >/dev/null; hp "$t/r")" "$t/r/scripts/git-hooks"
+  peq "the old relative value: made absolute" "$(cd "$t/r" && fix_hooks >/dev/null; hp "$t/r")" "$t/r/scripts/git-hooks"
   git -C "$t/r" config core.hooksPath "$t/gone/scripts/git-hooks"
-  eq "a moved clone (the path is gone): repaired" "$(cd "$t/r/scripts" && fix_hooks >/dev/null; hp "$t/r")" "$t/r/scripts/git-hooks"
+  peq "a moved clone (the path is gone): repaired" "$(cd "$t/r/scripts" && fix_hooks >/dev/null; hp "$t/r")" "$t/r/scripts/git-hooks"
   git -C "$t/r" config core.hooksPath .husky
   eq "another hooks path: kept" "$(cd "$t/r" && fix_hooks; echo " $(hp "$t/r")")" ".husky .husky"
   mkdir -p "$t/other/scripts/git-hooks"; git -C "$t/r" config core.hooksPath "$t/other/scripts/git-hooks"
-  eq "another existing scripts/git-hooks: kept" "$(cd "$t/r" && fix_hooks >/dev/null; hp "$t/r")" "$t/other/scripts/git-hooks"
+  peq "another existing scripts/git-hooks: kept" "$(cd "$t/r" && fix_hooks >/dev/null; hp "$t/r")" "$t/other/scripts/git-hooks"
   git -C "$t/r" config --unset core.hooksPath
   git -C "$t/r" worktree add -q -b wtb "$t/wt"
-  eq "a linked worktree: the main clone's path" "$(cd "$t/wt" && fix_hooks >/dev/null; hp "$t/r")" "$t/r/scripts/git-hooks"
+  peq "a linked worktree: the main clone's path" "$(cd "$t/wt" && fix_hooks >/dev/null; hp "$t/r")" "$t/r/scripts/git-hooks"
   git init -q -b main "$t/bare-of-hooks"
   eq "no scripts/git-hooks folder: nothing set" "$(cd "$t/bare-of-hooks" && fix_hooks; echo " $(hp "$t/bare-of-hooks")")" "none "
   # Live checkin (TITLE and KIT lines via inline Python): reuse one temporary repo $t/k
