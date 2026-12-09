@@ -46,6 +46,9 @@ on:
       CHECK_TERMS:
         description: "Optional blocked terms for the content check"
         required: false
+      RHOPE_READ_TOKEN:
+        description: "Read token for the Anax engine releases; fills .anax-cache when the repo has scripts/anax_stub.py"
+        required: false
 
 permissions:
   contents: read
@@ -201,6 +204,24 @@ jobs:
           }
           if ($fail -ne 0) { exit 1 }
           Write-Host "PASS PS 5.1 parse + PSSA $ver ($($targets.Count) file(s))"
+      # Anax cache (the Administrator, 2026-12-09): app tests read the locked engine files from .anax-cache. This step
+      # fills it from the lock (build --check also checks the committed bundles). The token is in this step only; a repo
+      # with no scripts/anax_stub.py skips it. Trusted runs only, as for local-checks, which runs the same stub with it.
+      - name: Fill the Anax engine cache
+        if: hashFiles('scripts/anax_stub.py') != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
+          NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run python.exe from the PR checkout
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then echo "ERROR: RHOPE_READ_TOKEN is not passed, so the Anax cache cannot be filled" >&2; exit 1; fi
+          py=""
+          for c in python3 python py; do
+            if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' 2>/dev/null; then py="$c"; break; fi
+          done
+          if [ -z "$py" ]; then echo "ERROR: no Python 3 on this runner, so the Anax cache cannot be filled" >&2; exit 1; fi
+          "$py" -B scripts/anax_stub.py build --check
       - name: Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests
         env:
           TEST_DIR: ${{ inputs.test_dir }}
