@@ -5,7 +5,7 @@ description: Use before writing live/user data or running a query over a large t
 
 # Data change
 
-AGENTS.md "Verification" points here. A data write can be irreversible, and a wrong one is often silent: the page still loads, with wrong rows. So each write shows its exact change and its counts before it runs, and has a way back.
+AGENTS.md "True reports and approval" points here. A data write can be irreversible, and a wrong one is often silent: the page still loads, with wrong rows. So each write shows its exact change and its counts before it runs, and has a way back.
 
 ## Which target is production
 

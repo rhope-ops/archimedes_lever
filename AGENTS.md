@@ -52,6 +52,8 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
    - **One writer per repo.** Run `scripts/writer_check.sh` first. Claim with a draft PR before writing, push within 15 min, never hold work only in a VM.
 9. **Role titles.** Never use "the Administrator" in external READMEs, Teams cards, or UI (say "you", "site owner", or "maintainers").
 10. **App UI & Teams cards.** Follow `docs/standards/app-ui-standard.md` and the `app-ui` skill; pass `check_app_ui.py` and `build_teams_card.py --check`. Follow `docs/standards/app-layout-rules.md` for screen layout; a screen has one primary button.
+11. **Fresh review.** Lane A code and every Lane B change get a fresh `reviewer` (diff and brief only; tier at least the author's; `deliver` "Small change" may use the fast tier). Re-review fixes. Report only findings that change behavior, results or safety.
+12. **Kit files.** The kit owns this file outside Commands and Project rules, and `.check.lock`. Skill overrides: `.claude/skills/<name>/PROJECT.md`. Steps: `.claude/skills/kit-update/SKILL.md`.
 
 ## Commands
 

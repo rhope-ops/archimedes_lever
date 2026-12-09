@@ -11,7 +11,7 @@ Needs kit 4.1.0 or later in the project (`scripts/fleet_harvest.py`).
 3. In docs/NEXT_PROMPT.md: add the `Next update:` line under `Updated:`, a `## Timeline` section, and write each "Needs the Administrator" line as `- D<n> · <question> · Options: <A> / <B> · REC: <option>`, with the next free IDs. Keep the file at 40 lines or fewer.
 4. Run `python3 scripts/fleet_harvest.py --check` until it exits 0 (`0 lines not read`, no duplicate ID); `scripts/check.sh` then runs it on every push.
 5. Optional: add the project's "Fleet choices" line to its own "Project rules" (the Administrator approves the exact text; the kit's line is in the kit's AGENTS.md).
-6. Merge the pull request, then run the harvest below once for the project, as a dry run first: show the Administrator the counts (`counts` in the output) and write to the page only after the Administrator approves (AGENTS.md "The Administrator's approval").
+6. Merge the pull request, then run the harvest below once for the project, as a dry run first: show the Administrator the counts (`counts` in the output) and write to the page only after the Administrator approves (AGENTS.md "True reports and approval").
 
 ## Harvest a project to the page (one run)
 

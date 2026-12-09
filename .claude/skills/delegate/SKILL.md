@@ -5,7 +5,7 @@ description: Use before delegating, running parallel agents, writing a brief, or
 
 # Orchestration: more than one agent
 
-AGENTS.md "Agents" points here. Ask each agent for concise findings with evidence paths. The Administrator's decisions (2026-11-10): the orchestrator stays on the strongest model; models are chosen per task with the routing table below. Routing names tiers; the table below maps them to Claude models.
+Read this before you delegate or run more than one agent. Ask each agent for concise findings with evidence paths. The Administrator's decisions (2026-11-10): the orchestrator stays on the strongest model; models are chosen per task with the routing table below. Routing names tiers; the table below maps them to Claude models.
 
 ## Agents (.claude/agents/)
 
@@ -54,7 +54,7 @@ Branch per worker: the branch the host requires (Claude cloud sessions: `claude/
 
 ## When to delegate
 
-- Size rule: AGENTS.md "Delegation". Where the host has no subagents, do it yourself. Do other small tasks yourself.
+- Size rule: delegate substantial independent work (about 30 minutes or more) with bounded, separate files and measurable done criteria. Where the host has no subagents, do it yourself. Do other small tasks yourself.
 - Keep for the orchestrator: merges, conflict choices, design and open decisions, artifacts, deploys, release versions.
 - Start every independent worker at the same time, each in its own worktree (`isolation: "worktree"`; elsewhere `git worktree add ../<repo>-<topic> -b <branch>`), with files that do not overlap another worker's.
 

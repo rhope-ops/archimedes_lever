@@ -5,20 +5,20 @@ description: Use when ending/pausing open work, before compaction/new chat, for 
 
 # Handoff
 
-AGENTS.md "Handoff" points here. The next session cannot see this chat: it reads only the repo. A fact that is only in chat is lost.
+AGENTS.md "Save in repo" points here. The next session cannot see this chat: it reads only the repo. A fact that is only in chat is lost.
 
 ## Write a handoff
 
 1. docs/NEXT_PROMPT.md is a shared doc: pull just before you edit it, and make small edits, not a rewrite from an older copy.
-2. Update docs/NEXT_PROMPT.md, within the AGENTS.md "Handoff" cap, in its sections:
+2. Update docs/NEXT_PROMPT.md, within the AGENTS.md "Save in repo" cap, in its sections:
    - `Updated:` date and time (the time zone in the AGENTS.md header) and who.
    - State: what is on main (commit), open branches and pull requests (full links), what runs now and who owns it.
-   - Approved plan: the plan the Administrator approved, with the approval date; mark each step done as it lands. A plan that does not fit the 40-line cap goes in docs/reviews/, with a link here. This section holds the approved plan's steps and state; the plan file itself goes where AGENTS.md "Handoff" says (not docs/DECISIONS.md). A plan made from a source plan first lists every source item as in, out or later, with a count table; the Administrator approves that list before the plan; `python3 scripts/log_check.py --coverage <file>` fails on an unmarked or "ask" row or a count mismatch (T7).
+   - Approved plan: the plan the Administrator approved, with the approval date; mark each step done as it lands. A plan that does not fit the 40-line cap goes in docs/reviews/, with a link here. This section holds the approved plan's steps and state; the plan file itself goes where AGENTS.md "Save in repo" says (not docs/DECISIONS.md). A plan made from a source plan first lists every source item as in, out or later, with a count table; the Administrator approves that list before the plan; `python3 scripts/log_check.py --coverage <file>` fails on an unmarked or "ask" row or a count mismatch (T7).
    - Open (in order): the next steps, one line each, with what "done" is.
    - Needs the Administrator: each open decision in one line, with its options and the recommendation.
    - Do not: approaches that failed, with one line of why.
    - Where `.check` has the line `fleet: on`: also "Fleet format" below.
-3. Put detailed evidence (logs, tables, review findings) in its own file in the place AGENTS.md "Handoff" names (`YYYY-MM-DD-<topic>.md`), and link it.
+3. Put detailed evidence (logs, tables, review findings) in its own file in the place AGENTS.md "Save in repo" names (`YYYY-MM-DD-<topic>.md`), and link it.
 4. A decision by the Administrator: a row in docs/DECISIONS.md (date, scope, what it replaces). Public-safe fleet decisions live in lever docs/DECISIONS.md, private fleet decisions in rhope-ops/logs DECISIONS.md, and app-only decisions in the app. Memory and threads point to the row. Before the handoff, check that each decision saved to project memory in this session has its row. Full tier: a story event also gets a project log row (the `project-log` skill).
 5. Write the handoff once for each session or pause, as a commit in the session's last pull request before its last review (a commit after the review moves the head and runs the review again); a handoff-only pull request (lane A) only when that pull request has merged.
 6. In the turn summary, give a resume prompt. This step is its home; other skills point here.
@@ -54,6 +54,6 @@ The Administrator finds sessions by project and task (the Administrator, 2026-11
 
 ## Start from a handoff
 
-1. Read docs/NEXT_PROMPT.md as AGENTS.md "Start of session" says. After a restart or a compaction (the RESUMED line at start), run the check-in for the git state, then continue the approved plan from its first step that is not done. Do not review the plan again or ask approved questions again; code reviews and checks still apply.
+1. Read docs/NEXT_PROMPT.md as AGENTS.md "Act" says. After a restart or a compaction (the RESUMED line at start), run the check-in for the git state, then continue the approved plan from its first step that is not done. Do not review the plan again or ask approved questions again; code reviews and checks still apply.
 2. Check each claim against the repo before you act on it: is the commit on origin/main, is the pull request still open, does the file exist? A claim that fails is drift: report it.
 3. If the handoff and the current request conflict, say so; AGENTS.md "Order of authority" decides.

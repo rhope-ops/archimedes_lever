@@ -5,7 +5,7 @@ description: Use before writing/editing text a person acts on: steps, pages, REA
 
 # Write instructions that people follow
 
-AGENTS.md "Instructions people follow" holds the rule; this file holds the steps. The hook `scripts/check_instructions.py --hook` blocks a Write or Edit of a file that `.check` names (`audit-instructions:` lines) until this skill is loaded in the session (with the Skill tool, or a Read of this whole file). After a compaction, load it again.
+AGENTS.md "Text people read" holds the rule; this file holds the steps. The hook `scripts/check_instructions.py --hook` blocks a Write or Edit of a file that `.check` names (`audit-instructions:` lines) until this skill is loaded in the session (with the Skill tool, or a Read of this whole file). After a compaction, load it again.
 
 ## When it pays / when not
 
@@ -44,7 +44,7 @@ When `.check` sets `instructions-tone: office`, procedural steps stay strict ASD
 
 ## The step form
 
-AGENTS.md "Instructions people follow" sets what a step holds. The parts, in this order:
+AGENTS.md "Text people read" sets what a step holds. The parts, in this order:
 
 1. Where: the screen or window, by its name on the screen ("In the window **Backup**,"). Name it when it is not the screen of the step before, and every time the person goes back to a screen. In a tool with pages, name the tool and the page ("In the Lantern dashboard, on the page **Alerts**,"). In chat, name the device or site too ("On your tablet, in the app **Notebook**,"). Use the shortest where that is not ambiguous.
 2. The action: one verb and the exact thing ("click **Restore**"), or up to three short actions on one screen ("Click **File** > **New**, press `Ctrl+V`, then press `F5`."). Text to type goes in `code`, exactly as it must be typed.

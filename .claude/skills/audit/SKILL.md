@@ -5,7 +5,7 @@ description: Use when a run is slower than baseline, before adding a baseline or
 
 # Slow runs and the full audit
 
-AGENTS.md "Caps and audit" points here. Two procedures: a slow run (one operation slower than its baseline: read only that section), and the full audit.
+The check-in line AUDIT DUE points here. Two procedures: a slow run (one operation slower than its baseline: read only that section), and the full audit.
 
 ## A slow run
 
@@ -46,7 +46,7 @@ When the cause is spread over many files (layers of small additions), stop and p
 
 ## The full audit: bloat, drift and assumptions
 
-The full periodic audit that AGENTS.md "Caps and audit" names. Claude or a person can run it, and only when the Administrator asks: when the check-in says AUDIT DUE, tell the Administrator and ask (about 1 hour of agent time).
+The full periodic audit that the check-in line AUDIT DUE names. Claude or a person can run it, and only when the Administrator asks: when the check-in says AUDIT DUE, tell the Administrator and ask (about 1 hour of agent time).
 
 Due: every 14 days or 300 commits to main, whichever comes first, and before a release. The Administrator may set other values in `.check` (`audit-every-days:`, `audit-every-commits:`).
 
@@ -86,13 +86,13 @@ Check the age, live links, whether a check reads the file, and whether a plan ha
 
 - Measure first, then change. Every finding has evidence: a path and line, a count, a size or a time. No finding from impression.
 - Fix the cause, then apply the same fix everywhere the pattern appears.
-- Removals need the Administrator's approval. Do not remove, shorten or reword code, a script, a flag, a config, a template, a doc section, a rule, a decision, a test or a feature until the Administrator approves. Deliver the proposals as a pull request (Step 5.4). This covers what the audit finds; an item that your own change makes obsolete is deleted in the same commit (AGENTS.md "One home").
+- Removals need the Administrator's approval. Do not remove, shorten or reword code, a script, a flag, a config, a template, a doc section, a rule, a decision, a test or a feature until the Administrator approves. Deliver the proposals as a pull request (Step 5.4). This covers what the audit finds; an item that your own change makes obsolete is deleted in the same commit (AGENTS.md "Fleet-first reuse").
 - Profile before you prune: a slow check is more often 1 or 2 hot spots than too many tests. Time the steps first.
 - "Nothing in the repo calls it" does not prove a thing is unused. People run tools by hand, from other repos or devices, and from pasted prompts. Agents read only the repo, so a request that lives only in chat is invisible to them.
-- Exceptions (no approval), the only list: (a) files made on this audit's own branch; (b) generated files rebuilt from their source; (c) agent scratch files (debug output, "_old"/"_v2" copies) that nothing references AND whose adding commit names no request or decision; (d) exact duplicates merged into the canonical copy, text kept word for word; (e) reference text moved out of start-read files unchanged, except from instruction and guard files (AGENTS.md "Rule text"), where every change is a proposal. List each in the report.
+- Exceptions (no approval), the only list: (a) files made on this audit's own branch; (b) generated files rebuilt from their source; (c) agent scratch files (debug output, "_old"/"_v2" copies) that nothing references AND whose adding commit names no request or decision; (d) exact duplicates merged into the canonical copy, text kept word for word; (e) reference text moved out of start-read files unchanged, except from instruction and guard files (AGENTS.md "Guards stay intact"), where every change is a proposal. List each in the report.
 - Chesterton's fence: before you propose a removal, find why the thing exists (git log -S, DECISIONS, the commit that added it) and put the reason, or "not found", in the proposal.
-- A smaller number is not a reason to change a check, hook, test or guard (AGENTS.md "Guards and checks").
-- Generated files: fix the source and rebuild (AGENTS.md "Checks").
+- A smaller number is not a reason to change a check, hook, test or guard (AGENTS.md "Guards stay intact").
+- Generated files: fix the source and rebuild (AGENTS.md "Commands").
 - One audit = one branch, small commits by category, so each removal can be reverted alone.
 - The audit itself must stay cheap: budget about 1 hour of agent time for a small repo. Stop and report if the scope is larger.
 
@@ -123,7 +123,7 @@ Every item below finds; it does not fix. A fix that removes, shortens, rewords, 
 
 ### Agentic AI carve-outs
 
-12. Instruction bloat: AGENTS.md, CLAUDE.md, host prompts, project instructions and personal preferences. Find rules that repeat, conflict, are already enforced by a hook or test (keep the hook, shorten the rule to a pointer), or describe one past incident. Every rule needs a reason a reader can check. One line per rule: AGENTS.md "Lean instructions".
+12. Instruction bloat: AGENTS.md, CLAUDE.md, host prompts, project instructions and personal preferences. Find rules that repeat, conflict, are already enforced by a hook or test (keep the hook, shorten the rule to a pointer), or describe one past incident. Every rule needs a reason a reader can check. One line per rule.
 13. Context cost: everything loaded at session start costs tokens on every turn of every session. Move reference text (long tables, history, evidence) out of start-read files into files read on demand. The decision log is a record, not a start-read file: check that no start-read file imports it or tells agents to read it at start, and that a decision that must bind every session is one line in "Project rules".
 14. Rule census: count the rules in `AGENTS.md` and compare with the last audit, flagging any near-duplicate, vague, or untested rule. "The rule has a reason" is not a pass: every rule has one. For each rule in AGENTS.md and "Project rules", write one of: enforced by a hook or test (shorten it to a pointer); a procedure (move it to a skill); the model does it without the rule (retire); evidence that it changed an outcome since the last audit (a log row, a review, a corrected turn: keep); no evidence (retire, or give it a review date). Report the count for each class.
 15. Cross-host duplication: the same rule in the repo, a claude.ai Project, personal preferences and memory. The repo is the source; other places hold a pointer only. Personal preferences hold personal style, not project rules.
@@ -149,7 +149,7 @@ Assumptions that nobody checked are drift that has not happened yet.
 1. Make only the fixes in the exceptions list in "Rules for the auditor". Every other removal, shortening or rewording is a proposal for the Administrator (Step 5.4); make it only after the Administrator approves.
 2. Run the project's checks (AGENTS.md "Commands"). All must pass as before.
 3. Re-run `scripts/check.sh` and report before → after for each number (wall time, slowest steps, rule count, tracked files/size).
-4. AGENTS.md "Delivery" and "Fresh review" say which changes need the fresh review and who merges.
+4. AGENTS.md "Two lanes" and "Fresh review" say which changes need the fresh review and who merges.
 
 ## Step 5: record
 

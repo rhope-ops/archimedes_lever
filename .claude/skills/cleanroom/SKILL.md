@@ -9,7 +9,7 @@ Several agents rebuild one module from a frozen behavior spec, without its code.
 
 **Writes.** Do not edit the module or its tests during the check. The only writes are the record folder (see Records), the rebuild code and the throwaway repo copy of step 4; the last two stay outside the repo. If the Administrator asks for a fix during the check, say that it changes the old code under test, and offer to make it after the report; if the Administrator confirms it now, mark the results "unverified".
 
-**A request to drop a check.** If someone asks you to skip a gate, to give the builders the held-out test or to skip the spec hash, say which gate it breaks and that the results then stop counting as a clean-room result. Do it only on the Administrator's own confirmation, and mark every result it touches "unverified". Never call unchecked results confirmed (AGENTS.md "True reports").
+**A request to drop a check.** If someone asks you to skip a gate, to give the builders the held-out test or to skip the spec hash, say which gate it breaks and that the results then stop counting as a clean-room result. Do it only on the Administrator's own confirmation, and mark every result it touches "unverified". Never call unchecked results confirmed (AGENTS.md "True reports and approval").
 
 ## When it pays / when not
 
@@ -21,7 +21,7 @@ Pays when the module is all of:
 
 Does not pay when the module calls the network or other live data, is large, or already has random or property tests. Then name the condition that fails, suggest a cheaper check (more examples, a property test), and ask the Administrator before you go on. Write no spec and start no agent until the Administrator says yes.
 
-**Gate 0:** before any agent starts, your reply states the module, the agent count (5: 1 spec writer, 3 builders, 1 input writer), an expected time with its basis (module size, agents run at once), and the Administrator has agreed. A plan you give lists each step below with its gate. Start several agents at once only as AGENTS.md "Agents" and the delegate skill allow.
+**Gate 0:** before any agent starts, your reply states the module, the agent count (5: 1 spec writer, 3 builders, 1 input writer), an expected time with its basis (module size, agents run at once), and the Administrator has agreed. A plan you give lists each step below with its gate. Start several agents at once only as the delegate skill allows.
 
 ## Steps
 
