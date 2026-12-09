@@ -27,6 +27,8 @@
   --usaf-tint: #DCF1F2;
   --usaf-on-yellow: #0B2545;
   --usaf-off-red: #A3201B;
+  --usaf-skip: #475569;
+  --usaf-on-skip: #FFFFFF;
   --usaf-amber: #9A5B00;
   --usaf-band-focus: #FFFFFF;
   --usaf-placeholder: #556275;
@@ -64,6 +66,8 @@
   --usaf-tint: #123338;
   --usaf-on-yellow: #0A1424;
   --usaf-off-red: #D9736C;
+  --usaf-skip: #A9B8CC;
+  --usaf-on-skip: #0A1424;
   --usaf-amber: #F5A65B;
   --usaf-band-focus: #C9DCFF;
   --usaf-placeholder: #A3B1C3;
@@ -101,6 +105,8 @@
   --usaf-tint: #123338;
   --usaf-on-yellow: #0A1424;
   --usaf-off-red: #D9736C;
+  --usaf-skip: #A9B8CC;
+  --usaf-on-skip: #0A1424;
   --usaf-amber: #F5A65B;
   --usaf-band-focus: #C9DCFF;
   --usaf-placeholder: #A3B1C3;

@@ -31,6 +31,8 @@
   "Tint": "#DCF1F2",
   "OnYellow": "#0B2545",
   "OffRed": "#A3201B",
+  "Skip": "#475569",
+  "OnSkip": "#FFFFFF",
   "Amber": "#9A5B00",
   "BandFocus": "#FFFFFF",
   "Placeholder": "#556275",
@@ -66,6 +68,8 @@
   "Tint": "#123338",
   "OnYellow": "#0A1424",
   "OffRed": "#D9736C",
+  "Skip": "#A9B8CC",
+  "OnSkip": "#0A1424",
   "Amber": "#F5A65B",
   "BandFocus": "#C9DCFF",
   "Placeholder": "#A3B1C3",
@@ -223,6 +227,11 @@
   [
    "OnYellow",
    "Chip",
+   4.5
+  ],
+  [
+   "OnSkip",
+   "Skip",
    4.5
   ]
  ]
