@@ -6,7 +6,7 @@ on:
 jobs:
   bandit:
     name: bandit
-    if: ${{ !github.event.repository.private }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml covers them
+    if: ${{ (github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever' }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml runs these checks on the ps51 runner
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -28,7 +28,7 @@ jobs:
         run: bandit -r scripts/ -ll
   gitleaks:
     name: gitleaks
-    if: ${{ !github.event.repository.private }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml covers them
+    if: ${{ (github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever' }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml runs these checks on the ps51 runner
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -11,7 +11,7 @@ on:
 jobs:
   analyze:
     name: codeql (${{ inputs.languages }})
-    if: github.event.repository.private == false
+    if: ${{ (github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever' }}  # private repo: hosted jobs do not start (billing); a schedule event has no repository field, so the kit is named
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
