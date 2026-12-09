@@ -22,12 +22,14 @@ Not reached in any app: the session-ended veil, the update banner with a real ve
 
 ## Counts
 
-| App | MAJOR | MINOR | Total | Shell cause | App cause |
-|---|---|---|---|---|---|
-| ion | 9 | 14 | 23 | 6 (+2 mixed) | 15 |
-| kanon | 5 | 9 | 14 | 4 (+1 mixed) | 9 |
-| schima | 8 | 11 | 19 | 3 (+2 mixed) | 14 |
-| **Total** | **22** | **34** | **56** | | |
+| App | MAJOR | MINOR | Total |
+|---|---|---|---|
+| ion | 9 | 14 | 23 |
+| kanon | 5 | 9 | 14 |
+| schima | 8 | 11 | 19 |
+| **Total** | **22** | **34** | **56** |
+
+Each finding line below names its cause (shell or app).
 
 What passes in all 3 apps: 0 console errors; top band 64 px + 3 px gold; logo and red X 40x40 and centred;
 rail 208 px; Sun and Moon never both visible; tutorial logo 128x128; focus rings 2 px and at least 3:1.
