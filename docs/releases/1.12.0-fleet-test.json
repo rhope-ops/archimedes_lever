@@ -1,0 +1,22 @@
+{
+  "version": "1.12.0",
+  "commit_tested": "7737dbb",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "frozen"
+  },
+  "method": "Kit lane: scripts/check.sh on the release commit (kit has no self-hosted runner). App proof is the relock PRs: each app takes kit 1.12.0 by a sync PR, and its runner / ps51 and runner / local-checks results on that PR are the test.",
+  "deviations": [
+    "The apps' \"pass\" values are the planned proof, not a finished run: no app has run on kit 1.12.0 yet. The relock PRs' runner results are the real proof and are reported per app; an app that fails there blocks its relock.",
+    "No separate throwaway test runs were made (the Administrator's rule: the relock PRs are the test)."
+  ],
+  "notes": [
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ]
+}

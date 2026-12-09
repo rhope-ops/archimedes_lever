@@ -1,2 +1,0 @@
-MINOR
-AGENTS.md Defaults 11 "Fresh review" and 12 "Kit files" restored from git history (shortened, last text 7212a0ef^). 18 other pointers `AGENTS.md "<name>"` in skills and docs now name a section that exists (Two lanes, Commands, Claim first, Text people read, Guards stay intact, True reports and approval, Save in repo, Act, Central log, Round cleanup, Fleet-first reuse) or lost the pointer. Check: 0 `pointer: AGENTS.md has no section` warnings. Projects: sync the kit. Rule text changed (Lane B).
