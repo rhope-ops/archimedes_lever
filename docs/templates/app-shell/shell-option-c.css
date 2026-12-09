@@ -324,8 +324,8 @@ select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed;
   .rail-nav { flex: 1 1 auto; flex-direction: row; flex-wrap: wrap; }
   .rail-nav-btn { width: auto; }
   .rail-footer { flex: 0 1 auto; min-width: 0; max-width: 100%; border-top: 0; padding-top: 0; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
-  /* A long status ("Not connected. Start the app again...") wraps on its own row; it is never cut off. */
-  .rail-status { flex: 1 1 100%; text-align: right; }
+  /* A short status stays on the icon row; a long one ("Not connected. Start the app again...") moves to its own row and wraps. */
+  .rail-status { flex: 1 1 auto; min-width: 0; text-align: right; }
 }
 @media (max-width: 640px) {
   .app-top-band { padding: 0 16px; }

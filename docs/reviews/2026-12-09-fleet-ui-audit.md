@@ -24,8 +24,8 @@ Not reached in any app: the session-ended veil, the update banner with a real ve
 
 | App | MAJOR | MINOR | Total | Shell cause | App cause |
 |---|---|---|---|---|---|
-| ion | 9 | 13 | 22 | 6 | 16 |
-| kanon | 5 | 10 | 15 | 4 (+3 mixed) | 8 |
+| ion | 9 | 14 | 23 | 6 (+2 mixed) | 15 |
+| kanon | 5 | 9 | 14 | 4 (+1 mixed) | 9 |
 | schima | 8 | 11 | 19 | 3 (+2 mixed) | 14 |
 | **Total** | **22** | **34** | **56** | | |
 
@@ -49,7 +49,7 @@ rail 208 px; Sun and Moon never both visible; tutorial logo 128x128; focus rings
 
 | ID | Sev | Finding | Fix in this PR |
 |---|---|---|---|
-| SH-01 | MAJOR | `.rail-status` is `nowrap` + ellipsis. At 390 px the status runs to x=645 and only 98 px shows; at 1440 px a long status shows 191 of 352 px. (SCH-10, KAN-02) | Status wraps at all widths; in the stacked rail it takes its own row. After: 358 of 358 px visible at 390, 191 of 191 at 1440. |
+| SH-01 | MAJOR | `.rail-status` is `nowrap` + ellipsis. At 390 px the status runs to x=645 and only 98 px shows; at 1440 px a long status shows 191 of 352 px. (SCH-10, KAN-02) | Status wraps at all widths; in the stacked rail a long status moves to its own row, a short one stays on the icon row. After: 358 of 358 px visible at 390, 191 of 191 at 1440. |
 | SH-02 | MAJOR | Tutorial view hint uses `inline-alert--ok` (success green) for neutral help. (ION-01) | New `inline-alert--info` (info tone, same tokens as the standalone banner); hint uses it. Contrast 7.83:1 Light, 9.88:1 Dark. |
 | SH-03 | MINOR | Red X is 12 px from the right edge at 390 px; the standard says 16 px. (SCH-11) | Top band side padding 16 px at all widths. |
 | SH-04 | MINOR | Unselected segmented options have no edge and read as labels. (KAN-11, ION-12) | Not fixed: changes the approved D3 look. Proposal for the Administrator. |
@@ -61,7 +61,7 @@ Proof (before/after, ion built with the new shell, 390 and 1440, Light and Dark,
 `assets/2026-12-09-fleet-ui-audit/shell/before-light-390.png`, `after-light-390.png`, `before-light-1440.png`,
 `after-light-1440.png`. A shell fix reaches an app only after that app syncs the kit (`kit-update`).
 
-## ion (22 findings)
+## ion (23 findings)
 
 MAJOR, app: ION-02 scan error only in a 4 s toast while the card says "Ready"; ION-03 rail status always shows
 "Ion - v0.9.0" and hides "Not connected"; ION-04 two primaries on Scan, Breach (form open) and Home (update);
@@ -69,15 +69,15 @@ ION-05 placeholder-only labels, clipped Site placeholder; ION-06 `.sr-only` leak
 200 px overflow on Breach and 329 px on Training at 390 px; ION-08 an Open complaint shows a green chip;
 ION-09 a fresh Home with zero scans says "All findings remediated."; ION-21 standalone sample data uses
 `example.invalid` hosts (hard rule 4 allows only `https://usaf.dps.mil/sites/<site>`).
-MAJOR, shell: ION-01 (SH-02), ION-07 (SH-07).
-MINOR: ION-10 card gaps 32 px; ION-11 (SH-05); ION-12 (SH-04); ION-13 Update shows twice, mustard band chip;
+MAJOR, shell: ION-01 (SH-02).
+MINOR: ION-07 (SH-07; rated MINOR here, as it passes WCAG 2.5.8 by spacing); ION-10 card gaps 32 px; ION-11 (SH-05); ION-12 (SH-04); ION-13 Update shows twice, mustard band chip;
 ION-14 Home hero button 180x52; ION-15 13/13.5/14 px; ION-16 "Open Complaints" KPI counts closed items;
 ION-17 "No findings match filter" when no findings exist; ION-18 stacked rail and tour card height;
 ION-19 Settings rows misaligned, Save below the fold; ION-20 20 inline styles; ION-22 7-column tables scroll
 at 390 px with no cue; ION-23 "Start a scan" card has a one-side accent bar (craft-floor ban).
 Fix PR: ion `claude/ui-audit-fixes-2026-12-09` (see the PR list below).
 
-## kanon (15 findings)
+## kanon (14 findings; KAN-15 dropped)
 
 MAJOR, app: KAN-01 on a live bridge, when the lists call fails or hangs, Home and Drafts show seed rows and nav
 badges as real data, and the error card never shows (`listsLive` set by `applyState`); KAN-03 "Needs Review"
