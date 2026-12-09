@@ -79,7 +79,7 @@ ION-14 Home hero button 180x52; ION-15 13/13.5/14 px; ION-16 "Open Complaints" K
 ION-17 "No findings match filter" when no findings exist; ION-18 stacked rail and tour card height;
 ION-19 Settings rows misaligned, Save below the fold; ION-20 20 inline styles; ION-22 7-column tables scroll
 at 390 px with no cue; ION-23 "Start a scan" card has a one-side accent bar (craft-floor ban).
-Fix PR: ion `claude/ui-audit-fixes-2026-12-09` (see the PR list below).
+Fix PR: ion #301 (see the PR status table).
 
 ## kanon (14 findings; KAN-15 dropped)
 
@@ -107,7 +107,7 @@ MINOR: SCH-09 13 to 17 font sizes per view; SCH-10 (SH-01, fixed); SCH-11 (SH-03
 border 1.29:1 Light, 1.19:1 Dark; SCH-13 (SH-07); SCH-14 (SH-06); SCH-15 stacked rail height; SCH-16 Step 1 has
 no primary and 13 equal cards; SCH-17 Advanced toolbar 5 buttons; SCH-18 300 px empty space on Step 3;
 SCH-19 select-all checkbox with no label at 390 px.
-Fix PR: schima `claude/ui-audit-fixes-2026-12-09` (see the PR list below).
+Fix PR: schima #124 (see the PR status table).
 
 ## anax Admin page (8 findings)
 
@@ -148,7 +148,7 @@ layout decision.
 | kit (this PR) | #486 | Report + 3 shell fixes. Checks green. Lane B. |
 | kit | #488 | `app-ui` skill tuned with the audit lessons. Eval run not done (blocked); Lane B. |
 | schima | #124 (replaces #123) | SCH-01..05, 12, paste rebuilt. Reviewed. Lane B. |
-| ion | #300 (to be replaced) | 9 items + review fixes ready; the PNG-free one-commit branch waits on a permission step. |
+| ion | #301 (replaces #300) | 9 items + review fixes, paste rebuilt. Reviewed and re-reviewed. Lane B. |
 | kanon | none | Waits for kanon #413 and #414 (Administrator decision). |
 | anax, archon | none | Audited; fix PRs not started. |
 
