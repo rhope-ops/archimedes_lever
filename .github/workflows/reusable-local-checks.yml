@@ -101,11 +101,14 @@ jobs:
         shell: bash
         run: bash scripts/check.sh --kit-install
       # One runner runs the steps one at a time: no shards (check.sh runs its own steps in parallel, CHECK_JOBS).
+      # timeout-minutes 20: the full lane takes 1 to 6 min here; a hung child must not hold the one runner for the 45 min job limit.
+      # stdin from /dev/null: a script or test that waits for a prompt fails at once instead of freezing.
       - name: Repo checks
         shell: bash
+        timeout-minutes: 20
         env:
           GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
-        run: bash scripts/check.sh
+        run: bash scripts/check.sh < /dev/null
       - name: Playwright WebUI matrix and stress gate (only a repo that has the gate)
         if: ${{ !cancelled() }}
         shell: bash
