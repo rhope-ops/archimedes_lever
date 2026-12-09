@@ -5,7 +5,7 @@ description: Use before editing a project log row, or on a decision, milestone, 
 
 # Project log: how to write a row
 
-AGENTS.md "Project log" points here; `python3 scripts/log_check.py` checks the format. The log records how the project got there (milestones, breakthroughs, misses, decisions) for a timeline and a narrative deck. A public repo keeps it in a private place, because entries can hold environment or security detail.
+AGENTS.md "Central log" points here; `python3 scripts/log_check.py` checks the format. The log records how the project got there (milestones, breakthroughs, misses, decisions) for a timeline and a narrative deck. A public repo keeps it in a private place, because entries can hold environment or security detail.
 
 - One row per story event (the types below). Not a change log: no row per commit, merge or file change; git log holds those. Columns, in this order: # | When | Type | Arc | Topic | Raised by | What the other missed | Evidence | Result (a central log adds Project after #).
 - When: `YYYY-MM-DD HH:MM` in the project time zone (the `- Time zone:` line at the top of AGENTS.md). A range: `YYYY-MM-DD HH:MM–HH:MM`. Mark an estimate with `~` before the date or the time.

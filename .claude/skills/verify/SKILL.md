@@ -5,7 +5,7 @@ description: Use when running, opening, or screenshotting an app, or before repo
 
 # Run, prove and measure
 
-AGENTS.md "Verification" points here. The commands live in AGENTS.md "Commands", not in this file.
+AGENTS.md "True reports and approval" points here. The commands live in AGENTS.md "Commands", not in this file.
 
 ## 1. Find the commands
 

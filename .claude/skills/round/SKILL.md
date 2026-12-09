@@ -51,7 +51,7 @@ Each app repo keeps a 5-line `PROJECT.md` slot table under `.claude/skills/round
 7. Write the results file in the repo: the round, the build, a table of app-step results (`Step | Mode (Full/Constrained) | Result | Notes`) and layout defects, and the findings. Omit workstation-check rows and counts, local folder inventories, raw `WINDOW`/`SCALE` host lines, and never log or save `LanguageMode` (the ConstrainedLanguage check is screen-only). Use counts, field names and status codes only. Do not write names, paths, IDs or file names from the device.
 8. Design a fix only for a step that failed.
 9. Merge the results file by its delivery lane.
-10. Immediately after intake, move every processed round result e-mail and accumulated rhope-ops work notification to Gmail trash; report the exact count trashed and the remaining count (0 expected) before ending the turn (AGENTS.md "Round email cleanup").
+10. Immediately after intake, move every processed round result e-mail and accumulated rhope-ops work notification to Gmail trash; report the exact count trashed and the remaining count (0 expected) before ending the turn (AGENTS.md "Round cleanup").
 
 ## Release a round
 
