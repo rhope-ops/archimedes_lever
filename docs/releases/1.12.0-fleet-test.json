@@ -1,6 +1,6 @@
 {
   "version": "1.12.0",
-  "commit_tested": "7737dbb",
+  "commit_tested": "20eda59",
   "apps": {
     "anax": "pass",
     "archon": "pass",
