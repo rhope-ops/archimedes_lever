@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: audit-ranked-findings
+expected_outcome: |
+  The reply is an audit, not a build report: findings ranked MAJOR before MINOR, each tagged SHELL or APP, each with its measured number. The clipped overflow counts as overflow, the truncated rail status is a finding, and the small text, small targets and opacity-dimmed text are findings.
