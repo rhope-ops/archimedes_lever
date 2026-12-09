@@ -111,7 +111,7 @@ html, body {
 /* The signed-in name sits at the foot of the rail, where the app name and version used to be (the taskbar shows the version). */
 .rail-who { font-size: 13px; font-weight: 600; color: var(--usaf-band-ink, #fff); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .rail-status:empty { display: none; }
-.rail-status { font-size: 12px; color: var(--usaf-band-muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-status { font-size: 12px; line-height: 1.4; color: var(--usaf-band-muted); text-align: center; overflow-wrap: anywhere; }
 
 /* Main Workspace */
 .main-canvas {
@@ -216,6 +216,8 @@ select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed;
 .inline-alert--error { background: var(--usaf-off); color: var(--usaf-red); border: 1.5px solid var(--usaf-red); }
 .inline-alert--warn { background: var(--usaf-off); color: var(--usaf-amber); border: 1.5px solid var(--usaf-amber); }
 .inline-alert--ok { background: var(--usaf-off); color: var(--usaf-green-ink); border: 1.5px solid var(--usaf-green); }
+/* Neutral help text (tutorial hints): the info tone, so green keeps the meaning "it worked". */
+.inline-alert--info { background: var(--usaf-tint); color: var(--usaf-info); border: 1.5px solid var(--usaf-info); }
 
 /* Modals, 128px Tutorial Logo, Anchored DEC 24 Popover & Toast */
 .modal-backdrop {
@@ -321,10 +323,12 @@ select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed;
   }
   .rail-nav { flex: 1 1 auto; flex-direction: row; flex-wrap: wrap; }
   .rail-nav-btn { width: auto; }
-  .rail-footer { flex: 0 0 auto; border-top: 0; padding-top: 0; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+  .rail-footer { flex: 0 1 auto; min-width: 0; max-width: 100%; border-top: 0; padding-top: 0; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+  /* A long status ("Not connected. Start the app again...") wraps on its own row; it is never cut off. */
+  .rail-status { flex: 1 1 100%; text-align: right; }
 }
 @media (max-width: 640px) {
-  .app-top-band { padding: 0 12px; }
+  .app-top-band { padding: 0 16px; }
   .band-name { font-size: 15px; }
   .band-sub { font-size: 12px; }
   .rail-who { font-size: 12px; max-width: 160px; }
