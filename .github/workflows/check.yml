@@ -1,7 +1,7 @@
 name: checks
 # Repo checks and content check run in separate isolated jobs (B2 secret isolation), gated by `checks`.
 # The full lane of scripts/check.sh. Pull requests and manual runs only, never on push (.claude/skills/deliver/SKILL.md: Actions minutes).
-# Private repos run the pull-request checks too (the Administrator, 2026-12-05). repo-checks is a 3-shard matrix (CHECK_SHARD, scripts/check.sh).
+# A private repo skips these hosted jobs: they do not start there (billing); reusable-local-checks.yml runs the same checks on the ps51 runner (the Administrator, 2026-12-09). repo-checks is a 3-shard matrix (CHECK_SHARD, scripts/check.sh).
 on:
   pull_request:
   workflow_dispatch:
@@ -16,6 +16,7 @@ concurrency:
 jobs:
   repo-checks:
     name: repo-checks (${{ matrix.shard }}/3)
+    if: ${{ (github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -46,6 +47,7 @@ jobs:
 
   content-check:
     name: content-check
+    if: ${{ (github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -88,7 +90,7 @@ jobs:
     # needs.repo-checks.result is "success" only when all 3 shards passed (failure, cancelled or skipped otherwise).
     name: checks
     needs: [repo-checks, content-check]
-    if: ${{ always() }}
+    if: ${{ always() && ((github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
