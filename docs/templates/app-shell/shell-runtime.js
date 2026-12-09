@@ -426,7 +426,7 @@
       state.bridgeAvailable = true;
       whoami();
       if (el('standaloneBanner')) el('standaloneBanner').hidden = true;
-      if (el('railStatus')) el('railStatus').textContent = h && h.statusText ? h.statusText : 'Connected';
+      if (el('railStatus')) el('railStatus').textContent = h && h.statusText ? h.statusText : '';  // connected: nothing to say; the rail shows the name
       apiGet('/api/prefs').then(function (p) {
         if (!p) return;
         if (p.theme === 'light' || p.theme === 'dark' || p.theme === 'system') applyTheme(p.theme);
@@ -444,7 +444,7 @@
       }).catch(function () {});
       apiGet('/api/update-check').then(function (u) {
         if (u && u.updateAvailable) {
-          if (el('updateBannerText')) el('updateBannerText').textContent = 'Update available (' + (u.latestVersion || 'newer') + '). Select Update to install safely from Teams.';
+          if (el('updateBannerText')) el('updateBannerText').textContent = 'Update available (' + (u.latestVersion ? 'v' + String(u.latestVersion).replace(/^v/i, '') : 'newer') + '). Select Update to install safely from Teams.';
           if (el('updateBanner')) el('updateBanner').hidden = false;
           if (el('topUpdateChip')) el('topUpdateChip').hidden = false;
         }
