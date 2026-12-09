@@ -6,6 +6,7 @@ on:
 jobs:
   bandit:
     name: bandit
+    if: ${{ !github.event.repository.private }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml covers them
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -27,6 +28,7 @@ jobs:
         run: bandit -r scripts/ -ll
   gitleaks:
     name: gitleaks
+    if: ${{ !github.event.repository.private }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml covers them
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

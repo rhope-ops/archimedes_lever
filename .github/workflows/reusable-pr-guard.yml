@@ -36,7 +36,7 @@ permissions:
 jobs:
   pr-guard:
     name: pr-guard
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' && !github.event.repository.private }}  # private repo: reusable-local-checks.yml runs the PR guard
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

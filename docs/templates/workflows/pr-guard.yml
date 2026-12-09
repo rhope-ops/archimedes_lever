@@ -11,6 +11,7 @@ permissions: { contents: read, issues: read, pull-requests: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   pr-guard:
+    if: ${{ !github.event.repository.private }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml runs the same checks on the ps51 runner
     uses: rhope-ops/archimedes_lever/.github/workflows/reusable-pr-guard.yml@v1.11.0
     with:
       max_lines: 400

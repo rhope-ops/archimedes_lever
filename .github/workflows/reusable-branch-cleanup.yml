@@ -11,6 +11,7 @@ on:
 jobs:
   cleanup:
     name: branch-cleanup
+    if: ${{ !github.event.repository.private }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml covers them
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
