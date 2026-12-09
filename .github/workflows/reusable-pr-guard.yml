@@ -5,7 +5,7 @@ name: reusable-pr-guard
 #              counts only when its last "labeled" event is by a login in large_change_approvers: anyone with triage
 #              access can add a label (review of #396, 2026-12-07).
 #   pr-review  warns when the text has no "Review:" line with a finding count (weekly review harvest, 2026-12-07)
-#   pr-accept  warns (never fails, the owner 2026-12-08) when the text has no filled "## Acceptance criteria" section
+#   pr-accept  fails when the text has no filled "## Acceptance criteria" section (restored to fail, the Administrator 2026-12-09)
 #              (.github/pull_request_template.md)
 # The script is trusted code: the kit commit that the base branch's .check.lock names (the content-check pattern of
 # reusable-check.yml), or in the kit itself (no .check.lock) the base branch's own copy. A base without the script
@@ -103,14 +103,13 @@ jobs:
           python3 -I "$SCRIPT" --size --base "$BASE_SHA" --head "$HEAD_SHA" --max "$MAX_LINES" --labels "$LABELS" ${extra[@]+"${extra[@]}"}
       - name: Acceptance criteria in the PR text
         if: ${{ always() && steps.kit.outputs.script != '' }}
-        continue-on-error: true  # the owner, 2026-12-08: a missing section never fails the pull request
         env:
           SCRIPT: ${{ steps.kit.outputs.script }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: python3 -I "$SCRIPT" --body-env PR_BODY
       - name: Review line with a finding count in the PR text
         if: ${{ !cancelled() && steps.kit.outputs.script != '' }}
-        continue-on-error: true  # the owner, 2026-12-08: the text checks warn and never fail the pull request
+        continue-on-error: true  # the owner, 2026-12-08: the Review line check warns and never fails; the Acceptance criteria check above fails the pull request
         env:
           SCRIPT: ${{ steps.kit.outputs.script }}
           PR_BODY: ${{ github.event.pull_request.body }}
