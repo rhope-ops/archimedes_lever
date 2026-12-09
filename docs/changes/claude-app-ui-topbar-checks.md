@@ -1,0 +1,2 @@
+MINOR
+`scripts/check_app_ui.py`: three new checks for the app top bar (decision 14c, 2026-12-09): UI-18 the Update button has no icon, UI-19 a version in "Update available (...)" starts with "v", UI-20 the signed-in name (`shellWelcome`) sits in the side rail, not the top band. Self-test cases added. The kit shell template passes. Not done: the install-list order check (1 current app, 2 its round, 3 special case); no standard defines it (see the PR). Projects: sync the kit; rebuild app HTML with the current shell.

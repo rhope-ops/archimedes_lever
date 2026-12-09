@@ -20,6 +20,9 @@ Checks enforced (docs/standards/app-ui-standard.md):
     UI-13. Reduced motion (@media (prefers-reduced-motion: reduce)), #mainContent skip link, no --chip standalone banner.
     UI-14. Canonical data-button-style root attribute (never data-btn-style).
     UI-17. No base64 data-URI payload over 20 KB in app HTML (ship a file or an inline SVG, DEC 2026-12-08).
+    UI-18. The top-band Update button (id topUpdateChip) has text only, no icon (docs/standards/app-ui-standard.md section 2).
+    UI-19. A version in the "Update available (...)" text starts with "v" (v1.2.3, never 1.2.3 or a bare number).
+    UI-20. The signed-in person's name (id shellWelcome) sits in the side rail (<aside>), not in the top band.
   Manifest & round docs (scripts/paste_bundles.json, README.md, go.md):
     UI-9. At least one mode='deploy' app entry with non-empty start and uninstall scripts (object root required).
     UI-10. E2E mode='test' rounds do not default Audit Site / Flow Prep / Flow Import steps to default=false.
@@ -73,6 +76,10 @@ RE_TUTORIAL_LOGO_128 = re.compile(
 RE_CORE_E2E_STEP = re.compile(r"(?i)\b(?:audit\s+site|prepare\b.*\bflows?|import\b.*\bflows?|provision\b.*\bsite)\b")
 RE_JS_DISABLED_ASSIGN = re.compile(r"(?m)\.disabled\s*=\s*(?!=)[^;\n]+")
 RE_ON_ATTR_XSS = re.compile(r"""(?i)\bon[a-z]+\s*=\s*(["'])(?:(?!\1).)*\$\{\s*esc\s*\(""")
+RE_UPDATE_CHIP = re.compile(r'<button\b[^>]*\bid\s*=\s*["\']topUpdateChip["\'][^>]*>(.*?)</button>', re.I | re.S)
+RE_UPDATE_TEXT_JS = re.compile(r"Update available \('\s*\+\s*(.{0,120})")
+RE_UPDATE_TEXT_BARE = re.compile(r"Update available \((?=[\d.]+\))")
+RE_WHO_EL = re.compile(r'\bid\s*=\s*["\']shellWelcome["\']', re.I)
 RE_DATA_BTN_STYLE_DRIFT = re.compile(r"\bdata-btn-style\b")
 RE_CHIP_BANNER_MISUSE = re.compile(r"\.(?:offline-banner|bridge-banner|standalone-banner)[^{]*\{[^}]*var\(--(?:usaf-)?chip\b", re.I | re.S)
 RE_REDUCED_MOTION = re.compile(r"prefers-reduced-motion\s*:\s*reduce", re.I)
@@ -338,8 +345,36 @@ def _strip_script_line_comments(text: str) -> str:
     return RE_SCRIPT_BLOCK.sub(lambda m: RE_JS_LINE_COMMENT.sub(r"\1", m.group(0)), text)
 
 
+def _top_bar_findings(rel_path: str, no_comments: str) -> list[str]:
+    """Check the top band against docs/standards/app-ui-standard.md section 2 (UI-18, UI-19, UI-20).
+
+    Args:
+        rel_path: repository-relative POSIX path to the HTML file.
+        no_comments: the HTML text without HTML and CSS comments.
+
+    Returns:
+        List of finding strings (empty when compliant).
+    """
+    out = []
+    chip = RE_UPDATE_CHIP.search(no_comments)
+    if chip and "<svg" in chip.group(1).lower():
+        out.append(f"{rel_path}:1: UI-18 the Update button in the top band has no icon (text only)")
+    bad_v = RE_UPDATE_TEXT_BARE.search(no_comments)
+    for m in RE_UPDATE_TEXT_JS.finditer(no_comments):
+        if "'v'" not in m.group(1) and '"v"' not in m.group(1):
+            bad_v = m
+    if bad_v:
+        out.append(f'{rel_path}:1: UI-19 a version in "Update available (...)" starts with "v" (v1.2.3)')
+    who = RE_WHO_EL.search(no_comments)
+    if who:
+        before = no_comments[:who.start()].lower()
+        if before.rfind("<aside") <= before.rfind("</aside"):
+            out.append(f"{rel_path}:1: UI-20 the signed-in person's name (shellWelcome) belongs in the side rail, not the top band")
+    return out
+
+
 def scan_html(rel_path: str, text: str) -> list[str]:
-    """Audit one HTML app file against UI-1 through UI-17 and return finding strings.
+    """Audit one HTML app file against UI-1 through UI-20 and return finding strings.
 
     Args:
         rel_path: repository-relative POSIX path to the HTML file.
@@ -387,6 +422,7 @@ def scan_html(rel_path: str, text: str) -> list[str]:
         findings.append(f'{rel_path}:1: UI-16 internal role title ("the Administrator") forbidden in external app UI')
     if RE_BIG_DATA_URI.search(no_comments):
         findings.append(f'{rel_path}:1: UI-17 base64 data-URI payload over 20 KB (use inline SVG or a separate file)')
+    findings.extend(_top_bar_findings(rel_path, no_comments))
     return findings
 
 
@@ -1033,7 +1069,22 @@ def _build_self_test_checks() -> list[tuple[str, bool]]:
         '<div class="modal-box"><div class="modal-scroll-body"><button class="btn btn-primary">A</button></div>'
         '<div class="modal-footer"><button class="btn btn-primary">B</button></div></div></body>',
     )
-    return [
+    chip = '<button class="btn btn-warn" id="topUpdateChip">{}<span>Update</span></button>'
+    js_ok = "<script>t = 'Update available (' + 'v' + n + ')';</script>"
+    js_bad = "<script>t = 'Update available (' + n + ').';</script>"
+    who = '<div id="shellWelcome">Checking sign-in</div>'
+    top_ok = clean.replace("</header>", chip.format("") + "</header>").replace("</aside>", who + "</aside>")
+    top_chip_icon = clean.replace("</header>", chip.format("<svg></svg>") + "</header>")
+    top_who_in_band = clean.replace("</header>", who + "</header>")
+    top_checks = [
+        ("UI-18..20 pass: chip text only, v prefix, name in rail", scan_html("app/demo.html", top_ok.replace("</body>", js_ok + "</body>")) == []),
+        ("UI-18 catches an icon in the Update button", any("UI-18" in f for f in scan_html("app/demo.html", top_chip_icon))),
+        ("UI-19 catches a version without v (script)", any("UI-19" in f for f in scan_html("app/demo.html", clean.replace("</body>", js_bad + "</body>")))),
+        ("UI-19 catches a bare version in text",
+         any("UI-19" in f for f in scan_html("app/demo.html", clean.replace("</main>", "<p>Update available (1.2.3)</p></main>")))),
+        ("UI-20 catches the name in the top band", any("UI-20" in f for f in scan_html("app/demo.html", top_who_in_band))),
+    ]
+    return top_checks + [
         ("clean HTML passes", scan_html("app/demo.html", clean) == []),
         ("UI-1 catches emoji in button", any("UI-1" in f for f in scan_html("app/demo.html", bad_emoji))),
         ("UI-2 catches (Esc) in button", any("UI-2" in f for f in scan_html("app/demo.html", bad_shortcut))),
