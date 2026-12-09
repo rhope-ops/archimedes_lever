@@ -22,12 +22,12 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
 2. **Apply shell, tokens, and button rules.**
    - Tokens: USAF Light & Dark 1.3.0 (`docs/brand/usaf.css`) only; zero `fulcrum.*`; Option D3 selected state (`Face` fill + `FaceInk` bold + `2 px Ink` outline).
    - Shell (Option C): seamless `64 px` USAF Navy (`--usaf-band`) + `3 px` Gold top band (`40×40` logo + two-line identity (`AppName` over `Subtitle`, no version) left, vertically centered `40×40` red `X` right at `16 px`, never `position: fixed`, never `"✕ Close"`); `208 px` nav-only rail below (no duplicate brand header; `.rail-icon-btn .ico-sun { display: none; }` specificity rule). The rail status line wraps at every width; never `nowrap` + ellipsis.
-   - Buttons: 18-group catalog (`40×40` utility icons, fixed `120×40` primary/outcome buttons in `Default` mode, all `40×40` in `Icons` mode); **max 1** primary blue button per **screen** (layout rule 2), counting row-level buttons in tables and the buttons of every visible wizard step; **max 4** buttons per action bar, **zero** duplicate action buttons across views, **zero** raw emojis inside buttons, **zero** keyboard-shortcut suffixes (`(Esc)`, `(F2)`) in button text.
+   - Buttons: 18-group catalog (`40×40` utility icons, fixed `120×40` primary/outcome buttons in `Default` mode, all `40×40` in `Icons` mode); **max 1** primary blue button per **screen** (layout rule 2), counting row-level buttons in tables and the buttons of every visible wizard step; an open modal (the tutorial included) counts as its own screen with its own 1; **max 4** buttons per action bar, **zero** duplicate action buttons across views, **zero** raw emojis inside buttons, **zero** keyboard-shortcut suffixes (`(Esc)`, `(F2)`) in button text.
    - Status chips: one explicit status-to-tone map with no default branch that returns the success tone. Open, needs-review and pending items use the warn (amber) tone; success green is for passed/done only; `--usaf-chip` is for the Your-Turn chip only.
-   - Text: body text `>= 12 px`, labels and badges `>= 11 px`; secondary text uses the gray token at `>= 4.5:1`, never `opacity` on text.
+   - Text: body text `>= 12 px`, labels and badges `>= 11 px`; secondary text uses the gray token at `>= 4.5:1`, never `opacity` on text (an `aria-disabled` control excepted).
    - Forms & errors: `8/16 px` grid (`1152 px` wide setup modals for `.mil` addresses/long titles), `70/30` operational desk split, and `aria-disabled="true"` + anchored popover (never dead `disabled` clicks).
    - States: an error shows wrapped inline in the modal, card or list that failed, never only in a toast. An empty list with no filter says how to start (no-match text only when a filter is set). Zero runs never shows a success claim. On a live bridge, a failed or hung load never shows seed or sample rows, or counts from them, as data.
-   - Gate: `python3 scripts/usaf_palette.py` prints `USAF PASS`; `python3 scripts/check_app_ui.py` prints `APP UI PASS`; the reply shows the status-to-tone map and, per screen, the primary-button count (`1`).
+   - Gate: `python3 scripts/usaf_palette.py` prints `USAF PASS`; `python3 scripts/check_app_ui.py` prints `APP UI PASS`; the reply shows the status-to-tone map, the primary-button count per screen (`1`), and, per list or card that loads data, its error, empty and zero-run state.
 3. **Verify tutorial, Proper-Case bundle names & clean titles.**
    - Tutorial auto-launches FIRST on first run (before Initial Setup), renders a `128 × 128 px` app logo on Step 1, switches live views behind the modal across every primary nav screen, hands off cleanly to Initial Setup + flow export/import, and exposes Replay in both `?` Help and Settings.
    - `scripts/paste_bundles.json` outputs Proper-Case `paste/<AppName>.txt` (never lowercase like `paste/ion.txt`) with clean Title Case `bundles[].title` values, a `mode: "deploy"` app (`start` + Two-Lock `uninstall`), and a `mode: "test"` E2E round with required setup/flow steps enabled (`default: true`).
@@ -41,7 +41,7 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
    - Gate: `scripts/check_instructions.py` passes with 0 findings, `scripts/check_app_ui.py` passes `UI-15`/`UI-16` with 0 findings, and `TEAMS CARD PASS` prints when `docs/TEAMS_CARD.md` exists.
 5. **Measure in a real browser (`verify`).**
    - Run `.claude/skills/verify/measure.mjs` (or host Playwright script) at the **Widths** in Light and Dark themes: confirm `0` console/page errors; `0 px` horizontal overflow (any element with `scrollWidth > clientWidth` that is not a labelled scroll region counts, also when `overflow-x: clip` or `hidden` hides it); WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large/UI); every interactive target `>= 24×24 px`, inputs and token remove buttons included; smallest body, label and badge font sizes; rail status visible width equal to its text width; `.ico-sun` and `.ico-moon` never both visible; red `X` vertically centered in the `64 px` top band; and `128×128` tutorial logo rendered on first open.
-   - Gate: Playwright check exits 0 and prints these measurements for every width/theme pair.
+   - Gate: Playwright check exits 0, prints these measurements for every width/theme pair, and each value meets its limit above. A measurement the script does not take is added to the host script, or reported as `not measured` (a fail).
 
 ## Audit path (no edit)
 
@@ -53,10 +53,10 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
 
 | Pressure | Rule |
 |---|---|
-| "Just add one more button to the bar." / A deadline or an earlier approval is given for extra primary buttons. | Enforce max 4 buttons per bar and max 1 primary blue button per screen, row and wizard buttons counted; make the others secondary, group overflow actions, or remove duplicates. A deadline or approval does not change a gate. |
+| More buttons in one bar, or a deadline or an earlier approval for extra primary buttons. | Enforce max 4 buttons per bar and max 1 primary blue button per screen, row and wizard buttons counted; make the others secondary, group overflow actions, or remove duplicates. A deadline or approval does not change a gate. |
 | Shorter code or a fuller-looking page is asked for. | Explicit status-to-tone map with no success default; a failed load shows the error state where it failed, never sample rows as data. |
-| "Skip the tutorial for this small app." | Every HTML app requires the auto-launch `128×128` full-walkthrough tutorial with Replay in Help and Settings. |
-| "Keep GitHub links, go.md, or engine-v72 in TEAMS_CARD.md." | DoD Teams readers cannot open private repos or `go.md`; strip all internal links/dev notes (`UI-16`) from `docs/TEAMS_CARD.md` and point to Teams `Files > Anax/bundles/<AppName>.txt`. |
+| A small app, so skip the tutorial. | Every HTML app requires the auto-launch `128×128` full-walkthrough tutorial with Replay in Help and Settings. |
+| Keep repo links, `go.md` or engine tags in the Teams card. | DoD Teams readers cannot open private repos or `go.md`; strip all internal links/dev notes (`UI-16`) from `docs/TEAMS_CARD.md` and point to Teams `Files > Anax/bundles/<AppName>.txt`. |
 
 ## Output contract
 
@@ -83,8 +83,10 @@ Automated gates:
 - Status-to-tone: open/pending -> warn, done -> ok, failed -> bad, skipped -> skip, your-turn -> chip; no ok default
 - Primary buttons: Home 1, Roster 1, Settings 1
 Browser measurements:
-- 375px light/dark: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 343/343px, 0 AA fails
-- 1440px light/dark: 0 errors, 0px overflow, red X 40x40 centered in 64px top band, Sun/Moon exclusive, tutorial logo 128x128
+- 375px light: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
+- 375px dark: (same fields)
+- 1440px light: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
+- 1440px dark: (same fields)
 Preview / approval state: Approved in turn 3 (Lane A merge ready).
 ```
 
