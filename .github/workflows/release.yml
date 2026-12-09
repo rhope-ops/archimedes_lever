@@ -52,9 +52,9 @@ jobs:
             exit 1
           fi
       - name: Release cadence and fleet test record
-        continue-on-error: true  # the owner, 2026-12-08: the cadence and the test record warn; the owner may release at once
         # Refuses a tag less than 20 h after the last v1.7.0+ tag, and a tag without
-        # docs/releases/<version>-fleet-test.json showing all 8 apps "pass" at this commit. A failure warns only (the owner, 2026-12-08).
+        # docs/releases/<version>-fleet-test.json showing all 8 apps "pass" at this commit. A failure stops the release,
+        # with no skip (the Administrator, decision 14b, 2026-12-09; scripts/release_guard.py checks that this step stays hard).
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: python3 scripts/release_guard.py --tag "$INPUT_TAG"
