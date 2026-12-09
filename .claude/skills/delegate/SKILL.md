@@ -86,3 +86,15 @@ Branch per worker: the branch the host requires (Claude cloud sessions: `claude/
 |---|---|---|---|
 | Orchestrator | strongest available model (default: Claude Opus) | Everything not in another lane | its own branch; merges by pull request |
 | Worker | `worker` subagent | Only its brief's files | its own branch (see "Branch per worker") |
+
+## Child sessions (cloud coordinator)
+
+A coordinator is a Claude cloud session that starts other cloud sessions (`create_session`) in place of in-process agents. Use it for work that takes more than one turn or more than one repo. The Administrator talks only to the coordinator (the Administrator, 2026-12-09).
+
+1. Wake: before the first child starts, create one repeating scheduled task (`create_trigger` with a cron expression, bound to the coordinator), not a one-time reminder. The minimum interval is 1 hour (tested 2026-12-09: a 20-minute cron was refused). At the end of each turn, run `list_triggers` and confirm that the task has a `next_run_at`. Subscribe to each child pull request (`subscribe_pr_activity`), so that GitHub events wake the coordinator between the hourly runs.
+2. Start: one child per repo (AGENTS.md Defaults "One writer per repo"). Before you start one, list the open pull requests and `claude/*` branches of that repo; if another writer changed one in the last 60 minutes, do not start the child. Model: `sonnet` (standard tier), `strong` per the routing table. Title and tag: `.claude/skills/handoff/SKILL.md` "Session names" step 4.
+3. Brief: the "Brief" section above, written to a file in the plan repo; the child's prompt gives the file path and the plan row. Do not retype standing rules: the child reads them from the repo AGENTS.md and the account preferences.
+4. Approvals: send the Administrator's exact words to a child, in quotes, with the time of their message (`send_message`). Never ask the Administrator to paste into a child.
+5. Check: at each wake, `list_sessions` with `children: true`, then `get_session` for each child. A child that ends without an error may not report back, so do not wait for a message. Review each finished pull request as "Review and merge" says above.
+6. Status words: "BUILD READY" = built, checks passed on the head commit, fresh review passed. "RUN PROVED" = the Administrator's device round passed. Never write "ready" alone for gov-device work.
+7. Archive: `.claude/skills/handoff/SKILL.md` "Session names" step 7.
