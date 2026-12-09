@@ -19,6 +19,7 @@ on:
 jobs:
   repo-checks:
     name: repo-checks (${{ matrix.shard }}/3)
+    if: ${{ (github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever' }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml runs these checks on the ps51 runner
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -90,6 +91,7 @@ jobs:
 
   content-check:
     name: content-check
+    if: ${{ (github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever' }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml runs these checks on the ps51 runner
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
