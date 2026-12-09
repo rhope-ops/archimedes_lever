@@ -1,3 +1,0 @@
-MINOR
-App shell and layout rules (kit PR 471): the signed-in name moves from the top band to the foot of the left rail; the status line shows only problems; the Update button loses its icon; every version gets a "v" prefix (`build_app_html.py` and the update banner); new standing layout rules in `docs/standards/app-layout-rules.md`; Skip is a neutral slate color in `docs/standards/app-ui-standard.md`; AGENTS.md Default 10 points to the layout rules (approved by the Administrator, 2026-12-09).
-A project must run the sync, rebuild its app page with `python3 scripts/build_app_html.py`, and rebuild its paste.
