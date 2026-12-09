@@ -109,7 +109,7 @@ jobs:
         run: python3 -I "$SCRIPT" --body-env PR_BODY
       - name: Review line with a finding count in the PR text
         if: ${{ !cancelled() && steps.kit.outputs.script != '' }}
-        continue-on-error: true  # the owner, 2026-12-08: the text checks warn and never fail the pull request
+        continue-on-error: true  # the owner, 2026-12-08: the Review line check warns and never fails; the Acceptance criteria check above fails the pull request
         env:
           SCRIPT: ${{ steps.kit.outputs.script }}
           PR_BODY: ${{ github.event.pull_request.body }}
