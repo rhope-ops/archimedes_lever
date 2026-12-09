@@ -27,7 +27,7 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
    - Text: body text `>= 12 px`, labels and badges `>= 11 px`; secondary text uses the gray token at `>= 4.5:1`, never `opacity` on text (an `aria-disabled` control excepted).
    - Forms & errors: `8/16 px` grid (`1152 px` wide setup modals for `.mil` addresses/long titles), `70/30` operational desk split, and `aria-disabled="true"` + anchored popover (never dead `disabled` clicks).
    - States: an error shows wrapped inline in the modal, card or list that failed, never only in a toast. An empty list with no filter says how to start (no-match text only when a filter is set). Zero runs never shows a success claim. On a live bridge, a failed or hung load never shows seed or sample rows, or counts from them, as data.
-   - Gate: `python3 scripts/usaf_palette.py` prints `USAF PASS`; `python3 scripts/check_app_ui.py` prints `APP UI PASS`; the reply shows the status-to-tone map, the primary-button count per screen (`1`), and, per list or card that loads data, its error, empty and zero-run state.
+   - Gate: `python3 scripts/usaf_palette.py` prints `USAF PASS`; `python3 scripts/check_app_ui.py` prints `APP UI PASS`; the reply shows the status-to-tone map, the primary-button count per screen (`1`), and, per list or card that loads data, its error, empty and zero-run state and what it shows on a failed load.
 3. **Verify tutorial, Proper-Case bundle names & clean titles.**
    - Tutorial auto-launches FIRST on first run (before Initial Setup), renders a `128 × 128 px` app logo on Step 1, switches live views behind the modal across every primary nav screen, hands off cleanly to Initial Setup + flow export/import, and exposes Replay in both `?` Help and Settings.
    - `scripts/paste_bundles.json` outputs Proper-Case `paste/<AppName>.txt` (never lowercase like `paste/ion.txt`) with clean Title Case `bundles[].title` values, a `mode: "deploy"` app (`start` + Two-Lock `uninstall`), and a `mode: "test"` E2E round with required setup/flow steps enabled (`default: true`).
@@ -40,8 +40,8 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
    - When `docs/TEAMS_CARD.md` exists or is in scope, run `python3 scripts/build_teams_card.py --repo-root . --output docs/TEAMS_CARD.md --check`.
    - Gate: `scripts/check_instructions.py` passes with 0 findings, `scripts/check_app_ui.py` passes `UI-15`/`UI-16` with 0 findings, and `TEAMS CARD PASS` prints when `docs/TEAMS_CARD.md` exists.
 5. **Measure in a real browser (`verify`).**
-   - Run `.claude/skills/verify/measure.mjs` (or host Playwright script) at the **Widths** in Light and Dark themes: confirm `0` console/page errors; `0 px` horizontal overflow (any element with `scrollWidth > clientWidth` that is not a labelled scroll region counts, also when `overflow-x: clip` or `hidden` hides it); WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large/UI); every interactive target `>= 24×24 px`, inputs and token remove buttons included; smallest body, label and badge font sizes; rail status visible width equal to its text width; `.ico-sun` and `.ico-moon` never both visible; red `X` vertically centered in the `64 px` top band; and `128×128` tutorial logo rendered on first open.
-   - Gate: Playwright check exits 0, prints these measurements for every width/theme pair, and each value meets its limit above. A measurement the script does not take is added to the host script, or reported as `not measured` (a fail).
+   - Run `.claude/skills/verify/measure.mjs` (or host Playwright script) at the **Widths** in Light and Dark themes: confirm `0` console/page errors; `0 px` horizontal overflow (any element with `scrollWidth > clientWidth` that is not a labelled scroll region counts, also when `overflow-x: clip` or `hidden` hides it); WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large/UI; `aria-disabled` controls excepted); every interactive target `>= 24×24 px`, inputs and token remove buttons included; smallest body, label and badge font sizes; rail status visible width equal to its text width; `.ico-sun` and `.ico-moon` never both visible; red `X` vertically centered in the `64 px` top band; and `128×128` tutorial logo rendered on first open.
+   - Gate: Playwright check exits 0, prints these measurements for every width/theme pair, and each value meets its limit above. A measurement the script does not take is added in a local Playwright script (never by editing another skill's files), or reported as `not measured` (a fail).
 
 ## Audit path (no edit)
 
@@ -81,12 +81,13 @@ Automated gates:
 - scripts/build_teams_card.py --check: TEAMS CARD PASS (docs/TEAMS_CARD.md is up to date)
 - scripts/check_instructions.py: INSTRUCTIONS PASS (0 findings)
 - Status-to-tone: open/pending -> warn, done -> ok, failed -> bad, skipped -> skip, your-turn -> chip; no ok default
-- Primary buttons: Home 1, Roster 1, Settings 1
+- Primary buttons: Home 1, Roster 1, Settings 1, Tutorial modal 1
+- States, Roster list: error inline in the card; empty = how to add the first entry; zero runs = no success text; failed load = 0 rows, error card
 Browser measurements:
 - 375px light: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
-- 375px dark: (same fields)
+- 375px dark: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
 - 1440px light: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
-- 1440px dark: (same fields)
+- 1440px dark: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
 Preview / approval state: Approved in turn 3 (Lane A merge ready).
 ```
 
