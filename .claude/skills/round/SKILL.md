@@ -60,4 +60,4 @@ Each app repo keeps a 5-line `PROJECT.md` slot table under `.claude/skills/round
 3. Start a fresh review of the diff. Open one pull request for the round.
 4. Merge by its delivery lane.
 5. Verify that origin/main has the commit.
-6. Tell the Administrator the round is ready. Give the link that the project add-on of this skill names.
+6. Tell the Administrator the round is BUILD READY (built, checks passed, fresh review passed), never "ready" alone. It becomes RUN PROVED only when the Administrator's device round passes. Give the link that the project add-on of this skill names.
