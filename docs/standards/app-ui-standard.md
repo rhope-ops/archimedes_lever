@@ -16,7 +16,7 @@
   - `Info` (`--usaf-info`) / `Tint` (`--usaf-tint`): progress bars, percentages, and running state only.
   - `Gold` (`--usaf-gold`): the `3 px` accent rule under the top band or active stage only.
   - `Chip` (`--usaf-chip`): `YOUR TURN` status chip fill only.
-  - `Green` / `Amber` / `Red`: passed/success, warning/skip/needs review, failed/error/close/destructive — always paired with a word or icon (WCAG 1.4.1).
+  - `Green` / `Amber` / `Red` / `Skip`: passed/success, warning/needs review, failed/error/close/destructive, skipped (neutral slate `#475569` light, `#A9B8CC` dark; never mustard or amber; the Administrator, 2026-12-09) — always paired with a word or icon (WCAG 1.4.1).
   - **Selected navigation/tab state (Option D3):** `Face` fill + `FaceInk` bold text + `2 px Ink` outline. Never use `Blue`, `Info`, or `Yellow` for selected items.
 
 ---
@@ -37,7 +37,7 @@ Every operational HTML WebUI app (`app/*.html`, `engine/admin/*.html`) uses one 
     2. **Sun / Moon** theme toggle — scope `.rail-icon-btn .ico-sun { display: none; }` (higher specificity than `.rail-icon-btn svg`) so Sun and Moon **never** render together in either theme.
     3. **`?`** Help & Shortcuts (`F1`) + Replay Tutorial
     4. **Cogwheel** Settings (`Ctrl+,`, Option D3 active state when open)
-  - Compact single-line status indicator beneath the footer icons.
+  - The signed-in person's name beneath the footer icons (the app name and version are in the window title, not here; the Administrator, 2026-12-09), then a status line only when there is a problem to report.
 
 ---
 

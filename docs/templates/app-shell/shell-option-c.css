@@ -55,10 +55,6 @@ html, body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .band-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.band-welcome {
-  font-size: 13px; color: var(--usaf-band-muted);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; min-width: 0;
-}
 .band-actions { display: flex; align-items: center; gap: 8px; }
 
 /* Body Below Top Band: 208px Nav-Only Rail + Workspace Canvas */
@@ -112,6 +108,9 @@ html, body {
   :root:not([data-theme="light"]) .rail-icon-btn .ico-sun { display: block; }
   :root:not([data-theme="light"]) .rail-icon-btn .ico-moon { display: none; }
 }
+/* The signed-in name sits at the foot of the rail, where the app name and version used to be (the taskbar shows the version). */
+.rail-who { font-size: 13px; font-weight: 600; color: var(--usaf-band-ink, #fff); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rail-status:empty { display: none; }
 .rail-status { font-size: 12px; color: var(--usaf-band-muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Main Workspace */
@@ -328,7 +327,7 @@ select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed;
   .app-top-band { padding: 0 12px; }
   .band-name { font-size: 15px; }
   .band-sub { font-size: 12px; }
-  .band-welcome { max-width: 140px; font-size: 12px; }
+  .rail-who { font-size: 12px; max-width: 160px; }
   .main-canvas { padding: 16px 12px 24px; }
   .form-grid { grid-template-columns: 1fr; }
   .modal-box { padding: 16px; }

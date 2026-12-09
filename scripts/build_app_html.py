@@ -260,7 +260,7 @@ def _resolve_version(root: pathlib.Path, data: dict) -> str:
     """Resolve app version from manifest data or repository VERSION file."""
     ver = str(data.get("version", "")).strip()
     if ver:
-        return ver
+        return "v" + ver.lstrip("vV")  # a "v" before every version shown (the Administrator, 2026-12-08)
     ver_file = root / "VERSION"
     if ver_file.is_file():
         return "v" + ver_file.read_text(encoding="utf-8").strip().lstrip("v")
@@ -354,7 +354,7 @@ def render_from_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> tup
         "APP_NAME": html.escape(app_name),
         "BAND_TITLE": _format_band_title(app_name, subtitle),
         "NAV_ITEMS": _render_nav_items(list(data.get("navItems") or [])),
-        "RAIL_STATUS": html.escape(str(data.get("railStatus") or "Ready")),
+        "RAIL_STATUS": html.escape(str(data.get("railStatus") or "")),
         "TOKENS_CSS": (shell_dir / "palette.css").read_text(encoding="utf-8").strip(),
         "SHELL_CSS": (shell_dir / "shell-option-c.css").read_text(encoding="utf-8").strip(),
         "APP_CSS": _read_part(md, data.get("css"), f"{slug}.css").strip(),

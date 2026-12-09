@@ -51,7 +51,7 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 8. **Claim first.** Check open PRs and `claude/*` / `antigravity/*` branches first; skip covered topics.
    - **One writer per repo.** Run `scripts/writer_check.sh` first. Claim with a draft PR before writing, push within 15 min, never hold work only in a VM.
 9. **Role titles.** Never use "the Administrator" in external READMEs, Teams cards, or UI (say "you", "site owner", or "maintainers").
-10. **App UI & Teams cards.** Follow `docs/standards/app-ui-standard.md` and the `app-ui` skill; pass `check_app_ui.py` and `build_teams_card.py --check`.
+10. **App UI & Teams cards.** Follow `docs/standards/app-ui-standard.md` and the `app-ui` skill; pass `check_app_ui.py` and `build_teams_card.py --check`. Follow `docs/standards/app-layout-rules.md` for screen layout; a screen has one primary button.
 
 ## Commands
 
