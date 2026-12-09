@@ -8,7 +8,7 @@ rubrics and the `app-ui` skill. Goal: the visuals clean-up that users keep askin
 | Item | State |
 |---|---|
 | ion, kanon, schima | Audited. Page built from `origin/main` of each repo on 2026-12-09. |
-| anax, archon | **Not audited yet.** The session could not attach these repos (attach was refused). Cross-app findings below cover 3 of 5 apps. |
+| anax (Admin page), archon (main + template review) | Audited later the same day, after the Administrator allowed the attach. Read-only; no fix PR yet. |
 | Shared shell (`docs/templates/app-shell/`) | Audited through the 3 apps. The 3 apps carry shell CSS one alias line older than the kit (`.btn-ok`); no shell finding depends on that line. |
 | nomos, poros, chrysos | Frozen. Not in scope. |
 
@@ -27,7 +27,9 @@ Not reached in any app: the session-ended veil, the update banner with a real ve
 | ion | 9 | 14 | 23 |
 | kanon | 5 | 9 | 14 |
 | schima | 8 | 11 | 19 |
-| **Total** | **22** | **34** | **56** |
+| anax | 4 | 4 | 8 |
+| archon | 7 | 4 | 11 |
+| **Total** | **33** | **42** | **75** |
 
 Each finding line below names its cause (shell or app).
 
@@ -39,13 +41,13 @@ rail 208 px; Sun and Moon never both visible; tutorial logo 128x128; focus rings
 | Pattern | Apps | Where to fix |
 |---|---|---|
 | Rail status line cut off ("Not connected..." unreadable) at 390 px, and at 1440 px for long text | ion, kanon, schima | **Shell** (fixed in this PR) |
-| Status chip tone wrong: an open or needs-review item shows green; warn chips use the reserved Your-Turn yellow | ion, kanon | App (each app maps status to tone). REC: add a shared status-to-tone helper to the shell in a later kit release. |
-| More than 1 primary (blue) button on a screen | ion, schima | App |
-| Duplicate actions across views | kanon, schima | App (design call: which view keeps the action) |
+| Status chip tone wrong: an open or needs-review item shows green or no tone; warn chips use the reserved Your-Turn yellow | ion, kanon, anax, archon | App (each app maps status to tone). REC: add a shared status-to-tone helper to the shell in a later kit release. |
+| More than 1 primary (blue) button on a screen, often one per row or card | ion, schima, anax, archon | App |
+| Duplicate actions across views | kanon, schima, anax | App (design call: which view keeps the action) |
 | Native checkboxes 18x18 | ion, schima | Shell. Passes WCAG 2.5.8 by the spacing exception; MINOR. |
-| Type steps too close: 13 / 13.5 / 14 px side by side; 8 to 17 sizes per view | all 3 | Shell + app. REC: a 5-step scale in the UI standard (proposal, needs approval). |
-| Off-grid gaps (6, 10, 12, 14, 18, 20, 32 px) against the 8/16 grid | all 3 | Mostly app inline styles |
-| Stacked rail at 390 px takes 150 to 190 px of height; the tour card covers a third of the screen | all 3 | Shell (design call; proposal only) |
+| Type steps too close: 13 / 13.5 / 14 px side by side; 6 to 17 sizes per view | all 5 | Shell + app. REC: a 5-step scale in the UI standard (proposal, needs approval). |
+| Off-grid gaps (6, 10, 12, 14, 18, 20, 32 px) against the 8/16 grid | ion, kanon, schima, archon | Mostly app inline styles |
+| Stacked rail at 390 px takes 150 to 190 px of height; the tour card covers the controls it explains | ion, kanon, schima, archon | Shell (design call; proposal only) |
 
 ## Shell findings and fixes
 
@@ -107,6 +109,49 @@ no primary and 13 equal cards; SCH-17 Advanced toolbar 5 buttons; SCH-18 300 px 
 SCH-19 select-all checkbox with no label at 390 px.
 Fix PR: schima `claude/ui-audit-fixes-2026-12-09` (see the PR list below).
 
+## anax Admin page (8 findings)
+
+Page: `engine/admin/anax-admin.html` (source `engine/admin/src/`). Measured clean: 0 contrast fails, 0 targets
+under 24 px, top band and rail geometry, Sun/Moon, no bar over 3 buttons.
+MAJOR, app: ANX-01 Applications shows a blue Repair on every app card (3 primaries on a 3-app screen,
+anax-admin.js:101); ANX-02 Recovery shows a blue Restore on every card, and Back up repeats the Applications
+action (anax-admin.js:103); ANX-03 when the apps load fails, the red error and "No installed applications found"
+show together, and neither says how to recover (anax-admin.js:91, :150); ANX-04 the Applications filter also
+filters Recovery, which then says "No installed applications found" (from code, anax-admin.js:80-92, :122; not
+reproduced in a browser).
+MINOR: ANX-05 "Needs repair" is plain grey text with no tone; ANX-06 apps with no runner show faded buttons and no
+visible reason; ANX-07 developer words in user text ("Option C workspace", "Two-Lock"); ANX-08 (shell) the
+Settings placeholder reads like a saved value.
+Fix PR: not started (read-only attach). REC: one anax PR for ANX-01 to ANX-05.
+
+## archon (11 findings)
+
+Pages: `app/archon.html` and `app/template-review.html`. Measured clean: 0 console errors, 0 contrast fails,
+top band and rail geometry, Sun/Moon, tutorial logo.
+MAJOR, app: ARC-01 2 or 3 primaries on queue, cover sheet and Settings; ARC-02 the queue detail card has 7 buttons
+in ragged rows (max 4); ARC-03 selected org chips are solid blue (blue is for the main action; the selected state
+is Face fill + FaceInk bold + 2 px Ink outline); ARC-04 at 390 px the Processes and roster tables collapse
+(overlapping headers, 18x36 inputs); ARC-05 the Privacy Act checkbox error shows only in a toast; ARC-06 the
+template review page is blank when standalone, with no recovery text; ARC-07 106 inline styles, 49 off-grid
+spacing values.
+MINOR: ARC-08 empty search gives no next step and keeps a stale detail card; ARC-09 chip tones (pending in the
+progress teal, "Ready for Closeout" green; Return yellow near the Your-Turn yellow in Dark); ARC-10 Guided Setup
+shows Finish & Save as primary next to Next on steps 1 to 3, and 8 solid red Remove buttons in the roster;
+ARC-11 (shell) the tour card covers the buttons it explains.
+Fix PR: not started (read-only attach). REC: one archon PR for ARC-01, 03, 05, 06, 09; ARC-02 and ARC-04 need a
+layout decision.
+
+## Fix PR status (2026-12-09)
+
+| Repo | PR | State |
+|---|---|---|
+| kit (this PR) | #486 | Report + 3 shell fixes. Checks green. Lane B. |
+| kit | #488 | `app-ui` skill tuned with the audit lessons. Eval run not done (blocked); Lane B. |
+| schima | #124 (replaces #123) | SCH-01..05, 12, paste rebuilt. Reviewed. Lane B. |
+| ion | #300 (to be replaced) | 9 items + review fixes ready; the PNG-free one-commit branch waits on a permission step. |
+| kanon | none | Waits for kanon #413 and #414 (Administrator decision). |
+| anax, archon | none | Audited; fix PRs not started. |
+
 ## Ranked fix list
 
 | Rank | Item | Where | State |
@@ -131,4 +176,8 @@ Fix PR: schima `claude/ui-audit-fixes-2026-12-09` (see the PR list below).
 4. Segmented-control edge (SH-04) and the stacked-rail height at 390 px (SCH-15, ION-18): needs a preview.
 5. `.claude/skills/app-ui/SKILL.md` is a guard path: no change made. REC: add "status chips: open/needs review
    = warn tone, never the Your-Turn yellow" to its rules, on the Administrator's request.
-6. Audit anax and archon once the session may attach them.
+6. Screenshots and the content check: `docs/standards/ui-before-after.md` says to commit before/after PNGs under
+   `docs/pr-shots/`, but the DoD-tier content check counts each PNG as an "unscanned file type" finding, and
+   app `.check` files have no skip line for them. Every DoD app PR that follows the standard fails. Request: change
+   the standard so screenshots are not committed in app repos (for example, attach them to the kit audit or to the
+   PR text only). A `.check` skip line is an exemption and is not proposed.
