@@ -331,6 +331,11 @@ def _build_fixture(root: pathlib.Path, fault: str) -> pathlib.Path:
     (src / "fx.css").write_text(FIXTURE_CSS, encoding="utf-8")
     (src / "fx.body.html").write_text(_fixture_body(fault), encoding="utf-8")
     (src / "fx.js").write_text("", encoding="utf-8")
+    logo = root / "assets/logo"  # the fixture's own tutorial logos: an app repo has no kit docs/brand/marks/
+    logo.mkdir(parents=True, exist_ok=True)
+    for name in ("core-usaf-light.svg", "core-usaf.svg"):
+        (logo / name).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>',
+                                 encoding="utf-8")
     count, errors = build_app_html.process_repo(root, check_only=False)
     if count != 1 or errors:
         raise RuntimeError(f"fixture build failed: {errors}")
