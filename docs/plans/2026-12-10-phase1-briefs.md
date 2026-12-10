@@ -66,3 +66,21 @@ Attach rhope-ops/archimedes_lever read-only to read this file. Order: 1e, then 1
 - Premise: Anax `AGENTS.md` line 69: "after merge, cut a release and report tag/commit".
 - Work: replace it with a weekly engine release (one release per week with every merged change; no release after each merge), in the same office tone. One line, no net growth.
 - Allowed files: `AGENTS.md` (Project rules line only), one changes note if the repo uses them.
+
+## N · Kanon child (rhope-ops/kanon): D6 item 1 and review follow-ups
+
+Added 2026-12-10 after the Administrator's decision (DECISIONS 2026-12-10, D6 item 1). Lane A unless a stop rule above applies. One PR per item, in order.
+
+### N1 · Windows runner test failures
+
+- Premise: `runner / local-checks` (self-hosted Windows runner) fails the same tests on every PR since #416 (jobs 149199393845, 149322834456, 149332740166, 149416975414, 149429107712): F-040/F-039, F-020 accessibility link checks, T06 messy draft stale, `test_kanon_pnp_bootstrap_option_a_in_pwsh`, `test_remind_route_logs_contacts_and_stays_offline_safe`, 3 RADE engine download failure cases (`WinError 10061`), NIPR-only start check (Kanon.txt), round bundle (56 to 58 mismatches). The cloud (Linux) run passes them (#420). The runner log shows only the FAIL lines. Only `runner / ps51` is a required check.
+- Work: for each failure, find the cause on Windows (the test or the code, not the runner settings) and fix it. A test that needs a network call the runner cannot make: report it; do not skip or delete the test. Do not change the runner, the workflow or any guard file.
+- Done: `runner / local-checks` on the PR head shows `TESTS` with 0 of these failures, or each remaining one has a named cause and a report line.
+
+### N2 · Review follow-ups from Kanon #420/#421
+
+1. `app/src/kanon.js` `serverOfficeIndex`/`restore` (local bridge, offices without Id): remove A, then B; the delete of A is refused; B's Undo timeout then deletes A. Add a test that fails before the fix.
+2. `tests/test_kanon_ui_defects.py` lines 21 and 49 use the hosts `http://kanon.test` and `https://example.sharepoint.com`. Hard rule 4: use `https://usaf.dps.mil/sites/example`.
+3. Keep each PR under the 400-line cap (#421 merged at 565 with no large-change label).
+
+- UI change: before and after screenshots (`scripts/ui_shots.py`, invented data).
