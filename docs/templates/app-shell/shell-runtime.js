@@ -444,8 +444,9 @@
       }).catch(function () {});
       apiGet('/api/update-check').then(function (u) {
         if (u && u.updateAvailable) {
-          var ver = u.latestVersion ? 'v' + String(u.latestVersion).replace(/^v/i, '') : 'newer';
-          if (el('updateBannerText')) el('updateBannerText').textContent = 'Update available (' + ver + '). Select Update to install safely from Teams.';
+          var ver = u.latestVersion ? String(u.latestVersion).replace(/^v/i, '') : '';
+          var tail = '). Select Update to install safely from Teams.';
+          if (el('updateBannerText')) el('updateBannerText').textContent = 'Update available (' + (ver ? 'v' + ver : 'newer') + tail;
           if (el('updateBanner')) el('updateBanner').hidden = false;
           if (el('topUpdateChip')) el('topUpdateChip').hidden = false;
         }
