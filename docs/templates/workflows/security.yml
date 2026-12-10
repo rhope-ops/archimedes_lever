@@ -10,4 +10,4 @@ concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-prog
 jobs:
   security:
     if: ${{ (github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever' }}  # private repo: hosted jobs do not start (billing); reusable-local-checks.yml runs these checks on the ps51 runner
-    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-security.yml@v1.13.0
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-security.yml@v1.13.1
