@@ -5,7 +5,7 @@ Purpose:     Zero-dependency cross-repo stub that runs Schima's shared Flow pack
 Inputs:      CLI arguments forwarded to `python3 -m schima` (or `--test`) and `scripts/schima.lock.json`.
 Outputs:     Process exit code and stdout/stderr from `python3 -m schima`.
 How to run:  `python3 scripts/schima_stub.py validate|compile|package-raw|lint [options]` (`SCHIMA_DIR=<dir>` overrides cache).
-Network:     https to raw.githubusercontent.com only (https-only redirects), once per locked commit.
+Network:     https to api.github.com (Contents API) only (https-only redirects), once per locked commit.
 Writes:      `.schima-cache/<commit>/schima/*.py` in the repo root (git-ignored).
 Prevents:    App repos forking Flow XML/ZIP packagers or running unverified packager downloads.
 Credentials: optional `GH_TOKEN` or `GITHUB_TOKEN` (sent to GitHub hosts only; stripped on off-GitHub redirects).
@@ -27,7 +27,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent
 LOCK_FILE = HERE / "schima.lock.json"
-RAW = "https://raw.githubusercontent.com/%s/%s/%s"
+# Contents API, not raw.githubusercontent.com: that host gives HTTP 404 to fine-grained tokens on private repos.
+API = "https://api.github.com/repos/%s/contents/%s?ref=%s"
 GITHUB_HOSTS = {"github.com", "raw.githubusercontent.com", "api.github.com"}
 
 
@@ -49,15 +50,16 @@ def _fetch_file(url: str) -> bytes:
     """Download one locked file over https with optional GitHub token auth and https-only redirects.
 
     Args:
-        url: The https `raw.githubusercontent.com` URL for a locked Schima file.
+        url: The https GitHub Contents API URL for a locked Schima file.
 
     Returns:
         The downloaded raw file bytes.
     """
     tok = (os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or "").strip()
-    headers = {"Authorization": "Bearer " + tok} if tok and urllib.parse.urlsplit(url).hostname in GITHUB_HOSTS else {}
+    headers = {"Accept": "application/vnd.github.raw"}
+    headers.update({"Authorization": "Bearer " + tok} if tok and urllib.parse.urlsplit(url).hostname in GITHUB_HOSTS else {})
     req = urllib.request.Request(url, headers=headers)
-    # Safe URL (bandit B310): fixed https RAW host, regex-checked repo/commit, HttpsRedirects, bounded timeout, SHA-256 verified.
+    # Safe URL (bandit B310): fixed https API host, regex-checked repo/commit, HttpsRedirects, bounded timeout, SHA-256 verified.
     with urllib.request.build_opener(HttpsRedirects).open(req, timeout=60) as response:  # nosec B310
         return response.read()
 
@@ -114,7 +116,7 @@ def package_root(lock_path: Path | None = None, cache_base: Path | None = None) 
         dest = root / rel
         if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == want:
             continue
-        data = _fetch_file(RAW % (repo, commit, rel))
+        data = _fetch_file(API % (repo, rel, commit))
         if hashlib.sha256(data).hexdigest() != want:
             raise ValueError(f"{rel} has another SHA-256 than the lock. Nothing was run.")
         _write_atomic(dest, data)

@@ -2,7 +2,7 @@
 """Anax app stub: fetch the shared Anax tool at the locked commit, check its SHA-256, run it.
 
 Run target: Python 3 (standard library only) on the developer or CI machine.
-Network: https to raw.githubusercontent.com only (https-only redirects), for tools/anax_app.py, once for each lock.
+Network: https to api.github.com (Contents API) only (https-only redirects), for tools/anax_app.py, once for each lock.
 Writes: .anax-cache/<commit>/tools/anax_app.py in the app folder (git-ignored).
 Credentials: optional GH_TOKEN or GITHUB_TOKEN (sent to GitHub hosts only; stripped on off-GitHub redirects).
 Prevents: App repos running unverified engine downloads or duplicating bootstrap fetchers.
@@ -23,7 +23,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent
 TOOL = 'tools/anax_app.py'
-RAW = 'https://raw.githubusercontent.com/%s/%s/%s'
+# Contents API, not raw.githubusercontent.com: that host gives HTTP 404 to fine-grained tokens on private repos.
+API = 'https://api.github.com/repos/%s/contents/%s?ref=%s'
 GITHUB_HOSTS = {'github.com', 'raw.githubusercontent.com', 'api.github.com'}
 
 
@@ -45,15 +46,16 @@ def _fetch_tool(url):
     """Download the locked tool bytes over https with GitHub token auth and https-only redirects.
 
     Args:
-        url: the https raw.githubusercontent.com URL for tools/anax_app.py.
+        url: the https GitHub Contents API URL for tools/anax_app.py at the locked commit.
 
     Returns:
         The downloaded file bytes.
     """
     tok = (os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN') or '').strip()
-    headers = {'Authorization': 'Bearer ' + tok} if tok and urllib.parse.urlsplit(url).hostname in GITHUB_HOSTS else {}
+    headers = {'Accept': 'application/vnd.github.raw'}
+    headers.update({'Authorization': 'Bearer ' + tok} if tok and urllib.parse.urlsplit(url).hostname in GITHUB_HOSTS else {})
     req = urllib.request.Request(url, headers=headers)
-    # Safe URL (bandit B310): fixed https host of RAW, checked repo/commit, HttpsRedirects, bounded timeout, SHA-256 verified.
+    # Safe URL (bandit B310): fixed https host of API, checked repo/commit, HttpsRedirects, bounded timeout, SHA-256 verified.
     with urllib.request.build_opener(HttpsRedirects).open(req, timeout=60) as response:  # nosec B310
         return response.read()
 
@@ -81,7 +83,7 @@ def tool_path(app_root=None, lock_file=None):
     dest = base / '.anax-cache' / commit / TOOL
     if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == want[0]:
         return dest
-    data = _fetch_tool(RAW % (repo, commit, TOOL))
+    data = _fetch_tool(API % (repo, TOOL, commit))
     if hashlib.sha256(data).hexdigest() != want[0]:
         raise ValueError(f'{TOOL} has another SHA-256 than the lock. Nothing was run.')
     dest.parent.mkdir(parents=True, exist_ok=True)
