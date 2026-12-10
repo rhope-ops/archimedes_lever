@@ -1,6 +1,14 @@
 name: release
-# Automated Kit Release: verifies KIT_VERSION == tag, runs scripts/check.sh, extracts CHANGELOG.md entry, and creates GitHub Release + tag.
+# Automated Kit Release: verifies KIT_VERSION == tag, checks the fleet test record, runs scripts/check.sh, extracts the
+# CHANGELOG.md entry, creates the GitHub Release + patch tag vX.Y.Z, then moves the minor tag vX.Y (the apps' pin) to it.
+# It runs when a release PR merges (KIT_VERSION or a fleet test record changes on main) and by hand as a fallback
+# (the Administrator, 2026-12-10: the tag is made on merge; apps pin vX.Y; vX.Y.Z is the exact tested record).
 on:
+  push:
+    branches: [main]
+    paths:
+      - KIT_VERSION
+      - docs/releases/*-fleet-test.json
   workflow_dispatch:
     inputs:
       tag:
@@ -11,11 +19,17 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     name: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      DISPATCH_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -24,14 +38,33 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
+      - name: Resolve the tag
+        # A push uses v + KIT_VERSION. When the patch tag exists already (a re-run after a failed minor-tag move, or a
+        # merge that only edits an older record), no release is made (go=false), but the fleet record is checked and
+        # the minor tag is still set (the last step). A manual run must be on main.
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "ERROR: a release runs on main only, not $GITHUB_REF"; exit 1; fi
+          tag="${DISPATCH_TAG:-v$(tr -d '[:space:]' < KIT_VERSION)}"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "ERROR: tag '$tag' is not vX.Y.Z"; exit 1; fi
+          echo "INPUT_TAG=$tag" >> "$GITHUB_ENV"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag exists already: no new release; the minor tag is still checked."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Install the linters
+        if: steps.tag.outputs.go == 'true'
         # Same tools and pins as check.yml "repo-checks" (equal to toolchain.json python_tools).
         run: pip install -q ruff==0.17.6 shellcheck-py==0.9.0.6 pytest==9.1.1 pytest-xdist==3.8.0
       - name: Kit package (package mode only; else it prints "not used")
+        if: steps.tag.outputs.go == 'true'
         run: scripts/check.sh --kit-install
       - name: Verify KIT_VERSION matches tag
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           kit_ver="$(tr -d '[:space:]' < KIT_VERSION)"
@@ -41,28 +74,29 @@ jobs:
             exit 1
           fi
       - name: Verify kit_tag matches KIT_VERSION
-        # The 7 caller templates pin kit.config.json kit_tag (scripts/workflow_pins.py). A release with kit_tag
+        if: steps.tag.outputs.go == 'true'
+        # The caller templates pin kit.config.json kit_tag, the minor tag vX.Y (scripts/workflow_pins.py). A release with kit_tag
         # still TODO-TAG, or any other value, would ship templates pinned to a tag that is not this release.
         run: |
           set -euo pipefail
           kit_ver="$(tr -d '[:space:]' < KIT_VERSION)"
           kit_tag="$(python3 -c 'import json; print(json.load(open("kit.config.json", encoding="utf-8")).get("kit_tag", ""))')"
-          if [ "$kit_tag" != "v${kit_ver}" ]; then
-            echo "ERROR: kit.config.json kit_tag '$kit_tag' must be 'v${kit_ver}' (KIT_VERSION); set it in the release PR"
+          minor="v${kit_ver%.*}"
+          if [ "$kit_tag" != "$minor" ]; then
+            echo "ERROR: kit.config.json kit_tag '$kit_tag' must be '$minor' (the minor tag of KIT_VERSION); set it in the release PR"
             exit 1
           fi
-      - name: Release cadence and fleet test record
-        # Refuses a tag less than 20 h after the last v1.7.0+ tag, and a tag without
-        # docs/releases/<version>-fleet-test.json showing all 8 apps "pass" at this commit. A failure stops the release,
-        # with no skip (the Administrator, decision 14b, 2026-12-09; scripts/release_guard.py checks that this step stays hard).
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
+      - name: Fleet test record
+        # Refuses a tag without docs/releases/<version>-fleet-test.json showing all 8 apps "pass" at the tag commit (an
+        # existing tag: its own commit, fetched with the full history by checkout; a new tag: this commit). A failure
+        # stops the release, with no skip (decision 14b, 2026-12-09; the 20-hour cadence was removed 2026-12-10;
+        # scripts/release_guard.py checks that this step stays hard). No tag moves without it.
         run: python3 scripts/release_guard.py --tag "$INPUT_TAG"
       - name: Run full checks
+        if: steps.tag.outputs.go == 'true'
         run: bash scripts/check.sh
       - name: Extract CHANGELOG.md entry
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
+        if: steps.tag.outputs.go == 'true'
         run: |
           python3 - <<'PY'
           import os, pathlib, re
@@ -78,12 +112,40 @@ jobs:
           pathlib.Path("release_notes.md").write_text(notes, encoding="utf-8")
           PY
       - name: Create GitHub Release and tag
+        if: steps.tag.outputs.go == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INPUT_TAG: ${{ inputs.tag }}
         run: |
           gh release create "$INPUT_TAG" \
             --target "$GITHUB_SHA" \
             --title "$INPUT_TAG" \
             --notes-file release_notes.md \
             --latest
+      - name: Move the minor tag
+        # The apps pin vX.Y. Point it at the commit of the patch tag vX.Y.Z (resolved through the API), after the fleet
+        # record passed (and, for a new tag, the full checks and the release). It never moves vX.Y back to an older
+        # patch. A refused move fails this step; the patch release stays valid and a manual run with the same tag
+        # sets vX.Y again.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          minor="${INPUT_TAG%.*}"
+          top="$( { git tag -l "$minor.*"; echo "$INPUT_TAG"; } | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          if [ "$top" != "$INPUT_TAG" ]; then echo "$minor stays: $top is newer than $INPUT_TAG"; exit 0; fi
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$INPUT_TAG" --jq .sha)" \
+            || { echo "::error::cannot read the commit of $INPUT_TAG; $minor not moved"; exit 1; }
+          # The patch tag must be on main (checkout has the full history): a tag made on another branch never
+          # becomes the apps' pin. Its fleet record was checked at the tag commit in "Fleet test record".
+          git merge-base --is-ancestor "$sha" "$GITHUB_SHA" \
+            || { echo "::error::$INPUT_TAG ($sha) is not on main; $minor not moved"; exit 1; }
+          [ "$(git rev-parse --verify -q "refs/tags/$INPUT_TAG^{commit}" || echo "$GITHUB_SHA")" = "$sha" ] \
+            || { echo "::error::the local $INPUT_TAG is not $sha; $minor not moved"; exit 1; }
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$minor" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$minor" -f sha="$sha" -F force=true >/dev/null \
+              || { echo "::error::GitHub refused to move $minor to $sha. $INPUT_TAG is released and valid; fix the token permission, then run release by hand with tag $INPUT_TAG"; exit 1; }
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$minor" -f sha="$sha" >/dev/null \
+              || { echo "::error::GitHub refused to create $minor at $sha. $INPUT_TAG is released and valid; fix the token permission, then run release by hand with tag $INPUT_TAG"; exit 1; }
+          fi
+          echo "$minor now points at $sha ($INPUT_TAG)"

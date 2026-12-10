@@ -83,15 +83,15 @@ While `scripts/check.local.sh` does not exist (check.sh says SKIP project checks
 
 A kit pull request that is not a release does not change `KIT_VERSION` or `docs/CHANGELOG.md` (two sessions in parallel then pick the same number). It adds one file, `docs/changes/<branch>.md`: line 1 is `MAJOR`, `MINOR` or `PATCH`; the next lines say what changed and what a project must do.
 
-## Release (the Administrator, 2026-11-30)
+## Release (the Administrator, 2026-11-30; tag on merge and minor pin, 2026-12-10)
 
-A release tag makes a kit version that the token-log hook installs in every session, so it goes only on tested code.
+A release tag makes a kit version that the token-log hook installs in every session, so it goes only on tested code. Apps pin the minor tag `vX.Y`; the patch tag `vX.Y.Z` is the exact tested record.
 
-1. Make a release only when the Administrator asks for one (the Administrator, 2026-12-01). Standing request (the Administrator, 2026-12-03): one release each Monday when `docs/changes/` holds at least one note; the weekly release task makes it. In one pull request: collect every note in `docs/changes/` into one `docs/CHANGELOG.md` row, set `KIT_VERSION` to the next version at the highest level of the notes (MAJOR when kit rule text changed), delete the notes, and merge it by its lane.
-2. Tag the commit that adds the fleet-test record (the head of that pull request), after its full lane and CI passed: `git tag -a v<version> <record sha> -m "kit <version>"`. The release guard accepts the tested commit or its parent.
-3. Push that one tag: `git push origin refs/tags/v<version>`. Never move, force or delete a tag: `scripts/git-hooks/pre-push` blocks a push that changes a tag on the remote; a wrong tag gets a new, higher version.
-4. Make the GitHub release for the tag with generated notes (`gh release create v<version> --generate-notes`; categories in `.github/release.yml`).
-5. Report the tag and its commit. Where the host refuses the push, report it as blocked with the exact command.
+1. Release train: at most one kit release a day. Everything merged on `main` before the cut rides it; never add a version for work that missed it, and never make a kit release for an engine-only change (engine changes ship as `engine-v*` tags in anax). Make a release only when the Administrator asks for one or a standing request covers it (the Administrator, 2026-12-01; weekly standing request, 2026-12-03).
+2. In one pull request: collect every note in `docs/changes/` into one `docs/CHANGELOG.md` row, set `KIT_VERSION` to the next version at the highest level of the notes (MAJOR when kit rule text changed), set `kit.config.json` `kit_tag` and the caller templates to the minor tag `v<MAJOR>.<MINOR>`, and delete the notes. Merge `main` into the branch, then run the fleet test on that pull request head: it is `commit_tested`. Add the fleet-test record as the last commit, which changes only `docs/releases/`. If `main` moves before the merge, merge it again and test again: the release guard refuses a tagged commit whose files differ from `commit_tested` outside `docs/releases/`. Merge the pull request by its lane.
+3. The merge runs `.github/workflows/release.yml` on `main`: it checks the fleet-test record (no skip), runs the full checks, makes the tag `v<version>` and its GitHub release, then points `v<MAJOR>.<MINOR>` at the commit of `v<version>`. Nobody pushes a tag by hand. Where the run fails, fix the cause, then run it again by hand on `main` (Actions, release, "Run workflow", tag `v<version>`): when `v<version>` exists already, the run makes no new release and only checks the record and sets the minor tag.
+4. Only release.yml moves a tag, and only the minor tag. Never move, force or delete a patch tag: `scripts/git-hooks/pre-push` blocks a push that changes a tag on the remote; a wrong patch tag gets a new, higher version.
+5. Report the tag, its commit and where the minor tag points.
 
 ## Branch clean-up
 

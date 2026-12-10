@@ -87,6 +87,14 @@ class DriftCli(unittest.TestCase):
             self.assertEqual(p_pin.returncode, 0, p_pin.stdout + p_pin.stderr)
             self.assertIn("pinned", p_pin.stdout)
             self.assertNotIn("unpinned", p_pin.stdout)
+            # The kit minor tag vX.Y is a valid pin too (release.yml moves it to each tested patch, 2026-12-10).
+            (app / ".github/workflows/extra.yml").write_text(
+                "jobs:\n  t:\n    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-check.yml@v1.13\n",
+                encoding="utf-8",
+            )
+            p_minor = py("drift.py", "--locks", "--fleet-root", str(fleet), "--baseline", str(KIT), cwd=KIT)
+            self.assertEqual(p_minor.returncode, 0, p_minor.stdout + p_minor.stderr)
+            self.assertNotIn("unpinned", p_minor.stdout)
 
 
 if __name__ == "__main__":
