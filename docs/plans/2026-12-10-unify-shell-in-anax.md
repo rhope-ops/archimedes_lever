@@ -9,7 +9,7 @@ Measured 2026-12-10: 12 kit releases in 3 days (about 7 were runner and release 
 ## Decisions (the Administrator, 2026-12-10)
 
 - D1. One extra kit release this week for the shell move ("Extra kit release now", 10:24 CST).
-- D2. The 2-week kit rule freeze allows the shell removal and the reviewer.md change below. Nothing else.
+- D2. The 2-week kit rule freeze allows the shell removal and the reviewer.md change below. Nothing else. Widened 2026-12-10: Phase 3 and the delegate archive step are also allowed (DECISIONS 2026-12-10).
 - D3. The UI checks (`check_app_ui.py`, `check_app_layout.py`) move to Anax with the shell.
 - D4. Start gate: 0 open PRs in kit, Anax and the active apps.
 - D5. No engine-v85 tag. The next engine release is engine-v86 (the v85 fixes plus the shell).
