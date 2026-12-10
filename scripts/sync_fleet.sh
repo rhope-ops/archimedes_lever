@@ -54,8 +54,8 @@ ghr() {
   local i out err; err=$(mktemp)
   for i in 1 2 3; do
     if out=$(gh api "$@" 2>"$err"); then rm -f "$err"; printf '%s\n' "$out"; return 0; fi
-    grep -qiE 'HTTP 5[0-9][0-9]|timeout|connection reset|unexpected EOF' "$err" || break
-    sleep $((i * 5))
+    grep -qiE 'HTTP 5[0-9][0-9]|timeout|connection reset|connection refused|error connecting|no such host|unexpected EOF' "$err" || break
+    [ "$i" -lt 3 ] && sleep $((i * 5))
   done
   sed 's/^/   gh: /' "$err" >&2; rm -f "$err"; return 1
 }
