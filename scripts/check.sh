@@ -233,14 +233,59 @@ if ! tmp="$(mktemp -d)" || [ ! -d "$tmp" ]; then echo "CHECK FAIL: no temporary 
 trap 'rm -rf "$tmp"' EXIT
 n=0 pass=0 fail=0 skip=0 untested=0
 names=()
-t0="$(now)"
+t0="$(now)"; t0s=$SECONDS
 
 # At most max_jobs steps at once (default: the core count; CHECK_JOBS=N sets it): 50 steps started together thrash a
 # 2-core machine (114 s against 31 s on 4 cores, plan 2026-12-05 F3). Bash before 4.3 has no "wait -n": no cap there.
 max_jobs="${CHECK_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 case "$max_jobs" in ''|*[!0-9]*) max_jobs=4 ;; esac
 (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )) || max_jobs=0
-running=0
+# One run-wide deadline: CHECK_DEADLINE seconds after the start (default 900; 0 = off). A step that is still running then
+# is a FAIL named in the output, so a stuck step ends the run before the CI job limit (20 minutes) and is never silent.
+deadline_s="${CHECK_DEADLINE:-900}"
+case "$deadline_s" in ''|*[!0-9]*) deadline_s=900 ;; esac
+expired=0
+# running_n: set to how many started steps (1..n) have no .rc file yet. A plain loop: no fork per poll.
+running_n=0
+count_running() {
+  local j
+  running_n=0
+  for ((j = 1; j <= n; j++)); do [ -f "$tmp/$j.rc" ] || running_n=$((running_n + 1)); done
+}
+# tree_pids PID: print every descendant of PID, deepest first. Needs pgrep; without it (Git for Windows) nothing is printed,
+# so only the job itself is killed and a child process of a stuck step can stay alive until the CI job ends.
+tree_pids() {
+  local c
+  command -v pgrep >/dev/null 2>&1 || return 0
+  for c in $(pgrep -P "$1" 2>/dev/null); do tree_pids "$c"; echo "$c"; done
+}
+# expire_steps: the deadline has passed. First record the steps with no .rc file, then stop the jobs (the job first, so it
+# cannot write its own .rc; then its child processes), then give every recorded step rc 124 and a TIMEOUT line, whatever
+# .rc file has appeared since (a killed step can leave an empty or 143 .rc file).
+expire_steps() {
+  local j p kids="" open=()
+  expired=1
+  for ((j = 1; j <= n; j++)); do [ -f "$tmp/$j.rc" ] || open+=("$j"); done
+  for p in $(jobs -p); do kids+=" $(tree_pids "$p")"; kill "$p" 2>/dev/null; done
+  # shellcheck disable=SC2086
+  [ -z "${kids// /}" ] || kill $kids 2>/dev/null
+  for p in $(jobs -p); do { wait "$p"; } 2>/dev/null; done
+  for j in ${open[@]+"${open[@]}"}; do
+    echo "TIMEOUT: ${names[j]} was still running after $deadline_s s (CHECK_DEADLINE)" >>"$tmp/$j.out"
+    echo "124 $((deadline_s * 1000000))" >"$tmp/$j.rc"
+  done
+  return 0
+}
+# wait_below LIMIT: poll until fewer than LIMIT steps run (0 = none); at the deadline expire the unfinished steps instead
+wait_below() {
+  local limit="$1"
+  while :; do
+    count_running
+    [ "$running_n" -ge "$limit" ] && [ "$expired" = 0 ] || return 0
+    if [ "$deadline_s" -gt 0 ] && [ $((SECONDS - t0s)) -ge "$deadline_s" ]; then expire_steps; return 0; fi
+    sleep 0.2 2>/dev/null || sleep 1
+  done
+}
 # mine NAME: true when this run owns the step NAME. With no CHECK_SHARD every step is its own; with CHECK_SHARD=i/n
 # the heaviest steps go to fixed shards and every other step (a SKIP line too) goes round-robin, in the order of this
 # file, so the n shards together run each step exactly once (scripts/check_sh_test.sh proves it).
@@ -261,15 +306,17 @@ mine() {
 # start NAME COMMAND...: start the check in the background (when max_jobs run, first wait for one to end)
 start() {
   local name="$1" i; shift
+  if [ "$max_jobs" -gt 0 ]; then wait_below "$max_jobs"; fi
   n=$((n + 1)); i=$n; names[i]="$name"
-  if [ "$max_jobs" -gt 0 ] && [ "$running" -ge "$max_jobs" ]; then wait -n; running=$((running - 1)); fi
+  if [ "$expired" = 1 ]; then  # the deadline has passed: this step never starts and fails
+    echo "TIMEOUT: $name was not started: the deadline of $deadline_s s had passed (CHECK_DEADLINE)" >"$tmp/$i.out"; echo "124 0" >"$tmp/$i.rc"; return 0
+  fi
   (
     s="$(now)"
     "$@" >"$tmp/$i.out" 2>&1; rc=$?
     echo "$rc $(( $(now) - s ))" >"$tmp/$i.rc"
   ) &
-  running=$((running + 1))
-  if [ "${CHECK_SERIAL:-}" = 1 ]; then wait; running=0; fi
+  if [ "${CHECK_SERIAL:-}" = 1 ]; then wait_below 1; fi
   return 0
 }
 # run NAME COMMAND...: start the check when this run owns it; results are collected below
@@ -709,6 +756,7 @@ fi
 # NIPR, secrets and personal data, git safety, PS 5.1 parse and ASCII, and app tests are not listed here: they stay hard.
 soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
   local name="$1" out="$2" hard="" o=""
+  grep -q '^TIMEOUT: .* (CHECK_DEADLINE)' "$out" 2>/dev/null && return 1  # a step that timed out is never soft
   grep -q 'Traceback (most recent call last)' "$out" 2>/dev/null && return 1
   case "$name" in
     "instructions"*|"AGENTS.md cap"|"code standard"|"skills well-formed"|"site from README"|"teams card"|"app html build") return 0 ;;
@@ -727,11 +775,13 @@ soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
   ! grep -Eq "$hard" "$out" 2>/dev/null
 }
 
-wait
+wait_below 1  # all steps done, or the deadline
+wait 2>/dev/null || true
 times="" items=()
 for ((i = 1; i <= n; i++)); do
   rc=1 us=0
   [ -f "$tmp/$i.rc" ] && read -r rc us <"$tmp/$i.rc"
+  case "$rc" in ''|*[!0-9]*) rc=1 ;; esac; case "$us" in ''|*[!0-9]*) us=0 ;; esac  # an empty or odd .rc file is a failure
   if [ "$rc" = 0 ]; then
     echo "PASS  ${names[i]}"; pass=$((pass + 1))
     grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)
