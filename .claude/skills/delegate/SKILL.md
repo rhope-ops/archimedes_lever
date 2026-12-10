@@ -55,6 +55,7 @@ Branch per worker: the branch the host requires (Claude cloud sessions: `claude/
 ## When to delegate
 
 - Size rule: delegate substantial independent work (about 30 minutes or more) with bounded, separate files and measurable done criteria. Where the host has no subagents, do it yourself. Do other small tasks yourself.
+- Scope rule: one repo and one PR per task row. Split a row over 400 changed lines before you delegate it (the Administrator, 2026-12-10).
 - Keep for the orchestrator: merges, conflict choices, design and open decisions, artifacts, deploys, release versions.
 - Start every independent worker at the same time, each in its own worktree (`isolation: "worktree"`; elsewhere `git worktree add ../<repo>-<topic> -b <branch>`), with files that do not overlap another worker's.
 
