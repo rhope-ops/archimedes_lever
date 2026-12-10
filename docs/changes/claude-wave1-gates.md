@@ -1,0 +1,3 @@
+MINOR
+SME audit 2026-12-10, Wave 1 (docs/fleet-delivery-sme-audit.md). release_guard.py refuses a kit tag less than 7 days after the last one unless the fleet test record has "extra_release". writer_check.sh uses REST (it never ran in cloud sessions), exits 1 on an overlap, and the pre-push hook blocks on it for non-default branches; session_checkin.sh lists it. Rule text is MINOR. New scripts/sync_fleet.sh and scripts/move_kit_pins.py: one sync PR per app with auto-merge after a release; a sync PR of a released tag is lane A with no fresh review. Coordinators end at batch merge, 8 h or 250k tokens. PR template Review line passes pr-guard.
+Projects: nothing to do; the sync brings it. A push of a branch whose files another open PR changes is now blocked.

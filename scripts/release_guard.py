@@ -13,15 +13,17 @@ sets KIT_VERSION and deletes the notes.
 Checks: when KIT_VERSION or docs/CHANGELOG.md differs from the merge base, the same diff deletes at least one note
 (docs/changes/*.md other than README.md) and no note is left.
 Tag mode (`--tag vX.Y.Z`, run before the tag exists or on the tagged commit; refuses a release, no exemptions, a revert PATCH too):
-  The only refusal is the fleet test record (the 20-hour cadence of decision 14b was removed by the Administrator, 2026-12-10;
-  docs/DECISIONS.md). Release pace is a process rule: at most one kit release a week (deliver skill "Release").
+  Two refusals: the fleet test record, and the release pace. Pace: a tag whose commit is less than 7 days after the
+  commit of the newest lower patch tag needs a non-empty "extra_release" in the fleet test record: the Administrator's
+  words and time ("at most one kit release a week", deliver skill "Release"; the Administrator, 2026-12-10).
   Fleet test record: `docs/releases/<version>-fleet-test.json` must exist at the tagged commit (the tag, else HEAD):
      {"version": "X.Y.Z", "commit_tested": "<sha>", "apps": {"anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
       "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"}}
      version equals the tag version, every app equals "pass" for a run at commit_tested ("frozen" is allowed for nomos, poros and chrysos
      only; the words "carried over" are refused), an optional "deviations" list names scratch-clone changes, and commit_tested is the tagged
      commit or its parent (the release PR writes the record after the candidate was tested), or an ancestor of the tagged commit whose
-     files differ from it only under docs/releases/ (a release PR merged with a merge commit while main did not move). Schema: docs/releases/fleet-test.schema.json.
+     files differ from it only under docs/releases/ (a release PR merged with a merge commit while main did not move).
+     Schema: docs/releases/fleet-test.schema.json.
 Outputs: one line per finding, then `RELEASE GUARD PASS` (exit 0) or `RELEASE GUARD FAIL: <n> findings` (exit 1).
 Prevents: two sessions in parallel that pick the same version (2026-12-01: PR 299 took 23.0.0 while another branch also
 planned 23.0.0 and had to move to 24.0.0 in a 14-file merge conflict).
@@ -242,6 +244,7 @@ def check_fleet_record(root, tag):
         out.append("fleet record: the words 'carried over' are refused: an app result is a run at commit_tested, or frozen for nomos, poros, chrysos")
     if "deviations" in rec and not (isinstance(rec["deviations"], list) and all(isinstance(x, str) for x in rec["deviations"])):
         out.append("fleet record: deviations must be a list of strings")
+    out += check_pace(root, ver, commit, rec)
     tested = rec.get("commit_tested")
     ok_commits = {commit, git(root, "rev-parse", "--verify", "-q", f"{commit}^")} - {""}
     full = git(root, "rev-parse", "--verify", "-q", f"{tested}^{{commit}}") if isinstance(tested, str) and tested else ""
@@ -249,6 +252,40 @@ def check_fleet_record(root, tag):
         out.append("fleet record: commit_tested must be the tagged commit or its parent, or an ancestor whose files equal the "
                    "tagged commit's apart from docs/releases/")
     return out
+
+
+PACE_DAYS = 7
+
+
+def check_pace(root, ver, commit, rec):
+    """Refuse a second kit release within PACE_DAYS days unless the record names the Administrator's request.
+
+    Args:
+        root: the repo folder.
+        ver: the version being tagged ("X.Y.Z").
+        commit: the full sha of the tagged commit.
+        rec: the parsed fleet test record.
+
+    Returns:
+        A list with one finding string, or an empty list.
+    """
+    extra = rec.get("extra_release")
+    if isinstance(extra, str) and extra.strip():
+        return []
+    want = _semver(ver)
+    newest = None
+    for line in git(root, "for-each-ref", "--format=%(refname:short)", "refs/tags").splitlines():
+        m = re.fullmatch(r"v(\d+\.\d+\.\d+)", line.strip())
+        if not m or _semver(m.group(1)) >= want:
+            continue
+        t = git(root, "log", "-1", "--format=%ct", f"{line.strip()}^{{commit}}")
+        if t.isdigit() and (newest is None or int(t) > newest[1]):
+            newest = (line.strip(), int(t))
+    now = git(root, "log", "-1", "--format=%ct", commit)
+    if newest and now.isdigit() and int(now) - newest[1] < PACE_DAYS * 86400:
+        return [f"release pace: {newest[0]} is less than {PACE_DAYS} days older than this release. A second release in the "
+                "same week needs \"extra_release\" in the fleet test record: the Administrator's own words and their time"]
+    return []
 
 
 def same_tree_but_records(root, tested, commit):
@@ -415,6 +452,41 @@ def _no_notes_folder(r):
     (r / NOTES).rmdir()
 
 
+def _pace_selftest():
+    """Check the release pace refusal in a temporary repo; return a list of failure strings."""
+    import os
+    import tempfile
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        r = pathlib.Path(tmp)
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@users.noreply.github.com",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@users.noreply.github.com")
+
+        def commit(msg, date):
+            e = dict(env, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
+            (r / "f.txt").write_text(msg)
+            subprocess.run(["git", "-C", tmp, "add", "-A"], check=True, env=e)
+            subprocess.run(["git", "-C", tmp, "commit", "-q", "-m", msg], check=True, env=e)
+            return git(r, "rev-parse", "HEAD")
+
+        subprocess.run(["git", "init", "-q", tmp], check=True)
+        commit("a", "2026-12-01T00:00:00Z")
+        subprocess.run(["git", "-C", tmp, "tag", "v1.0.0"], check=True)
+        two_days = commit("b", "2026-12-03T00:00:00Z")
+        cases = [
+            ("pace: 2 days, no extra_release", check_pace(r, "1.1.0", two_days, {}), 1),
+            ("pace: 2 days, extra_release given", check_pace(r, "1.1.0", two_days, {"extra_release": "the Administrator, 'yes', 2026-12-03 09:00"}), 0),
+            ("pace: 2 days, blank extra_release", check_pace(r, "1.1.0", two_days, {"extra_release": " "}), 1),
+            ("pace: a higher tag does not count", check_pace(r, "0.9.0", two_days, {}), 0),
+        ]
+        eight_days = commit("c", "2026-12-09T00:00:00Z")
+        cases.append(("pace: 8 days", check_pace(r, "1.1.0", eight_days, {}), 0))
+        for name, got, want in cases:
+            if len(got) != want:
+                bad.append(f"{name}: want {want} findings, got {len(got)}")
+    return bad
+
+
 def selftest():
     """Build a temporary repo for each case and check the result.
 
@@ -458,6 +530,7 @@ def selftest():
         ("no merge base", lambda r: git(r, "update-ref", "-d", "refs/remotes/origin/main"), 1),
     ]
     bad = [f"{name}: want {want} findings, got {got}" for name, steps, want in cases if (got := _test_case(steps)) != want]
+    bad += _pace_selftest()
     soft = "      - name: x\n        continue-on-error: true\n        run: python3 scripts/release_guard.py --tag \"$T\"\n"
     hard = "      - name: x\n        run: python3 scripts/release_guard.py --tag \"$T\"\n"
     other = "      - name: y\n        continue-on-error: true\n        run: echo hi\n"

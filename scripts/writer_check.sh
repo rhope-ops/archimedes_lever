@@ -8,20 +8,34 @@
 #   bash scripts/writer_check.sh                 this repo
 #   bash scripts/writer_check.sh --fleet         every fleet repo: "fleet_repos" of kit.config.json (the kit clone)
 #   bash scripts/writer_check.sh OWNER/REPO ...  the named repos
-# Exit: 0 always (it informs; it does not block); a WARN line names each overlap.
+# Exit: 1 when another open PR touches a file this branch changes (a WARN line names each overlap), else 0. A file with a
+# merge driver in .gitattributes (merge=rows) never counts. It exits 0 when it cannot read GitHub: it cannot prove an overlap.
+# The pre-push hook runs it on a push of a non-default branch and blocks on exit 1 (the Administrator, 2026-12-10).
 # Prevents: two agents write the same repo or the same files at once, and one overwrites or conflicts with the other
-# Network: api.github.com through the gh CLI (read-only: pull requests, files, branches).
+# Network: api.github.com through the gh CLI, REST only (read-only: pull requests, files, branches). REST, because
+# Claude cloud sessions refuse GraphQL (gh pr list, gh repo view), so the GraphQL version never ran there.
 # Writes: none.
 # Credentials: the gh CLI's own sign-in (read access to the repos).
 set -uo pipefail
 
 PREFIXES="claude/ antigravity/ gemini/"
+rc=0
 
-# mine_files: the files the current branch changes against origin's default branch, plus uncommitted changes.
+# mine_files: the files the current branch changes against origin's default branch, plus uncommitted changes, less the
+# files with a merge driver in .gitattributes (two writers of those merge cleanly).
 mine_files() {
-  local base
+  local base top drv
   base=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
-  { git diff --name-only "$base"...HEAD 2>/dev/null; git diff --name-only HEAD 2>/dev/null; } | sort -u
+  top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+  drv=$(awk '/merge=/ {print $1}' "$top/.gitattributes" 2>/dev/null)
+  { git diff --name-only "$base"...HEAD 2>/dev/null; git diff --name-only HEAD 2>/dev/null; } | sort -u \
+    | { if [ -n "$drv" ]; then grep -vxF -f <(printf '%s\n' "$drv"); else cat; fi; } || true
+}
+
+# self_repo: OWNER/REPO of the remote "origin" (github.com, https or ssh), or nothing.
+self_repo() {
+  git remote get-url origin 2>/dev/null | sed -E -n 's#^(https://([^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+)$#\3#p' \
+    | sed -E 's#\.git$##'
 }
 
 # agent_of BRANCH: print the agent prefix of a branch name, or "other".
@@ -38,22 +52,25 @@ report() {
   local repo="$1" mine="${2:-}" here prs heads branches num head draft files b agent overlap
   here=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
   echo "== $repo"
-  if ! prs=$(gh pr list -R "$repo" --state open --limit 100 --json number,headRefName,isDraft,files \
-      --jq '.[] | [.number, .headRefName, .isDraft, ([.files[].path] | join(","))] | @tsv' 2>/dev/null); then
+  if ! prs=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | [.number, .head.ref, .draft] | @tsv' 2>/dev/null); then
     echo "   cannot read $repo (gh sign-in or access)"; return
   fi
-  while IFS=$'\t' read -r num head draft files; do
+  while IFS=$'\t' read -r num head draft; do
     [ -n "$num" ] || continue
     agent=$(agent_of "$head")
     echo "   PR #$num  $agent  $head$([ "$draft" = true ] && echo '  (draft)')"
     [ -n "$mine" ] && [ "$head" != "$here" ] || continue
     # A PR stacked below this branch (its head is an ancestor of HEAD) is this work, not another writer.
     git merge-base --is-ancestor "origin/$head" HEAD 2>/dev/null && continue
-    overlap=$(comm -12 <(printf '%s\n' "$mine") <(tr ',' '\n' <<<"$files" | sort -u) | head -n 5 | paste -sd, -)
-    [ -n "$overlap" ] && echo "WARN  PR #$num ($agent, $head) touches files this branch changes: $overlap. Coordinate before you write."
+    files=$(gh api "repos/$repo/pulls/$num/files?per_page=100" --jq '.[].filename' 2>/dev/null) || continue
+    overlap=$(comm -12 <(printf '%s\n' "$mine") <(printf '%s\n' "$files" | sort -u) | head -n 5 | paste -sd, -)
+    if [ -n "$overlap" ]; then
+      echo "WARN  PR #$num ($agent, $head) touches files this branch changes: $overlap. Coordinate before you write: wait for it to merge, then merge main."
+      rc=1
+    fi
   done <<<"$prs"
   heads=$(cut -f2 <<<"$prs")
-  branches=$(gh api "repos/$repo/branches?per_page=100" --paginate --jq '.[].name' 2>/dev/null)
+  branches=$(gh api "repos/$repo/branches?per_page=100" --jq '.[].name' 2>/dev/null)
   for b in $branches; do
     agent=$(agent_of "$b")
     [ "$agent" = other ] && continue
@@ -63,7 +80,7 @@ report() {
 }
 
 command -v gh >/dev/null || { echo "writer check: the gh CLI is missing (https://cli.github.com)"; exit 0; }
-self=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || echo "")
+self=$(self_repo)
 if [ "${1:-}" = "--fleet" ]; then
   # The fleet list has one home: "fleet_repos" of kit.config.json (kit only, not synced; scripts/kit_config.py).
   config="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/kit.config.json"
@@ -80,4 +97,4 @@ else
   report "$self" "$(mine_files)"
 fi
 echo "Rule: claim with a draft PR before you write; push within 15 minutes; never hold work only in a VM."
-exit 0
+exit "$rc"
