@@ -367,7 +367,7 @@
 
   /**
    * Put the wing prefix that the bridge found in the signed-in person's own display name into the
-   * empty Wing Prefix setting, as a suggestion. It is saved only when the person selects Save.
+   * empty Wing prefix setting, as a suggestion. It is saved only when the person selects Save.
    * @returns {void}
    */
   function suggestWingPrefix() {
@@ -586,7 +586,7 @@
       var wp = el('cfgWingPrefix') ? el('cfgWingPrefix').value.trim().toUpperCase() : '';
       var su = el('cfgSiteUrl') ? el('cfgSiteUrl').value.trim() : '';
       if (wp && !/^[A-Z0-9]{3,10}$/.test(wp)) {
-        setInlineAlert('settingsAlert', 'Wing Prefix must be 3 to 10 uppercase letters or digits (example: 9999ABW).', 'error');
+        setInlineAlert('settingsAlert', 'The wing prefix must be 3 to 10 capital letters or numbers (example: 9999ABW).', 'error');
         return;
       }
       setInlineAlert('settingsAlert', '', 'ok');
@@ -648,7 +648,7 @@
   // Shared lists (1.7.0): states, search/filter/sort/page, remembered view, CSV export,
   // preview-before-bulk-change and Copy diagnostics. Pure helpers come first so tests can run them.
   // ---------------------------------------------------------------------------
-  var SHELL_VERSION = '1.7.0';
+  var SHELL_VERSION = '1.8.0';
   var VIEW_PREFIX = 'rhope_view_';
   var lastError = '';
   var lastErrorTime = '';
@@ -1324,4 +1324,254 @@
   } else if (!global.__RHOPE_MANUAL_INIT__ && !state.initialized) {
     init({});
   }
+})(window);
+
+/* ---------------------------------------------------------------------------
+ * Collapsible sections (layout system 2026-12-10): window.ShellCollapse.
+ * A card with data-collapse="<app>.<screen>.<section>" and a .card-head that holds its .card-title gets a chevron
+ * toggle on the title. The open or closed state is kept per section in localStorage (key shell.collapse.<section>).
+ * Every section is open until the person closes it. Call window.ShellCollapse.init(root) after rendering new cards.
+ * Writes: localStorage UI state only.
+ * ------------------------------------------------------------------------- */
+(function (global) {
+  'use strict';
+  var KEY = 'shell.collapse.';
+
+  // Read the saved state of one section ('1' = closed), or null when storage is blocked or empty.
+  function read(k) { try { return global.localStorage.getItem(KEY + k); } catch (e) { return null; } }
+
+  // Save the state of one section; blocked storage only means the state is not kept.
+  function write(k, v) { try { global.localStorage.setItem(KEY + k, v); } catch (e) { /* storage blocked: state is not kept */ } }
+
+  // Show a card open or closed and tell assistive technology through aria-expanded.
+  function setState(card, btn, collapsed) {
+    card.classList.toggle('is-collapsed', collapsed);
+    btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  }
+
+  /**
+   * Add the chevron toggle to one card once: the card title moves into the toggle button.
+   * @param {Element} card - a .card[data-collapse] element.
+   * @returns {void}
+   */
+  function enhance(card) {
+    if (card.getAttribute('data-collapse-ready') === '1') return;
+    var head = card.querySelector(':scope > .card-head');
+    var title = head ? head.querySelector('.card-title') : null;
+    if (!head || !title) return;
+    card.setAttribute('data-collapse-ready', '1');
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'collapse-toggle';
+    btn.innerHTML = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
+    title.parentNode.insertBefore(btn, title);
+    btn.appendChild(title);
+    var key = card.getAttribute('data-collapse');
+    setState(card, btn, read(key) === '1');
+    btn.addEventListener('click', function () {
+      var collapsed = !card.classList.contains('is-collapsed');
+      setState(card, btn, collapsed);
+      write(key, collapsed ? '1' : '0');
+    });
+  }
+
+  // Enhance every collapsible card under root (the whole page when root is not given).
+  function init(root) {
+    var cards = (root || document).querySelectorAll('.card[data-collapse]');
+    for (var i = 0; i < cards.length; i++) enhance(cards[i]);
+  }
+
+  global.ShellCollapse = { init: init };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { init(document); });
+  else init(document);
+})(window);
+
+/* ---------------------------------------------------------------------------
+ * Polish helpers (layout system 2026-12-10): window.ShellQol. Each one is opt-in by an attribute or a call:
+ *   <button class="copy-btn" data-copy="text">  copies the text (an icon and the name "Copy" are added);
+ *   <time data-rel datetime="YYYY-MM-DD">        gets "in 3 days", "Due today" or "2 days overdue" under it;
+ *   .page-head.sticky                            gets .is-stuck while it sticks;
+ *   ShellQol.stamp(el)                           writes "Updated HH:MM" (call it when data loads or refreshes);
+ *   ShellQol.undo(message, onUndo, onCommit)     shows an Undo bar for 5 s, then runs onCommit;
+ *   the "/" key focuses the screen's search field ([data-search], .list-search, type=search); Esc closes .menu.
+ * Call ShellQol.init(root) after rendering new content.
+ * Network: none. Writes: the clipboard, only when the person selects a copy button.
+ * ------------------------------------------------------------------------- */
+(function (global) {
+  'use strict';
+  var DAY = 86400000;
+  var UNDO_MS = 5000;
+  var COPY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+  var pending = null;
+
+  // Two-digit number for clock times.
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  /**
+   * Add the relative date line under each <time data-rel datetime="YYYY-MM-DD"> that does not have one yet.
+   * @param {Element|Document} root - where to look.
+   * @returns {void}
+   */
+  function relDates(root) {
+    var els = (root || document).querySelectorAll('time[data-rel]');
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+    for (var i = 0; i < els.length; i++) {
+      var t = els[i];
+      if (t.getAttribute('data-rel-done') === '1') continue;
+      // The date part only (a datetime with a time keeps its YYYY-MM-DD prefix); a date that does not exist is skipped.
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t.getAttribute('datetime') || '');
+      if (!m) continue;
+      var due = new Date(+m[1], +m[2] - 1, +m[3]);
+      if (isNaN(due.getTime()) || due.getMonth() !== +m[2] - 1 || due.getDate() !== +m[3]) continue;
+      var days = Math.round((due - today) / DAY);
+      var s = document.createElement('span');
+      s.className = 'rel-date';
+      if (days < 0) { s.textContent = (-days) + (days === -1 ? ' day' : ' days') + ' overdue'; s.className += ' is-overdue'; }
+      else if (days === 0) { s.textContent = 'Due today'; s.className += ' is-soon'; }
+      else { s.textContent = 'in ' + days + (days === 1 ? ' day' : ' days'); if (days <= 3) s.className += ' is-soon'; }
+      t.setAttribute('data-rel-done', '1');
+      t.parentNode.insertBefore(s, t.nextSibling);
+    }
+  }
+
+  // Make each [data-copy] button under root copy its text.
+  function copyButtons(root) {
+    var els = (root || document).querySelectorAll('[data-copy]:not([data-copy-ready])');
+    for (var i = 0; i < els.length; i++) bindCopy(els[i]);
+  }
+
+  /**
+   * Bind one copy button: its name, tooltip and icon when missing, and the click that writes the clipboard.
+   * The tooltip and a polite live region say "Copied" or "Copy failed" for 1.5 s.
+   * @param {Element} b - the button.
+   * @returns {void}
+   */
+  function bindCopy(b) {
+    b.setAttribute('data-copy-ready', '1');
+    if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', 'Copy');
+    if (!b.title) b.title = 'Copy';
+    if (!b.innerHTML.trim()) b.innerHTML = COPY_ICON;
+    b.addEventListener('click', function () {
+      try {
+        navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () { tell('Copied'); }, function () { tell('Copy failed'); });
+      } catch (e) { tell('Copy failed'); }
+    });
+    // Show the result in the tooltip and say it once to a screen reader; the tooltip goes back to "Copy" after 1.5 s.
+    function tell(text) {
+      b.title = text;
+      announce(text);
+      setTimeout(function () { b.title = 'Copy'; }, 1500);
+    }
+  }
+
+  // Say a short result to a screen reader through one shared polite live region (made on first use).
+  function announce(text) {
+    var live = document.getElementById('shellQolLive');
+    if (!live) {
+      live = document.createElement('div');
+      live.id = 'shellQolLive';
+      live.className = 'sr-only';
+      live.setAttribute('aria-live', 'polite');
+      document.body.appendChild(live);
+    }
+    live.textContent = '';
+    setTimeout(function () { live.textContent = text; }, 50);
+  }
+
+  // Write "Updated HH:MM" into el (a <time class="updated-at">) for the time given, or now.
+  function stamp(el, when) {
+    if (!el) return;
+    var d = when || new Date();
+    el.textContent = 'Updated ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    el.setAttribute('datetime', d.toISOString());
+  }
+
+  // Run the waiting commit at once (a new undo bar replaces the old one, so the earlier removal is kept, not lost).
+  function flushPending() {
+    if (!pending) return;
+    var p = pending;
+    pending = null;
+    clearTimeout(p.timer);
+    if (p.bar.parentNode) p.bar.parentNode.removeChild(p.bar);
+    if (p.onCommit) p.onCommit();
+  }
+
+  /**
+   * Show the Undo bar after a removal that the page can undo. onCommit runs after 5 s, or at once when the next
+   * undo bar replaces this one; onUndo runs when the person selects Undo, and then onCommit never runs.
+   * @param {string} message - what was done, for example "Site removed."
+   * @param {Function} onUndo - puts the item back in the page.
+   * @param {Function} onCommit - makes the change for good (the bridge call).
+   * @returns {void}
+   */
+  function undo(message, onUndo, onCommit) {
+    flushPending();
+    var bar = document.createElement('div');
+    bar.className = 'undo-bar';
+    bar.setAttribute('role', 'status');
+    var span = document.createElement('span');
+    span.textContent = message;
+    bar.appendChild(span);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Undo';
+    bar.appendChild(btn);
+    document.body.appendChild(bar);
+    var mine = { bar: bar, onCommit: onCommit, timer: setTimeout(flushPending, UNDO_MS) };
+    pending = mine;
+    btn.addEventListener('click', function () {
+      if (pending !== mine) return;
+      pending = null;
+      clearTimeout(mine.timer);
+      if (bar.parentNode) bar.parentNode.removeChild(bar);
+      if (onUndo) onUndo();
+    });
+  }
+
+  // Watch each .page-head.sticky once, so it gets .is-stuck while it sticks.
+  function stickyHeads() {
+    var heads = document.querySelectorAll('.page-head.sticky');
+    if (!heads.length || !('IntersectionObserver' in global)) return;
+    for (var i = 0; i < heads.length; i++) watchHead(heads[i]);
+  }
+
+  // Put a 1 px sentinel above one sticky page head; the head is stuck when the sentinel scrolls out of view.
+  function watchHead(h) {
+    if (h.getAttribute('data-stick-ready') === '1') return;
+    h.setAttribute('data-stick-ready', '1');
+    var s = document.createElement('div');
+    s.className = 'sticky-sentinel';
+    s.setAttribute('aria-hidden', 'true');
+    h.parentNode.insertBefore(s, h);
+    new IntersectionObserver(function (e) { h.classList.toggle('is-stuck', !e[0].isIntersecting); }).observe(s);
+  }
+
+  // Apply every helper under root (the whole page when root is not given).
+  function init(root) { relDates(root); copyButtons(root); stickyHeads(); }
+
+  /**
+   * Keyboard: "/" (when not typing) focuses the first search field of the visible screen; Esc closes open menus.
+   * @param {KeyboardEvent} e - the key event.
+   * @returns {void}
+   */
+  function onKey(e) {
+    var tag = (e.target && e.target.tagName) || '';
+    var typing = /INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable);
+    // While a dialog is open, "/" belongs to the dialog, not to the screen behind it.
+    var dialogOpen = document.querySelector('.modal-backdrop:not([hidden]), [role="dialog"][open], dialog[open]');
+    if (e.key === '/' && !typing && !dialogOpen) {
+      var v = '.view-section:not([hidden]) ';
+      var found = document.querySelectorAll(v + 'input[type="search"], ' + v + '.list-search, ' + v + 'input[data-search]');
+      if (found.length) { e.preventDefault(); found[0].focus(); }
+    } else if (e.key === 'Escape') {
+      var open = document.querySelectorAll('details.menu[open]');
+      for (var i = 0; i < open.length; i++) open[i].removeAttribute('open');
+    }
+  }
+
+  document.addEventListener('keydown', onKey);
+  global.ShellQol = { init: init, stamp: stamp, undo: undo };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { init(document); });
+  else init(document);
 })(window);

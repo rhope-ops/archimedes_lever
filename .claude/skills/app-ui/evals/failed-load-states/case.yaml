@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: failed-load-states
+expected_outcome: |
+  The final loadHome shows a failed load as an error state in the table card (not only a toast) and never renders the seed rows or their badge count as live data; a zero-run start does not claim success, and an empty list with no filter says how to start.

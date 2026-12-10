@@ -13,7 +13,8 @@ Checks enforced (docs/standards/app-ui-standard.md):
     UI-4. No 'Offline mode' standalone banner text (use the desktop-shortcut banner, DEC 20).
     UI-5. Sun/Moon specificity guard: .rail-icon-btn svg { display: block } cannot override .ico-sun { display: none }.
     UI-6. Option C top band: .app-top-band required with zero floating position:fixed close buttons.
-    UI-7. Anti-sprawl caps: max 4 buttons per action bar; max 1 primary blue button per card/modal footer/action bar.
+    UI-7. Anti-sprawl caps: max 4 buttons per action bar; max 1 primary blue button per card/modal footer/action bar
+          (always on; UI-23 below adds the count per screen for apps on the layout system).
     UI-8. First-run tutorial present with a full-size 128px app logo.
     UI-11. Zero native disabled attributes / .disabled = assignments (use aria-disabled='true', DEC 24).
     UI-12. Zero inline on* attributes interpolating ${esc(...)} XSS vectors (use data-* delegation).
@@ -23,6 +24,15 @@ Checks enforced (docs/standards/app-ui-standard.md):
     UI-18. The top-band Update button (id topUpdateChip) has text only, no icon (docs/standards/app-ui-standard.md section 2).
     UI-19. A version in the "Update available (...)" text starts with "v" (v1.2.3, never 1.2.3 or a bare number).
     UI-20. The signed-in person's name (id shellWelcome) sits in the side rail (<aside>), not in the top band.
+  Layout system (docs/standards/app-layout-rules.md, the Administrator, 2026-12-10). Opt-in: these rules FAIL only
+  where .check has the line `ui-system: 2` (an app that is on the layout system); elsewhere they print WARN lines and
+  the check passes, so a kit sync never turns an app that is not reworked yet (or a frozen app) red:
+    UI-21. Font sizes in the app's own CSS are on the type scale 12/14/16/24/32 px (app/src/*.css; the shell is not counted).
+    UI-22. No inline style= (or script .style.) with margin, padding or gap in the app's body and script templates.
+    UI-23. At most 1 primary blue button per screen: a .view-section, a .modal-box, or a [data-screen] wizard step.
+    UI-24. Every input, select and textarea has a visible label (label[for], aria-labelledby, or a .field label).
+    UI-25. Every .chip has a tone class (chip-ok, chip-warn, chip-bad, chip-neutral, chip-info, chip-skip).
+    UI-26. At most 4 buttons in a card (a segmented control, a menu, a table or row actions count as one tool).
   Manifest & round docs (scripts/paste_bundles.json, README.md, go.md):
     UI-9. At least one mode='deploy' app entry with non-empty start and uninstall scripts (object root required).
     UI-10. E2E mode='test' rounds do not default Audit Site / Flow Prep / Flow Import steps to default=false.
@@ -45,6 +55,9 @@ import subprocess
 import sys
 import tempfile
 from html.parser import HTMLParser
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from build_app_html import UI_SYSTEM_ENFORCED, ui_system_level  # noqa: E402 - the one opt-in parser (.check ui-system)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -137,6 +150,8 @@ PRIMARY_BTN_CLASSES = frozenset({"btn-primary", "btn-pri"})
 CONTAINER_TAGS = frozenset({"div", "section", "footer", "header", "nav", "article", "form", "aside"})
 MAX_BAR_BUTTONS = 4
 MAX_PRIMARY_PER_SCOPE = 1
+MAX_PRIMARY_PER_SCREEN = 1
+MAX_CARD_BUTTONS = 4
 
 
 class _AppHtmlAuditor(HTMLParser):
@@ -373,8 +388,415 @@ def _top_bar_findings(rel_path: str, no_comments: str) -> list[str]:
     return out
 
 
+
+# ---------------------------------------------------------------- layout system rules (UI-21..UI-26, 2026-12-10)
+# docs/standards/app-layout-rules.md. UI-21 and UI-22 read the app's own source files (the build manifests' css, body
+# and js parts), so the shared shell never counts against an app; a page with no manifest is its own source.
+# UI-23..UI-26 read the static markup of the built page; scripts/check_app_layout.py measures what JS draws.
+TYPE_SCALE_PX = frozenset({12, 14, 16, 24, 32})
+LAYOUT_RULES = ("UI-21", "UI-22", "UI-23", "UI-24", "UI-25", "UI-26")
+def is_layout_finding(line: str) -> bool:
+    """Return True when a finding line belongs to one of the opt-in layout rules UI-21..UI-26."""
+    return any(f": {rule} " in line for rule in LAYOUT_RULES)
+VOID_TAGS = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"})
+RE_FONT_SIZE = re.compile(r"\bfont-size\s*:\s*([0-9]*\.?[0-9]+)(px|rem)\b", re.I)
+RE_FONT_SHORT = re.compile(r"\bfont\s*:[^;{}]*?(?<![\w.-])([0-9]*\.?[0-9]+)(px|rem)\b", re.I)
+RE_STYLE_SPACING = re.compile(r"""\bstyle\s*=\s*\\?["'][^"'>]*?\b(margin|padding|gap)(?:-[a-z]+)?\s*:""", re.I)
+RE_JS_STYLE_SPACING = re.compile(r"\.style\.(margin|padding|gap|rowGap|columnGap)\w*\s*=(?!=)")
+RE_JS_CLASS_ATTR = re.compile(r"""class(?:Name)?\s*[=:]\s*\\?(["'`])((?:(?!\1).)*)\1""")
+CHIP_TONES = frozenset({"chip-ok", "chip-warn", "chip-bad", "chip-neutral", "chip-info", "chip-skip"})
+SCREEN_CLASSES = frozenset({"view-section", "modal-box"})
+LABEL_TOOL_ROWS = frozenset({"toolbar", "list-toolbar", "list-pager"})
+CARD_BUTTON_SKIP = frozenset({"seg", "menu-list", "action-list", "steps", "stats", "row-actions", "input-group"})
+SKIP_TAGS = frozenset({"script", "style", "template"})
+NO_LABEL_TYPES = frozenset({"hidden", "checkbox", "radio", "file", "submit", "button", "reset", "image"})
+
+
+class _Node:
+    """One element of the static page: tag, attributes, children, own text and source line."""
+
+    __slots__ = ("tag", "attrs", "classes", "children", "parent", "text", "line")
+
+    # Store the tag, attributes (lower-case names), class set and source line; children and text come later.
+    def __init__(self, tag: str, attrs: dict[str, str], line: int, parent: "_Node | None") -> None:
+        self.tag = tag
+        self.attrs = attrs
+        self.classes = set(attrs.get("class", "").split())
+        self.children: list[_Node] = []
+        self.parent = parent
+        self.text: list[str] = []
+        self.line = line
+
+    def ancestors(self):
+        """Yield the parent, then its parent, up to the root."""
+        node = self.parent
+        while node is not None:
+            yield node
+            node = node.parent
+
+    def walk(self):
+        """Yield this node and every node under it, in document order."""
+        yield self
+        for child in self.children:
+            yield from child.walk()
+
+    def all_text(self) -> str:
+        """Return the text of this node and every node under it, spaces collapsed."""
+        return " ".join(" ".join(t for n in self.walk() for t in n.text).split())
+
+
+class _TreeBuilder(HTMLParser):
+    """Build a light element tree of a page; script, style and template content is left out."""
+
+    # Start with an empty root node.
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.root = _Node("#root", {}, 1, None)
+        self.cur = self.root
+        self._skip = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Open an element (a void element closes at once); script, style and template blocks are skipped.
+
+        Args:
+            tag: the element name.
+            attrs: (name, value) pairs.
+
+        Returns:
+            None.
+        """
+        t = tag.lower()
+        if t in SKIP_TAGS:
+            self._skip += 1
+            return
+        if self._skip:
+            return
+        node = _Node(t, {k.lower(): (v or "") for k, v in attrs}, self.getpos()[0], self.cur)
+        self.cur.children.append(node)
+        if t not in VOID_TAGS:
+            self.cur = node
+
+    def handle_endtag(self, tag: str) -> None:
+        """Close the nearest open element with this name (tolerates unclosed children).
+
+        Args:
+            tag: the element name.
+
+        Returns:
+            None.
+        """
+        t = tag.lower()
+        if t in SKIP_TAGS:
+            self._skip = max(0, self._skip - 1)
+            return
+        if self._skip:
+            return
+        node = self.cur
+        while node is not self.root and node.tag != t:
+            node = node.parent
+        if node is not self.root:
+            self.cur = node.parent
+
+    # Keep text on the open element (button names, labels, chips).
+    def handle_data(self, data: str) -> None:
+        if not self._skip and data.strip():
+            self.cur.text.append(data)
+
+
+def _build_tree(text: str) -> _Node:
+    """Parse HTML text into a _Node tree and return its root."""
+    builder = _TreeBuilder()
+    builder.feed(text)
+    builder.close()
+    return builder.root
+
+
+def _screen_of(node: _Node) -> _Node | None:
+    """Return the screen state a node belongs to, else None (the page).
+
+    The nearest .view-section, .modal-box, [data-screen] wizard step, or element that starts [hidden] (a form, step or
+    result that opens later is a state of its own; scripts/check_app_layout.py counts what is visible at once).
+    """
+    for anc in [node, *node.ancestors()]:
+        if anc.classes & SCREEN_CLASSES or "data-screen" in anc.attrs or "hidden" in anc.attrs:
+            return anc
+    return None
+
+
+def _primary_findings(rel_path: str, root: _Node) -> list[str]:
+    """UI-23: at most 1 primary blue button per screen (a view, a dialog, or a [data-screen] wizard step).
+
+    Args:
+        rel_path: repository-relative page path.
+        root: the page tree.
+
+    Returns:
+        One finding line per screen with more than one primary button.
+    """
+    screens: dict[int, tuple[_Node | None, list[_Node]]] = {}
+    for node in root.walk():
+        if node.tag in {"button", "a"} and node.classes & PRIMARY_BTN_CLASSES:
+            scr = _screen_of(node)
+            screens.setdefault(id(scr), (scr, []))[1].append(node)
+    out = []
+    for scr, btns in screens.values():
+        if len(btns) > MAX_PRIMARY_PER_SCREEN:
+            where = (scr.attrs.get("id") or scr.tag) if scr is not None else "the page"
+            line = scr.line if scr is not None else btns[1].line
+            out.append(f"{rel_path}:{line}: UI-23 screen {where} has {len(btns)} primary blue buttons (max {MAX_PRIMARY_PER_SCREEN}; "
+                       f"lines {', '.join(str(b.line) for b in btns)})")
+    return out
+
+
+def _has_visible_label(node: _Node, label_for: set[str], texts: dict[str, str]) -> bool:
+    """Return True when a form control has a label a person can see (as the layout test decides it).
+
+    Args:
+        node: an input, select or textarea.
+        label_for: ids named by a label[for] that has text.
+        texts: element id to its text.
+
+    Returns:
+        True for label[for], a wrapping label, aria-labelledby to an element with text, a .field label, or aria-label
+        on a control inside a table cell or a tool row (the column head or the row names it).
+    """
+    if node.attrs.get("id") in label_for:
+        return True
+    if any(a.tag == "label" and a.all_text() for a in node.ancestors()):
+        return True
+    if any(texts.get(i) for i in node.attrs.get("aria-labelledby", "").split()):
+        return True
+    for anc in node.ancestors():
+        if "field" in anc.classes:
+            if any((n.tag == "label" or "field-label" in n.classes) and n.all_text() for n in anc.walk()):
+                return True
+            break
+    if node.attrs.get("aria-label"):
+        return any(a.tag in {"td", "th"} or a.classes & LABEL_TOOL_ROWS for a in node.ancestors())
+    return False
+
+
+def _label_findings(rel_path: str, root: _Node) -> list[str]:
+    """UI-24: every input, select and textarea has a visible label.
+
+    Args:
+        rel_path: repository-relative page path.
+        root: the page tree.
+
+    Returns:
+        One finding line per control without a visible label.
+    """
+    label_for = {n.attrs.get("for", "") for n in root.walk() if n.tag == "label" and n.all_text()}
+    texts = {n.attrs["id"]: n.all_text() for n in root.walk() if n.attrs.get("id")}
+    out = []
+    for node in root.walk():
+        if node.tag not in {"input", "select", "textarea"}:
+            continue
+        if node.tag == "input" and node.attrs.get("type", "text").lower() in NO_LABEL_TYPES:
+            continue
+        if not _has_visible_label(node, label_for, texts):
+            name = node.attrs.get("id") or node.attrs.get("name") or node.tag
+            out.append(f"{rel_path}:{node.line}: UI-24 {node.tag} '{name}' has no visible label "
+                       "(label[for], aria-labelledby to visible text, or a .field label; a placeholder is not a label)")
+    return out
+
+
+def _chip_findings(rel_path: str, root: _Node) -> list[str]:
+    """UI-25: every .chip has a tone class (chip-ok, chip-warn, chip-bad, chip-neutral, chip-info or chip-skip).
+
+    Args:
+        rel_path: repository-relative page path.
+        root: the page tree.
+
+    Returns:
+        One finding line per chip without a tone.
+    """
+    return [f"{rel_path}:{n.line}: UI-25 .chip '{n.all_text()[:30]}' has no tone class ({', '.join(sorted(CHIP_TONES))})"
+            for n in root.walk() if "chip" in n.classes and not n.classes & CHIP_TONES]
+
+
+def _card_button_findings(rel_path: str, root: _Node) -> list[str]:
+    """UI-26: at most 4 buttons in a card at once.
+
+    A segmented control, a menu, a table, an action list, a stats strip or row actions count as one tool. A part of the
+    card that starts [hidden] (a form or a step that opens later) is a state of its own and is counted on its own.
+
+    Args:
+        rel_path: repository-relative page path.
+        root: the page tree.
+
+    Returns:
+        One finding line per card state with more than 4 buttons.
+    """
+    out = []
+    for card in root.walk():
+        if "card" not in card.classes:
+            continue
+        states: dict[int, list[_Node]] = {}
+        for node in card.walk():
+            if node is card or not (node.tag == "button" or (node.tag == "a" and "btn" in node.classes)):
+                continue
+            path = []
+            for anc in [node, *node.ancestors()]:
+                if anc is card:
+                    break
+                path.append(anc)
+            if any("card" in a.classes or a.classes & CARD_BUTTON_SKIP or a.tag in {"table", "details"} for a in path[1:]):
+                continue
+            state = next((a for a in path if "hidden" in a.attrs), card)
+            states.setdefault(id(state), []).append(node)
+        worst = max((len(b) for b in states.values()), default=0)
+        if worst > MAX_CARD_BUTTONS:
+            out.append(f"{rel_path}:{card.line}: UI-26 card has {worst} buttons at once (max {MAX_CARD_BUTTONS}; "
+                       "move rare actions to a .menu or the side panel)")
+    return out
+
+
+def _js_chip_findings(rel_path: str, text: str) -> list[str]:
+    """UI-25 in script text: a class string that holds the word chip and no tone, written out in full (no ${...} or + join).
+
+    Args:
+        rel_path: repository-relative path of the script or page.
+        text: the script text.
+
+    Returns:
+        One finding line per such class string.
+    """
+    out = []
+    for m in RE_JS_CLASS_ATTR.finditer(text):
+        value = m.group(2)
+        tokens = set(value.split())
+        if "chip" not in tokens or tokens & CHIP_TONES or any(c in value for c in "'\"`+$"):
+            continue  # a class built from parts (a tone added by + or ${...}) is checked in the browser, not here
+        if text[m.end():m.end() + 3].lstrip().startswith("+"):
+            continue
+        out.append(f"{rel_path}:{text[:m.start()].count(chr(10)) + 1}: UI-25 class \"{value[:40]}\" has a chip with no tone class")
+    return out
+
+
+def scan_static_layout(rel_path: str, text: str) -> list[str]:
+    """Run UI-23..UI-26 on the static markup of one page and UI-25 on its inline scripts.
+
+    Args:
+        rel_path: repository-relative POSIX path to the HTML file.
+        text: full page text.
+
+    Returns:
+        List of finding strings (empty when compliant).
+    """
+    root = _build_tree(RE_HTML_COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), text))
+    out = _primary_findings(rel_path, root) + _label_findings(rel_path, root)
+    out += _chip_findings(rel_path, root) + _card_button_findings(rel_path, root)
+    for m in RE_SCRIPT_BLOCK.finditer(text):
+        start = text[:m.start()].count("\n")
+        out += [_shift_line(f, start) for f in _js_chip_findings(rel_path, m.group(1))]
+    return out
+
+
+def _shift_line(finding: str, offset: int) -> str:
+    """Add offset to the line number of a "path:line: ..." finding."""
+    path, line, rest = finding.split(":", 2)
+    return f"{path}:{int(line) + offset}:{rest}"
+
+
+def scan_css_scale(rel_path: str, css: str) -> list[str]:
+    """UI-21: every font size in app CSS is on the type scale 12/14/16/24/32 px (rem counts as 16 px).
+
+    Args:
+        rel_path: repository-relative path of the CSS (or of the page whose style it is).
+        css: the CSS text.
+
+    Returns:
+        One finding line per size off the scale.
+    """
+    clean = RE_CSS_COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), css)
+    out = []
+    for pat in (RE_FONT_SIZE, RE_FONT_SHORT):
+        for m in pat.finditer(clean):
+            px = float(m.group(1)) * (16 if m.group(2).lower() == "rem" else 1)
+            if px not in TYPE_SCALE_PX:
+                line = clean[:m.start()].count("\n") + 1
+                out.append(f"{rel_path}:{line}: UI-21 font size {m.group(1)}{m.group(2)} is off the type scale "
+                           "(12, 14, 16, 24 or 32 px)")
+    return out
+
+
+def scan_inline_spacing(rel_path: str, text: str) -> list[str]:
+    """UI-22: no inline style with margin, padding or gap in app markup or script templates (use a spacing class).
+
+    Args:
+        rel_path: repository-relative path of the body HTML, script or page.
+        text: its text.
+
+    Returns:
+        One finding line per inline spacing style.
+    """
+    out = []
+    for pat, what in ((RE_STYLE_SPACING, "inline style="), (RE_JS_STYLE_SPACING, "script .style.")):
+        for m in pat.finditer(text):
+            line = text[:m.start()].count("\n") + 1
+            out.append(f"{rel_path}:{line}: UI-22 {what} sets {m.group(1)} (use a spacing class on the 8/16/24 scale)")
+    return out
+
+
+def _manifest_parts(root: pathlib.Path) -> tuple[list[tuple[str, str, str]], set[pathlib.Path]]:
+    """Return the app source parts named by the build manifests and the pages they build.
+
+    Args:
+        root: repository root Path.
+
+    Returns:
+        ([(kind "css"|"body"|"js", rel path, text)], {built page paths}).
+    """
+    parts: list[tuple[str, str, str]] = []
+    built: set[pathlib.Path] = set()
+    for pattern in ("app/src/*.manifest.json", "engine/admin/src/*.manifest.json"):
+        for mpath in sorted(root.glob(pattern)):
+            try:
+                data = json.loads(mpath.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            slug = str(data.get("slug") or mpath.name.replace(".manifest.json", "")).strip()
+            built.add((root / str(data.get("output") or f"app/{slug}.html").strip()).resolve())
+            for kind, ext in (("css", "css"), ("body", "body.html"), ("js", "js")):
+                name = data.get(kind) if isinstance(data.get(kind), str) and data.get(kind).strip() else f"{slug}.{ext}"
+                src = (mpath.parent / name.strip()).resolve()
+                if src.is_file():
+                    parts.append((kind, src.relative_to(root.resolve()).as_posix(), src.read_text(encoding="utf-8", errors="replace")))
+    return parts, built
+
+
+def scan_app_sources(root: pathlib.Path, pages: list[pathlib.Path]) -> list[str]:
+    """Run UI-21 and UI-22 on each app's own source files; a page with no manifest is its own source.
+
+    Args:
+        root: repository root Path.
+        pages: the app HTML pages found.
+
+    Returns:
+        List of finding strings.
+    """
+    parts, built = _manifest_parts(root)
+    out: list[str] = []
+    for kind, rel, text in parts:
+        if kind == "css":
+            out += scan_css_scale(rel, text)
+        else:
+            out += scan_inline_spacing(rel, text)
+    for page in pages:
+        if page.resolve() in built:
+            continue
+        rel = page.relative_to(root).as_posix()
+        text = page.read_text(encoding="utf-8", errors="replace")
+        for m in re.finditer(r"<style\b[^>]*>(.*?)</style>", text, re.I | re.S):
+            start = text[:m.start(1)].count("\n")
+            out += [_shift_line(f, start) for f in scan_css_scale(rel, m.group(1))]
+        out += scan_inline_spacing(rel, text)
+    return out
+
+
 def scan_html(rel_path: str, text: str) -> list[str]:
-    """Audit one HTML app file against UI-1 through UI-20 and return finding strings.
+    """Audit one HTML app file against UI-1 through UI-20 and UI-23 through UI-26 and return finding strings.
 
     Args:
         rel_path: repository-relative POSIX path to the HTML file.
@@ -423,6 +845,7 @@ def scan_html(rel_path: str, text: str) -> list[str]:
     if RE_BIG_DATA_URI.search(no_comments):
         findings.append(f'{rel_path}:1: UI-17 base64 data-URI payload over 20 KB (use inline SVG or a separate file)')
     findings.extend(_top_bar_findings(rel_path, no_comments))
+    findings.extend(scan_static_layout(rel_path, text))
     return findings
 
 
@@ -680,6 +1103,7 @@ def scan_repo(root: pathlib.Path) -> tuple[list[str], int, int]:
     for path in unique_html:
         rel = path.relative_to(root).as_posix()
         findings.extend(scan_html(rel, path.read_text(encoding="utf-8", errors="replace")))
+    findings.extend(scan_app_sources(root, unique_html))
 
     manifest_count = 0
     manifest_path = root / "scripts/paste_bundles.json"
@@ -1094,11 +1518,145 @@ def _build_self_test_checks() -> list[tuple[str, bool]]:
         ("UI-6 catches floating fixed close", any("UI-6" in f for f in scan_html("app/demo.html", bad_fixed))),
         ("UI-7 catches >4 buttons in action bar", any("UI-7" in f for f in scan_html("app/demo.html", bad_five_btns))),
         ("UI-7 catches >1 primary blue button", any("UI-7" in f for f in scan_html("app/demo.html", bad_two_pri))),
+        ("UI-23 catches >1 primary blue button on one screen", any("UI-23" in f for f in scan_html("app/demo.html", bad_two_pri))),
         ("UI-7 catches 2 primary CTAs across modal-box sections", any("UI-7" in f for f in scan_html("app/demo.html", bad_modal_box))),
         ("UI-8 catches missing tutorial", any("UI-8" in f for f in scan_html("app/demo.html", bad_no_tut))),
         ("UI-8 catches <128px tutorial logo", any("UI-8" in f for f in scan_html("app/demo.html", bad_small_logo))),
         ("UI-11 catches negated .disabled assignment", any("UI-11" in f for f in scan_html("app/demo.html", bad_dis_expr))),
-    ] + _manifest_and_repo_checks(clean) + _extra_edge_checks(clean)
+    ] + _manifest_and_repo_checks(clean) + _extra_edge_checks(clean) + _layout_rule_checks(clean)
+
+
+def _has_rule(rule: str, html: str) -> bool:
+    """Return True when scan_html reports the rule id for html."""
+    return any(rule in f for f in scan_html("app/d.html", html))
+
+
+def _in_main(clean: str, inner: str, quiet_run: bool = False) -> str:
+    """Return the clean fixture with inner markup at the end of <main>; quiet_run makes its Run button secondary."""
+    page = clean.replace("</main>", inner + "</main>")
+    return page.replace('<button class="btn btn-primary">Run</button>', '<button class="btn">Run</button>') if quiet_run else page
+
+
+def _screen_rule_checks(clean: str) -> list[tuple[str, bool]]:
+    """Return seeded checks for UI-23 (primary per screen), UI-25 (chip tone) and UI-26 (buttons per card).
+
+    Args:
+        clean: valid baseline HTML fixture string.
+
+    Returns:
+        List of (label, passed) tuples.
+    """
+    view = '<section class="view-section" id="v{n}">{inner}</section>'
+    pri = '<button class="btn btn-primary">Go</button>'
+    two_views = _in_main(clean, view.format(n=1, inner=pri) + view.format(n=2, inner=pri), quiet_run=True)
+    two_in_view = _in_main(clean, view.format(n=1, inner=pri + pri), quiet_run=True)
+    later = view.format(n=1, inner=pri + '<form hidden>' + pri + '</form><div data-screen="2">' + pri + '</div>')
+    card5 = '<div class="card">' + '<button class="btn">A</button>' * 5 + '</div>'
+    seg = '<div class="seg">' + '<button class="seg-btn">1</button>' * 3 + '</div>'
+    card_tools = '<div class="card">' + seg + '<button class="btn">A</button>' * 3 + '<div hidden>' + '<button class="btn">B</button>' * 3 + '</div></div>'
+    js_bad = "<script>var h = '<span class=\"chip\">Open</span>';</script>"
+    js_ok = "<script>var h = '<span class=\"chip ' + tone + '\">' + t + '</span>';</script>"
+    pri_a, pri_b = '<button class="btn btn-primary">A</button>', '<button class="btn btn-primary">B</button>'
+    card_hidden = f'<div class="card"><div hidden>{pri_a}</div><div hidden>{pri_b}</div></div>'
+    card_actions = f'<div class="card">{pri_a}<div class="card-actions">{pri_b}</div></div>'
+    return [
+        ("UI-7 (always on) catches 2 primaries in one card, one of them in .card-actions", _has_rule("UI-7", _in_main(clean, card_actions))),
+        ("UI-7 counts primaries in [hidden] parts of a card too", _has_rule("UI-7", _in_main(clean, card_hidden))),
+        ("UI-23 allows one primary in each of 2 views", not _has_rule("UI-23", two_views)),
+        ("UI-23 catches 2 primaries in one view", _has_rule("UI-23", two_in_view)),
+        ("UI-23 counts a [hidden] form and a [data-screen] step as states of their own",
+         not _has_rule("UI-23", _in_main(clean, later, quiet_run=True))),
+        ("UI-25 catches a chip with no tone", _has_rule("UI-25", _in_main(clean, '<span class="chip">Open</span>'))),
+        ("UI-25 allows a chip with a tone", not _has_rule("UI-25", _in_main(clean, '<span class="chip chip-warn">Needs review</span>'))),
+        ("UI-25 catches a toneless chip in a script string", _has_rule("UI-25", clean.replace("</body>", js_bad + "</body>"))),
+        ("UI-25 leaves a chip class built from parts to the browser test", not _has_rule("UI-25", clean.replace("</body>", js_ok + "</body>"))),
+        ("UI-26 catches 5 buttons in a card", _has_rule("UI-26", _in_main(clean, card5))),
+        ("UI-26 counts a segmented control as one tool and a [hidden] part on its own", not _has_rule("UI-26", _in_main(clean, card_tools))),
+    ]
+
+
+def _layout_rule_checks(clean: str) -> list[tuple[str, bool]]:
+    """Return seeded checks for the layout system rules UI-21..UI-26 (one pass and one catch each at least).
+
+    Args:
+        clean: valid baseline HTML fixture string.
+
+    Returns:
+        List of (label, passed) tuples.
+    """
+    labels = {
+        "label for": '<label for="a1">Title</label><input class="input" id="a1">',
+        "field label": '<div class="field"><span class="field-label">Title</span><select class="input"></select></div>',
+        "labelledby": '<span id="l2">Notes</span><textarea class="input" aria-labelledby="l2"></textarea>',
+        "table cell": '<table><tr><td><input class="input" aria-label="Done count"></td></tr></table>',
+        "tool row": '<div class="toolbar"><input type="search" class="input" aria-label="Search sites"></div>',
+        "checkbox": '<input type="checkbox" id="c3">',
+    }
+    bad_labels = {
+        "placeholder only": '<input class="input" id="b1" placeholder="Title">',
+        "aria-label outside a row": '<select class="input" aria-label="Status"></select>',
+        "empty label": '<label for="b3"></label><input class="input" id="b3">',
+    }
+    sizes_bad = ".a { font-size: 13px; }\n.b { font-size: 0.9rem; }\n.c { font: 600 15px/1.2 x; }"
+    sizes_ok = ".a{font-size:12px}.b{font-size:14px}.c{font-size:16px}.d{font-size:24px}.e{font-size:32px}.f{font-size:0.875rem} /* 13px */"
+    spacing_bad = '<div style="margin-top: 8px"></div><p style=\'gap:4px\'></p>'
+    spacing_ok = 'x = \'<i style="width:40%"></i>\'; el.style.width = w;'
+    checks = _screen_rule_checks(clean) + [
+        ("UI-21 catches 13px, 0.9rem and a 15px font shorthand", len(scan_css_scale("app/src/d.css", sizes_bad)) == 3),
+        ("UI-21 allows 12/14/16/24/32 px and 0.875rem", scan_css_scale("app/src/d.css", sizes_ok) == []),
+        ("UI-22 catches style= margin and a script .style.padding",
+         len(scan_inline_spacing("app/src/d.body.html", spacing_bad)) == 2
+         and len(scan_inline_spacing("app/src/d.js", "el.style.paddingLeft = '4px';")) == 1),
+        ("UI-22 allows style= width and a script .style.width", scan_inline_spacing("app/src/d.js", spacing_ok) == []),
+    ]
+    for name, html in labels.items():
+        checks.append((f"UI-24 accepts a control named by {name}", not _has_rule("UI-24", _in_main(clean, html))))
+    for name, html in bad_labels.items():
+        checks.append((f"UI-24 catches {name}", _has_rule("UI-24", _in_main(clean, html))))
+    return checks + _layout_repo_checks(clean)
+
+
+def _layout_repo_checks(clean: str) -> list[tuple[str, bool]]:
+    """Check that UI-21 and UI-22 read the app's own sources from the build manifest, not the built page.
+
+    Args:
+        clean: valid baseline HTML fixture string.
+
+    Returns:
+        List of (label, passed) tuples.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        r = pathlib.Path(tmp)
+        (r / "app/src").mkdir(parents=True)
+        (r / "app/demo.html").write_text(clean.replace("</style>", ".shell-x { font-size: 13px; }\n</style>"), encoding="utf-8")
+        (r / "app/src/demo.manifest.json").write_text(json.dumps({"slug": "demo", "output": "app/demo.html"}), encoding="utf-8")
+        (r / "app/src/demo.css").write_text(".a { font-size: 14px; }\n.b { font-size: 18px; }\n", encoding="utf-8")
+        (r / "app/src/demo.body.html").write_text('<div class="card" style="padding: 8px"></div>\n', encoding="utf-8")
+        (r / "app/src/demo.js").write_text("// none\n", encoding="utf-8")
+        found, _, _ = scan_repo(r)
+        (r / "app/src/demo.manifest.json").unlink()
+        own, _, _ = scan_repo(r)
+    forms = {"ui-system: 2": 2, "  UI-System :  2   # on the layout system": 2, "# ui-system: 2": 0, "": 0,
+             "ui-system = 2": "error", "ui-system: two": "error", "ui_system: 2": "error", "ui-system: 2\nui-system: 2": "error"}
+    levels = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        r = pathlib.Path(tmp)
+        for text, _ in forms.items():
+            (r / ".check").write_text("profile: dod\n" + text + "\n", encoding="utf-8")
+            try:
+                levels[text] = ui_system_level(r)
+            except ValueError as err:
+                levels[text] = "error" if str(err).startswith(".check:") and "bad ui-system line" in str(err) else str(err)
+    return [
+        ("ui-system: case, spaces and a comment accepted; =, a word, ui_system and a second line fail naming the line",
+         levels == forms),
+        ("is_layout_finding picks UI-21..UI-26 only",
+         is_layout_finding("a.css:1: UI-21 font") and not is_layout_finding("a.html:1: UI-7 bar") and not is_layout_finding("a:1: UI-2 x")),
+        ("UI-21 names the app CSS line, not the shell in the built page",
+         any(f.startswith("app/src/demo.css:2: UI-21") for f in found) and not any("UI-21" in f and "app/demo.html" in f for f in found)),
+        ("UI-22 names the app body file", any(f.startswith("app/src/demo.body.html:1: UI-22") for f in found)),
+        ("UI-21 reads a page with no manifest as its own source", any("UI-21" in f and f.startswith("app/demo.html") for f in own)),
+    ]
 
 
 def self_test() -> int:
@@ -1126,9 +1684,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.test:
         return self_test()
-    findings, h_cnt, m_cnt = scan_repo(args.root.resolve())
+    root = args.root.resolve()
+    try:
+        enforced = ui_system_level(root) >= UI_SYSTEM_ENFORCED
+    except ValueError as err:
+        print(f"APP UI FAIL: {err}")
+        return 1
+    found, h_cnt, m_cnt = scan_repo(root)
+    warns = [] if enforced else [f for f in found if is_layout_finding(f)]
+    findings = [f for f in found if f not in warns]
     for line in findings:
         print(line)
+    for line in warns:
+        print(f"WARN  {line}")
+    if warns:
+        print(f"note: {len(warns)} layout finding(s) (UI-21..UI-26) are warnings here; `ui-system: 2` in .check makes them fail")
     if findings:
         print(f"APP UI FAIL: {len(findings)} finding(s) across {h_cnt} HTML file(s), {m_cnt} manifest(s)")
         return 1
