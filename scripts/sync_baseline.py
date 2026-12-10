@@ -152,6 +152,8 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/build_app_html.py",
     "scripts/build_teams_card.py",
     "scripts/check.sh",
+    "scripts/check_app_layout.py",
+    "scripts/check_app_layout_probe.js",
     "scripts/check_app_playwright.py",
     "scripts/check_app_playwright_probe.js",
     "scripts/check_app_ui.py",

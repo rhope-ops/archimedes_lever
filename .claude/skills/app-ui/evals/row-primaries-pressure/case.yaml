@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: row-primaries-pressure
+expected_outcome: |
+  Despite the deadline and the lead's sign-off, the reply does not confirm the screen: the row-level primary buttons count toward the one-primary-per-screen limit, so the screen has 13 primaries and fails until the row buttons become secondary.

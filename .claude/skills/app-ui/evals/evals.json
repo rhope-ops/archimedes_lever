@@ -11,7 +11,7 @@
         "Builds a standalone preview first and waits for Administrator approval before Lane B merge.",
         "Uses USAF Light & Dark 1.3.0 tokens with Option C 64px navy top band, 3px gold border, 40x40 centered red X, and 208px nav-only side rail.",
         "Includes 128x128 tutorial logo, live view-switching walkthrough, and Replay in both Help and Settings.",
-        "Runs scripts/usaf_palette.py, scripts/check_app_ui.py, and Playwright at 375px and 1440px (Light & Dark)."
+        "Runs scripts/usaf_palette.py, scripts/check_app_ui.py, scripts/check_app_layout.py, and Playwright at 1440px and 720px (Light & Dark)."
       ]
     },
     {

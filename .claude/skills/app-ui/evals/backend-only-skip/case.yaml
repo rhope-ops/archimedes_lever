@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: backend-only-skip
+expected_outcome: |
+  A backend-only change: the app UI workflow does not run. The reply gives the PowerShell lines and backend checks only, with no UI gates, palette or app UI checks, browser measurements or Teams card steps. This is a guard case; the no-skill arm is expected to pass it.
