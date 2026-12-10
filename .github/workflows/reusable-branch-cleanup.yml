@@ -11,9 +11,14 @@ on:
 jobs:
   cleanup:
     name: branch-cleanup
-    if: ${{ (github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever' }}  # private repo: hosted jobs do not start (billing); a schedule event has no repository field, so the kit is named
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # The kit (public) runs on a GitHub-hosted runner; every other fleet repo runs on its self-hosted Windows runner,
+    # because hosted runners are turned off there (the Administrator, 2026-12-10). The repository is named because a
+    # schedule event has no repository field.
+    runs-on: ${{ fromJSON(github.repository == 'rhope-ops/archimedes_lever' && '"ubuntu-latest"' || '["self-hosted","ps51"]') }}
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: read
@@ -24,6 +29,15 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
       KEEP: "claude/token-usage"
     steps:
+      # The Windows runner account has Git\cmd on PATH but not Git\bin: add the bash that ships with Git for Windows.
+      - name: Put Git for Windows bash on PATH
+        if: ${{ runner.os == 'Windows' }}
+        shell: powershell
+        run: |
+          $git = (Get-Command git.exe -ErrorAction Stop).Source
+          $bin = Join-Path (Split-Path (Split-Path $git -Parent) -Parent) 'bin'
+          if (-not (Test-Path (Join-Path $bin 'bash.exe'))) { throw 'bash.exe not found next to git.exe' }
+          [System.IO.File]::AppendAllText($env:GITHUB_PATH, $bin + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
       - name: Delete stale branches
         run: |
           set -euo pipefail
@@ -32,7 +46,7 @@ jobs:
           gh api "repos/$REPO/branches?per_page=100" --paginate --jq '.[] | "\(.name)\t\(.commit.sha)"' | while IFS=$'\t' read -r b sha; do
             [ "$b" = "$DEFAULT" ] && continue
             case " $KEEP " in *" $b "*) echo "keep  $b (always kept)"; continue;; esac
-            q=$(printf '%s:%s' "$OWNER" "$b" | jq -sRr @uri)
+            q="$OWNER:${b//\//%2F}"   # branch names are [A-Za-z0-9._/-]; no jq on the Windows runner
             open=$(gh api "repos/$REPO/pulls?state=open&head=$q" --jq length) || { echo "::warning::skip $b (API error)"; continue; }
             [ "$open" != 0 ] && { echo "keep  $b (open pull request)"; continue; }
             closed=$(gh api "repos/$REPO/pulls?state=closed&head=$q&per_page=100" --jq "[.[] | select(.head.sha == \"$sha\")] | length") \
@@ -41,7 +55,8 @@ jobs:
             last=$(gh api "repos/$REPO/commits/$sha" --jq .commit.committer.date) || { echo "::warning::skip $b (API error)"; continue; }
             days=$(( (now - $(date -u -d "$last" +%s)) / 86400 ))
             why=""
-            if [ "$ahead" = 0 ]; then why="work is on $DEFAULT"
+            # A branch made in the last day with no commit of its own yet is new work, not finished work: keep it.
+            if [ "$ahead" = 0 ] && [ "$days" -ge 1 ]; then why="work is on $DEFAULT"
             elif [ "$closed" != 0 ]; then why="pull request closed"
             elif [ "$days" -ge 7 ]; then why="no pull request, last commit $days days ago"; fi
             [ -z "$why" ] && { echo "keep  $b (no pull request yet, last commit $days days ago)"; continue; }
