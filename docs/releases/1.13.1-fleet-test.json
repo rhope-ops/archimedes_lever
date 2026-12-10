@@ -1,0 +1,31 @@
+{
+  "version": "1.13.1",
+  "commit_tested": "66a63d5e9fec54ddd138f06658dfe589f41a4c02",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "frozen"
+  },
+  "method": "Each active app was cloned twice (fresh clone of its main) in a scratch folder on Linux, serial runs, 2026-12-10. Baseline: sync_baseline.py --apply with the kit at d90221b (v1.13.0), then scripts/check.sh --kit-install and the scripts/check.sh full lane. Candidate: the same with the kit at 66a63d5 (= commit_tested, main after PR #491; the release PR changes only version strings, pins, changelog and this record). Where project checks failed, scripts/check.local.sh was run again to name the failing step.",
+  "deviations": [
+    "pass = no failure caused by the kit: every candidate failure is either on the d90221b baseline too, or is 'kit workflow pins' (the 6 to 7 workflow files still pin @v1.11.0 until each app's relock PR bumps them), or is in Anax engine code (tools/anax_app.py at the locked Anax commit), not in kit code.",
+    "The 404 expectation is met only in part: the HTTP 404 in the kit stub step is gone in kanon, ion, archon and schima. In all four the candidate project checks still fail, now at tools/anax_app.py (Anax engine, lock a75ba5a), which downloads apps.json from the raw host and gets HTTP 404. A newer Anax lock is needed; this is not kit code.",
+    "Not run: the app layout check (no Playwright in the test container). The candidate package at 66a63d5 reports kit version 1.13.0 (the release strings are added by the release PR).",
+    "Linux container, not the Windows runner: the relock PRs' runner / ps51 and runner / local-checks results stay the Windows proof."
+  ],
+  "notes": [
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ],
+  "results": {
+    "anax": "baseline 46 pass/1 fail of 49 on rerun (a first run also failed one flaky bridge test that passed on rerun; kit workflow pins fail); candidate 46/1 of 49 (kit workflow pins only; project checks pass)",
+    "archon": "baseline 46/2 of 49 (project checks: stub HTTP 404, flow packages stale, webbridge smoke test; kit workflow pins); candidate 46/2 of 49 (project checks: anax_app.py apps.json HTTP 404, webbridge smoke test, also on baseline; kit workflow pins)",
+    "ion": "baseline 45/2 of 49 (project checks: stub HTTP 404, 2 training deck tests; kit workflow pins); candidate 45/2 of 49 (project checks: anax_app.py apps.json HTTP 404, same 2 training deck tests, also on baseline; kit workflow pins)",
+    "kanon": "baseline 45/2 of 49 (project checks: stub HTTP 404; kit workflow pins); candidate 45/2 of 49 (project checks: anax_app.py apps.json HTTP 404; kit workflow pins)",
+    "schima": "baseline 46/2 of 49 (project checks: stub HTTP 404; kit workflow pins); candidate 46/2 of 49 (project checks: anax_app.py apps.json HTTP 404; kit workflow pins)"
+  }
+}
