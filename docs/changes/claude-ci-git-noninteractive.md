@@ -1,4 +1,4 @@
 PATCH
 `reusable-local-checks.yml`, step Repo checks: git never waits for a sign-in window. The credential helper list is emptied (no Git Credential Manager), `GCM_INTERACTIVE=never` and `GIT_TERMINAL_PROMPT=0` are set, and one helper answers a sign-in request with the read token from the step's environment (nothing written to disk). On the Windows self-hosted runner, git calls without credentials (the anax app canary, the kanon round tag check) waited for a prompt. Measured on the runner after the change: the anax app canary passes (APPS apps=4 fail=0), and kanon Repo checks ran to the end with no sign-in wait.
 Projects: pin the caller workflows to the release that has this change. Nothing else to do.
-Also: `CHECK_DEADLINE=1080` (18 min) in Repo checks: a step that is still running is named (`TIMEOUT: <step> was still running`) before the 20-minute step limit. Limits unchanged.
+Also: `CHECK_DEADLINE=1080` (18 min) in Repo checks: a step that is still running is named (`TIMEOUT: <step> was still running`) before the 20-minute step limit (needs the check.sh from kit #494). Limits unchanged.
