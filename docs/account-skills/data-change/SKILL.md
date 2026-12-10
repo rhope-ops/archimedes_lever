@@ -5,7 +5,7 @@ description: Use before writing live/user data or running a query over a large t
 
 # Data change
 
-The project's approval rule points here. A data write can be irreversible, and a wrong one is often silent: the page still loads, with wrong rows. So each write shows its exact change and its counts before it runs, and has a way back. If the project has its own data rules (a `PROJECT.md` beside this skill, or the project instructions), they override this file.
+A data write can be irreversible, and a wrong one is often silent: the page still loads, with wrong rows. So each write shows its exact change and its counts before it runs, and has a way back. Project rules in `PROJECT.md` override this file.
 
 ## Which target is production
 
