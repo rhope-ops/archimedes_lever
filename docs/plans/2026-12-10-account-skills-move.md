@@ -1,6 +1,6 @@
 # Plan: six kit skills become account skills (account is the source)
 
-The Administrator's answers, 2026-12-10 about 16:00 CST (question dialog to the Phase 1 coordinator): "Narrow=1-2 children, wide=many"; skills to move "delegate + handoff, data-change, personal-data, verify, audit"; fleet rules in a repo `PROJECT.md` override; "Yes, exception now" to the rule freeze. Goal: these skills work in any project; the account copy is the only source; repo copies are downstream.
+The Administrator's answers, 2026-12-10 about 16:00 CST (question dialog to the Phase 1 coordinator): "Narrow=1-2 children, wide=many"; skills to move "delegate + handoff, data-change, personal-data, verify, audit"; fleet rules in the kit `SKILL.md` (a "Fleet rules" section; changed 2026-12-10 about 16:17 CST, question dialog, "Fleet section in kit SKILL.md (Recommended)", because `scripts/sync_baseline.py` ships only `SKILL.md` to the app repos); "Yes, exception now" to the rule freeze. Goal: these skills work in any project; the account copy is the only source; repo copies are downstream.
 
 ## Facts checked (kit main 113be53)
 
@@ -15,9 +15,9 @@ Read AGENTS.md and the account skills `skill-creator` and `skill-quality` in ful
 For each skill:
 
 1. `docs/account-skills/<name>/SKILL.md`: the general version. No fleet words (no "the Administrator": say "the user"; no Lane A/B, kit paths, gov-device, NIPR, DoD365 or repo names). Same rules otherwise. Word count no higher than the kit copy today.
-2. `.claude/skills/<name>/PROJECT.md`: only the fleet-specific rules taken out in step 1, word for word where possible.
-3. `.claude/skills/<name>/SKILL.md`: an exact copy of the account version (the downstream copy).
-4. Proof: list each rule of the old kit `SKILL.md` and where it now lives (account `SKILL.md` or `PROJECT.md`); none lost. A fresh `reviewer` checks the list.
+2. `.claude/skills/<name>/SKILL.md`: the account text word for word, plus one `## Fleet rules` section at the end that holds the fleet-specific rules taken out in step 1, word for word where possible. No kit `PROJECT.md` for these skills; no sync change.
+3. Proof of step 2: the account file equals the top of the kit file (the diff shows only the added Fleet rules section).
+4. Proof: list each rule of the old kit `SKILL.md` and where it now lives (account `SKILL.md` or the kit Fleet rules section); none lost. A fresh `reviewer` checks the list.
 
 Delegate only, extra:
 
