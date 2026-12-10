@@ -1,0 +1,2 @@
+MINOR
+The audit skill is now an account skill (`docs/account-skills/audit/SKILL.md`, no fleet words; the description says "on an audit-due signal"). `.claude/skills/audit/SKILL.md` is that text word for word, plus one "## Fleet rules" section at the end (the check-in line AUDIT DUE, `.check.state.json` baselines and timings, scripts, AGENTS.md pointers, Suggest items, the fleet audit and the archive step with its retention schedule). No rule changed. Projects: nothing to do.
