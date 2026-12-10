@@ -1,11 +1,11 @@
 # Kit handoff: archimedes_lever
 
-Updated: 2026-12-10 11:15 CST, by session "Kit · Unify shell in Anax · 2026-12-10" (coordinator).
+Updated: 2026-12-10 11:35 CST, by session "Kit · Unify shell in Anax · 2026-12-10 · #508". It handed coordination to a new coordinator session at its context limit.
 
 ## State
 
 - `origin/main` at d8fbb84 (kit v1.15.0, released 2026-12-10). Next weekly kit release: one extra release is approved this week for the shell move (DECISIONS 2026-12-10).
-- Open: branch `claude/practical-ptolemy-e3zmsg` (plan, this handoff, DECISIONS row). Its PR could not be opened: GitHub HTTP 500 at 11:07 CST; retry scheduled.
+- Open: PR https://github.com/rhope-ops/archimedes_lever/pull/508 (plan, Phase 0 briefs, this handoff, DECISIONS row), lane A.
 - Engine: last tag engine-v84. Kanon locks Anax c8e96fd named "engine-v85", but that tag does not exist; it stays untagged (D5).
 - Coordinator owns all work below. Nobody else changes kit, Anax or the active apps until the plan ends (the Administrator, 2026-12-10).
 
@@ -18,8 +18,9 @@ Updated: 2026-12-10 11:15 CST, by session "Kit · Unify shell in Anax · 2026-12
 
 ## Open (in order)
 
-1. Open the plan PR (done: PR exists and merges).
-2. Ion #278 green, reviewed; ask the Administrator before merge.
+1. Merge PR #508 when green (lane A, docs).
+2. Start one child per repo from `docs/plans/2026-12-10-phase0-briefs.md`: B1 Ion #278, B2 Kanon follow-ups, B3 Anax window test driver. Merge each when green and reviewed.
+3. Then Phase 1.
 
 ## Needs the Administrator
 
