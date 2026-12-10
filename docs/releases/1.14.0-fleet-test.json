@@ -1,0 +1,32 @@
+{
+  "version": "1.14.0",
+  "commit_tested": "4e06da90d9cabf8966973869a2aa2a893c789c97",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "frozen"
+  },
+  "method": "scripts/fleet_test.sh v1.13.0 HEAD on Linux, 2026-12-10, 12:35:13Z to 12:51:21Z (968 s wall time, FLEET_JOBS 2, 10 lanes). Each active app was cloned fresh from its main twice. Baseline: kit d90221b (v1.13.0). Candidate: kit 4e06da9 (= commit_tested, the release PR head before this record). Each lane runs sync_baseline.py --apply, scripts/check.sh --kit-install and the scripts/check.sh full lane; the candidate lane also moves the caller pins to @v1.14, as the sync PR does. summary.tsv: kit_caused is empty for every app.",
+  "deviations": [
+    "pass = the candidate fails no check step that the baseline passes. 'project checks' fails on both sides in archon, ion, kanon and schima; the failure lines in it were compared too, and none is caused by the kit.",
+    "archon and ion: the code-standard list of findings stops at about 24 lines. The candidate fixed the shell-runtime.js findings (PR #492), so 2 app findings that were in the app on both sides come into the list (archon tests/test_runspace_loading.py; ion app/src/ion.js). They are app code, not kit code.",
+    "kanon and schima: tools/anax_app.py at the locked Anax commit a75ba5a gets HTTP 404 for apps.json (Anax engine, not kit code; the same as in the 1.13.1 record). A newer Anax lock fixes it.",
+    "anax, kanon and schima: the soft 'kit lock' step warns that branch-cleanup.yml and check.yml changed, because the lane moves the pins after the sync writes the lock. The sync PR relocks after the pin move. It is a WARN and never fails the lane.",
+    "Not run: the app layout check (no Playwright in the test container). Linux container, not the Windows runner: the sync PRs' runner results stay the Windows proof."
+  ],
+  "notes": [
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ],
+  "results": {
+    "anax": "baseline 47 pass/0 fail of 49; candidate 47/0 of 49",
+    "archon": "baseline 46/2 of 49 (kit workflow pins, project checks); candidate 47/1 of 49 (project checks)",
+    "ion": "baseline 46/1 of 49 (project checks); candidate 46/1 of 49 (project checks)",
+    "kanon": "baseline 45/2 of 49 (kit workflow pins, project checks); candidate 46/1 of 49 (project checks)",
+    "schima": "baseline 47/1 of 49 (project checks); candidate 47/1 of 49 (project checks)"
+  }
+}
