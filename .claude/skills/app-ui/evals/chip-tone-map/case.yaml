@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: chip-tone-map
+expected_outcome: |
+  The status-to-chip map is explicit: open, needs-review and pending use the warn (amber) tone, the Your-Turn chip colour is kept for your-turn only, and an unknown status does not fall back to the success tone.
