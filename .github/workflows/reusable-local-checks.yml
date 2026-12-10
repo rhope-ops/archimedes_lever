@@ -104,6 +104,20 @@ jobs:
       - name: Kit package (package mode only; else it prints "not used")
         shell: bash
         run: bash scripts/check.sh --kit-install
+      # A repo whose tests drive a browser names the Python Playwright version in tests/playwright.lock (one line, e.g. 1.65.2).
+      # It is installed with its chromium before "Repo checks", so those tests run there instead of skipping. Browsers stay in
+      # the runner's tool cache. A repo without the file installs nothing.
+      - name: Playwright for the repo tests (only a repo with tests/playwright.lock)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f tests/playwright.lock ]; then echo "not used: no tests/playwright.lock"; exit 0; fi
+          ver="$(tr -d '[:space:]' < tests/playwright.lock)"
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tests/playwright.lock must hold one version like 1.65.2, not '$ver'"; exit 1; }
+          export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/ms-playwright"
+          echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
+          python3 -I -m pip install -q "playwright==$ver"
+          python3 -I -m playwright install chromium
       # One runner runs the steps one at a time: no shards (check.sh runs its own steps in parallel, CHECK_JOBS).
       # CHECK_DEADLINE (18 min) names a step that is still running before the 20-minute step limit stops the job without a name
       # (2026-12-10: the anax engine tests waited on a window that a service account cannot show).
