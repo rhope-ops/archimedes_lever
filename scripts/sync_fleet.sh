@@ -30,14 +30,14 @@ trap 'git -C "$KIT" worktree remove --force "$K" 2>/dev/null || true; rm -rf "$W
 git -C "$KIT" worktree add -q --detach "$K" "$TAG^{commit}"
 BR="claude/kit-sync-$TAG"; bad=0
 
-body() {   # $1: fast lane result line
+body() {   # $1: fast lane result line; $2, $3: x or a space, as the script found them (lock version, pins)
   cat <<EOF
 ## Summary
 Kit sync to $TAG (\`scripts/sync_fleet.sh\`): kit files, the workflow pins @v${VER%.*}, and the lock.
 
 ## Acceptance criteria
-- [x] \`.check.lock\` version is $VER.
-- [x] Every kit workflow caller pins @v${VER%.*}.
+- [$2] \`.check.lock\` version is $VER.
+- [$3] Every kit workflow caller pins @v${VER%.*}.
 - [ ] The checks that the ruleset requires pass (auto-merge waits for them).
 
 Local \`scripts/check.sh --fast\` after the sync: $1
@@ -61,17 +61,20 @@ for app in $APPS; do
     git checkout -q -b "$BR"
     git config user.email "$EMAIL"; git config user.name "$NAME"
     python3 "$K/scripts/sync_baseline.py" --apply --baseline "$K" > "$WORK/$app.sync.txt" 2>&1 || { echo "sync failed"; exit 1; }
-    python3 "$K/scripts/move_kit_pins.py" . > /dev/null || { echo "pin move failed"; exit 1; }   # the lock ignores pin refs: no relock
+    python3 "$KIT/scripts/move_kit_pins.py" . > /dev/null || { echo "pin move failed"; exit 1; }   # the lock ignores pin refs: no relock
     bash scripts/check.sh --kit-install > "$WORK/$app.install.txt" 2>&1 < /dev/null || { echo "kit install failed"; exit 1; }
     timeout 1200 bash scripts/check.sh --fast < /dev/null > "$WORK/$app.fast.txt" 2>&1; echo "rc=$?" >> "$WORK/$app.fast.txt"
     git add -A && git commit -q -m "Kit sync to $TAG" -m "scripts/sync_fleet.sh in the kit" || { echo "nothing to commit"; exit 1; }
   ) > "$WORK/$app.log" 2>&1 || { echo "$app: FAIL $(tail -1 "$WORK/$app.log")"; bad=1; continue; }
   fast=$(grep -E '^CHECK (PASS|FAIL)' "$WORK/$app.fast.txt" | tail -1); fast=${fast:-no CHECK line}
+  lockv=" "; [ "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$d/.check.lock" 2>/dev/null)" = "$VER" ] && lockv=x
+  pins=x; grep -hE 'uses:.*rhope-ops/archimedes_lever/\.github/workflows/' "$d"/.github/workflows/*.y*ml 2>/dev/null \
+    | grep -vqE "@v${VER%.*}([\"' ]|$)" && pins=" "
   if [ "$DRY" = 1 ]; then echo "$app: dry run (local: $fast; would open a PR with auto-merge)"; continue; fi
   git -C "$d" -c push.negotiate=true push -q -u origin "$BR" > "$WORK/$app.push.txt" 2>&1 \
     || { echo "$app: FAIL push ($(tail -1 "$WORK/$app.push.txt"))"; bad=1; continue; }
   num=$(gh api "repos/$repo/pulls" -f title="Kit sync to $TAG" -f head="$BR" -f base=main \
-        -f body="$(body "$fast")" --jq .number 2>/dev/null) || { echo "$app: FAIL open PR"; bad=1; continue; }
+        -f body="$(body "$fast" "$lockv" "$pins")" --jq .number 2>/dev/null) || { echo "$app: FAIL open PR"; bad=1; continue; }
   if gh api -X PUT "repos/$repo/pulls/$num/ccr/auto_merge" -f merge_method=merge > /dev/null 2>&1 \
      || gh pr merge "$num" -R "$repo" --auto --merge > /dev/null 2>&1; then
     echo "$app: PR #$num opened, auto-merge on (local: $fast)"

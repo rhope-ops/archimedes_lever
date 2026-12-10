@@ -8,7 +8,7 @@
 #   bash scripts/writer_check.sh                 this repo
 #   bash scripts/writer_check.sh --fleet         every fleet repo: "fleet_repos" of kit.config.json (the kit clone)
 #   bash scripts/writer_check.sh OWNER/REPO ...  the named repos
-# Exit: 1 when another open PR touches a file this branch changes (a WARN line names each overlap), else 0. A file with a
+# Exit: 1 when an older open PR (or any open PR, when this branch has none yet) touches a file this branch changes (a WARN line names each overlap), else 0. A file with a
 # merge driver in .gitattributes (merge=rows) never counts. It exits 0 when it cannot read GitHub: it cannot prove an overlap.
 # The pre-push hook runs it on a push of a non-default branch and blocks on exit 1 (the Administrator, 2026-12-10).
 # Prevents: two agents write the same repo or the same files at once, and one overwrites or conflicts with the other
@@ -49,20 +49,25 @@ agent_of() {
 
 # report REPO [MINE_FILE_LIST]: print the open PRs and agent branches of REPO; with a file list, warn on overlaps.
 report() {
-  local repo="$1" mine="${2:-}" here prs heads branches num head draft files b agent overlap
+  local repo="$1" mine="${2:-}" here prs heads branches num head draft files b agent overlap own
   here=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
   echo "== $repo"
-  if ! prs=$(gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | [.number, .head.ref, .draft] | @tsv' 2>/dev/null); then
+  if ! prs=$(gh api "repos/$repo/pulls?state=open&per_page=100" --paginate --jq '.[] | [.number, .head.ref, .draft] | @tsv' 2>/dev/null); then
     echo "   cannot read $repo (gh sign-in or access)"; return
   fi
+  own=$(awk -F'\t' -v h="$here" '$2 == h {print $1; exit}' <<<"$prs")
   while IFS=$'\t' read -r num head draft; do
     [ -n "$num" ] || continue
     agent=$(agent_of "$head")
     echo "   PR #$num  $agent  $head$([ "$draft" = true ] && echo '  (draft)')"
     [ -n "$mine" ] && [ "$head" != "$here" ] || continue
+    # First claim wins: a PR opened after this branch's own PR does not block it (else two writers block each other).
+    [ -n "$own" ] && [ "$num" -gt "$own" ] && continue
+    # A kit sync PR (scripts/sync_fleet.sh) waits for its checks; it never blocks other work.
+    case "$head" in claude/kit-sync-*) continue ;; esac
     # A PR stacked below this branch (its head is an ancestor of HEAD) is this work, not another writer.
     git merge-base --is-ancestor "origin/$head" HEAD 2>/dev/null && continue
-    files=$(gh api "repos/$repo/pulls/$num/files?per_page=100" --jq '.[].filename' 2>/dev/null) || continue
+    files=$(gh api "repos/$repo/pulls/$num/files?per_page=100" --paginate --jq '.[].filename' 2>/dev/null) || continue
     overlap=$(comm -12 <(printf '%s\n' "$mine") <(printf '%s\n' "$files" | sort -u) | head -n 5 | paste -sd, -)
     if [ -n "$overlap" ]; then
       echo "WARN  PR #$num ($agent, $head) touches files this branch changes: $overlap. Coordinate before you write: wait for it to merge, then merge main."
