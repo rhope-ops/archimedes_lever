@@ -1,0 +1,2 @@
+PATCH
+The logo optimization routine `optimize_svg()` now has its own kit module, `scripts/svg_optimize.py`. `scripts/marks.py` and `alpha_master.py` import it from there, not from `scripts/build_app_html.py`. The builder keeps its own copy, because it moves to Anax in Phase 2 of `docs/plans/2026-12-10-unify-shell-in-anax.md` (the Administrator chose option 1A, 2026-12-10). `python3 scripts/svg_optimize.py --test` proves that both copies give the same result for every kit mark. No rule and no output changed. Projects: nothing to do.
