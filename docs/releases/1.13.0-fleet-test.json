@@ -1,0 +1,31 @@
+{
+  "version": "1.13.0",
+  "commit_tested": "70b84706a14b72ba0b4730e8feb7f84cee17edea",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "frozen"
+  },
+  "method": "Each active app was run twice in a scratch clone on Linux: scripts/check.sh full lane on its main (baseline), then again after sync_baseline.py --apply with the kit package at 84629f9 (= commit_tested, main, plus only the release version strings, pins, changelog and this record) (candidate; package installed by scripts/check.sh --kit-install). Anax engine cache filled from the anax git clone at the lock commit with a SHA-256 check (41 files, 0 mismatches). Serial runs, 2026-12-10.",
+  "deviations": [
+    "pass = no failure caused by the kit: every candidate failure is either on the app's baseline too or is 'kit workflow pins' (the 7 workflow files still pin @v1.11.0 until each app's relock PR bumps them to @v1.13.0).",
+    "Soft changes from the kit (WARN, lane stays green): App html build WARNs until each app runs build_app_html.py; AGENTS.md cap over 2400 tokens in all 5 apps; code standard C2 WARN on docs/templates/app-shell/shell-runtime.js.",
+    "Not run: the app layout check (no Playwright in the test container); .schima-cache was not filled, so ion and kanon project checks may hide kit effects inside those steps.",
+    "Linux container, not the Windows runner: the relock PRs' runner / ps51 and runner / local-checks results stay the Windows proof."
+  ],
+  "notes": [
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ],
+  "results": {
+    "anax": "baseline 46 pass/0 fail of 47; candidate 46/1 of 49 (kit workflow pins only)",
+    "archon": "baseline 46/1 of 47; candidate 46/2 of 49 (project checks, also on baseline; kit workflow pins)",
+    "ion": "baseline 45/1 of 47; candidate 45/2 of 49 (project checks: schima_stub fetch HTTP 404, also on baseline; kit workflow pins)",
+    "kanon": "baseline 45/1 of 47; candidate 45/2 of 49 (project checks: flow packages stale, also on baseline; kit workflow pins)",
+    "schima": "baseline 47/0 of 47; candidate 47/1 of 49 (kit workflow pins only)"
+  }
+}

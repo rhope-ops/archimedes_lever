@@ -1,7 +1,7 @@
 {
  "kit_repo": "rhope-ops/archimedes_lever",
  "kit_url": "https://github.com/rhope-ops/archimedes_lever",
- "kit_tag": "v1.12.0",
+ "kit_tag": "v1.13.0",
  "token_log_repo": "https://github.com/rhope-ops/logs",
  "fleet_page": "docs/fleet.md",
  "fleet": {
