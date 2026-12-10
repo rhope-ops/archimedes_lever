@@ -11,6 +11,7 @@ Updated: 2026-12-10 13:25 CST, by session "Kit · Fleet coordinator, shell in An
   - B3 Anax: #375 (installer end-to-end test, window.yml) merged at 54e77ce; INSTALL-E2E 11/11 on the ps51 runner.
 - Engine: last tag engine-v84. Kanon is on engine-v84 until engine-v86 (DECISIONS 2026-12-10). Next release is engine-v86 in Phase 2 (D5).
 - Anax `window` workflow is on again (the Administrator, "Yes, keep window on").
+- Open fleet PRs (kit, Anax, Archon, Ion, Kanon, Schima), one search: https://github.com/pulls?q=is%3Apr+is%3Aopen+repo%3Arhope-ops%2Farchimedes_lever+repo%3Arhope-ops%2Fanax+repo%3Arhope-ops%2Farchon+repo%3Arhope-ops%2Fion+repo%3Arhope-ops%2Fkanon+repo%3Arhope-ops%2Fschima
 
 ## Open before or in Phase 1
 
