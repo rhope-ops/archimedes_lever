@@ -30,12 +30,12 @@ When the cause is spread over many files (layers of small additions), stop and p
 - Check lanes: run the full lane 3 times and record the median wall time and step timings in the baseline file.
 - Commit the change to the baseline file, with the before and after numbers, the 3 run times and the machine (`nproc` cores) in the commit message.
 - Record only on a quiet machine: a run while other agents or lanes share the CPU is not a measurement. When a lane gains or loses a step, record its baseline again in the same pull request.
-- A new baseline after a fix, or for a new step, is routine. A slower baseline with no fix (accepting the cost) needs the user's approval: put it under Suggest, with the numbers.
+- A new baseline after a fix, or for a new step, is routine. A slower baseline with no fix (accepting the cost) needs the user's approval: propose it to the user, with the numbers.
 
 ### Time a new repeatable process
 
 - A command people or hooks run: add a timing with its command to the baseline file, then record it.
-- An agent procedure (deliver, a review, an audit): write its phase times in the report. A review or an audit lists its hand steps in its report, and a step that a script could do gets a Suggest item for a script; use the same test against the latest report of the same kind.
+- An agent procedure (deliver, a review, an audit): write its phase times in the report. A review or an audit lists its hand steps in its report, and a step that a script could do gets a proposal for a script; use the same test against the latest report of the same kind.
 
 ## The full audit: bloat, drift and assumptions
 
@@ -87,13 +87,13 @@ Every item below finds; it does not fix. A fix that removes, shortens, rewords, 
 ### Agentic AI carve-outs
 
 12. Instruction bloat: the project's instruction files, host prompts, project instructions and personal preferences. Find rules that repeat, conflict, are already enforced by a hook or test (keep the hook, shorten the rule to a pointer), or describe one past incident. Every rule needs a reason a reader can check. One line per rule.
-13. Context cost: everything loaded at session start costs tokens on every turn of every session. Move reference text (long tables, history, evidence) out of start-read files into files read on demand. The decision log is a record, not a start-read file: check that no start-read file imports it or tells agents to read it at start, and that a decision that must bind every session is one line in "Project rules".
+13. Context cost: everything loaded at session start costs tokens on every turn of every session. Move reference text (long tables, history, evidence) out of start-read files into files read on demand. The decision log is a record, not a start-read file: check that no start-read file imports it or tells agents to read it at start, and that a decision that must bind every session is one line in the project's rules.
 14. Rule census: count the rules in the instruction file and compare with the last audit, flagging any near-duplicate, vague, or untested rule. "The rule has a reason" is not a pass: every rule has one. For each rule in the instruction file and the project rules, write one of: enforced by a hook or test (shorten it to a pointer); a procedure (move it to a skill); the model does it without the rule (retire); evidence that it changed an outcome since the last audit (a log row, a review, a corrected turn: keep); no evidence (retire, or give it a review date). Report the count for each class.
 15. Cross-host duplication: the same rule in the repo, a claude.ai Project, personal preferences and memory. The repo is the source; other places hold a pointer only. Personal preferences hold personal style, not project rules.
 16. Handoff and memory rot: the handoff file, memory files and review folders that keep closed items, old links and repeated status. Keep the handoff at its line budget; archive review files with the project's archive step.
 17. Agent-made helpers: one-off scripts, debug files, scratch copies, "_v2"/"_new"/"_old" files and extra wrappers left by agents. Each needs a caller or a recorded reason; if it has neither, propose its removal.
 18. Defensive layering: try/except, fallbacks, retries, validation and comments added by agents "to be safe" that hide errors or duplicate a check one layer up. Keep the one check at the right layer.
-19. Hooks and tools: hook run time per session and per turn (time each one), permission and allow-list sprawl, MCP servers, skills and plugins nobody uses. Skill use, where the host has session records (a Claude cloud session: `list_events` with kinds `assistant` and `user` for the last 10 or more sessions of the project): count the calls per skill, agent type and tool. A skill with 0 calls: propose a better description, a merge or its removal. Command sequences that recur in 3 or more sessions: propose a script for each one under Suggest.
+19. Hooks and tools: hook run time per session and per turn (time each one), permission and allow-list sprawl, MCP servers, skills and plugins nobody uses. Skill use, where the host has session records (a Claude cloud session: `list_events` with kinds `assistant` and `user` for the last 10 or more sessions of the project): count the calls per skill, agent type and tool. A skill with 0 calls: propose a better description, a merge or its removal. Command sequences that recur in 3 or more sessions: propose a script for each one.
 20. Delegation overhead: briefs that restate the instruction file (point to it instead), reviews that re-run the same checks, parallel agents on work too small to split.
 21. Output verbosity: reports, commit messages and docs written by agents that are longer than their content. Shorten templates at the source.
 
