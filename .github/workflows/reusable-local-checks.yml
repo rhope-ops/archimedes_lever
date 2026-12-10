@@ -101,14 +101,31 @@ jobs:
         shell: bash
         run: bash scripts/check.sh --kit-install
       # One runner runs the steps one at a time: no shards (check.sh runs its own steps in parallel, CHECK_JOBS).
-      # timeout-minutes 20: the full lane takes 1 to 6 min here; a hung child must not hold the one runner for the 45 min job limit.
+      # CHECK_DEADLINE (18 min) names a step that is still running before the 20-minute step limit stops the job without a name
+      # (2026-12-10: the anax engine tests waited on a window that a service account cannot show).
       # stdin from /dev/null: a script or test that waits for a prompt fails at once instead of freezing.
       - name: Repo checks
         shell: bash
         timeout-minutes: 20
         env:
           GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
-        run: bash scripts/check.sh < /dev/null
+          # No git call may wait for a sign-in window: on this Windows service account Git Credential Manager waits for a
+          # prompt nobody can answer (GIT_TERMINAL_PROMPT does not stop it), and the step ran to its time limit with no output.
+          GCM_INTERACTIVE: never
+          GIT_TERMINAL_PROMPT: "0"
+          CHECK_DEADLINE: "1080"
+        # The credential helper list is emptied (no Git Credential Manager) and one helper answers a sign-in request with the
+        # read token from this process's environment (nothing on disk). Git asks only on HTTP 401, so a script that sends its
+        # own Authorization header is not changed. The helper answers for https://github.com only. A git call signs in or fails at once.
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
+          if [ -n "${GH_TOKEN:-}" ]; then
+            # shellcheck disable=SC2016  # $GH_TOKEN is read by the helper when git calls it, not here
+            export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1=credential.https://github.com.helper \
+              GIT_CONFIG_VALUE_1='!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          fi
+          bash scripts/check.sh < /dev/null
       - name: Playwright WebUI matrix and stress gate (only a repo that has the gate)
         if: ${{ !cancelled() }}
         shell: bash
