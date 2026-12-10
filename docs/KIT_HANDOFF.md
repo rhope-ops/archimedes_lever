@@ -1,24 +1,31 @@
 # Kit handoff: archimedes_lever
 
-Updated: 2026-12-05 — Kit `26.0.0` (41 change notes rolled into `docs/CHANGELOG.md`, `KIT_VERSION` and `toolchain.json` bumped to `26.0.0`; ready to tag `v26.0.0` and run Wave 4 fleet sync).
+Updated: 2026-12-10 11:35 CST, by session "Kit · Unify shell in Anax · 2026-12-10 · #508". It handed coordination to a new coordinator session at its context limit.
 
 ## State
 
-- `KIT_VERSION` and `toolchain.json` are `26.0.0` (`docs/changes/` cleared after rolling all 41 unreleased notes into `docs/CHANGELOG.md`).
-- **Merged on `origin/main` (Waves 1–3 + NIPR guards):**
-  - PR #362 — Fleet remediation plan (`docs/plans/2026-12-05-fleet-remediation.md`).
-  - PR #366 — Wave 2 workflow twin drift fixes & release pins.
-  - PR #367 — Lane B S3 CodeQL weekly schedule.
-  - PR #369 — Wave 3 Lane A docs cleanup (stale repo names, links, plans/reviews).
-  - PR #370 — Lane B rules/settings alignment (S1/S9/DEC 3/PREFERENCES dedupe/`preset: dod`).
-  - PR #371 — Lane B test speed & duplicate E501 removal (S4/S7/S12).
-  - PR #372 — Wave 2 script cleanup (`sync_test` `setUpClass`, batched content scan, `check_settings` migration removal, probe deletion).
-  - PR #373 — Wave 1 `check.sh` concurrency semaphore, 3-way CI sharding (`CHECK_SHARD`), fast-lane changed-only `shellcheck`, `check_sh_test.sh` & `bloat_check` timing fixes.
-  - PR #374 — Permanent `NIPR-AMSI` static guard in `scripts/nipr_guard.py`.
-  - PR #375 — Wave 2 leftovers (`sliced_skills` dedupe, `social_preview` `fulcrum.json` primitives, `NIPR-RECON` guard) and `KIT_HANDOFF.md` refresh.
+- `origin/main` at d8fbb84 (kit v1.15.0, released 2026-12-10). Next weekly kit release: one extra release is approved this week for the shell move (DECISIONS 2026-12-10).
+- Open: PR https://github.com/rhope-ops/archimedes_lever/pull/508 (plan, Phase 0 briefs, this handoff, DECISIONS row), lane A.
+- Engine: last tag engine-v84. Kanon locks Anax c8e96fd named "engine-v85", but that tag does not exist; it stays untagged (D5).
+- Coordinator owns all work below. Nobody else changes kit, Anax or the active apps until the plan ends (the Administrator, 2026-12-10).
 
-## Next
+## Approved plan (2026-12-10): docs/plans/2026-12-10-unify-shell-in-anax.md
 
-- Merge the `v26.0.0` release PR after fresh `0 MAJOR` review + green public CI, then tag `v26.0.0` on the merge commit and push `refs/tags/v26.0.0`.
-- Run Wave 4 `kit-update` fleet sync to `v26.0.0` across `anax`, `archon`, `ion`, `kanon`, and `schima` (`mode: "cached"`).
+- [ ] 0. Clear: Ion #278; Kanon local-check failures on main, #414 code-standard debt, 3 #418 review defects; Anax window test driver.
+- [ ] 1a-1e. reviewer.md; weekly release text (kit and Anax); automatic relock PRs; check pruning; release-only README engine line.
+- [ ] 2a-2d. Shell into Anax; engine-v86; kit removal and extra release; one PR per app.
+- [ ] 3. Words loaded for a normal update under 5,000; one home per rule; one session per repo.
 
+## Open (in order)
+
+1. Merge PR #508 when green (lane A, docs).
+2. Start one child per repo from `docs/plans/2026-12-10-phase0-briefs.md`: B1 Ion #278, B2 Kanon follow-ups, B3 Anax window test driver. Merge each when green and reviewed.
+3. Then Phase 1.
+
+## Needs the Administrator
+
+- Lane B texts of 1a, 1b, 1d, and 2a/2c if the review marks them Lane B.
+
+## Do not
+
+- Do not start an engine release outside the plan (a release run was started and cancelled on 2026-12-10, run 48590008874).
