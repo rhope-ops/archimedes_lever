@@ -1,0 +1,25 @@
+{
+  "version": "1.15.0",
+  "commit_tested": "9fa1d052e73aab7a470cfc6fe8f2bef06645ac71",
+  "extra_release": "The Administrator asked for it in the decision dialog on 2026-12-10 at about 07:15 America/Chicago: 'Release v1.15.0 now (Recommended)', as the one extra kit release this week.",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "frozen"
+  },
+  "method": "scripts/fleet_test.sh v1.14.0 9fa1d05 on Linux, 2026-12-10, ended 14:12:45Z (FLEET_JOBS 2, 10 lanes). Each active app was cloned fresh from its main twice. Baseline: kit bd3a98c (v1.14.0). Candidate: kit 9fa1d05 (= commit_tested, the release PR head before this record). Each lane runs sync_baseline.py --apply, scripts/check.sh --kit-install and the scripts/check.sh full lane; the candidate lane also moves the caller pins to @v1.15 with scripts/move_kit_pins.py, as sync_fleet.sh does. summary.tsv: kit_caused is empty for every app; every sync exited 0.",
+  "deviations": [
+    "pass = the candidate fails no check step that the baseline passes. 'project checks' fails on both sides in archon, ion, kanon and schima (app failures; kanon and schima: tools/anax_app.py gets HTTP 404 for apps.json at the locked Anax commit a75ba5a, Anax engine, not kit code).",
+    "Kit lock after sync and pin move: 0 'kit file changed in this project' findings in all 5 apps. A run on 0959630 found 2 each in anax, kanon and schima (kept overrides carried a legacy raw hash); 9fa1d05 fixes it. The workflow overrides of anax, kanon and schima are kept.",
+    "An earlier run on 0959630 with FLEET_JOBS 4 had 3 PREVIEW failures in anax under load; anax alone passed 47 of 49 (0 failed), and this run with FLEET_JOBS 2 passed.",
+    "Not run: the app layout check (no Playwright in the test container). Linux container, not the Windows runner: the sync PRs' runner results stay the Windows proof."
+  ],
+  "notes": [
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ]
+}
