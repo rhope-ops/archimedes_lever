@@ -607,7 +607,9 @@ def kept_overrides(root):
     except ValueError:
         return {}
     files = data.get("files", {})
-    return {rel: files[rel] for rel in data.get("overrides", [])
+    # A kept override is stored with its pin-free hash now (check_lock.file_hash): a lock written before 2026-12-10
+    # holds the raw hash of a workflow file, and the pin move after the sync would otherwise make it "changed".
+    return {rel: check_lock.file_hash(root, rel) for rel in data.get("overrides", [])
             if rel != check_lock.KIT_PART and rel in files and check_lock.matches(root, rel, files[rel])}
 
 
