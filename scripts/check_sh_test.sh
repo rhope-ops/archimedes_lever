@@ -128,9 +128,10 @@ group_fail() {
   ok "no default branch ref: the fast lane runs every self-test" "$(c --fast | grep -c '^PASS  stop_check self-test')" 1
   c --bogus >/dev/null 2>&1; ok "an unknown flag exits 2" "$?" 2
   # CHECK_DEADLINE: a step that sleeps 30 s ends the run at the deadline, named as a FAIL; a normal run is unchanged.
-  local t0 out dur
+  # The stuck step sleeps a value unique to this run, so the leftover-process count sees only this run's sleep.
+  local t0 out dur stuck="29.$$"
   ok "a normal run passes with the deadline set" "$(CHECK_DEADLINE=60 c | tail -n 1 | cut -c1-10)" "CHECK PASS"
-  printf '%s\n' 'sleep 29' > "$t/r/scripts/check.local.sh"
+  printf 'sleep %s\n' "$stuck" > "$t/r/scripts/check.local.sh"
   t0=$SECONDS; out="$(cd "$t/r" && CHECK_DEADLINE=2 bash scripts/check.sh 2>&1; echo "rc=$?")"; dur=$((SECONDS - t0))
   ok "a stuck step: the run exits non-zero" "$(grep -c '^rc=1$' <<<"$out")" 1
   ok "a stuck step: the run ends well before 30 s" "$([ "$dur" -lt 20 ] && echo yes || echo "no ($dur s)")" yes
@@ -146,7 +147,7 @@ group_fail() {
   done
   ok "a stuck step fails in each of 5 runs (FAIL, TIMEOUT line, CHECK FAIL, never WARN or PASS)" "$bad" 0
   # the step's child process is stopped too (only where pgrep exists)
-  if command -v pgrep >/dev/null 2>&1; then ok "no sleep of the stuck step stays alive" "$(pgrep -fc 'sleep 29' || true)" 0; fi
+  if command -v pgrep >/dev/null 2>&1; then ok "no sleep of the stuck step stays alive" "$(pgrep -fc "sleep $stuck" || true)" 0; fi
   # Under load an earlier serial step can pass the 2 s limit first, so count at least one TIMEOUT line.
   ok "a stuck step with CHECK_SERIAL=1 also ends with a TIMEOUT" "$([ "$(CHECK_SERIAL=1 CHECK_DEADLINE=2 c | grep -c ' TIMEOUT: ')" -ge 1 ] && echo yes || echo no)" yes
 }
