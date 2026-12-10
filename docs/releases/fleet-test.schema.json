@@ -3,17 +3,71 @@
   "title": "Kit release fleet test record: docs/releases/<version>-fleet-test.json",
   "description": "Written in the release PR after the candidate passed on every active app. commit_tested is the tagged commit or its parent. nomos, poros and chrysos may read \"frozen\" (no work on them); no other app may. The words \"carried over\" are refused. Checked by scripts/release_guard.py --tag.",
   "type": "object",
-  "required": ["version", "commit_tested", "apps"],
+  "required": [
+    "version",
+    "commit_tested",
+    "apps"
+  ],
   "properties": {
-    "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
-    "commit_tested": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"},
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "commit_tested": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$"
+    },
     "apps": {
       "type": "object",
-      "required": ["anax", "archon", "ion", "kanon", "schima", "nomos", "poros", "chrysos"],
+      "required": [
+        "anax",
+        "archon",
+        "ion",
+        "kanon",
+        "schima",
+        "nomos",
+        "poros",
+        "chrysos"
+      ],
       "properties": {
-        "anax": {"const": "pass"}, "archon": {"const": "pass"}, "ion": {"const": "pass"}, "kanon": {"const": "pass"},
-        "schima": {"const": "pass"}, "nomos": {"enum": ["pass", "frozen"]}, "poros": {"enum": ["pass", "frozen"]}, "chrysos": {"enum": ["pass", "frozen"]}
+        "anax": {
+          "const": "pass"
+        },
+        "archon": {
+          "const": "pass"
+        },
+        "ion": {
+          "const": "pass"
+        },
+        "kanon": {
+          "const": "pass"
+        },
+        "schima": {
+          "const": "pass"
+        },
+        "nomos": {
+          "enum": [
+            "pass",
+            "frozen"
+          ]
+        },
+        "poros": {
+          "enum": [
+            "pass",
+            "frozen"
+          ]
+        },
+        "chrysos": {
+          "enum": [
+            "pass",
+            "frozen"
+          ]
+        }
       }
+    },
+    "extra_release": {
+      "type": "string",
+      "description": "Only for a second kit release within 7 days: the Administrator's own words and their time (deliver skill \"Release\")."
     }
   }
 }

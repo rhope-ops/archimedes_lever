@@ -356,6 +356,20 @@ if [ -f "$top/.check" ] || [ -f "$top/.pii-guard" ]; then
   fi
 fi
 
+# One writer per repo (AGENTS.md Defaults 8): a push of a non-default branch is blocked when another open PR of this repo
+# touches a file it changes (scripts/writer_check.sh exit 1). No gh or no access: the check passes (it cannot prove an overlap).
+if [ "$carries" = 1 ] && [ "$logs" = 0 ] && [ -f "$top/scripts/writer_check.sh" ] && command -v gh >/dev/null; then
+  # shellcheck disable=SC2046  # the branch names are split on purpose
+  if [ "$(printf '%s\n' "$input" | lane_of $(default_branches "${1:-origin}"))" = fast ]; then
+    wout=$(bash "$top/scripts/writer_check.sh" 2>&1); wrc=$?
+    if [ "$wrc" -eq 1 ]; then
+      printf '%s\n' "$wout" | grep -E '^WARN' >&2
+      echo "pre-push: blocked: another open PR changes the same files (above). Wait for it to merge and merge main, or ask its session to." >&2
+      exit 1
+    fi
+  fi
+fi
+
 # Chain to a pre-push hook the repo already had in .git/hooks (for example Git LFS), which core.hooksPath hides.
 old="$(git rev-parse --git-common-dir 2>/dev/null)/hooks/pre-push"
 if [ -x "$old" ] && [ "$(cd "$(dirname "$old")" && pwd -P)/pre-push" != "$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")" ]; then

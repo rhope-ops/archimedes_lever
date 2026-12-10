@@ -355,6 +355,8 @@ if [ -n "$status_out" ]; then
 else
   echo "uncommitted: 0"
 fi
+# One writer per repo: list the open PRs and agent branches (scripts/writer_check.sh; read-only, never blocks here).
+[ -f scripts/writer_check.sh ] && command -v gh >/dev/null && { bash scripts/writer_check.sh 2>&1 | sed 's/^/writer: /' || true; }
 ag_vm_line
 wait "$token_pid" 2>/dev/null || true
 cat "$token_out"

@@ -23,4 +23,5 @@ Pull request template (kit file; a sync copies it). The pr-guard workflow fails 
 |---|---|
 | <image> | <image> |
 
-Review: <who reviewed, or "pending">
+Review: <reviewer and model>, <N> findings (<M> fixed)
+<!-- pr-guard fails "pending": write this line when the review is done. Lane A docs only: "Review: none (lane A), 0 findings (0 fixed)". -->

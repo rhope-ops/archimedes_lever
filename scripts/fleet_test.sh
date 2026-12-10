@@ -41,18 +41,7 @@ lane() {   # $1 app, $2 side
     python3 "$k/scripts/sync_baseline.py" --apply --baseline "$k" > "$d.sync.txt" 2>&1; echo "rc=$?" >> "$d.sync.txt"
     # The sync PR also moves the caller pins to the synced minor tag (@vX.Y): the candidate lane does the same, so it tests
     # the app as the sync PR leaves it (fleet test of v1.14.0, 2026-12-10). The baseline is the kit the app already pins.
-    [ "$side" = cand ] && { python3 - >> "$d.sync.txt" 2>&1 || echo "rc=1" >> "$d.sync.txt"; } <<'PY'
-import json, pathlib, re
-ver = json.loads(pathlib.Path(".check.lock").read_text(encoding="utf-8")).get("version", "")
-want = "v" + ".".join(ver.split(".")[:2]) if ver else ""
-pat = re.compile(r"(uses:\s*['\"]?rhope-ops/archimedes_lever/\.github/workflows/[^\s'\"@]+)@[^\s'\"#]+")
-for f in sorted(pathlib.Path(".github/workflows").glob("*.y*ml")) if want else []:
-    t = f.read_text(encoding="utf-8")
-    u = pat.sub(lambda m: m.group(1) + "@" + want, t)
-    if u != t:
-        f.write_text(u, encoding="utf-8")
-        print(f"pins: {f} -> @{want}")
-PY
+    [ "$side" = cand ] && { python3 "$k/scripts/move_kit_pins.py" . >> "$d.sync.txt" 2>&1 || echo "rc=1" >> "$d.sync.txt"; }
     bash scripts/check.sh --kit-install > "$d.install.txt" 2>&1 < /dev/null; echo "rc=$?" >> "$d.install.txt"
     timeout 2400 bash scripts/check.sh < /dev/null > "$d.check.txt" 2>&1; echo "rc=$?" >> "$d.check.txt" ) || true
   echo "$(date -u +%H:%M) $app $side: $(grep -E '^CHECK (PASS|FAIL)' "$d.check.txt" | tail -1)"

@@ -64,10 +64,19 @@ class TagGuardTest(unittest.TestCase):
         run(self.root, "add", "-A")
         run(self.root, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "release")
 
-    def test_recent_tag_does_not_refuse(self):
-        """test a kit tag made a minute ago does not refuse a release with a passing record (no cadence, 2026-12-10)."""
+    def test_recent_tag_refuses_without_extra_release(self):
+        """test a kit tag made a minute ago refuses a release whose record has no extra_release (weekly pace, 2026-12-10)."""
         self.tag_at("v1.1.0", int(time.time()) - 60)
         self.release_commit()
+        out = rg.check_tag(self.root, "v1.2.0")
+        self.assertEqual(len(out), 1)
+        self.assertIn("release pace", out[0])
+
+    def test_recent_tag_passes_with_extra_release(self):
+        """test a kit tag made a minute ago passes when the record quotes the Administrator's request."""
+        self.tag_at("v1.1.0", int(time.time()) - 60)
+        self.release_commit({"version": "1.2.0", "commit_tested": self.tested, "apps": dict(APPS),
+                             "extra_release": "the Administrator, 'release now', 2026-12-10 07:20"})
         self.assertEqual(rg.check_tag(self.root, "v1.2.0"), [])
 
     def test_record_ok(self):
