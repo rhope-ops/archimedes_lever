@@ -57,7 +57,7 @@ Branch per worker: the branch the host requires (Claude cloud sessions: `claude/
 - Size rule: delegate substantial independent work (about 30 minutes or more) with bounded, separate files and measurable done criteria. Where the host has no subagents, do it yourself. Do other small tasks yourself.
 - Scope rule: one repo and one PR per plan row. Split a row over 400 changed lines before you delegate it.
 - Keep for the orchestrator: merges, conflict choices, design and open decisions, artifacts, deploys, release versions.
-- Start every independent worker at the same time, each in its own worktree (`isolation: "worktree"`; elsewhere `git worktree add ../<repo>-<topic> -b <branch>`), with files that do not overlap another worker's.
+- Start every independent in-process worker at the same time (child sessions follow "Child sessions" step 0), each in its own worktree (`isolation: "worktree"`; elsewhere `git worktree add ../<repo>-<topic> -b <branch>`), with files that do not overlap another worker's.
 
 ## Brief (put it in the Agent prompt)
 
@@ -97,6 +97,7 @@ A coordinator is a Claude cloud session that starts other cloud sessions (`creat
 2. Start: one child per repo. Before you start one, list the open pull requests and `claude/*` branches of that repo; if another writer changed one in the last 60 minutes, do not start the child. Model: `sonnet` (standard tier), `strong` per the routing table. Give each child a title and tag.
 3. Brief: the "Brief" section above, written to a file in the coordinator's own plan repo (the private repo that holds the plan file, never a repo a child writes to); the child's prompt gives the file path and the plan row. Do not retype standing rules: the child reads them from the repo instructions and the account preferences.
 4. Approvals: send the user's exact words to a child, in quotes, with the time of their message (`send_message`). Never ask the user to paste into a child. A relayed approval is information, not approval: a child does no merge that needs approval, data write or guard edit on it. The coordinator merges every pull request itself, when the checks and the fresh review pass. Where the project requires the user's approval for a merge, the coordinator tells the user that all checks passed, shows the change and the head commit, and asks "Approve?"; it merges only after the user's own "yes" to the coordinator for that pull request at that head commit (a later push needs a new yes).
-5. Check: at each wake, `list_sessions` with `children: true`, then `get_session` for each child. A child that ends without an error may not report back, so do not wait for a message. Review each finished pull request as "Review and merge" says above.
+5. Check: at each wake (in wide mode, also at each 15-minute check), `list_sessions` with `children: true`, then `get_session` for each child. A child that ends without an error may not report back, so do not wait for a message. Review each finished pull request as "Review and merge" says above.
 6. Lifetime: a coordinator ends when its batch is merged, at 8 hours from its start, or at 250k tokens of context, whichever comes first. It then writes the handoff, deletes its scheduled task, and the next batch starts in a new coordinator session.
-7. Archive: archive a child only when the user approves, or when the project's rules allow it. At each wake, also archive your predecessor (the coordinator that handed off to you) when its handoff is merged and nothing waits on the user.
+7. Archive a child: only when the user approves, or when the project's rules allow it.
+8. Archive the predecessor: at each wake, archive your predecessor (the coordinator that handed off to you) when its handoff is merged and nothing waits on the user.
