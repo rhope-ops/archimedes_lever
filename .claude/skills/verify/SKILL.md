@@ -73,5 +73,5 @@ These fleet rules override the text above where they differ. In the text above, 
 
 - Intro: AGENTS.md "True reports and approval" points here. The commands live in AGENTS.md "Commands", not in this file. In "1. Find the commands", the project's command list is AGENTS.md "Commands" (Build, Test, Lint, and Start when the project has that line); the Administrator approves a change of AGENTS.md.
 - Section 4, step 3: a data write: first `.claude/skills/data-change/SKILL.md`.
-- Section 5: for Rhope-Ops app UI: also check compliance with `docs/standards/app-ui-standard.md` (tokens, buttons, tutorial, dead clicks, WebBridge, uninstall guard, naming). The script is `node .claude/skills/verify/measure.mjs <url-or-html-file> [out-dir]`.
+- Section 5: for Rhope-Ops app UI: also check compliance with `docs/standards/app-ui-standard.md` (tokens, buttons, tutorial, dead clicks, WebBridge, uninstall guard, naming). Run the script from the repo root; this command replaces the one above: `node .claude/skills/verify/measure.mjs <url-or-html-file> [out-dir]`.
 - Report: to show the Administrator the change, give the link to an HTML artifact of the page with invented data.
