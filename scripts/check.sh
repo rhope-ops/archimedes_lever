@@ -233,7 +233,7 @@ if ! tmp="$(mktemp -d)" || [ ! -d "$tmp" ]; then echo "CHECK FAIL: no temporary 
 trap 'rm -rf "$tmp"' EXIT
 n=0 pass=0 fail=0 skip=0 untested=0
 names=()
-t0="$(now)"
+t0="$(now)"; t0s=$SECONDS
 
 # At most max_jobs steps at once (default: the core count; CHECK_JOBS=N sets it): 50 steps started together thrash a
 # 2-core machine (114 s against 31 s on 4 cores, plan 2026-12-05 F3). Bash before 4.3 has no "wait -n": no cap there.
@@ -245,28 +245,44 @@ case "$max_jobs" in ''|*[!0-9]*) max_jobs=4 ;; esac
 deadline_s="${CHECK_DEADLINE:-900}"
 case "$deadline_s" in ''|*[!0-9]*) deadline_s=900 ;; esac
 expired=0
-# running_count: print how many started steps have no .rc file yet (of the steps 1..n)
-running_count() {
-  local j c=0
-  for ((j = 1; j <= n; j++)); do [ -f "$tmp/$j.rc" ] || c=$((c + 1)); done
-  printf '%d' "$c"
+# running_n: set to how many started steps (1..n) have no .rc file yet. A plain loop: no fork per poll.
+running_n=0
+count_running() {
+  local j
+  running_n=0
+  for ((j = 1; j <= n; j++)); do [ -f "$tmp/$j.rc" ] || running_n=$((running_n + 1)); done
 }
-# expire_steps: the deadline has passed. Stop the background jobs, then give each unfinished step rc 124 and a TIMEOUT line.
+# tree_pids PID: print every descendant of PID, deepest first. Needs pgrep; without it (Git for Windows) nothing is printed,
+# so only the job itself is killed and a child process of a stuck step can stay alive until the CI job ends.
+tree_pids() {
+  local c
+  command -v pgrep >/dev/null 2>&1 || return 0
+  for c in $(pgrep -P "$1" 2>/dev/null); do tree_pids "$c"; echo "$c"; done
+}
+# expire_steps: the deadline has passed. First record the steps with no .rc file, then stop the jobs (the job first, so it
+# cannot write its own .rc; then its child processes), then give every recorded step rc 124 and a TIMEOUT line, whatever
+# .rc file has appeared since (a killed step can leave an empty or 143 .rc file).
 expire_steps() {
-  local j p
+  local j p kids="" open=()
   expired=1
-  for p in $(jobs -p); do pkill -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; { wait "$p"; } 2>/dev/null; done; true
-  for ((j = 1; j <= n; j++)); do
-    [ -f "$tmp/$j.rc" ] && continue
+  for ((j = 1; j <= n; j++)); do [ -f "$tmp/$j.rc" ] || open+=("$j"); done
+  for p in $(jobs -p); do kids+=" $(tree_pids "$p")"; kill "$p" 2>/dev/null; done
+  # shellcheck disable=SC2086
+  [ -z "${kids// /}" ] || kill $kids 2>/dev/null
+  for p in $(jobs -p); do { wait "$p"; } 2>/dev/null; done
+  for j in ${open[@]+"${open[@]}"}; do
     echo "TIMEOUT: ${names[j]} was still running after $deadline_s s (CHECK_DEADLINE)" >>"$tmp/$j.out"
     echo "124 $((deadline_s * 1000000))" >"$tmp/$j.rc"
   done
+  return 0
 }
 # wait_below LIMIT: poll until fewer than LIMIT steps run (0 = none); at the deadline expire the unfinished steps instead
 wait_below() {
   local limit="$1"
-  while [ "$(running_count)" -ge "$limit" ] && [ "$expired" = 0 ]; do
-    if [ "$deadline_s" -gt 0 ] && [ $(( $(now) - t0 )) -ge $((deadline_s * 1000000)) ]; then expire_steps; return 0; fi
+  while :; do
+    count_running
+    [ "$running_n" -ge "$limit" ] && [ "$expired" = 0 ] || return 0
+    if [ "$deadline_s" -gt 0 ] && [ $((SECONDS - t0s)) -ge "$deadline_s" ]; then expire_steps; return 0; fi
     sleep 0.2 2>/dev/null || sleep 1
   done
 }
@@ -765,6 +781,7 @@ times="" items=()
 for ((i = 1; i <= n; i++)); do
   rc=1 us=0
   [ -f "$tmp/$i.rc" ] && read -r rc us <"$tmp/$i.rc"
+  case "$rc" in ''|*[!0-9]*) rc=1 ;; esac; case "$us" in ''|*[!0-9]*) us=0 ;; esac  # an empty or odd .rc file is a failure
   if [ "$rc" = 0 ]; then
     echo "PASS  ${names[i]}"; pass=$((pass + 1))
     grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)

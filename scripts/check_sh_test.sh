@@ -130,13 +130,23 @@ group_fail() {
   # CHECK_DEADLINE: a step that sleeps 30 s ends the run at the deadline, named as a FAIL; a normal run is unchanged.
   local t0 out dur
   ok "a normal run passes with the deadline set" "$(CHECK_DEADLINE=60 c | tail -n 1 | cut -c1-10)" "CHECK PASS"
-  printf '%s\n' 'sleep 30' > "$t/r/scripts/check.local.sh"
+  printf '%s\n' 'sleep 29' > "$t/r/scripts/check.local.sh"
   t0=$SECONDS; out="$(cd "$t/r" && CHECK_DEADLINE=2 bash scripts/check.sh 2>&1; echo "rc=$?")"; dur=$((SECONDS - t0))
   ok "a stuck step: the run exits non-zero" "$(grep -c '^rc=1$' <<<"$out")" 1
   ok "a stuck step: the run ends well before 30 s" "$([ "$dur" -lt 20 ] && echo yes || echo "no ($dur s)")" yes
   ok "a stuck step: FAIL line" "$(grep -c '^FAIL  project checks (check.local.sh)$' <<<"$out")" 1
   ok "a stuck step: TIMEOUT line names it (or not started under load)" "$(grep -c 'TIMEOUT: project checks (check.local.sh) was .*(CHECK_DEADLINE)' <<<"$out")" 1
   ok "a stuck step: CHECK FAIL line" "$(grep -c '^CHECK FAIL' <<<"$out")" 1
+  # The stuck step must fail every time: a killed step once wrote its own .rc and the run ended CHECK PASS. Repeat the case.
+  local r bad=0
+  for r in 1 2 3 4 5; do
+    out="$(cd "$t/r" && CHECK_DEADLINE=1 bash scripts/check.sh 2>&1)"
+    grep -q '^FAIL  project checks' <<<"$out" && grep -q 'TIMEOUT: project checks' <<<"$out" && grep -q '^CHECK FAIL' <<<"$out" \
+      && ! grep -q 'CHECK PASS\|^WARN  project checks' <<<"$out" || bad=$((bad + 1))
+  done
+  ok "a stuck step fails in each of 5 runs (FAIL, TIMEOUT line, CHECK FAIL, never WARN or PASS)" "$bad" 0
+  # the step's child process is stopped too (only where pgrep exists)
+  if command -v pgrep >/dev/null 2>&1; then ok "no sleep of the stuck step stays alive" "$(pgrep -fc 'sleep 29' || true)" 0; fi
   # Under load an earlier serial step can pass the 2 s limit first, so count at least one TIMEOUT line.
   ok "a stuck step with CHECK_SERIAL=1 also ends with a TIMEOUT" "$([ "$(CHECK_SERIAL=1 CHECK_DEADLINE=2 c | grep -c ' TIMEOUT: ')" -ge 1 ] && echo yes || echo no)" yes
 }
