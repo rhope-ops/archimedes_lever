@@ -23,7 +23,7 @@ A data write can be irreversible, and a wrong one is often silent: the page stil
 
 1. Show the full change, with no placeholders: the statement, the request body, the script with its arguments, or the diff of the data file.
 2. Show its effect without changing data: a count with the same filter (`SELECT COUNT(*)` with the same `WHERE`, the list filter, a script's `--dry-run`), grouped where that helps (by date or status). For a data file: the count of rows added, changed and removed, and proof that stable IDs did not change.
-3. Get the fresh review that the project requires for a data write: give the reviewer the change and the counts of step 2. On production: wait for the user's approval of this change. An approval covers one change as shown. A changed statement, filter or file needs a new approval.
+3. Get a fresh review (the one the project requires, if any): give the reviewer the change and the counts of step 2. On production: wait for the user's approval of this change. An approval covers one change as shown. A changed statement, filter or file needs a new approval.
 4. Have a way back before you run, and say which one: a snapshot or backup table (BigQuery: `CREATE TABLE ... CLONE`, or time travel), an export of the rows or list items the change touches, the version history of the list or file, the earlier commit of a data file, or a written reverse change.
 5. Run it. Report the counts before and after, and the count the engine or the script says it changed. If the numbers do not agree with step 2, stop and report.
 6. A page that reads the data: load it after the write and confirm one changed row and one row that must stay the same.
@@ -37,3 +37,13 @@ A data write can be irreversible, and a wrong one is often silent: the page stil
 ## Report
 
 For each number: the query or command that produced it, and the as-of time of the data, in the project's time zone.
+
+## Fleet rules
+
+These fleet rules override the text above where they differ. In the text above, "the user" means the Administrator.
+
+- Intro: AGENTS.md "True reports and approval" points here.
+- Production: the targets listed in AGENTS.md "Commands" under "Production data". If that line is missing or says "not set yet", treat every target as production.
+- Costly read, step 2: the limit is the one in AGENTS.md "Project rules". A SharePoint list over 5,000 items: read it in pages with a filter on an indexed column; do not read it whole.
+- Write, step 3: the fresh review is the one AGENTS.md "Fresh review" requires for a data write (lane B). On production: wait for the Administrator's approval of this change ("the user" in the account skill means the Administrator).
+- Report: the time zone is the one in AGENTS.md.
