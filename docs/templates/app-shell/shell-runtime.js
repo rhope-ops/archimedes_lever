@@ -1450,9 +1450,10 @@
     if (!b.title) b.title = 'Copy';
     if (!b.innerHTML.trim()) b.innerHTML = COPY_ICON;
     b.addEventListener('click', function () {
-      var done = function () { b.title = 'Copied'; setTimeout(function () { b.title = 'Copy'; }, 1500); };
-      try { navigator.clipboard.writeText(b.getAttribute('data-copy')).then(done, done); } catch (e) { done(); }
+      try { navigator.clipboard.writeText(b.getAttribute('data-copy')).then(copied, copied); } catch (e) { copied(); }
     });
+    // Say "Copied" in the tooltip for 1.5 s.
+    function copied() { b.title = 'Copied'; setTimeout(function () { b.title = 'Copy'; }, 1500); }
   }
 
   // Write "Updated HH:MM" into el (a <time class="updated-at">) for the time given, or now.

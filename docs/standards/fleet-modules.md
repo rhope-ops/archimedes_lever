@@ -8,17 +8,18 @@ Synced from `rhope-ops/archimedes_lever` (`COPY_FILES`). Every DoD365 repository
 2. **Upstream-vs-specialize:**
    - **Shared behavior** belongs upstream in `rhope-ops/archimedes_lever` (kit templates and gates), `rhope-ops/anax` (PowerShell runtime engine), or `rhope-ops/schima` (Power Automate Flow schema packager). Update it once upstream and sync downstream locks.
    - **App behavior** lives in thin domain modules (`app/src/<slug>.manifest.json` + `<slug>.css` + `<slug>.body.html` + `<slug>.js`, `scripts/gov/<App>-WebBridge.ps1`, `scripts/<App>-FlowSpec.ps1`) that wrap upstream defaults without forking them.
-3. **Verify:** Run `python3 scripts/check_fleet_reuse.py`, `python3 scripts/build_app_html.py --check`, `python3 scripts/check_app_ui.py`, `python3 scripts/check_app_playwright.py`, and `bash scripts/check.sh`.
+3. **Verify:** Run `python3 scripts/check_fleet_reuse.py`, `python3 scripts/build_app_html.py --check`, `python3 scripts/check_app_ui.py`, `python3 scripts/check_app_playwright.py`, `python3 scripts/check_app_layout.py`, and `bash scripts/check.sh`.
 
 ## Shared module catalog
 
 | Area | Canonical owner & path | Downstream interface | What apps must not duplicate |
 |---|---|---|---|
-| Desktop WebUI chrome & CSS | `archimedes_lever` `docs/templates/app-shell/{palette.css,shell-option-c.css,shell-chrome.html,shell-runtime.js}` | `app/src/<slug>.manifest.json` + `<slug>.{css,body.html,js}` | Top band, rail, close `X`, Sun/Moon toggle, tutorial modal, Tab trap |
+| Desktop WebUI chrome & CSS | `archimedes_lever` `docs/templates/app-shell/{palette.css,shell-option-c.css,shell-chrome.html,shell-runtime.js}` | `app/src/<slug>.manifest.json` + `<slug>.{css,body.html,js}` | Top band, rail, close `X`, Sun/Moon toggle, tutorial modal, Tab trap, the layout system classes (page head, fields, row actions, chips, stats, split panel, folding sections, undo bar; `app-ui-standard.md` section 10) |
 | Offline ZIP store (JS) | `archimedes_lever` `docs/templates/app-shell/zip-store.js` | Included automatically when manifest sets `includeZip: true` | Custom `CRC-32` tables or raw `PK\x03\x04` local header builders |
 | Offline HTML assembler | `archimedes_lever` `scripts/build_app_html.py` | `python3 scripts/build_app_html.py --check` | Hand-edited `app/*.html` or `engine/admin/*.html` |
-| Static UI & round gate | `archimedes_lever` `scripts/check_app_ui.py` | Synced `COPY_FILES` entry point (`UI-1`..`UI-15`) | Custom regex HTML/link validators |
+| Static UI & round gate | `archimedes_lever` `scripts/check_app_ui.py` | Synced `COPY_FILES` entry point (`UI-1`..`UI-26`) | Custom regex HTML/link validators |
 | Browser matrix & stress gate | `archimedes_lever` `scripts/check_app_playwright.py` (+ `_probe.js`) | Synced `COPY_FILES` (`375/1440px` Light/Dark + air-gap + long text) | Per-repo Playwright harnesses |
+| Screen layout gate | `archimedes_lever` `scripts/check_app_layout.py` (+ `_probe.js`) | Synced `COPY_FILES` (every view at `1440/720px` light, dark, forced colors; `layout-snapshot.json`) | Per-repo layout measurement scripts |
 | Reuse enforcer | `archimedes_lever` `scripts/check_fleet_reuse.py` | Synced `COPY_FILES` (`FR-1`..`FR-6`) | Local exemptions or duplicated gates |
 | Teams welcome card | `archimedes_lever` `scripts/build_teams_card.py` + `docs/templates/TEAMS_CARD.md` | `docs/TEAMS_CARD.md` checked by `--check` | Hand-maintained Teams welcome posts |
 | Anax paste bootstrapper | `archimedes_lever` `scripts/anax_stub.py` | `paste_bundles.json` + `anax.lock.json` | Local `scripts/build_paste_bundles.py` forks |

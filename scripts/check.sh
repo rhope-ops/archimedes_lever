@@ -31,6 +31,8 @@
 #      a project's own kinds in scripts/build_site_local.py), when README.md has a `<!-- site:` mark,
 #   5b2. USAF palette (usaf_palette.py), Option C app HTML build (build_app_html.py --check), App UI Standard v2.0
 #      (check_app_ui.py), fleet-first reuse (check_fleet_reuse.py), and Teams card freshness (build_teams_card.py --check),
+#      and, full lane only, the layout rules of every app screen in Chromium (check_app_layout.py; a SKIP line when
+#      Playwright is missing),
 #   5c. the steps a person follows (scripts/check_instructions.py), both lanes, when .check has `audit-instructions:`
 #      lines (else on README.md); a project's own module: scripts/check_instructions_local.py,
 #   5d. the app tiles (scripts/tile_check.py: each tile file is the kit's, the repo of a mark holds every tile a role
@@ -361,6 +363,10 @@ selftest build_app_html scripts/build_app_html.py docs/templates/app-shell/palet
   -- python3 scripts/check_fleet_reuse.py --test
 [ -f scripts/check_app_playwright.py ] && selftest check_app_playwright scripts/check_app_playwright.py scripts/check_app_playwright_probe.js \
   -- python3 scripts/check_app_playwright.py --test
+# The layout test's self-test builds a small app with the shell; its browser part runs when Playwright and Chromium do.
+[ -f scripts/check_app_layout.py ] && selftest check_app_layout scripts/check_app_layout.py scripts/check_app_layout_probe.js \
+  scripts/check_app_playwright.py scripts/build_app_html.py docs/templates/app-shell/palette.css docs/templates/app-shell/shell-option-c.css \
+  docs/templates/app-shell/shell-chrome.html docs/templates/app-shell/shell-runtime.js -- python3 scripts/check_app_layout.py --test
 [ -f scripts/anax_stub.py ] && selftest anax_stub scripts/anax_stub.py -- python3 scripts/anax_stub.py --test
 [ -f scripts/schima_stub.py ] && selftest schima_stub scripts/schima_stub.py -- python3 scripts/schima_stub.py --test
 [ -f scripts/new_app.py ] && selftest new_app scripts/new_app.py -- python3 scripts/new_app.py --test
@@ -543,6 +549,15 @@ fi
 # Headless Chromium matrix & long-text stress gate when assembled HTML apps exist (strict mode in CI).
 if [ -f scripts/check_app_playwright.py ] && { compgen -G 'app/*.html' >/dev/null || compgen -G 'engine/admin/*.html' >/dev/null; }; then
   run "app playwright" python3 scripts/check_app_playwright.py --allow-missing
+fi
+# Layout rules of every app screen in Chromium (docs/standards/app-layout-rules.md; the Administrator, 2026-12-10):
+# 1440 and 720 px, light, dark and forced colors. Full lane only (about 1 s per screen and mode); a SKIP line, not a
+# failure, when Playwright is missing; the script itself prints SKIP when Chromium does not start.
+if [ -f scripts/check_app_layout.py ] && { compgen -G 'app/*.html' >/dev/null || compgen -G 'engine/admin/*.html' >/dev/null; }; then
+  if [ "$lane" = fast ]; then skip "app layout" "fast lane: the full lane runs it"
+  elif ! python3 -c 'import playwright.sync_api' 2>/dev/null; then
+    skip "app layout" "Playwright is missing: pip install playwright, then python3 -m playwright install chromium"
+  else run "app layout" python3 scripts/check_app_layout.py --allow-missing; fi
 fi
 # Fleet-first module reuse check (AGENTS.md Default 2, FR-1..FR-5).
 [ -f scripts/check_fleet_reuse.py ] && run "fleet reuse" python3 scripts/check_fleet_reuse.py

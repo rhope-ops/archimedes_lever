@@ -12,7 +12,7 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
 - Audit/review of an app page with no edit: run the **Audit path** below.
 - Skip for pure backend PowerShell/Python logic, test-only fixtures, or prose design docs with no UI or user-facing install steps. Gate (build/update only): no UI HTML, bundle manifest, or Start Here file is in `git diff --name-only`.
 
-**Widths.** Every browser measurement uses `375 px` and `1440 px`, plus each other width the person or an audit names (for example `390 px`).
+**Widths.** Every browser measurement uses `1440 px` and `720 px` (the apps never run on a phone; 720 px is half of a 13-inch laptop screen), plus each other width the person or an audit names. `scripts/check_app_playwright.py` also measures `375 px`; keep it passing.
 
 ## Steps
 
@@ -22,12 +22,14 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
 2. **Apply shell, tokens, and button rules.**
    - Tokens: USAF Light & Dark 1.3.0 (`docs/brand/usaf.css`) only; zero `fulcrum.*`; Option D3 selected state (`Face` fill + `FaceInk` bold + `2 px Ink` outline).
    - Shell (Option C): seamless `64 px` USAF Navy (`--usaf-band`) + `3 px` Gold top band (`40×40` logo + two-line identity (`AppName` over `Subtitle`, no version) left, vertically centered `40×40` red `X` right at `16 px`, never `position: fixed`, never `"✕ Close"`); `208 px` nav-only rail below (no duplicate brand header; `.rail-icon-btn .ico-sun { display: none; }` specificity rule). The rail status line wraps at every width; never `nowrap` + ellipsis.
-   - Buttons: 18-group catalog (`40×40` utility icons, fixed `120×40` primary/outcome buttons in `Default` mode, all `40×40` in `Icons` mode); **max 1** primary blue button per **screen** (layout rule 2), counting row-level buttons in tables and the buttons of every visible wizard step; an open modal (the tutorial included) counts as its own screen with its own 1; **max 4** buttons per action bar, **zero** duplicate action buttons across views, **zero** raw emojis inside buttons, **zero** keyboard-shortcut suffixes (`(Esc)`, `(F2)`) in button text.
-   - Status chips: one explicit status-to-tone map with no default branch that returns the success tone. Open, needs-review and pending items use the warn (amber) tone; success green is for passed/done only; `--usaf-chip` is for the Your-Turn chip only.
-   - Text: body text `>= 12 px`, labels and badges `>= 11 px`; secondary text uses the gray token at `>= 4.5:1`, never `opacity` on text (an `aria-disabled` control excepted).
+   - Buttons: 18-group catalog (`40×40` utility icons, fixed `120×40` primary/outcome buttons in `Default` mode, all `40×40` in `Icons` mode); **max 1** primary blue button per **screen** (layout rule 2), counting row-level buttons in tables and the buttons of every visible wizard step; an open modal (the tutorial included) counts as its own screen with its own 1; **max 4** buttons per action bar and per card, **zero** duplicate action buttons across views, **zero** raw emojis inside buttons, **zero** keyboard-shortcut suffixes (`(Esc)`, `(F2)`) in button text.
+   - Quiet by default: Save and Add are quiet unless one is the screen's one next step; Remove/Delete is a quiet icon or `.btn-dangerline`, and `.btn-danger` (red fill) is only for the confirm step; Skip is `.btn-skip` (slate). Row actions: at most 2 quiet buttons of the same width in `.row-actions`; undo (`ShellQol.undo`) replaces a confirm for a removal the page can undo.
+   - Status chips: `.chip` + a tone class, from one explicit status-to-tone map with no default branch that returns the success tone. Open, needs-review and pending items use `chip-warn` (amber); running uses `chip-info`; skipped uses `chip-skip`; success green is for passed/done only; `--usaf-chip` is for the Your-Turn chip only.
+   - Text: font sizes on the type scale `12 / 14 / 16 / 24 / 32 px` only; sentence case for headings, labels, buttons, chips and nav; dates as `05 Dec 2026`; secondary text uses the gray token at `>= 4.5:1`, never `opacity` on text (an `aria-disabled` control excepted).
+   - Layout: use the shell classes in `docs/standards/app-ui-standard.md` section 10 (page head, `.field-row`, `.row-actions`, `.stats`, `.split` + `.panel`, `data-collapse` on each main section of a screen with 2 or more sections); labels above every field; at most 2 fields in a row (`.edit-row` excepted).
    - Forms & errors: `8/16 px` grid (`1152 px` wide setup modals for `.mil` addresses/long titles), `70/30` operational desk split, and `aria-disabled="true"` + anchored popover (never dead `disabled` clicks).
    - States: an error shows wrapped inline in the modal, card or list that failed, never only in a toast. An empty list with no filter says how to start (no-match text only when a filter is set). Zero runs never shows a success claim. On a live bridge, a failed or hung load never shows seed or sample rows, or counts from them, as data.
-   - Gate: `python3 scripts/usaf_palette.py` prints `USAF PASS`; `python3 scripts/check_app_ui.py` prints `APP UI PASS`; the reply shows the status-to-tone map, the primary-button count per screen (`1`), and, per list or card that loads data, its error, empty and zero-run state and what it shows on a failed load.
+   - Gate: `python3 scripts/usaf_palette.py` prints `USAF PASS`; `python3 scripts/check_app_ui.py` prints `APP UI PASS` (UI-21..UI-26 included); the reply shows the status-to-tone map, the primary-button count per screen (`1`), and, per list or card that loads data, its error, empty and zero-run state and what it shows on a failed load.
 3. **Verify tutorial, Proper-Case bundle names & clean titles.**
    - Tutorial auto-launches FIRST on first run (before Initial Setup), renders a `128 × 128 px` app logo on Step 1, switches live views behind the modal across every primary nav screen, hands off cleanly to Initial Setup + flow export/import, and exposes Replay in both `?` Help and Settings.
    - `scripts/paste_bundles.json` outputs Proper-Case `paste/<AppName>.txt` (never lowercase like `paste/ion.txt`) with clean Title Case `bundles[].title` values, a `mode: "deploy"` app (`start` + Two-Lock `uninstall`), and a `mode: "test"` E2E round with required setup/flow steps enabled (`default: true`).
@@ -41,7 +43,8 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
    - Gate: `scripts/check_instructions.py` passes with 0 findings, `scripts/check_app_ui.py` passes `UI-15`/`UI-16` with 0 findings, and `TEAMS CARD PASS` prints when `docs/TEAMS_CARD.md` exists.
 5. **Measure in a real browser (`verify`).**
    - Run `.claude/skills/verify/measure.mjs` (or host Playwright script) at the **Widths** in Light and Dark themes: confirm `0` console/page errors; `0 px` horizontal overflow (any element with `scrollWidth > clientWidth` that is not a labelled scroll region counts, also when `overflow-x: clip` or `hidden` hides it); WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large/UI; `aria-disabled` controls excepted); every interactive target `>= 24×24 px`, inputs and token remove buttons included; smallest body, label and badge font sizes; rail status visible width equal to its text width; `.ico-sun` and `.ico-moon` never both visible; red `X` vertically centered in the `64 px` top band; and `128×128` tutorial logo rendered on first open.
-   - Gate: Playwright check exits 0, prints these measurements for every width/theme pair, and each value meets its limit above. A measurement the script does not take is added in a local Playwright script (never by editing another skill's files), or reported as `not measured` (a fail).
+   - Layout: `python3 scripts/check_app_layout.py` walks every view at 1440 and 720 px in light, dark and forced colors (High Contrast) and fails on overflow, uneven control rows, row buttons of different widths, row text off the button centre line, fields without a visible label, more than 1 visible primary, and forced-colors states without a shape; it writes `layout-snapshot.json` for the review.
+   - Gate: Playwright check exits 0, prints these measurements for every width/theme pair, and each value meets its limit above; `check_app_layout.py` prints `APP LAYOUT PASS`. A measurement the script does not take is added in a local Playwright script (never by editing another skill's files), or reported as `not measured` (a fail).
 
 ## Audit path (no edit)
 
@@ -84,10 +87,11 @@ Automated gates:
 - Primary buttons: Home 1, Roster 1, Settings 1, Tutorial modal 1
 - States, Roster list: error inline in the card; empty = how to add the first entry; zero runs = no success text; failed load = 0 rows, error card
 Browser measurements:
-- 375px light: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
-- 375px dark: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
-- 1440px light: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
-- 1440px dark: 0 errors, 0px overflow, 0 targets <24px, min text 12/11px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
+- 720px light: 0 errors, 0px overflow, 0 targets <24px, sizes 12/14/16/24px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
+- 720px dark: 0 errors, 0px overflow, 0 targets <24px, sizes 12/14/16/24px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
+- 1440px light: 0 errors, 0px overflow, 0 targets <24px, sizes 12/14/16/24px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
+- 1440px dark: 0 errors, 0px overflow, 0 targets <24px, sizes 12/14/16/24px, rail status 176/176px, 0 AA fails, red X centered, Sun/Moon exclusive, logo 128x128
+- scripts/check_app_layout.py: APP LAYOUT PASS: 1 page(s), 2 widths x 3 colour modes, every view measured
 Preview / approval state: Approved in turn 3 (Lane A merge ready).
 ```
 
