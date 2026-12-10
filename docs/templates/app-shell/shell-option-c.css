@@ -1,4 +1,7 @@
-/* Canonical Option C App Shell & Layout Styles (docs/standards/app-ui-standard.md v2.0). */
+/* Canonical Option C App Shell & Layout Styles (docs/standards/app-ui-standard.md v2.0, layout system 2026-12-10).
+   Type scale: 12 (meta, table heads, pills) / 14 (body, controls, labels) / 16 (card and dialog titles) / 24 (page title)
+   / 32 (one key number). Control height: 40 px for inputs, selects and buttons; 32 px for buttons in table rows (.btn-sm,
+   .row-actions). Spacing: 8 / 16 / 24 only. Cards never sit inside cards. Rules: docs/standards/app-layout-rules.md. */
 *, *::before, *::after { box-sizing: border-box; }
 html, body {
   margin: 0; padding: 0; min-height: 100vh;
@@ -13,11 +16,13 @@ html, body {
 :where(input[type="checkbox"], input[type="radio"]) { width: 18px; height: 18px; accent-color: var(--usaf-blue); }
 :focus-visible { outline: 2px solid var(--usaf-focus); outline-offset: 2px; }
 .app-top-band :focus-visible, .rail :focus-visible { outline: 2px solid var(--usaf-band-focus); outline-offset: 2px; }
+/* Text for screen readers only (an icon button's name, a table caption). */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Skip to main content */
 .skip-link {
   position: absolute; left: -9999px; top: 8px; z-index: 200;
-  padding: 10px 16px; border-radius: 6px; font-weight: 700; text-decoration: none;
+  padding: 8px 16px; border-radius: 6px; font-weight: 700; text-decoration: none;
   background: var(--usaf-blue); color: var(--usaf-on-blue); border: 2px solid var(--usaf-focus);
 }
 .skip-link:focus { left: 16px; }
@@ -47,11 +52,11 @@ html, body {
 }
 /* Two-line name block, as in the Anax window band: app name in capitals, subtitle under it, muted. */
 .band-name {
-  font-size: 17px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  font-size: 16px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .band-sub {
-  font-size: 13px; font-weight: 400; color: var(--usaf-band-muted);
+  font-size: 12px; font-weight: 400; color: var(--usaf-band-muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .band-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
@@ -80,7 +85,7 @@ html, body {
   border-color: var(--usaf-ink); font-weight: 700;
 }
 .rail-badge {
-  font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
   background: var(--usaf-band-edge); color: var(--usaf-band-ink); flex-shrink: 0;
 }
 .rail-nav-btn.is-active .rail-badge,
@@ -109,25 +114,33 @@ html, body {
   :root:not([data-theme="light"]) .rail-icon-btn .ico-moon { display: none; }
 }
 /* The signed-in name sits at the foot of the rail, where the app name and version used to be (the taskbar shows the version). */
-.rail-who { font-size: 13px; font-weight: 600; color: var(--usaf-band-ink, #fff); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rail-who { font-size: 14px; font-weight: 600; color: var(--usaf-band-ink, #fff); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .rail-status:empty { display: none; }
 .rail-status { font-size: 12px; line-height: 1.4; color: var(--usaf-band-muted); text-align: center; overflow-wrap: anywhere; }
 
-/* Main Workspace */
+/* Main workspace and page head: title, one-line purpose, and the one primary action on the right. */
 .main-canvas {
-  flex: 1; min-width: 0; padding: 16px 24px 32px;
-  display: flex; flex-direction: column; gap: 16px; max-width: 1440px;
+  flex: 1; min-width: 0; padding: 24px 24px 40px;
+  display: flex; flex-direction: column; gap: 24px; max-width: 1440px;
 }
 .view-section { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.page-head h1 { margin: 0; font-size: 22px; line-height: 1.25; }
-.page-sub { margin: 4px 0 0; font-size: 13px; color: var(--usaf-gray); }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.page-head h1 { margin: 0; font-size: 24px; line-height: 1.2; letter-spacing: -0.01em; }
+.page-sub { margin: 4px 0 0; font-size: 14px; color: var(--usaf-gray); max-width: 72ch; }
+.page-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+/* Sticky page head (long screens): it keeps its one action in view; the runtime adds .is-stuck when it sticks. */
+.page-head.sticky { position: sticky; top: 0; z-index: 20; background: var(--usaf-page); padding-block: 8px; margin-block: -8px; border-bottom: 1px solid transparent; }
+.page-head.sticky.is-stuck { border-bottom-color: var(--usaf-hair); box-shadow: 0 6px 12px -10px rgba(0, 0, 0, 0.25); }
+/* The 1 px line above a sticky page head that tells the runtime when the head sticks. */
+.sticky-sentinel { height: 1px; }
+/* Freshness stamp next to the page purpose (ShellQol.stamp). */
+.updated-at { font-size: 12px; color: var(--usaf-gray); margin-left: 8px; white-space: nowrap; }
 
 /* Banners (Never use reserved --usaf-chip yellow) */
 .standalone-banner {
   background: var(--usaf-tint); color: var(--usaf-info);
   border: 1.5px solid var(--usaf-info); border-radius: 8px;
-  padding: 12px 16px; font-size: 13.5px; line-height: 1.45;
+  padding: 8px 16px; font-size: 14px; line-height: 1.45;
 }
 .update-banner {
   background: var(--usaf-face); color: var(--usaf-ink);
@@ -135,29 +148,73 @@ html, body {
   padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
 }
 
-/* Cards, 70/30 Desk Split & Long-Title Tables */
+/* Cards and sections inside a card (no card in a card): group with space and .card-section rules. */
 .card {
   background: var(--usaf-face); border: 1px solid var(--usaf-edge);
   border-radius: 8px; padding: 16px; min-width: 0;
 }
 .card-title { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: var(--usaf-ink); }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
+.card-head .card-title { margin: 0; }
+.card-sub { margin: 4px 0 0; font-size: 14px; color: var(--usaf-gray); }
+.card-section { border-top: 1px solid var(--usaf-hair); padding-top: 16px; margin-top: 16px; }
+.card .card { border: 0; padding: 0; background: transparent; }
 .desk-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(260px, 3fr); gap: 16px; align-items: start; }
 .desk-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* Collapsible sections: a card with data-collapse="<app.screen.section>" and a .card-head that holds its .card-title
+   folds open and closed (ShellCollapse in the runtime adds the chevron and keeps the state). */
+.card[data-collapse] > .card-head { margin-bottom: 16px; }
+.collapse-toggle { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; border-radius: 6px; min-height: 32px; padding: 0 4px 0 0; }
+.collapse-toggle:focus-visible { outline: 2px solid var(--usaf-focus); outline-offset: 2px; }
+.collapse-toggle .chev { width: 16px; height: 16px; flex: 0 0 16px; transition: transform 0.15s ease; stroke: currentColor; fill: none; stroke-width: 2; }
+.card[data-collapse].is-collapsed .collapse-toggle .chev { transform: rotate(-90deg); }
+.card[data-collapse].is-collapsed > :not(.card-head) { display: none !important; }
+.card[data-collapse].is-collapsed > .card-head { margin-bottom: 0; }
+/* Counts: a small pill, like the rail badges (in a section title, or in a card head that does not fold). */
+.collapse-count, .count-pill {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 20px; padding: 0 8px; margin-left: 8px;
+  border-radius: 999px; background: var(--usaf-off); border: 1px solid var(--usaf-hair); color: var(--usaf-gray);
+  font-size: 12px; font-weight: 700; line-height: 1; vertical-align: 2px; font-variant-numeric: tabular-nums;
+}
+
+/* Tables: text and row buttons share one centre line; a second fact sits under the first as a muted line. */
 .table-wrap { width: 100%; overflow-x: auto; max-width: 100%; }
+.card .table-wrap { max-height: none; }
 table.data-table { width: 100%; border-collapse: collapse; }
 .data-table th, .data-table td {
-  padding: 10px 12px; border-bottom: 1px solid var(--usaf-hair);
-  text-align: left; vertical-align: top; overflow-wrap: break-word;
+  padding: 12px 16px; border-bottom: 1px solid var(--usaf-hair);
+  text-align: left; vertical-align: middle; overflow-wrap: break-word;
 }
+.data-table td { font-size: 14px; }
 .data-table th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--usaf-gray); background: var(--usaf-off); }
+/* Long lists: the column heads stay in view. */
+.data-table thead th { position: sticky; top: 0; z-index: 2; }
+.data-table .cell-main { font-weight: 600; }
+.data-table .cell-sub, .data-table .cell-meta { display: block; margin-top: 2px; font-size: 12px; color: var(--usaf-gray); font-weight: 400; }
+.data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.data-table tbody tr:hover { background: var(--usaf-off); }
+/* Selected row: one style everywhere: tint plus a 3 px Ink bar on the left. */
+.data-table tbody tr.is-selected, .data-table tbody tr[aria-selected="true"] { background: var(--usaf-tint); box-shadow: inset 3px 0 0 var(--usaf-ink); }
+.data-table .col-actions, .data-table td.col-actions { width: 1%; white-space: nowrap; text-align: right; }
+.data-table .col-actions .btn-row { justify-content: flex-end; flex-wrap: nowrap; }
+/* Row actions: at most 2, quiet, the same width; red only inside a confirm step. A finished row shows .row-done or a chip. */
+.row-actions { display: inline-flex; gap: 8px; justify-content: flex-end; align-items: center; }
+.row-actions > .btn {
+  min-width: 104px; height: 32px; min-height: 32px; padding: 0 12px; font-size: 14px;
+  background: var(--usaf-face); border: 1.5px solid var(--usaf-edge); color: var(--usaf-face-ink);
+}
+.row-actions > .btn:hover { background: var(--usaf-off); }
+.row-actions > .btn-icon, .row-actions > .btn.btn-icon { width: 32px; min-width: 32px; flex-basis: 32px; }
+.row-actions > .row-done { min-width: 104px; text-align: center; }
 
-/* Unified 18-Group Buttons & Option D3 Segmented Controls */
+/* Buttons: the 18-group catalog. One blue primary per screen; Save, Add and Remove are quiet. */
 .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 40px; min-width: 40px; padding: 0 12px; border-radius: 8px;
   border: 1.5px solid var(--usaf-edge); background: var(--usaf-face); color: var(--usaf-face-ink);
-  font-family: inherit; font-size: 13.5px; font-weight: 600; line-height: 1; cursor: pointer; white-space: nowrap; text-decoration: none;
+  font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; white-space: nowrap; text-decoration: none;
 }
 .btn:hover { background: var(--usaf-off); }
 .btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; display: block; }
@@ -165,33 +222,65 @@ table.data-table { width: 100%; border-collapse: collapse; }
 .btn-uniform { min-width: 120px; width: 120px; height: 40px; padding: 0 12px; }
 :root[data-button-style="icons"] .btn-uniform { width: 40px; min-width: 40px; padding: 0; }
 :root[data-button-style="icons"] .btn-uniform .btn-lbl { display: none; }
+.btn-sm { min-height: 32px; height: 32px; padding: 0 12px; font-size: 14px; }
+.btn-sm.btn-icon { width: 32px; min-width: 32px; flex-basis: 32px; padding: 0; }
+.btn-ghost { background: transparent; border-color: transparent; }
+.btn-ghost:hover { background: var(--usaf-off); border-color: var(--usaf-edge); }
 .btn-primary, .btn-pri { background: var(--usaf-blue); border-color: var(--usaf-blue); color: var(--usaf-on-blue); }
 .btn-primary:hover, .btn-pri:hover { background: var(--usaf-focus); border-color: var(--usaf-focus); color: var(--usaf-on-blue); }
 .btn-success, .btn-ok { background: var(--usaf-green); border-color: var(--usaf-green); color: var(--usaf-on-blue); }
 .btn-warn { background: var(--usaf-yellow); border-color: var(--usaf-yellow); color: var(--usaf-on-yellow); }
 .btn-danger { background: var(--usaf-red); border-color: var(--usaf-red); color: var(--usaf-on-blue); }
+/* Skip is slate, never mustard or amber (the Administrator, 2026-12-09). */
+.btn-skip { background: var(--usaf-skip); border-color: var(--usaf-skip); color: var(--usaf-on-skip); }
+/* A filled tone button keeps its fill on hover (the plain .btn hover would put light text on a light face). */
+.btn-success:hover, .btn-ok:hover { background: var(--usaf-green); border-color: var(--usaf-ink); }
+.btn-warn:hover { background: var(--usaf-yellow); border-color: var(--usaf-ink); }
+.btn-danger:hover { background: var(--usaf-red); border-color: var(--usaf-ink); }
+.btn-skip:hover { background: var(--usaf-skip); border-color: var(--usaf-ink); }
+/* Quiet destructive button (a remove that is not the confirm step): red text and edge on the face colour. */
+.btn-dangerline { background: var(--usaf-face); border-color: var(--usaf-red); color: var(--usaf-red); }
 .btn[aria-disabled="true"], .btn:disabled {
   background: var(--usaf-off); color: var(--usaf-off-ink); border-color: var(--usaf-edge); cursor: not-allowed;
 }
 .btn:disabled:hover { background: var(--usaf-off); }
-.seg { display: inline-flex; border: 1px solid var(--usaf-edge); border-radius: 8px; background: var(--usaf-off); padding: 2px; gap: 4px; }
-.seg-btn {
-  min-height: 36px; min-width: 40px; padding: 0 12px; border: 2px solid transparent; border-radius: 6px;
-  background: transparent; color: var(--usaf-off-ink); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer;
-}
-.seg-btn[aria-pressed="true"] { background: var(--usaf-face); color: var(--usaf-face-ink); border-color: var(--usaf-ink); font-weight: 700; }
 
-/* Forms & Wrapped Inline Alerts (8/16px Grid) */
+/* Segmented control (Option D3): a compact track, options sized to their text, each with a visible edge.
+   Selected = aria-pressed or aria-selected "true": Face fill, bold text and a 2 px Ink edge (1 px border + 1 px inset). */
+.seg { display: inline-flex; width: auto; max-width: 100%; border: 1px solid var(--usaf-edge); border-radius: 8px; background: var(--usaf-off); padding: 2px; gap: 4px; }
+.seg-btn {
+  flex: 0 0 auto; min-height: 36px; min-width: 40px; padding: 0 12px; border: 1px solid var(--usaf-edge); border-radius: 6px;
+  background: transparent; color: var(--usaf-off-ink); font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer;
+}
+.seg-btn:not([aria-pressed="true"]):not([aria-selected="true"]):hover { background: var(--usaf-face); }
+.seg-btn[aria-pressed="true"], .seg-btn[aria-selected="true"] {
+  background: var(--usaf-face); color: var(--usaf-face-ink); border-color: var(--usaf-ink); box-shadow: inset 0 0 0 1px var(--usaf-ink); font-weight: 700;
+}
+.field > .seg, .field .seg { align-self: flex-start; width: auto; }
+
+/* Forms: label above, hint below; a row of fields lines up on the field box, not on the label. At most 2 fields per
+   row (.form-grid, .field-row); an editable list row (.edit-row) may hold more. */
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field-full { grid-column: 1 / -1; }
-.field label, .field .field-label { font-size: 13px; font-weight: 700; color: var(--usaf-ink); }
+.field label, .field .field-label { font-size: 14px; font-weight: 600; color: var(--usaf-ink); }
 .field-hint { font-size: 12px; color: var(--usaf-gray); }
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: end; }
+.field-row > .btn, .field-row > .btn-row { align-self: end; }
+.input-group { display: flex; gap: 8px; align-items: stretch; }
+.input-group > .input { flex: 1 1 auto; }
+/* Editable row: label-above fields in a grid, then its row actions at the field height. */
+.edit-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 16px; align-items: end; padding: 16px 0; border-bottom: 1px solid var(--usaf-hair); }
+.edit-row:last-child { border-bottom: 0; }
+.edit-row > .row-actions, .edit-row > .btn { align-self: end; justify-self: end; }
+.edit-row .row-actions > .btn { height: 40px; min-height: 40px; }
 .input, select.input, textarea.input {
   width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 6px;
   border: 1.5px solid var(--usaf-edge); background: var(--usaf-white); color: var(--usaf-ink);
   font-family: inherit; font-size: 14px; font-weight: 400; line-height: 1.4;
 }
+.input, select.input { height: 40px; }
+textarea.input { height: auto; }
 .input::placeholder { color: var(--usaf-placeholder); }
 /* Dropdown chevron (select). One slim 2 px chevron in the Ink token, 14 px from the edge, replaces the browser arrow.
    Light uses Ink 14243B; dark uses Ink E6ECF4. High contrast (forced colors) gets the native arrow back. */
@@ -210,7 +299,7 @@ select.input:hover { border-color: var(--usaf-ink); }
 select.input:focus-visible { outline: 2px solid var(--usaf-ink); outline-offset: 2px; border-color: var(--usaf-ink); }
 select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
 .inline-alert {
-  padding: 12px 16px; border-radius: 8px; font-size: 13px; line-height: 1.45;
+  padding: 12px 16px; border-radius: 8px; font-size: 14px; line-height: 1.45;
   overflow-wrap: anywhere; word-break: break-word;
 }
 .inline-alert--error { background: var(--usaf-off); color: var(--usaf-red); border: 1.5px solid var(--usaf-red); }
@@ -218,6 +307,95 @@ select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed;
 .inline-alert--ok { background: var(--usaf-off); color: var(--usaf-green-ink); border: 1.5px solid var(--usaf-green); }
 /* Neutral help text (tutorial hints): the info tone, so green keeps the meaning "it worked". */
 .inline-alert--info { background: var(--usaf-tint); color: var(--usaf-info); border: 1.5px solid var(--usaf-info); }
+
+/* Status chips: one shape; the tone comes from the word. Needs review, pending and due are warn (amber); running is
+   info; skipped is skip (slate). The Your-Turn yellow is for .status-chip-yourturn only. */
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid currentColor; white-space: nowrap; }
+.chip-ok { color: var(--usaf-green-ink); }
+.chip-warn { color: var(--usaf-amber); }
+.chip-bad { color: var(--usaf-red); }
+.chip-neutral { color: var(--usaf-gray); }
+.chip-info { color: var(--usaf-info); background: var(--usaf-tint); }
+.chip-skip { color: var(--usaf-skip); }
+.status-chip-yourturn {
+  display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: var(--usaf-chip); color: var(--usaf-on-yellow);
+}
+
+/* Stat strip: one row of key numbers; number 32 px over a 14 px label. A clickable stat is a button that filters. */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); background: var(--usaf-face); border: 1px solid var(--usaf-edge); border-radius: 8px; }
+.stats > * {
+  padding: 16px; border-left: 1px solid var(--usaf-hair); display: flex; flex-direction: column; gap: 4px; text-align: left;
+  background: transparent; border-top: 0; border-right: 0; border-bottom: 0; font: inherit; color: inherit;
+}
+.stats > *:first-child { border-left: 0; }
+.stats .stat-num { font-size: 32px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stats .stat-label { font-size: 14px; color: var(--usaf-gray); }
+.stats button { cursor: pointer; }
+.stats button:hover { background: var(--usaf-off); }
+
+/* Split view: the list on the left, the selected item's panel on the right (70/30). The panel is a plain column on
+   the canvas (no card box) and never scrolls inside itself. Facts as a .panel-facts list (dl). */
+.split { display: grid; grid-template-columns: minmax(0, 7fr) minmax(300px, 3fr); gap: 16px; align-items: start; }
+.split > * { min-width: 0; }
+.split > .panel { position: sticky; top: 16px; max-height: none; overflow: visible; background: transparent; border: 0; padding: 0; }
+.panel-facts { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px 16px; margin: 16px 0 0; font-size: 14px; }
+.panel-facts dt { color: var(--usaf-gray); }
+.panel-facts dd { margin: 0; overflow-wrap: anywhere; }
+/* Action list in a panel: one next step, then a quiet list of the other actions. */
+.action-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.action-list button {
+  all: unset; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 6px; font-size: 14px; color: var(--usaf-ink); cursor: pointer;
+}
+.action-list button:hover { background: var(--usaf-off); }
+.action-list button:focus-visible { outline: 2px solid var(--usaf-focus); outline-offset: 2px; }
+.action-list [hidden], .action-list button[hidden] { display: none !important; }
+.action-list button[aria-disabled="true"] { color: var(--usaf-off-ink); cursor: not-allowed; }
+.action-list button[aria-disabled="true"]:hover { background: transparent; }
+.action-group-title { margin: 16px 0 4px; font-size: 12px; font-weight: 700; color: var(--usaf-gray); }
+
+/* Progress through stages: a bar (.stepper) or labelled dots joined by a line (.steps, setup dialogs, walkthroughs). */
+.stepper { display: flex; gap: 4px; margin: 8px 0 16px; }
+.stepper span { flex: 1; height: 6px; border-radius: 3px; background: var(--usaf-track, var(--usaf-hair)); }
+.stepper span.done { background: var(--usaf-green); }
+.stepper span.now { background: var(--usaf-ink); }
+.steps { display: flex; align-items: center; gap: 8px; list-style: none; margin: 0 0 16px; padding: 0; font-size: 14px; }
+.steps li { display: flex; align-items: center; gap: 8px; color: var(--usaf-gray); }
+.steps li + li::before { content: ""; width: 24px; height: 1px; background: var(--usaf-edge); }
+.steps .dot { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; border: 1.5px solid var(--usaf-edge); font-size: 12px; font-weight: 700; }
+.steps li[aria-current="step"] { color: var(--usaf-ink); font-weight: 700; }
+.steps li[aria-current="step"] .dot { background: var(--usaf-ink); border-color: var(--usaf-ink); color: var(--usaf-face); }
+.steps li.done .dot { background: var(--usaf-green); border-color: var(--usaf-green); color: var(--usaf-on-blue); }
+
+/* Dates: "05 Dec 2026" on screen; ShellQol adds "in 3 days" or "2 days overdue" under a <time data-rel>. */
+.rel-date { display: block; font-size: 12px; color: var(--usaf-gray); }
+.rel-date.is-overdue { color: var(--usaf-red); font-weight: 700; }
+.rel-date.is-soon { color: var(--usaf-amber); font-weight: 700; }
+/* Copy button that sits beside a path, an address or an ID ([data-copy]). */
+.copy-btn {
+  all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 24px; height: 24px;
+  margin-left: 4px; border-radius: 4px; color: var(--usaf-gray); cursor: pointer; vertical-align: middle;
+}
+.copy-btn:hover { background: var(--usaf-off); color: var(--usaf-ink); }
+.copy-btn:focus-visible { outline: 2px solid var(--usaf-focus); }
+.copy-btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+/* Undo bar after a remove that the page can undo (ShellQol.undo): bottom centre, 5 s. */
+.undo-bar {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 130; display: flex; align-items: center; gap: 16px;
+  padding: 8px 8px 8px 16px; border-radius: 8px; background: var(--usaf-band); color: var(--usaf-band-ink);
+  border: 1.5px solid var(--usaf-gold); font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+.undo-bar button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 6px; font-weight: 700; color: var(--usaf-gold); }
+.undo-bar button:hover { background: var(--usaf-band-edge); }
+.undo-bar button:focus-visible { outline: 2px solid var(--usaf-band-focus); }
+/* Loading placeholders instead of a blank area or a spinner line. */
+.skeleton {
+  display: block; height: 14px; border-radius: 4px;
+  background: linear-gradient(90deg, var(--usaf-off) 25%, var(--usaf-hair) 50%, var(--usaf-off) 75%); background-size: 200% 100%; animation: skel 1.2s linear infinite;
+}
+.skeleton-rows { display: grid; gap: 16px; padding: 16px 0; }
+@keyframes skel { to { background-position: -200% 0; } }
 
 /* Modals, 128px Tutorial Logo, Anchored DEC 24 Popover & Toast */
 .modal-backdrop {
@@ -231,10 +409,13 @@ select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed;
   width: min(680px, 92vw); max-height: 90vh; padding: 24px;
   display: flex; flex-direction: column; gap: 16px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.32);
 }
+/* A dialog keeps one height while the person steps through it. */
+.modal-box.steady { min-height: min(640px, 80vh); }
 .modal-wide { width: min(1152px, 92vw); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.modal-head h2 { margin: 0; font-size: 18px; }
-.modal-scroll-body { max-height: 448px; overflow-y: auto; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 12px; }
+.modal-head h2 { margin: 0; font-size: 16px; }
+/* The dialog body grows to 70 % of the window before it scrolls, so a list in it is not cut after a few rows. */
+.modal-scroll-body { max-height: min(640px, 70vh); overflow-y: auto; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 12px; }
 .modal-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 /* Tour card: a tutorial step that shows a screen. Small, lower right, the screen stays visible and usable. */
 #tutorialModal.tut-tour {
@@ -251,48 +432,42 @@ select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed;
 #tutorialModal.tut-tour .modal-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #tutorialModal.tut-tour .tut-step-heading { padding-right: 48px; }
 #tutorialModal.tut-tour .modal-scroll-body { max-height: 40vh; gap: 8px; }
-#tutorialModal.tut-tour #tutViewHint { padding: 8px 10px; font-size: 13px; }
+#tutorialModal.tut-tour #tutViewHint { padding: 8px 10px; font-size: 14px; }
 #tutorialModal.tut-tour .modal-footer #tutStepCount { flex-basis: 100%; }
 #tutorialModal.tut-tour .btn-row { margin-left: auto; }
 .tut-step-heading { font-size: 16px; font-weight: 700; margin: 0; }
 #tutorialModal:not(.tut-tour) .tut-hero:not([hidden]) + .tut-step-heading,
 #tutorialModal:not(.tut-tour) .tut-hero:not([hidden]) ~ #tutStepBody { text-align: center; }
-#tutorialModal.tut-tour .tut-step-heading { font-size: 15px; }
 .tut-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 8px 0; }
 .tut-logo { width: 128px; height: 128px; flex: 0 0 128px; border-radius: 20px; }
 .disabled-popover {
   position: fixed; z-index: 110; max-width: 320px; padding: 12px 16px;
   background: var(--usaf-band); color: var(--usaf-band-ink);
-  border: 2px solid var(--usaf-gold); border-radius: 8px; font-size: 13px; line-height: 1.4;
+  border: 2px solid var(--usaf-gold); border-radius: 8px; font-size: 14px; line-height: 1.4;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 .toast {
   position: fixed; right: 16px; bottom: 16px; z-index: 120; max-width: min(448px, 92vw);
-  padding: 12px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  padding: 12px 16px; border-radius: 8px; font-size: 14px; font-weight: 600;
   background: var(--usaf-band); color: var(--usaf-band-ink); border: 1.5px solid var(--usaf-gold);
 }
 .mt-16 { margin-top: 16px; }
 .m-0 { margin: 0; }
-.tut-step-count { margin-right: auto; font-size: 12.5px; color: var(--usaf-gray); }
-.status-chip-yourturn {
-  display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
-  background: var(--usaf-chip); color: var(--usaf-on-yellow);
-}
+.tut-step-count { margin-right: auto; font-size: 12px; color: var(--usaf-gray); }
 
-/* Responsive Breakpoints (375px Safe) */
 /* Shared lists (1.7.0): states, toolbar, sortable table, pager, bulk preview */
 .list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .list-toolbar .list-search { flex: 1 1 220px; width: auto; min-width: 160px; }
 .list-toolbar .list-filter { flex: 0 1 200px; width: auto; }
 .list-colmenu { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; padding: 12px 16px; }
-.list-colopt { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; min-height: 32px; }
+.list-colopt { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; min-height: 32px; }
 .list-state {
   display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; text-align: center;
   border: 1.5px dashed var(--usaf-edge); border-radius: 8px; background: var(--usaf-off); color: var(--usaf-ink);
 }
 .list-state--error { border-style: solid; border-color: var(--usaf-red); }
-.list-state-title { margin: 0; font-size: 15px; font-weight: 700; }
-.list-state-text { margin: 0; font-size: 13px; color: var(--usaf-gray); max-width: 560px; overflow-wrap: anywhere; }
+.list-state-title { margin: 0; font-size: 16px; font-weight: 700; }
+.list-state-text { margin: 0; font-size: 14px; color: var(--usaf-gray); max-width: 560px; overflow-wrap: anywhere; }
 .list-spinner {
   width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--usaf-track); border-top-color: var(--usaf-blue);
   animation: list-spin 0.9s linear infinite;
@@ -309,32 +484,66 @@ select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed;
 .data-table .list-check input { width: 18px; height: 18px; }
 .list-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .list-pager .list-size { width: auto; min-width: 120px; }
-.list-status { font-size: 13px; color: var(--usaf-gray); }
+.list-status { font-size: 14px; color: var(--usaf-gray); }
 .bulk-count { margin: 0; font-weight: 700; }
 .bulk-items { margin: 0; padding-left: 20px; max-height: 240px; overflow-y: auto; overflow-wrap: anywhere; }
 
+/* Toolbar: search grows, filters keep their width, secondary tools sit right; rare tools go in a .menu ("More").
+   It comes after the shared lists, so a list toolbar that is also a .toolbar takes the toolbar spacing. */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.toolbar .grow { flex: 1 1 240px; min-width: 200px; }
+.toolbar .toolbar-end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.toolbar .divider { width: 1px; align-self: stretch; background: var(--usaf-hair); margin: 4px; }
+.menu { position: relative; display: inline-block; }
+.menu > summary { list-style: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 200px;
+  background: var(--usaf-face); border: 1px solid var(--usaf-edge); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+/* Keyboard hint in a search field ("/" focuses the screen's search). */
+.kbd {
+  display: inline-block; padding: 0 6px; border: 1px solid var(--usaf-edge); border-bottom-width: 2px;
+  border-radius: 4px; font-size: 12px; color: var(--usaf-gray); background: var(--usaf-face);
+}
+
+/* Widths. The apps run on a laptop: the smallest window is half of a 13-inch screen (720 px). The 860 and 640 px rules
+   keep a 200 % zoom usable. */
+/* The rail colour runs the full page height on long pages (the rail itself stays sticky). */
+@media (min-width: 861px) { .app-body { background: linear-gradient(to right, var(--usaf-band) 208px, transparent 208px); } }
+/* At half-screen width the split stacks and the panel comes first, so the selected item's next step is in view. */
+@media (max-width: 1100px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .split > .panel { position: static; order: -1; }
+}
 @media (max-width: 960px) { .desk-grid { grid-template-columns: 1fr; } }
 @media (max-width: 860px) {
   .app-body { flex-direction: column; }
-  /* Stacked rail: nav and tools share one wrapping row, so a 200% window keeps room for the page. */
+  /* Stacked rail: the nav is one row that scrolls sideways; the tools share the row and wrap, so a 200% window keeps room for the page. */
   .rail {
     width: 100%; height: auto; position: static; flex: none; flex-direction: row; flex-wrap: wrap; align-items: center;
-    justify-content: space-between; gap: 8px 16px; border-right: 0; border-bottom: 1px solid var(--usaf-band-edge); padding: 8px 16px;
+    justify-content: space-between; gap: 8px 16px; border-right: 0; border-bottom: 1px solid var(--usaf-band-edge); padding: 8px 12px;
   }
-  .rail-nav { flex: 1 1 auto; flex-direction: row; flex-wrap: wrap; }
-  .rail-nav-btn { width: auto; }
+  .rail-nav { flex: 1 1 auto; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px; }
+  .rail-nav::-webkit-scrollbar { display: none; }
+  .rail-nav-btn { width: auto; flex: 0 0 auto; white-space: nowrap; }
   .rail-footer { flex: 0 1 auto; min-width: 0; max-width: 100%; border-top: 0; padding-top: 0; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
   /* A short status stays on the icon row; a long one ("Not connected. Start the app again...") moves to its own row and wraps. */
   .rail-status { flex: 1 1 auto; min-width: 0; text-align: right; }
+  .page-actions { margin-left: 0; width: 100%; }
 }
 @media (max-width: 640px) {
   .app-top-band { padding: 0 16px; }
-  .band-name { font-size: 15px; }
+  .band-name { font-size: 14px; }
   .band-sub { font-size: 12px; }
   .rail-who { font-size: 12px; max-width: 160px; }
-  .main-canvas { padding: 16px 12px 24px; }
+  .main-canvas { padding: 16px 16px 32px; gap: 16px; }
   .form-grid { grid-template-columns: 1fr; }
   .modal-box { padding: 16px; }
+  .data-table.stack thead { display: none; }
+  .data-table.stack tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--usaf-hair); }
+  .data-table.stack td { border: 0; padding: 0; }
+  .data-table.stack td.col-actions { grid-row: 1 / span 3; grid-column: 2; align-self: center; }
 }
 /* Short windows (a 200% scale on a laptop): smaller tutorial logo and tighter dialogs, so the step text stays in view. */
 @media (max-height: 560px) {
@@ -345,13 +554,39 @@ select.input:disabled, select.input[aria-disabled="true"] { cursor: not-allowed;
 }
 @media (prefers-reduced-motion: reduce) {
   .list-spinner { animation: none; }
+  .skeleton { animation: none; }
+  .collapse-toggle .chev { transition: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* High Contrast (Windows contrast themes, forced colors): the system replaces the colours, so every state keeps a shape. */
 @media (forced-colors: active) {
   .btn, .card, .modal-box, .rail-nav-btn, .rail-icon-btn { border: 1px solid ButtonText; }
   select.input { -webkit-appearance: auto; appearance: auto; background-image: none; padding-right: 12px; }
   :focus-visible { outline: 2px solid Highlight; }
-  /* Colors are replaced here, so the selected item needs a shape cue: a thicker edge and an underline. */
-  .rail-nav-btn.is-active, .rail-nav-btn[aria-current="page"], .seg-btn[aria-pressed="true"] { border-width: 3px; text-decoration: underline; }
+  /* The selected item needs a shape cue: a thicker edge and an underline. */
+  .rail-nav-btn.is-active, .rail-nav-btn[aria-current="page"], .seg-btn[aria-pressed="true"], .seg-btn[aria-selected="true"] { border-width: 3px; text-decoration: underline; }
   .rail-icon-btn.is-active, .rail-icon-btn[aria-pressed="true"] { border-width: 3px; }
+  /* Selected row: the tint and the inset bar vanish, so draw an outline and a heavier first cell. */
+  .data-table tbody tr.is-selected, .data-table tbody tr[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .data-table tbody tr.is-selected td:first-child, .data-table tbody tr[aria-selected="true"] td:first-child { border-left: 4px solid Highlight; }
+  /* Switches: a visible track; "on" fills with Highlight. */
+  [role="switch"] { border: 1px solid ButtonText !important; forced-color-adjust: none; background: Canvas; color: CanvasText; }
+  [role="switch"][aria-checked="true"] { background: Highlight; border-color: Highlight !important; }
+  [role="switch"] * { forced-color-adjust: none; }
+  [role="switch"][aria-checked="true"] * { background: HighlightText; }
+  [role="switch"][aria-checked="false"] * { background: CanvasText; }
+  /* Progress bars: a track outline plus a Highlight fill. */
+  [role="progressbar"], .progress, .bar, .bar-track { border: 1px solid CanvasText; forced-color-adjust: none; background: Canvas; }
+  [role="progressbar"] > *, .progress > *, .bar > *, .bar-fill { background: Highlight !important; forced-color-adjust: none; }
+  /* Stepper dots and the stats strip keep their shapes. */
+  .steps .dot { border-color: CanvasText; }
+  .steps li[aria-current="step"] .dot { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .steps li.done .dot { border-width: 2px; }
+  .stats, .stats > * { border-color: CanvasText; }
+  /* Placeholders, pills, chips, the undo bar and menus keep their edges; the word on a chip carries the meaning. */
+  .skeleton { border: 1px solid GrayText; background: Canvas; animation: none; }
+  .collapse-count, .count-pill, .row-done, .chip { border: 1px solid CanvasText; }
+  .undo-bar, .menu-list { border: 2px solid CanvasText; }
+  .copy-btn:focus-visible, .collapse-toggle:focus-visible { outline: 2px solid Highlight; }
 }

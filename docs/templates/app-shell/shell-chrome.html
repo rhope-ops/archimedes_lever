@@ -83,19 +83,19 @@
               <h1 id="settingsHeading">Settings</h1>
               <p class="page-sub">Appearance, shared organization prefix, and walkthrough controls.</p>
             </div>
-            <div class="btn-row">
+            <div class="btn-row page-actions">
               <button type="button" class="btn" id="btnReplayTutorialSettings">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                <span>Replay Tutorial</span>
+                <span>Replay tutorial</span>
               </button>
             </div>
           </div>
 
-          <div class="card">
-            <h2 class="card-title">Display &amp; Button Style</h2>
+          <div class="card" data-collapse="shell.settings.display">
+            <div class="card-head"><h2 class="card-title">Display and buttons</h2></div>
             <div class="form-grid">
               <div class="field">
-                <span class="field-label" id="lblThemeSeg">Color Theme</span>
+                <span class="field-label" id="lblThemeSeg">Color theme</span>
                 <div class="seg" role="group" aria-labelledby="lblThemeSeg">
                   <button type="button" class="seg-btn" id="btnThemeSystem" data-theme-choice="system" aria-pressed="true">System</button>
                   <button type="button" class="seg-btn" id="btnThemeLight" data-theme-choice="light" aria-pressed="false">Light</button>
@@ -103,7 +103,7 @@
                 </div>
               </div>
               <div class="field">
-                <span class="field-label" id="lblBtnStyleSeg">Button Style</span>
+                <span class="field-label" id="lblBtnStyleSeg">Button style</span>
                 <div class="seg" role="group" aria-labelledby="lblBtnStyleSeg">
                   <button type="button" class="seg-btn" id="btnStyleDefault" data-style-choice="default" aria-pressed="true">Default</button>
                   <button type="button" class="seg-btn" id="btnStyleIcons" data-style-choice="icons" aria-pressed="false">Icons</button>
@@ -112,16 +112,17 @@
             </div>
           </div>
 
-          <div class="card">
-            <h2 class="card-title">Workspace Configuration</h2>
+          <div class="card" data-collapse="shell.settings.workspace">
+            <div class="card-head"><h2 class="card-title">Workspace configuration</h2></div>
             <div id="settingsAlert" class="inline-alert inline-alert--error" hidden></div>
             <div class="form-grid">
               <div class="field">
-                <label for="cfgWingPrefix">Wing Prefix (3-10 uppercase alphanumeric)</label>
-                <input id="cfgWingPrefix" class="input" type="text" maxlength="10" placeholder="9999ABW">
+                <label for="cfgWingPrefix">Wing prefix</label>
+                <input id="cfgWingPrefix" class="input" type="text" maxlength="10" placeholder="9999ABW" aria-describedby="cfgWingPrefixHint">
+                <span class="field-hint" id="cfgWingPrefixHint">3 to 10 capital letters or numbers</span>
               </div>
               <div class="field">
-                <label for="cfgSiteUrl">SharePoint Site URL</label>
+                <label for="cfgSiteUrl">SharePoint site URL</label>
                 <input id="cfgSiteUrl" class="input" type="url" placeholder="https://usaf.dps.mil/sites/&lt;site&gt;">
               </div>
               {{EXTRA_SETTINGS_FIELDS}}
@@ -174,11 +175,11 @@
     </div>
   </div>
 
-  <!-- Help & Keyboard Shortcuts Modal -->
+  <!-- Help and keyboard shortcuts dialog -->
   <div id="helpModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
     <div class="modal-box">
       <div class="modal-head">
-        <h2 id="helpModalTitle">{{APP_NAME}} Help &amp; Shortcuts</h2>
+        <h2 id="helpModalTitle">{{APP_NAME}} help and shortcuts</h2>
         <button type="button" class="btn btn-icon" id="btnHelpCloseIcon" aria-label="Close help">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
@@ -195,7 +196,7 @@
           </button>
           <button type="button" class="btn" id="btnReplayTutorialHelp">
             <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            <span>Replay Tutorial</span>
+            <span>Replay tutorial</span>
           </button>
           <button type="button" class="btn btn-primary btn-uniform" id="btnHelpDone" aria-label="Close help dialog">
             <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
@@ -210,7 +211,7 @@
   <div id="endSessionModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="endModalTitle">
     <div class="modal-box">
       <div class="modal-head">
-        <h2 id="endModalTitle">End {{APP_NAME}} Session?</h2>
+        <h2 id="endModalTitle">End the {{APP_NAME}} session?</h2>
         <button type="button" class="btn btn-icon" id="btnEndCancelIcon" aria-label="Cancel end session">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
@@ -236,7 +237,7 @@
   <div id="sessionEndedVeil" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="endedTitle">
     <div class="modal-box">
       <div class="modal-head">
-        <h2 id="endedTitle">{{APP_NAME}} Session Ended</h2>
+        <h2 id="endedTitle">{{APP_NAME}} session ended</h2>
       </div>
       <div class="modal-scroll-body">
         <p class="m-0">The app is closed. You can close this browser window, or start the app again from its desktop shortcut.</p>

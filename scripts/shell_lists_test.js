@@ -144,7 +144,7 @@ const leaks = ['Cannot open usaf.dps.mil/sites/x/Lists/y', 'Access denied for AR
 leaks.forEach((m) => S.recordError(new Error(m)));
 S.recordError(new TypeError('Could not read https://usaf.dps.mil/sites/<site> for a.b@example.com in C:\\Users\\x'), 'E_LIST-1');
 const diag = S.buildDiagnostics();
-check('diagnostics: app, shell, last error lines', /^App: App/.test(diag) && /\nShell: 1\.7\.0\n/.test(diag) && /\nLast error: TypeError E_LIST-1 at \d{4}-\d\d-\d\dT/.test(diag));
+check('diagnostics: app, shell, last error lines', /^App: App/.test(diag) && /\nShell: 1\.8\.0\n/.test(diag) && /\nLast error: TypeError E_LIST-1 at \d{4}-\d\d-\d\dT/.test(diag));
 check('diagnostics: no url, email or path', !/https?:|@example|C:\\|usaf/.test(diag));
 S.recordError(new Error('x'), 'bad code with spaces');
 check('diagnostics: a code with free text is dropped', /\nLast error: Error at /.test(S.buildDiagnostics()));
