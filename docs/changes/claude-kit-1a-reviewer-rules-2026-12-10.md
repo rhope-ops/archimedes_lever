@@ -1,0 +1,2 @@
+MINOR
+`.claude/agents/reviewer.md` gets three rules: sibling bugs (search the same file and pattern for the same defect), delta-only re-review (read only the diff since the last reviewed head and each earlier finding's fix), and PRE-EXISTING labels (a defect the diff did not add stays out of the MAJOR count). Word count stays 344 (no net growth); existing wording was shortened with the same meaning. Lane B (review rules). A project must do nothing.
