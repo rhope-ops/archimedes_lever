@@ -1,2 +1,2 @@
 MINOR
-The handoff skill is now an account skill (`docs/account-skills/handoff/SKILL.md`, no fleet words). The fleet rules (docs/NEXT_PROMPT.md, Fleet format, project names, Administrator dates) moved to `.claude/skills/handoff/PROJECT.md`; `.claude/skills/handoff/SKILL.md` is a copy of the account skill. No rule changed. Projects: nothing to do.
+The handoff skill is now an account skill (`docs/account-skills/handoff/SKILL.md`, no fleet words). `.claude/skills/handoff/SKILL.md` is that text word for word, plus one "## Fleet rules" section at the end (docs/NEXT_PROMPT.md and its cap, Fleet format, project names, Administrator dates). No rule changed. Projects: nothing to do.
