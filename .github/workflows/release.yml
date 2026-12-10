@@ -139,7 +139,7 @@ jobs:
           # becomes the apps' pin. Its fleet record was checked at the tag commit in "Fleet test record".
           git merge-base --is-ancestor "$sha" "$GITHUB_SHA" \
             || { echo "::error::$INPUT_TAG ($sha) is not on main; $minor not moved"; exit 1; }
-          [ "$(git rev-parse "refs/tags/$INPUT_TAG^{commit}" 2>/dev/null || echo "$GITHUB_SHA")" = "$sha" ] \
+          [ "$(git rev-parse --verify -q "refs/tags/$INPUT_TAG^{commit}" || echo "$GITHUB_SHA")" = "$sha" ] \
             || { echo "::error::the local $INPUT_TAG is not $sha; $minor not moved"; exit 1; }
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$minor" >/dev/null 2>&1; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$minor" -f sha="$sha" -F force=true >/dev/null \
