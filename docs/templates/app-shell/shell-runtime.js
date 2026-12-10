@@ -444,7 +444,9 @@
       }).catch(function () {});
       apiGet('/api/update-check').then(function (u) {
         if (u && u.updateAvailable) {
-          if (el('updateBannerText')) el('updateBannerText').textContent = 'Update available (' + (u.latestVersion ? 'v' + String(u.latestVersion).replace(/^v/i, '') : 'newer') + '). Select Update to install safely from Teams.';
+          var ver = u.latestVersion ? String(u.latestVersion).replace(/^v/i, '') : '';
+          var tail = '). Select Update to install safely from Teams.';
+          if (el('updateBannerText')) el('updateBannerText').textContent = 'Update available (' + (ver ? 'v' + ver : 'newer') + tail;
           if (el('updateBanner')) el('updateBanner').hidden = false;
           if (el('topUpdateChip')) el('topUpdateChip').hidden = false;
         }
@@ -1461,11 +1463,16 @@
     function tell(text) {
       b.title = text;
       announce(text);
+      // After 1.5 s, put the tooltip back to "Copy".
       setTimeout(function () { b.title = 'Copy'; }, 1500);
     }
   }
 
-  // Say a short result to a screen reader through one shared polite live region (made on first use).
+  /**
+   * Say a short result to a screen reader through one shared polite live region (made on first use).
+   * @param {string} text - the words to say, such as "Copied".
+   * @returns {void}
+   */
   function announce(text) {
     var live = document.getElementById('shellQolLive');
     if (!live) {
@@ -1476,6 +1483,7 @@
       document.body.appendChild(live);
     }
     live.textContent = '';
+    // Set the text a moment after clearing it, so a screen reader says the same words again.
     setTimeout(function () { live.textContent = text; }, 50);
   }
 
