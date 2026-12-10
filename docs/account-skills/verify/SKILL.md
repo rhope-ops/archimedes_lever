@@ -5,8 +5,6 @@ description: Use when running, opening, or screenshotting an app, or before repo
 
 # Run, prove and measure
 
-The commands live in the project's instructions. `PROJECT.md` rules override this file.
-
 ## 1. Find the commands
 
 - Read the project's "Commands" (Build, Test, Lint, and Start when the project has that line) and use the lines as written.
@@ -33,7 +31,7 @@ Use invented test data only. Screenshots and scratch files go in a temp folder, 
 
 1. Before you run, write what you will see if the change works and what you will see if it does not.
 2. Use the changed behavior itself, then one behavior next to it that must stay the same.
-3. A visual change: section 5. A data write: first the data-change skill.
+3. A visual change: section 5. A data write: first the project's data-change rules, if any.
 4. Stop each server and browser you started.
 
 ## 5. A visual or UI change: measure, do not judge by eye
@@ -42,7 +40,7 @@ Use invented test data only. Screenshots and scratch files go in a temp folder, 
 node measure.mjs <url-or-html-file> [out-dir]
 ```
 
-Run it from this skill's folder; without it, measure the three checks by hand (`getBoundingClientRect()`). It needs Playwright (`require('playwright')` must resolve). Without an out-dir, screenshots go to a new temp folder; the script prints the paths. For each width (375, 1440 px) and scheme (light, dark) it saves a full-page screenshot and checks:
+Run it from the project root. It needs Playwright (`require('playwright')` must resolve). Without the script or Playwright: "done, not verified", unless a by-hand check covers the same widths, schemes, computed-colour contrast and screenshots. Without an out-dir, screenshots go to a new temp folder; the script prints the paths. For each width (375, 1440 px) and scheme (light, dark) it saves a full-page screenshot and checks:
 
 | Check | Pass |
 |---|---|
@@ -63,6 +61,6 @@ The script does not check these. Measure them with `getBoundingClientRect()` in 
 
 - Each command you ran, with its result line.
 - What you saw (value, status, text) next to what you expected.
-- A UI change: one line per width and scheme from the script, the hand checks with their numbers, and, to show the user the change, the link to an HTML artifact of the page with invented data (the content check reads HTML, not a PNG; the screenshots are for your own checks).
+- A UI change: one line per width and scheme from the script, the hand checks with their numbers, and, to show the user the change, the link to an HTML artifact of the page with invented data (any content check reads HTML, not a PNG; the screenshots are for your own checks).
 - "verified" only when the checks (section 2) passed and the change was proven (section 4, and section 5 for a UI change with every check passed or each fail listed with its cause). A change with nothing to run: verified by the checks alone, and say so. Otherwise "done, not verified", with what did not run and why.
 - The proposed "Commands" lines, when a line was "not set yet" or missing.
