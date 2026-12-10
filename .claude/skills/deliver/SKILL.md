@@ -48,7 +48,7 @@ Take the highest lane that any file or effect of the pull request falls in.
 
 | Lane | What | Merge |
 |---|---|---|
-| A | Docs, code, scripts, checks, and tests (code gets 1 fresh review; security/privacy/requested guard updates that weaken no guard and widen no access) | Agent merges when green and reviewed (0 unfixed MAJOR) |
+| A | Docs, code, scripts, checks, and tests (code gets 1 fresh review; security/privacy fixes and guard fixes or tightenings that weaken no guard and widen no access) | Agent merges when green and reviewed (0 unfixed MAJOR) |
 | B | Hard-rule text; a weaker guard or wider access (AGENTS.md rule 8 says what counts); an edit to the lane or review rules; unapproved UI; live/irreversible data write; self-review or unfixed MAJOR | Administrator merges; ask with PR link, checks, and Review: result |
 
 - A pull request that changes hard-rule text or the lane or review rules (lane B) shows each changed rule in full in its text; the Administrator's merge approves the exact text.
