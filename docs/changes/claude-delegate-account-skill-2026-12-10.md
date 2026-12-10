@@ -1,0 +1,2 @@
+MINOR
+The delegate skill is now an account skill (`docs/account-skills/delegate/SKILL.md`, no fleet words). The fleet rules (agents, worker_guard, Lane A/B approvals, status words, handoff links) moved to `.claude/skills/delegate/PROJECT.md`; `.claude/skills/delegate/SKILL.md` is a copy of the account skill. New rule: "Child sessions" step 0 asks "narrow or wide?" before any child starts; wide adds a 15-minute check. Projects: nothing to do.
