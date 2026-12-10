@@ -608,7 +608,7 @@ def kept_overrides(root):
         return {}
     files = data.get("files", {})
     return {rel: files[rel] for rel in data.get("overrides", [])
-            if rel != check_lock.KIT_PART and rel in files and check_lock.file_hash(root, rel) == files[rel]}
+            if rel != check_lock.KIT_PART and rel in files and check_lock.matches(root, rel, files[rel])}
 
 
 def stop_on_changed_kit_files(base, root, new, owner, kit_files, copy_state):

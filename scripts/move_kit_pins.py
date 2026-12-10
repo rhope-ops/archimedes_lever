@@ -16,7 +16,7 @@ import re
 import sys
 import tempfile
 
-PAT = re.compile(r"(uses:\s*['\"]?rhope-ops/archimedes_lever/\.github/workflows/[^\s'\"@]+)@[^\s'\"#]+")
+PAT = re.compile(r"(uses:\s*['\"]?rhope-ops/archimedes_lever/\.github/workflows/[^\s'\"@]+)@[^\s'\"#@]+")
 
 
 def move(folder):
