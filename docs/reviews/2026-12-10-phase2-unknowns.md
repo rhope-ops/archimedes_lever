@@ -5,7 +5,7 @@ Method: read-only search of kit main 50aaa9b and Anax main f7f11ec. No code chan
 
 ## Result
 
-Unknown 1 stops Phase 2a, as the plan says: 2 files are shared with non-UI checks. The Administrator decides (below).
+Unknown 1 stopped Phase 2a, as the plan says: 2 files are shared with non-UI checks. The Administrator chose 1A and 2A (2026-12-10 17:18 CST).
 Unknown 2 is settled: Anax `tools/anax_app.py`, as the plan recommends.
 
 ## Unknown 1: files the shell and the UI checks use
@@ -35,7 +35,7 @@ Smallest change (REC):
 3. Anax: add `anax_app.py html [--check]` (fetch the locked files, then run the locked assembler on `--app-root`).
 4. Kit (2c): apps run `python3 scripts/anax_stub.py html --check` in place of `build_app_html.py --check`; drop the script and the shell from `sync_baseline.py`.
 
-## Decisions for the Administrator
+## Decisions (the Administrator chose 1A and 2A, 2026-12-10 17:18 CST)
 
 1. `optimize_svg` (about 90 lines, `build_app_html.py:114-206`), used by `marks.py`:
    - A. Move it to a kit module `scripts/svg_optimize.py`; `marks.py` imports it; Anax keeps its own copy in the assembler. **REC: A** (the kit marks check keeps working; 2 copies to keep the same).
