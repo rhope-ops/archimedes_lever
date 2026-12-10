@@ -78,6 +78,7 @@ While `scripts/check.local.sh` does not exist (check.sh says SKIP project checks
 - If permissions or the host block a step (no pull request tool, a push that is refused, a merge that needs the Administrator), do each step that is allowed, then give a deep link to the page that does the step in one click (for example a prefilled GitHub release, settings or file page); a command block only when no such page exists.
 - When the stop check reports uncommitted or unpushed work: start at step 0. Do not discard, stash or reset the work to get past it (AGENTS.md "Git history").
 - When the content check blocks a push: `.claude/skills/personal-data/SKILL.md`.
+- Required checks run on the local runner. A hosted GitHub job that did not start (billing, spending limit) is not a finding and not a blocker: never report it and never ask the Administrator about GitHub billing (26-12-10).
 
 ## Change notes (the Administrator, 2026-12-01)
 
