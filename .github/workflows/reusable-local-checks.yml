@@ -62,6 +62,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # One pip cache per runner (its tool cache), not the shared one in the service profile: runners of several repos on
+          # one computer built the same wheel at once and one rename failed with "[WinError 5] Access is denied" (2026-12-10).
+          export PIP_CACHE_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/pip-cache"
+          echo "PIP_CACHE_DIR=$PIP_CACHE_DIR" >> "$GITHUB_ENV"
           py=""
           for c in python py; do
             if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' 2>/dev/null; then py="$c"; break; fi
