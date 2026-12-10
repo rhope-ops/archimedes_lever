@@ -23,7 +23,9 @@ Checks enforced (docs/standards/app-ui-standard.md):
     UI-18. The top-band Update button (id topUpdateChip) has text only, no icon (docs/standards/app-ui-standard.md section 2).
     UI-19. A version in the "Update available (...)" text starts with "v" (v1.2.3, never 1.2.3 or a bare number).
     UI-20. The signed-in person's name (id shellWelcome) sits in the side rail (<aside>), not in the top band.
-  Layout system (docs/standards/app-layout-rules.md, the Administrator, 2026-12-10):
+  Layout system (docs/standards/app-layout-rules.md, the Administrator, 2026-12-10). Opt-in: these rules FAIL only
+  where .check has the line `ui-system: 2` (an app that is on the layout system); elsewhere they print WARN lines and
+  the check passes, so a kit sync never turns an app that is not reworked yet (or a frozen app) red:
     UI-21. Font sizes in the app's own CSS are on the type scale 12/14/16/24/32 px (app/src/*.css; the shell is not counted).
     UI-22. No inline style= (or script .style.) with margin, padding or gap in the app's body and script templates.
     UI-23. At most 1 primary blue button per screen: a .view-section, a .modal-box, or a [data-screen] wizard step.
@@ -350,6 +352,35 @@ def _top_bar_findings(rel_path: str, no_comments: str) -> list[str]:
 # and js parts), so the shared shell never counts against an app; a page with no manifest is its own source.
 # UI-23..UI-26 read the static markup of the built page; scripts/check_app_layout.py measures what JS draws.
 TYPE_SCALE_PX = frozenset({12, 14, 16, 24, 32})
+LAYOUT_RULES = ("UI-21", "UI-22", "UI-23", "UI-24", "UI-25", "UI-26")
+UI_SYSTEM_ENFORCED = 2
+RE_UI_SYSTEM = re.compile(r"^[ \t]*ui-system[ \t]*:[ \t]*(\S+)[ \t]*$", re.M)
+
+
+def ui_system_level(root: pathlib.Path) -> int:
+    """Return the `ui-system: <n>` level of root/.check (0 when the file or the line is missing).
+
+    Args:
+        root: repository root Path.
+
+    Returns:
+        The level; 2 or more makes the layout rules (UI-21..UI-26, check_app_layout.py) fail, else they warn.
+
+    Raises:
+        ValueError: for a value that is not a whole number, or for two ui-system lines (fail closed).
+    """
+    path = root / ".check"
+    if not path.is_file():
+        return 0
+    found = RE_UI_SYSTEM.findall(path.read_text(encoding="utf-8", errors="replace"))
+    if len(found) > 1 or (found and not found[0].isdigit()):
+        raise ValueError(".check: `ui-system:` must be one line with a whole number, for example `ui-system: 2`")
+    return int(found[0]) if found else 0
+
+
+def is_layout_finding(line: str) -> bool:
+    """Return True when a finding line belongs to one of the opt-in layout rules UI-21..UI-26."""
+    return any(f": {rule} " in line for rule in LAYOUT_RULES)
 VOID_TAGS = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"})
 RE_FONT_SIZE = re.compile(r"\bfont-size\s*:\s*([0-9]*\.?[0-9]+)(px|rem)\b", re.I)
 RE_FONT_SHORT = re.compile(r"\bfont\s*:[^;{}]*?(?<![\w.-])([0-9]*\.?[0-9]+)(px|rem)\b", re.I)
@@ -1582,7 +1613,21 @@ def _layout_repo_checks(clean: str) -> list[tuple[str, bool]]:
         found, _, _ = scan_repo(r)
         (r / "app/src/demo.manifest.json").unlink()
         own, _, _ = scan_repo(r)
+    with tempfile.TemporaryDirectory() as tmp:
+        r = pathlib.Path(tmp)
+        levels = [ui_system_level(r)]
+        (r / ".check").write_text("# settings\nui-system: 2\n", encoding="utf-8")
+        levels.append(ui_system_level(r))
+        (r / ".check").write_text("ui-system: two\n", encoding="utf-8")
+        try:
+            ui_system_level(r)
+            levels.append("no error")
+        except ValueError:
+            levels.append("error")
     return [
+        ("ui-system level: 0 without the line, 2 with it, an error for a word", levels == [0, 2, "error"]),
+        ("is_layout_finding picks UI-21..UI-26 only",
+         is_layout_finding("a.css:1: UI-21 font") and not is_layout_finding("a.html:1: UI-7 bar") and not is_layout_finding("a:1: UI-2 x")),
         ("UI-21 names the app CSS line, not the shell in the built page",
          any(f.startswith("app/src/demo.css:2: UI-21") for f in found) and not any("UI-21" in f and "app/demo.html" in f for f in found)),
         ("UI-22 names the app body file", any(f.startswith("app/src/demo.body.html:1: UI-22") for f in found)),
@@ -1615,9 +1660,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.test:
         return self_test()
-    findings, h_cnt, m_cnt = scan_repo(args.root.resolve())
+    root = args.root.resolve()
+    try:
+        enforced = ui_system_level(root) >= UI_SYSTEM_ENFORCED
+    except ValueError as err:
+        print(f"APP UI FAIL: {err}")
+        return 1
+    found, h_cnt, m_cnt = scan_repo(root)
+    warns = [] if enforced else [f for f in found if is_layout_finding(f)]
+    findings = [f for f in found if f not in warns]
     for line in findings:
         print(line)
+    for line in warns:
+        print(f"WARN  {line}")
+    if warns:
+        print(f"note: {len(warns)} layout finding(s) (UI-21..UI-26) are warnings here; `ui-system: 2` in .check makes them fail")
     if findings:
         print(f"APP UI FAIL: {len(findings)} finding(s) across {h_cnt} HTML file(s), {m_cnt} manifest(s)")
         return 1

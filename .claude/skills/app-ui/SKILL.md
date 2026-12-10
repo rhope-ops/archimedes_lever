@@ -12,7 +12,7 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
 - Audit/review of an app page with no edit: run the **Audit path** below.
 - Skip for pure backend PowerShell/Python logic, test-only fixtures, or prose design docs with no UI or user-facing install steps. Gate (build/update only): no UI HTML, bundle manifest, or Start Here file is in `git diff --name-only`.
 
-**Widths.** Every browser measurement uses `1440 px` and `720 px` (the apps never run on a phone; 720 px is half of a 13-inch laptop screen), plus each other width the person or an audit names. `scripts/check_app_playwright.py` also measures `375 px`; keep it passing.
+**Widths.** Every browser measurement uses `1440 px` and `720 px` (the apps never run on a phone; 720 px is half of a 13-inch laptop screen), plus each other width the person or an audit names (`scripts/check_app_playwright.py` and `scripts/check_app_layout.py` use 1440 and 720).
 
 ## Steps
 
@@ -43,7 +43,7 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
    - Gate: `scripts/check_instructions.py` passes with 0 findings, `scripts/check_app_ui.py` passes `UI-15`/`UI-16` with 0 findings, and `TEAMS CARD PASS` prints when `docs/TEAMS_CARD.md` exists.
 5. **Measure in a real browser (`verify`).**
    - Run `.claude/skills/verify/measure.mjs` (or host Playwright script) at the **Widths** in Light and Dark themes: confirm `0` console/page errors; `0 px` horizontal overflow (any element with `scrollWidth > clientWidth` that is not a labelled scroll region counts, also when `overflow-x: clip` or `hidden` hides it); WCAG AA contrast (`>= 4.5:1` body, `>= 3:1` large/UI; `aria-disabled` controls excepted); every interactive target `>= 24×24 px`, inputs and token remove buttons included; smallest body, label and badge font sizes; rail status visible width equal to its text width; `.ico-sun` and `.ico-moon` never both visible; red `X` vertically centered in the `64 px` top band; and `128×128` tutorial logo rendered on first open.
-   - Layout: `python3 scripts/check_app_layout.py` walks every view at 1440 and 720 px in light, dark and forced colors (High Contrast) and fails on overflow, uneven control rows, row buttons of different widths, row text off the button centre line, fields without a visible label, more than 1 visible primary, and forced-colors states without a shape; it writes `layout-snapshot.json` for the review.
+   - Layout: `python3 scripts/check_app_layout.py` walks every view at 1440 and 720 px in light, dark and forced colors (High Contrast) and fails on overflow, uneven control rows, row buttons of different widths, row text off the button centre line, fields without a visible label, more than 1 visible primary, and forced-colors states without a shape; it writes `layout-snapshot.json` for the review. Its findings and UI-21..UI-26 fail only where `.check` has `ui-system: 2` (set it in the app's rollout PR); elsewhere they are WARN lines, which you still fix or report.
    - Gate: Playwright check exits 0, prints these measurements for every width/theme pair, and each value meets its limit above; `check_app_layout.py` prints `APP LAYOUT PASS`. A measurement the script does not take is added in a local Playwright script (never by editing another skill's files), or reported as `not measured` (a fail).
 
 ## Audit path (no edit)

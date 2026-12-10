@@ -150,7 +150,7 @@ def _audit_one_combo(browser, target: pathlib.Path, label: str, width: int, sche
         browser: launched Playwright Chromium browser instance.
         target: local HTML file Path to load via file:// URI.
         label: diagnostic prefix describing target width and scheme.
-        width: viewport width in CSS pixels (375 or 1440).
+        width: viewport width in CSS pixels (1440 or 720).
         scheme: emulated prefers-color-scheme ('light' or 'dark').
 
     Returns:
@@ -186,7 +186,7 @@ def _audit_one_combo(browser, target: pathlib.Path, label: str, width: int, sche
 
 
 def audit_targets(targets: list[pathlib.Path], allow_missing: bool = False) -> list[str]:
-    """Audit all target HTML files across 375px/1440px x Light/Dark viewports in Chromium.
+    """Audit all target HTML files across 1440px/720px x Light/Dark viewports in Chromium (the apps run on laptops only).
 
     Args:
         targets: list of HTML file Paths to audit.
@@ -209,7 +209,7 @@ def audit_targets(targets: list[pathlib.Path], allow_missing: bool = False) -> l
         browser = p.chromium.launch(headless=True)
         try:
             for target in targets:
-                for width in (375, 1440):
+                for width in (1440, 720):
                     for scheme in ("light", "dark"):
                         lbl = f"{target.name} [{width}px/{scheme}]"
                         findings.extend(_audit_one_combo(browser, target, lbl, width, scheme))
@@ -270,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     if findings:
         print(f"PLAYWRIGHT FAIL: {len(findings)} finding(s) across {len(targets)} HTML file(s)")
         return 1
-    print(f"PLAYWRIGHT PASS: {len(targets)} HTML file(s) verified (375/1440px x Light/Dark)")
+    print(f"PLAYWRIGHT PASS: {len(targets)} HTML file(s) verified (1440/720px x Light/Dark)")
     return 0
 
 

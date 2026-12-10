@@ -4,7 +4,7 @@
 **Single source of truth:** This document supersedes conflicting layout, button, and shell rules in `docs/brand/workspace-shell.md`.
 **Approved decisions:** DEC 3, 4, 17, 20, 24 (`docs/plans/2026-12-05-fleet-overhaul-sonnet-checklist.md`) and Q1–Q10 + Standard Q1–Q4 (`docs/plans/2026-12-06-fleet-screenwalk-and-e2e-plan.md`).
 **Enforcement:** `.claude/skills/app-ui/SKILL.md` (synced skill) + `scripts/usaf_palette.py` + `scripts/check_app_ui.py` + `scripts/check_app_layout.py` (layout of every screen in Chromium) + `scripts/build_teams_card.py --check` (automated in `scripts/check.sh`) + Playwright `verify` checks + independent review.
-**Layout:** `docs/standards/app-layout-rules.md` (the layout system the Administrator approved on 2026-12-09 and 2026-12-10); section 10 below lists its shell classes.
+**Layout:** `docs/standards/app-layout-rules.md` (the layout system the Administrator approved on 2026-12-09 and 2026-12-10); section 10 below lists its shell classes. Its checks (UI-21..UI-26, `scripts/check_app_layout.py`) fail only in an app whose `.check` has `ui-system: 2`; elsewhere they warn.
 
 ---
 
@@ -101,7 +101,7 @@ Every HTML app and Anax Admin MUST ship a first-run tutorial with all 5 behavior
 
 ## 5. Spatial Grid, Long-Title Tables, Inline Errors & No Dead Clicks (DEC 24 + Standard Q3)
 
-- **Grid:** All spacing, card padding, modal widths, and scroll heights use `8 px` / `16 px` multiples (`0 px` horizontal page scroll at `720 px` and `1440 px`, the two laptop widths in `scripts/check_app_layout.py`; `scripts/check_app_playwright.py` also checks `375 px`; interactive targets `>= 24 × 24 px`; `prefers-reduced-motion` honored).
+- **Grid:** All spacing, card padding, modal widths, and scroll heights use `8 px` / `16 px` multiples (`0 px` horizontal page scroll at `720 px` and `1440 px`, the two laptop widths that `scripts/check_app_layout.py` and `scripts/check_app_playwright.py` check; interactive targets `>= 24 × 24 px`; `prefers-reduced-motion` honored).
 - **Wide modals for emails & publication titles:** Setup/intake modals use `min(1152px, 92vw)` width; a dialog body grows to `min(640px, 70vh)` before it scrolls, so long `.mil` Org Box addresses, publication titles and lists never clip.
 - **70/30 operational workspace:** Desk/queue views use a `70/30` split (`.split`: wide primary queue/table with multi-line wrapping + a side panel of at least `300 px` for the selected item), never squeezed 50/50 cards that wrap titles awkwardly.
 - **Full wrapped inline errors:** Form, intake, and SharePoint errors render inside a wrapped inline alert box inside the active modal/card (`overflow-wrap: anywhere`), never truncated inside a narrow single-line toast.

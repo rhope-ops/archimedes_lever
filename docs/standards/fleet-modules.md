@@ -18,7 +18,7 @@ Synced from `rhope-ops/archimedes_lever` (`COPY_FILES`). Every DoD365 repository
 | Offline ZIP store (JS) | `archimedes_lever` `docs/templates/app-shell/zip-store.js` | Included automatically when manifest sets `includeZip: true` | Custom `CRC-32` tables or raw `PK\x03\x04` local header builders |
 | Offline HTML assembler | `archimedes_lever` `scripts/build_app_html.py` | `python3 scripts/build_app_html.py --check` | Hand-edited `app/*.html` or `engine/admin/*.html` |
 | Static UI & round gate | `archimedes_lever` `scripts/check_app_ui.py` | Synced `COPY_FILES` entry point (`UI-1`..`UI-26`) | Custom regex HTML/link validators |
-| Browser matrix & stress gate | `archimedes_lever` `scripts/check_app_playwright.py` (+ `_probe.js`) | Synced `COPY_FILES` (`375/1440px` Light/Dark + air-gap + long text) | Per-repo Playwright harnesses |
+| Browser matrix & stress gate | `archimedes_lever` `scripts/check_app_playwright.py` (+ `_probe.js`) | Synced `COPY_FILES` (`1440/720px` Light/Dark + air-gap + long text) | Per-repo Playwright harnesses |
 | Screen layout gate | `archimedes_lever` `scripts/check_app_layout.py` (+ `_probe.js`) | Synced `COPY_FILES` (every view at `1440/720px` light, dark, forced colors; `layout-snapshot.json`) | Per-repo layout measurement scripts |
 | Reuse enforcer | `archimedes_lever` `scripts/check_fleet_reuse.py` | Synced `COPY_FILES` (`FR-1`..`FR-6`) | Local exemptions or duplicated gates |
 | Teams welcome card | `archimedes_lever` `scripts/build_teams_card.py` + `docs/templates/TEAMS_CARD.md` | `docs/TEAMS_CARD.md` checked by `--check` | Hand-maintained Teams welcome posts |

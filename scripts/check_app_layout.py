@@ -18,7 +18,9 @@ Fails on (docs/standards/app-layout-rules.md): horizontal overflow over 0 px; co
 text off the centre line of the row buttons (over 2 px); visible inputs without a visible label; more than one visible
 primary button; in forced colors, a selected row without an outline or border and a switch or progress bar without a
 border.
-Outputs: one FAIL line per finding and APP LAYOUT PASS/FAIL; a JSON measurement snapshot per app for review diffs
+Opt-in: findings FAIL only where .check has `ui-system: 2` (scripts/check_app_ui.py ui_system_level); elsewhere
+they print as WARN lines and the check passes, so a kit sync never turns an app that is not reworked yet red.
+Outputs: one FAIL (or WARN) line per finding and APP LAYOUT PASS/FAIL; a JSON measurement snapshot per app for review diffs
 (sorted keys, whole pixels, no time stamps): DIR/<slug>/layout-snapshot.json, by default under the git folder
 (.git/app-layout/), so a run changes no tracked file.
 Standard library + Playwright Python with Chromium (the checks in CI and browser verification; --test runs its
@@ -44,6 +46,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 import build_app_html  # noqa: E402 - the one manifest discovery
 from check_app_playwright import is_allowed_request_url  # noqa: E402 - the one air-gap rule for app pages
+from check_app_ui import UI_SYSTEM_ENFORCED, ui_system_level  # noqa: E402 - the one opt-in switch for the layout rules
 
 HTML_GLOBS = ("app/*.html", "engine/admin/*.html")
 WIDTHS = (1440, 720)
@@ -438,6 +441,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.test:
         return self_test()
     root = args.root.resolve()
+    try:
+        enforced = ui_system_level(root) >= UI_SYSTEM_ENFORCED
+    except ValueError as err:
+        print(f"APP LAYOUT FAIL: {err}")
+        return 1
     targets = discover_targets(root, args.file)
     if not targets:
         print("APP LAYOUT PASS: no app pages to check")
@@ -448,10 +456,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     count, findings, written = result
     for line in findings:
-        print(f"FAIL  {line}")
+        print(f"{'FAIL' if enforced else 'WARN'}  {line}")
     for path in written:
         print(f"snapshot: {path}")
-    if findings:
+    if findings and not enforced:
+        print(f"note: {len(findings)} layout finding(s) are warnings here; `ui-system: 2` in .check makes them fail")
+    if findings and enforced:
         print(f"APP LAYOUT FAIL: {len(findings)} finding(s) across {count} page(s)")
         return 1
     print(f"APP LAYOUT PASS: {count} page(s), {len(WIDTHS)} widths x {len(MODES)} colour modes, every view measured")
