@@ -66,4 +66,5 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 
 - **Fleet choices.** A fleet-page choice counts as approval only after the applying session shows it in full and the Administrator confirms it (26-11-19).
 - **Central log.** Private central log `log/LOG.md` in `rhope-ops/logs`, Project `kit`; `docs/LOG.md` is a read-only archive (26-11-30).
+- **Rule freeze (26-12-10 to 26-12-24).** 2-week kit rule freeze: only the shell removal and the `reviewer.md` change of `docs/plans/2026-12-10-unify-shell-in-anax.md` D2 are allowed; nothing else, except a fix or tightening of a guard (hard rule 8, Lane A) (26-12-10).
 - **Local checks.** Required checks run on the local runner. A hosted GitHub job that did not start (billing, spending limit) is not a finding and not a blocker: never report it and never ask the Administrator about GitHub billing (26-12-10).
