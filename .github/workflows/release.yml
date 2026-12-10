@@ -87,7 +87,8 @@ jobs:
             exit 1
           fi
       - name: Fleet test record
-        # Refuses a tag without docs/releases/<version>-fleet-test.json showing all 8 apps "pass" at this commit. A failure
+        # Refuses a tag without docs/releases/<version>-fleet-test.json showing all 8 apps "pass" at the tag commit (an
+        # existing tag: its own commit, fetched with the full history by checkout; a new tag: this commit). A failure
         # stops the release, with no skip (decision 14b, 2026-12-09; the 20-hour cadence was removed 2026-12-10;
         # scripts/release_guard.py checks that this step stays hard). No tag moves without it.
         run: python3 scripts/release_guard.py --tag "$INPUT_TAG"
@@ -132,8 +133,14 @@ jobs:
           minor="${INPUT_TAG%.*}"
           top="$( { git tag -l "$minor.*"; echo "$INPUT_TAG"; } | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
           if [ "$top" != "$INPUT_TAG" ]; then echo "$minor stays: $top is newer than $INPUT_TAG"; exit 0; fi
-          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$INPUT_TAG" --jq .sha)" \
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$INPUT_TAG" --jq .sha)" \
             || { echo "::error::cannot read the commit of $INPUT_TAG; $minor not moved"; exit 1; }
+          # The patch tag must be on main (checkout has the full history): a tag made on another branch never
+          # becomes the apps' pin. Its fleet record was checked at the tag commit in "Fleet test record".
+          git merge-base --is-ancestor "$sha" "$GITHUB_SHA" \
+            || { echo "::error::$INPUT_TAG ($sha) is not on main; $minor not moved"; exit 1; }
+          [ "$(git rev-parse "refs/tags/$INPUT_TAG^{commit}" 2>/dev/null || echo "$GITHUB_SHA")" = "$sha" ] \
+            || { echo "::error::the local $INPUT_TAG is not $sha; $minor not moved"; exit 1; }
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$minor" >/dev/null 2>&1; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$minor" -f sha="$sha" -F force=true >/dev/null \
               || { echo "::error::GitHub refused to move $minor to $sha. $INPUT_TAG is released and valid; fix the token permission, then run release by hand with tag $INPUT_TAG"; exit 1; }

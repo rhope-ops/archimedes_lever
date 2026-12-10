@@ -158,6 +158,26 @@ class TagGuardTest(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertIn("commit_tested", out[0])
 
+    def test_record_rename_into_releases_refused(self):
+        """test a file moved into docs/releases/ after the fleet test is refused (its old path changed too)."""
+        g = ["-c", "commit.gpgsign=false"]
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/x").write_text("code")
+        run(self.root, "add", "-A")
+        run(self.root, *g, "commit", "-q", "-m", "code")
+        cand = run(self.root, "rev-parse", "HEAD")
+        (self.root / "docs/releases").mkdir(parents=True)
+        run(self.root, "mv", "scripts/x", "docs/releases/x")
+        (self.root / "docs/releases/pad").write_text("p")
+        run(self.root, "add", "-A")
+        run(self.root, *g, "commit", "-q", "-m", "move")
+        p = self.root / "docs/releases/1.2.0-fleet-test.json"
+        p.write_text(json.dumps({"version": "1.2.0", "commit_tested": cand, "apps": dict(APPS)}))
+        run(self.root, "add", "-A")
+        run(self.root, *g, "commit", "-q", "-m", "record")
+        self.assertFalse(rg.same_tree_but_records(self.root, cand, run(self.root, "rev-parse", "HEAD")))
+        self.assertEqual(len(rg.check_fleet_record(self.root, "v1.2.0")), 1)
+
     def test_record_frozen_allowed_for_the_three_only(self):
         """test record frozen allowed for nomos, poros and chrysos only."""
         apps = dict(APPS, nomos="frozen", poros="frozen", chrysos="frozen")

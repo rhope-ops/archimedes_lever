@@ -268,7 +268,7 @@ def same_tree_but_records(root, tested, commit):
     """
     if subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", tested, commit], capture_output=True).returncode:
         return False
-    r = subprocess.run(["git", "-C", str(root), "diff", "--name-only", tested, commit], capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", str(root), "diff", "--no-renames", "--name-only", tested, commit], capture_output=True, text=True)
     if r.returncode:   # a failed diff is never "no difference"
         return False
     return all(c.startswith("docs/releases/") for c in r.stdout.splitlines())
