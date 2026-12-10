@@ -48,9 +48,24 @@ Review: kit release $TAG (fresh review in the kit PRs), 0 findings (0 fixed)
 EOF
 }
 
+# ghr ARGS: gh api ARGS with up to 3 tries on a GitHub 5xx or a network error; after that it prints the error and
+# returns 1, so a caller never takes a failed call for an empty answer (2026-12-10: a 503 was read as "no PR").
+ghr() {
+  local i out err; err=$(mktemp)
+  for i in 1 2 3; do
+    if out=$(gh api "$@" 2>"$err"); then rm -f "$err"; printf '%s\n' "$out"; return 0; fi
+    grep -qiE 'HTTP 5[0-9][0-9]|timeout|connection reset|unexpected EOF' "$err" || break
+    sleep $((i * 5))
+  done
+  sed 's/^/   gh: /' "$err" >&2; rm -f "$err"; return 1
+}
+
 for app in $APPS; do
   repo="$OWNER/$app"; d="$WORK/$app"
-  if [ -n "$(gh api "repos/$repo/pulls?state=open&head=$OWNER:$BR" --jq '.[].number' 2>/dev/null)" ]; then
+  if ! open=$(ghr "repos/$repo/pulls?state=open&head=$OWNER:$BR" --jq '.[].number'); then
+    echo "$app: FAIL cannot read open PRs (GitHub error above)"; bad=1; continue
+  fi
+  if [ -n "$open" ]; then
     echo "$app: skip (open PR for $BR)"; continue
   fi
   git clone -q --depth 50 "https://github.com/$repo" "$d" || { echo "$app: FAIL clone"; bad=1; continue; }
