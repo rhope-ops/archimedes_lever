@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Kit fleet sync: after a kit release, open one sync pull request in each active app and turn on auto-merge, so the
 # apps follow the kit with no session per app (the Administrator, 2026-12-10, SME audit decision D5).
-# Per app: a fresh clone, sync_baseline.py --apply at the released tag, move_kit_pins.py (pins to @vX.Y), a relock of
-# each workflow file the pin move changed, scripts/check.sh --kit-install and --fast, one commit, one push, one pull
+# Per app: a fresh clone, sync_baseline.py --apply at the released tag, move_kit_pins.py (pins to @vX.Y; the lock ignores pin refs,
+# so there is never a relock), scripts/check.sh --kit-install and --fast, one commit, one push, one pull
 # request (lane A: the kit release PRs had the fresh review and the fleet test), then auto-merge with a merge commit.
 # Auto-merge waits for the checks that the app's ruleset requires, so a red sync never reaches main; the local fast lane
 # result is shown in the pull request (app checks that fail before and after a sync are common). An app already at the version, or with an
@@ -61,9 +61,7 @@ for app in $APPS; do
     git checkout -q -b "$BR"
     git config user.email "$EMAIL"; git config user.name "$NAME"
     python3 "$K/scripts/sync_baseline.py" --apply --baseline "$K" > "$WORK/$app.sync.txt" 2>&1 || { echo "sync failed"; exit 1; }
-    for f in $(python3 "$K/scripts/move_kit_pins.py" . | sed -n 's/^pins: \(.*\) -> .*/\1/p'); do
-      python3 scripts/check_lock.py --relock "$f" > /dev/null || { echo "relock failed: $f"; exit 1; }
-    done
+    python3 "$K/scripts/move_kit_pins.py" . > /dev/null || { echo "pin move failed"; exit 1; }   # the lock ignores pin refs: no relock
     bash scripts/check.sh --kit-install > "$WORK/$app.install.txt" 2>&1 < /dev/null || { echo "kit install failed"; exit 1; }
     timeout 1200 bash scripts/check.sh --fast < /dev/null > "$WORK/$app.fast.txt" 2>&1; echo "rc=$?" >> "$WORK/$app.fast.txt"
     git add -A && git commit -q -m "Kit sync to $TAG" -m "scripts/sync_fleet.sh in the kit" || { echo "nothing to commit"; exit 1; }

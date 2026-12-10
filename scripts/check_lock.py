@@ -20,6 +20,7 @@ Credentials: none.
 """
 import argparse
 import hashlib
+import re
 import json
 import pathlib
 import sys
@@ -57,13 +58,27 @@ def kit_sections(text):
     return "\n".join(out).strip() + "\n"
 
 
+# The ref after "@" on a kit workflow caller line (the app's pin). The lock ignores it, so a pin move after a sync
+# (@v1.13.0 -> @v1.14) never needs a relock; check.sh "kit workflow pins" checks the pin itself (the Administrator,
+# 2026-12-10: "updates, then asks to relock ... I want that process to stop").
+KIT_PIN = re.compile(r"(uses:\s*['\"]?rhope-ops/archimedes_lever/\.github/workflows/[^\s'\"@]+)@[^\s'\"#]+")
+
+
+def pin_free(rel, text):
+    """The text with each kit workflow pin ref replaced by @PIN when rel is a workflow file, else the text unchanged."""
+    if rel.startswith(".github/workflows/"):
+        return KIT_PIN.sub(lambda m: m.group(1) + "@PIN", text)
+    return text
+
+
 def file_hash(root, rel):
-    """The hash of one locked entry as it is in the project now, or None when the file is missing."""
+    """The hash of one locked entry as it is in the project now, or None when the file is missing.
+    Kit workflow pin refs do not count (pin_free)."""
     path = pathlib.Path(root) / (RULES if rel == KIT_PART else rel)
     if not path.is_file():
         return None
     text = path.read_text(encoding="utf-8", errors="replace")
-    return sha(kit_sections(text) if rel == KIT_PART else text)
+    return sha(kit_sections(text) if rel == KIT_PART else pin_free(rel, text))
 
 
 def kit_text_locked(root):
@@ -235,6 +250,15 @@ def self_test():
        kit_sections(agents) == "## Git safety\n\n- Kit rule.\n\n## Boundaries\n\n- B.\n")
     with tempfile.TemporaryDirectory() as d:
         root = pathlib.Path(d)
+        wf = ".github/workflows/check.yml"
+        (root / ".github/workflows").mkdir(parents=True)
+        (root / wf).write_text("    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-check.yml@v1.13.0\n")
+        h1 = file_hash(root, wf)
+        (root / wf).write_text("    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-check.yml@v1.14\n")
+        ok("a kit pin move keeps the workflow hash (no relock)", file_hash(root, wf) == h1)
+        (root / wf).write_text("    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-check.yml@v1.14\n    run: x\n")
+        ok("any other workflow edit changes the hash", file_hash(root, wf) != h1)
+        (root / wf).unlink()
         ok("no lock: skip, not a failure", verify(root) == ([f"LOCK SKIP: no {LOCK} (the kit itself, or a project not synced since 2026-11-18)"], False))
         (root / "scripts").mkdir()
         (root / "scripts/a.py").write_text("print(1)\n")
