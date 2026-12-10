@@ -127,6 +127,18 @@ group_fail() {
   g update-ref -d refs/remotes/origin/main
   ok "no default branch ref: the fast lane runs every self-test" "$(c --fast | grep -c '^PASS  stop_check self-test')" 1
   c --bogus >/dev/null 2>&1; ok "an unknown flag exits 2" "$?" 2
+  # CHECK_DEADLINE: a step that sleeps 30 s ends the run at the deadline, named as a FAIL; a normal run is unchanged.
+  local t0 out dur
+  ok "a normal run passes with the deadline set" "$(CHECK_DEADLINE=60 c | tail -n 1 | cut -c1-10)" "CHECK PASS"
+  printf '%s\n' 'sleep 30' > "$t/r/scripts/check.local.sh"
+  t0=$SECONDS; out="$(cd "$t/r" && CHECK_DEADLINE=2 bash scripts/check.sh 2>&1; echo "rc=$?")"; dur=$((SECONDS - t0))
+  ok "a stuck step: the run exits non-zero" "$(grep -c '^rc=1$' <<<"$out")" 1
+  ok "a stuck step: the run ends well before 30 s" "$([ "$dur" -lt 20 ] && echo yes || echo "no ($dur s)")" yes
+  ok "a stuck step: FAIL line" "$(grep -c '^FAIL  project checks (check.local.sh)$' <<<"$out")" 1
+  ok "a stuck step: TIMEOUT line names it (or not started under load)" "$(grep -c 'TIMEOUT: project checks (check.local.sh) was .*(CHECK_DEADLINE)' <<<"$out")" 1
+  ok "a stuck step: CHECK FAIL line" "$(grep -c '^CHECK FAIL' <<<"$out")" 1
+  # Under load an earlier serial step can pass the 2 s limit first, so count at least one TIMEOUT line.
+  ok "a stuck step with CHECK_SERIAL=1 also ends with a TIMEOUT" "$([ "$(CHECK_SERIAL=1 CHECK_DEADLINE=2 c | grep -c ' TIMEOUT: ')" -ge 1 ] && echo yes || echo no)" yes
 }
 # Test linter skips, fast-lane shellcheck scoping, and staged-file handling.
 group_lint() {
