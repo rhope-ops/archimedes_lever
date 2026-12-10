@@ -20,7 +20,8 @@ Tag mode (`--tag vX.Y.Z`, run before the tag exists or on the tagged commit; ref
       "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"}}
      version equals the tag version, every app equals "pass" for a run at commit_tested ("frozen" is allowed for nomos, poros and chrysos
      only; the words "carried over" are refused), an optional "deviations" list names scratch-clone changes, and commit_tested is the tagged
-     commit or its parent (the release PR writes the record after the candidate was tested). Schema: docs/releases/fleet-test.schema.json.
+     commit or its parent (the release PR writes the record after the candidate was tested), or an ancestor of the tagged commit whose
+     files differ from it only under docs/releases/ (a release PR merged with a merge commit while main did not move). Schema: docs/releases/fleet-test.schema.json.
 Outputs: one line per finding, then `RELEASE GUARD PASS` (exit 0) or `RELEASE GUARD FAIL: <n> findings` (exit 1).
 Prevents: two sessions in parallel that pick the same version (2026-12-01: PR 299 took 23.0.0 while another branch also
 planned 23.0.0 and had to move to 24.0.0 in a 14-file merge conflict).
@@ -244,9 +245,33 @@ def check_fleet_record(root, tag):
     tested = rec.get("commit_tested")
     ok_commits = {commit, git(root, "rev-parse", "--verify", "-q", f"{commit}^")} - {""}
     full = git(root, "rev-parse", "--verify", "-q", f"{tested}^{{commit}}") if isinstance(tested, str) and tested else ""
-    if not full or full not in ok_commits:
-        out.append("fleet record: commit_tested must be the tagged commit or its parent")
+    if not full or (full not in ok_commits and not same_tree_but_records(root, full, commit)):
+        out.append("fleet record: commit_tested must be the tagged commit or its parent, or an ancestor whose files equal the "
+                   "tagged commit's apart from docs/releases/")
     return out
+
+
+def same_tree_but_records(root, tested, commit):
+    """Return True when tested is an ancestor of commit and the two differ only in files under docs/releases/.
+
+    A release pull request tests its head, adds the record in one more commit, and merges with a merge commit: the
+    tagged commit is then not the tested commit or its parent, but its files are the tested files plus the record.
+    When main moved before the merge, other files differ and this returns False (2026-12-10, tag on merge).
+
+    Args:
+        root: the repo folder.
+        tested: the full sha of commit_tested.
+        commit: the full sha of the tagged commit.
+
+    Returns:
+        True or False.
+    """
+    if subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", tested, commit], capture_output=True).returncode:
+        return False
+    r = subprocess.run(["git", "-C", str(root), "diff", "--name-only", tested, commit], capture_output=True, text=True)
+    if r.returncode:   # a failed diff is never "no difference"
+        return False
+    return all(c.startswith("docs/releases/") for c in r.stdout.splitlines())
 
 
 def check_tag(root, tag):

@@ -126,6 +126,38 @@ class TagGuardTest(unittest.TestCase):
         # the record's commit_tested is now the parent of the tagged (HEAD) commit
         self.assertEqual(rg.check_fleet_record(self.root, "v1.2.0"), [])
 
+    def _merged_release(self, main_moves):
+        """Build the tag-on-merge shape: a release branch tests C, adds the record in H, merges into main as M."""
+        g = ["-c", "commit.gpgsign=false"]
+        run(self.root, "checkout", "-q", "-b", "rel")
+        (self.root / "KIT_VERSION").write_text("1.2.0")
+        run(self.root, "add", "-A")
+        run(self.root, *g, "commit", "-q", "-m", "release edits")
+        cand = run(self.root, "rev-parse", "HEAD")
+        p = self.root / "docs/releases/1.2.0-fleet-test.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"version": "1.2.0", "commit_tested": cand, "apps": dict(APPS)}))
+        run(self.root, "add", "-A")
+        run(self.root, *g, "commit", "-q", "-m", "record")
+        run(self.root, "checkout", "-q", "main")
+        if main_moves:
+            (self.root / "g").write_text("other work")
+            run(self.root, "add", "-A")
+            run(self.root, *g, "commit", "-q", "-m", "main moved")
+        run(self.root, *g, "merge", "-q", "--no-ff", "--no-edit", "rel")
+
+    def test_record_merge_commit_with_equal_files_passes(self):
+        """test a release PR merged with a merge commit passes when main did not move (tag on merge, 2026-12-10)."""
+        self._merged_release(main_moves=False)
+        self.assertEqual(rg.check_fleet_record(self.root, "v1.2.0"), [])
+
+    def test_record_merge_commit_after_main_moved_refused(self):
+        """test a merge commit is refused when main moved between the fleet test and the merge."""
+        self._merged_release(main_moves=True)
+        out = rg.check_fleet_record(self.root, "v1.2.0")
+        self.assertEqual(len(out), 1)
+        self.assertIn("commit_tested", out[0])
+
     def test_record_frozen_allowed_for_the_three_only(self):
         """test record frozen allowed for nomos, poros and chrysos only."""
         apps = dict(APPS, nomos="frozen", poros="frozen", chrysos="frozen")

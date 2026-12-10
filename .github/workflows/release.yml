@@ -39,18 +39,20 @@ jobs:
         with:
           python-version: "3.12"
       - name: Resolve the tag
-        # A push uses v + KIT_VERSION. A push whose patch tag already exists (a merge that only edits a record of an
-        # older release) makes no release: every later step is skipped.
+        # A push uses v + KIT_VERSION. When the patch tag exists already (a re-run after a failed minor-tag move, or a
+        # merge that only edits an older record), no release is made (go=false), but the fleet record is checked and
+        # the minor tag is still set (the last step). A manual run must be on main.
         id: tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "ERROR: a release runs on main only, not $GITHUB_REF"; exit 1; fi
           tag="${DISPATCH_TAG:-v$(tr -d '[:space:]' < KIT_VERSION)}"
           if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "ERROR: tag '$tag' is not vX.Y.Z"; exit 1; fi
           echo "INPUT_TAG=$tag" >> "$GITHUB_ENV"
-          if [ "$GITHUB_EVENT_NAME" = push ] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
-            echo "Tag $tag exists already: no release."
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag exists already: no new release; the minor tag is still checked."
             echo "go=false" >> "$GITHUB_OUTPUT"
           else
             echo "go=true" >> "$GITHUB_OUTPUT"
@@ -63,7 +65,6 @@ jobs:
         if: steps.tag.outputs.go == 'true'
         run: scripts/check.sh --kit-install
       - name: Verify KIT_VERSION matches tag
-        if: steps.tag.outputs.go == 'true'
         run: |
           set -euo pipefail
           kit_ver="$(tr -d '[:space:]' < KIT_VERSION)"
@@ -86,7 +87,6 @@ jobs:
             exit 1
           fi
       - name: Fleet test record
-        if: steps.tag.outputs.go == 'true'
         # Refuses a tag without docs/releases/<version>-fleet-test.json showing all 8 apps "pass" at this commit. A failure
         # stops the release, with no skip (decision 14b, 2026-12-09; the 20-hour cadence was removed 2026-12-10;
         # scripts/release_guard.py checks that this step stays hard). No tag moves without it.
@@ -121,10 +121,10 @@ jobs:
             --notes-file release_notes.md \
             --latest
       - name: Move the minor tag
-        # The apps pin vX.Y. Point it at the commit just released as vX.Y.Z (a lightweight tag through the API; it is
-        # created on the first patch of a minor). It runs only after the fleet test record, the full checks and the
-        # release passed, so vX.Y never points at an untested commit.
-        if: steps.tag.outputs.go == 'true'
+        # The apps pin vX.Y. Point it at the commit of the patch tag vX.Y.Z (resolved through the API), after the fleet
+        # record passed (and, for a new tag, the full checks and the release). It never moves vX.Y back to an older
+        # patch. A refused move fails this step; the patch release stays valid and a manual run with the same tag
+        # sets vX.Y again.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -132,9 +132,13 @@ jobs:
           minor="${INPUT_TAG%.*}"
           top="$( { git tag -l "$minor.*"; echo "$INPUT_TAG"; } | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
           if [ "$top" != "$INPUT_TAG" ]; then echo "$minor stays: $top is newer than $INPUT_TAG"; exit 0; fi
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$INPUT_TAG" --jq .sha)" \
+            || { echo "::error::cannot read the commit of $INPUT_TAG; $minor not moved"; exit 1; }
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$minor" >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$minor" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$minor" -f sha="$sha" -F force=true >/dev/null \
+              || { echo "::error::GitHub refused to move $minor to $sha. $INPUT_TAG is released and valid; fix the token permission, then run release by hand with tag $INPUT_TAG"; exit 1; }
           else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$minor" -f sha="$GITHUB_SHA" >/dev/null
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$minor" -f sha="$sha" >/dev/null \
+              || { echo "::error::GitHub refused to create $minor at $sha. $INPUT_TAG is released and valid; fix the token permission, then run release by hand with tag $INPUT_TAG"; exit 1; }
           fi
-          echo "$minor now points at $GITHUB_SHA ($INPUT_TAG)"
+          echo "$minor now points at $sha ($INPUT_TAG)"
