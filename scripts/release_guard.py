@@ -14,7 +14,7 @@ Checks: when KIT_VERSION or docs/CHANGELOG.md differs from the merge base, the s
 (docs/changes/*.md other than README.md) and no note is left.
 Tag mode (`--tag vX.Y.Z`, run before the tag exists or on the tagged commit; refuses a release, no exemptions, a revert PATCH too):
   The only refusal is the fleet test record (the 20-hour cadence of decision 14b was removed by the Administrator, 2026-12-10;
-  docs/DECISIONS.md). Release pace is a process rule: at most one kit release a day (deliver skill "Release").
+  docs/DECISIONS.md). Release pace is a process rule: at most one kit release a week (deliver skill "Release").
   Fleet test record: `docs/releases/<version>-fleet-test.json` must exist at the tagged commit (the tag, else HEAD):
      {"version": "X.Y.Z", "commit_tested": "<sha>", "apps": {"anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
       "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"}}

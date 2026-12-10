@@ -49,9 +49,9 @@ Take the highest lane that any file or effect of the pull request falls in.
 | Lane | What | Merge |
 |---|---|---|
 | A | Docs, code, scripts, checks, and tests (code gets 1 fresh review; security/privacy/requested guard updates that weaken no guard and widen no access) | Agent merges when green and reviewed (0 unfixed MAJOR) |
-| B | Hard-rule text; a weaker guard or wider access; unapproved UI; live/irreversible data write; self-review or unfixed MAJOR | Administrator merges; ask with PR link, checks, and Review: result |
+| B | Hard-rule text; a weaker guard or wider access (AGENTS.md rule 8 says what counts); an edit to the lane or review rules; unapproved UI; live/irreversible data write; self-review or unfixed MAJOR | Administrator merges; ask with PR link, checks, and Review: result |
 
-- A pull request that changes rule text (lane B) shows each changed rule in full in its text; the Administrator's merge approves the exact text.
+- A pull request that changes hard-rule text or the lane or review rules (lane B) shows each changed rule in full in its text; the Administrator's merge approves the exact text.
 - An approved plan can state the lane of each of its steps. A plan cannot move a lane B change to lane A.
 - In doubt between two lanes, the fresh reviewer decides; its `Review:` line names the lane and, for a guard file, says "weakens no guard".
 - A script that `scripts/check.sh`, `scripts/check.local.sh` or a hook runs, and a workflow file, is a guard file: lane A when the fresh review confirms it weakens no guard and widens no access; else lane B.
