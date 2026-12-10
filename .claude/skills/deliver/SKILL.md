@@ -48,13 +48,13 @@ Take the highest lane that any file or effect of the pull request falls in.
 
 | Lane | What | Merge |
 |---|---|---|
-| A | Docs, code, scripts, checks, and tests (code gets 1 fresh review; security/privacy/requested guard updates that weaken no guard and widen no access) | Agent merges when green and reviewed (0 unfixed MAJOR) |
-| B | Hard-rule text; a weaker guard; unrequested edit to AGENTS.md/CLAUDE.md/.claude/hooks/workflows/.check; unapproved UI; live/irreversible data write; self-review or unfixed MAJOR | Administrator merges; ask with PR link, checks, and Review: result |
+| A | Docs, code, scripts, checks, and tests (code gets 1 fresh review; security/privacy fixes and guard fixes or tightenings that weaken no guard and widen no access) | Agent merges when green and reviewed (0 unfixed MAJOR) |
+| B | Hard-rule text; a weaker guard or wider access (AGENTS.md rule 8 says what counts); an edit to the lane or review rules; unapproved UI; live/irreversible data write; self-review or unfixed MAJOR | Administrator merges; ask with PR link, checks, and Review: result |
 
-- A pull request that changes rule text (lane B) shows each changed rule in full in its text; the Administrator's merge approves the exact text.
+- A pull request that changes hard-rule text or the lane or review rules (lane B) shows each changed rule in full in its text; the Administrator's merge approves the exact text.
 - An approved plan can state the lane of each of its steps. A plan cannot move a lane B change to lane A.
-- In doubt between two lanes, take lane B.
-- A script that `scripts/check.sh`, `scripts/check.local.sh` or a hook runs, and a workflow file, is a guard file: lane B unless explicitly requested and weakening no guard.
+- In doubt between two lanes, the fresh reviewer decides; its `Review:` line names the lane and, for a guard file, says "weakens no guard".
+- A script that `scripts/check.sh`, `scripts/check.local.sh` or a hook runs, and a workflow file, is a guard file: lane A when the fresh review confirms it weakens no guard and widens no access; else lane B.
 
 ## Check lanes
 
@@ -87,7 +87,7 @@ A kit pull request that is not a release does not change `KIT_VERSION` or `docs/
 
 A release tag makes a kit version that the token-log hook installs in every session, so it goes only on tested code. Apps pin the minor tag `vX.Y`; the patch tag `vX.Y.Z` is the exact tested record.
 
-1. Release train: at most one kit release a day. Everything merged on `main` before the cut rides it; never add a version for work that missed it, and never make a kit release for an engine-only change (engine changes ship as `engine-v*` tags in anax). Make a release only when the Administrator asks for one or a standing request covers it (the Administrator, 2026-12-01; weekly standing request, 2026-12-03).
+1. Release train: at most one kit release a week; a second one in the same week only when the Administrator asks for it in their own message. Apps sync to the kit only at a release; no app session syncs to unreleased kit work. Everything merged on `main` before the cut rides it; never add a version for work that missed it, and never make a kit release for an engine-only change (engine changes ship as `engine-v*` tags in anax). Make a release only when the Administrator asks for one or a standing request covers it (the Administrator, 2026-12-01; weekly standing request, 2026-12-03).
 2. In one pull request: collect every note in `docs/changes/` into one `docs/CHANGELOG.md` row, set `KIT_VERSION` to the next version at the highest level of the notes (MAJOR when kit rule text changed), set `kit.config.json` `kit_tag` and the caller templates to the minor tag `v<MAJOR>.<MINOR>`, and delete the notes. Merge `main` into the branch, then run the fleet test on that pull request head with `scripts/fleet_test.sh <last release tag> HEAD <out dir>` (all lanes in parallel; an app passes when the candidate fails no check that the baseline passes): that head is `commit_tested`. Add the fleet-test record as the last commit, which changes only `docs/releases/`. If `main` moves before the merge, merge it again and test again: the release guard refuses a tagged commit whose files differ from `commit_tested` outside `docs/releases/`. Merge the pull request by its lane.
 3. The merge runs `.github/workflows/release.yml` on `main`: it checks the fleet-test record (no skip), runs the full checks, makes the tag `v<version>` and its GitHub release, then points `v<MAJOR>.<MINOR>` at the commit of `v<version>`. Nobody pushes a tag by hand. Where the run fails, fix the cause, then run it again by hand on `main` (Actions, release, "Run workflow", tag `v<version>`): when `v<version>` exists already, the run makes no new release and only checks the record and sets the minor tag.
 4. Only release.yml moves a tag, and only the minor tag. Never move, force or delete a patch tag: `scripts/git-hooks/pre-push` blocks a push that changes a tag on the remote; a wrong patch tag gets a new, higher version.
