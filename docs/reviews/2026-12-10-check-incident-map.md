@@ -1,21 +1,23 @@
 # Check to incident map (row 1d), 2026-12-10
 
-Source: the `Prevents:` text in the header of each script in `scripts/` and `scripts/git-hooks/` on kit main (`git ls-tree`, as of 2026-12-10). The coordinator and the Administrator chose this source on 2026-12-10 because no incident list exists (the coordinator's brief, row 1d).
+Source: the `Prevents:` text in the header of each script in `scripts/` and `scripts/git-hooks/` on kit main, as of 2026-12-10. The Administrator chose this source on 2026-12-10, via the coordinator, because no incident list exists.
 
-The "Prevents text" column is copied from the script header, joined to one line (up to 3 continuation lines). The "Incident" column is blank on purpose: the Administrator fills it in. A row left blank is a question for the Administrator, not a removal. This PR removes no check.
+The "Prevents text" column is copied from the script header, joined to one line (up to 3 continuation lines; `check.sh` and `check_sh_test.sh` are cut after the first sentence). The "Incident" column is blank on purpose: the Administrator fills it in. A blank row is a question for the Administrator, not a removal. This PR removes no check.
 
-Scope: 59 scripts with a `Prevents:` header. Out of scope: `scripts/nipr_guard.py` (NIPR). 4 rows are partly about NIPR and stay in (marked `partly NIPR`). 21 files have no `Prevents:` header (mostly `*_test.py` and probe files) and are not listed.
+Scope: 61 scripts with a `Prevents:` header. Out of scope: `scripts/nipr_guard.py` (NIPR). Partly about NIPR, so kept in: `scripts/build_app_html.py`, `scripts/check_app_playwright.py`, `scripts/fleet_guard.py`, `scripts/git-hooks/pre-commit`. 19 files have no `Prevents:` header and are not in the table (mostly `*_test.py`).
 
 | Check | Prevents text | Incident |
 |---|---|---|
 | `scripts/ag_setup.sh` | an Antigravity session that misses the repo skills or a check tool, or pushes with no name list. | |
 | `scripts/anax_stub.py` | App repos running unverified engine downloads or duplicating bootstrap fetchers. | |
-| `scripts/build_app_html.py` | Hand-edited HTML drift, duplicated 1,000+ LOC shell boilerplate, base64 URIs (NIPR-5), and broken theme/tutorial/button styling across Rhope-Ops desktop WebUIs. (partly NIPR) | |
+| `scripts/build_app_html.py` | Hand-edited HTML drift, duplicated 1,000+ LOC shell boilerplate, base64 URIs (NIPR-5), and broken theme/tutorial/button styling across Rhope-Ops desktop WebUIs. | |
 | `scripts/build_site.py` | the site page and the README state the same fact in two hand-written copies that drift apart, so the page shows a stale or wrong fact | |
 | `scripts/build_teams_card.py` | internal repo/dev leaks in Teams announcements, lowercase script paths, raw table syntax breaking Teams channel posts, and drifting onboarding instructions across the DoD365 fleet. | |
 | `scripts/check.sh` | a change that reaches main or a pull request with a check not run, or a check that fails and is not seen. | |
 | `scripts/check_app_layout.py` | cramped, misaligned and uneven screens coming back after the fleet layout rework (2026-12-09). | |
-| `scripts/check_app_playwright.py` | JS/CSS layout regressions, Sun+Moon double icon bugs, missing 128px tutorial hero, focus-trap escapes, outbound non-local requests (NIPR air-gap breach), and overflowing long pub-title/email/error strings (G10). (partly NIPR) | |
+| `scripts/check_app_layout_probe.js` | horizontal overflow, uneven rows of controls, row buttons of unequal width, table text off the button centre line, inputs without a visible label, two primary buttons on one screen, and High Contrast (forced colors) states that lose their shape (selected rows, switches, progress bars). | |
+| `scripts/check_app_playwright.py` | JS/CSS layout regressions, Sun+Moon double icon bugs, missing 128px tutorial hero, focus-trap escapes, outbound non-local requests (NIPR air-gap breach), and overflowing long pub-title/email/error strings (G10). | |
+| `scripts/check_app_playwright_probe.js` | JS/CSS visual regressions, contrast defects, missing tutorial hero, and text-overflow clipping. | |
 | `scripts/check_app_ui.py` | recurring UX/UI drift (duplicate buttons, emoji buttons, shortcut labels, floating X, tiny tutorial logos, missing deploy entries, stale round links, or skipped E2E steps) across current and future Rhope-Ops apps. | |
 | `scripts/check_blocks.py` | .claude/settings.json lacks a deny rule for a destructive git command or a protected file read, or a template placeholder stays in a project | |
 | `scripts/check_content.py` | a secret or personal datum (email, phone, ID number, key, listed name or term) reaches a commit, a push or an outgoing tool call | |
@@ -30,10 +32,10 @@ Scope: 59 scripts with a `Prevents:` header. Out of scope: `scripts/nipr_guard.p
 | `scripts/deliver.py` | an agent types the same delivery commands by hand in every session (deliver steps 0, 1, 5-6), which costs tokens, and a merge without a "Review:" or "Hand steps:" line in the pull request text; and a minutes-cap stall that blocks a merge because Actions cannot post the required status (T7 fallback, docs/plans/2026-12-05-fleet-standard-text.md) | |
 | `scripts/drift.py` | a project's AGENTS.md sections drift from the kit baseline without anyone seeing it | |
 | `scripts/first_use_check.py` | work that starts in a repo that still has template placeholders, or with no name denylist (so every push is blocked), and a resumed session that starts a new plan review. | |
-| `scripts/fleet_guard.py` | a PowerShell file or paste without the marking header, with non-ASCII bytes that PS 5.1 misreads, with a NIPR banned pattern, or that PS 5.1 cannot parse; a lesson with no named check (partly NIPR) | |
+| `scripts/fleet_guard.py` | a PowerShell file or paste without the marking header, with non-ASCII bytes that PS 5.1 misreads, with a NIPR banned pattern, or that PS 5.1 cannot parse; a lesson with no named check | |
 | `scripts/fleet_harvest.py` | a project's handoff or DECISIONS row in the fleet format cannot be read, so the fleet page shows a missing or wrong status for it | |
 | `scripts/fulcrum_palette.py` | the design colours drift: a role names an unknown colour, a pair fails its contrast minimum, or the CSS is stale against the JSON | |
-| `scripts/git-hooks/pre-commit` | a commit that adds a PowerShell file or paste without the header, with non-ASCII bytes, with a NIPR banned pattern or with a PS 5.1 parse error (partly NIPR) | |
+| `scripts/git-hooks/pre-commit` | a commit that adds a PowerShell file or paste without the header, with non-ASCII bytes, with a NIPR banned pattern or with a PS 5.1 parse error | |
 | `scripts/kit_config.py` | a script holds its own copy of the kit repo or fleet page address, so a change of address leaves a stale one | |
 | `scripts/kit_package.py` | a check that runs a kit script copy other than the one the lock names (an old or edited package, or a project copy left behind) | |
 | `scripts/log_check.py` | a project log or a DECISIONS row is malformed or its approval quote is missing, so the story record is wrong or an approval is not shown | |
@@ -68,4 +70,4 @@ Scope: 59 scripts with a `Prevents:` header. Out of scope: `scripts/nipr_guard.p
 | `scripts/workflow_pins.py` | a caller template pinned at another tag than kit_tag, or one that passes an input the pinned workflow lacks | |
 | `scripts/writer_check.sh` | two agents write the same repo or the same files at once, and one overwrites or conflicts with the other | |
 
-Files with no `Prevents:` header (not in the table): `scripts/build_teams_card_test.py`, `scripts/check_app_layout_probe.js`, `scripts/check_app_playwright_probe.js`, `scripts/check_content_test.py`, `scripts/check_instructions_test.py`, `scripts/check_lock_cli_test.py`, `scripts/check_settings_test.py`, `scripts/code_standard_test.py`, `scripts/deliver_test.py`, `scripts/drift_cli_test.py`, `scripts/drift_test.py`, `scripts/fleet_guard_test.py`, `scripts/fleet_harvest_test.py`, `scripts/fleet_test.sh`, `scripts/git-hooks/pre-push`, `scripts/kit`, `scripts/release_guard_test.py`, `scripts/shell_lists_test.js`, `scripts/social_preview.py`, `scripts/sync_test.py`, `scripts/token_log_test.py`.
+Files with no `Prevents:` header: `scripts/build_teams_card_test.py`, `scripts/check_content_test.py`, `scripts/check_instructions_test.py`, `scripts/check_lock_cli_test.py`, `scripts/check_settings_test.py`, `scripts/code_standard_test.py`, `scripts/deliver_test.py`, `scripts/drift_cli_test.py`, `scripts/drift_test.py`, `scripts/fleet_guard_test.py`, `scripts/fleet_harvest_test.py`, `scripts/fleet_test.sh`, `scripts/git-hooks/pre-push`, `scripts/kit`, `scripts/release_guard_test.py`, `scripts/shell_lists_test.js`, `scripts/social_preview.py`, `scripts/sync_test.py`, `scripts/token_log_test.py`.
