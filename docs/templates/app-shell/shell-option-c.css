@@ -271,6 +271,7 @@ table.data-table { width: 100%; border-collapse: collapse; }
 .input-group > .input { flex: 1 1 auto; }
 /* Editable row: label-above fields in a grid, then its row actions at the field height. */
 .edit-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 16px; align-items: end; padding: 16px 0; border-bottom: 1px solid var(--usaf-hair); }
+.edit-row:first-child { padding-top: 0; }
 .edit-row:last-child { border-bottom: 0; }
 .edit-row > .row-actions, .edit-row > .btn { align-self: end; justify-self: end; }
 .edit-row .row-actions > .btn { height: 40px; min-height: 40px; }

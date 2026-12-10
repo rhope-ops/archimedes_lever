@@ -10,7 +10,7 @@
 (function (global) {
   'use strict';
 
-  var ROW_SEL = '.field-row, .toolbar, .row-actions';
+  var ROW_SEL = '.field-row, .edit-row, .toolbar, .row-actions';
   var ROW_ITEM_SEL = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]), select, .btn';
   var FIELD_SEL = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea';
   var TOOL_ROWS = '.toolbar, .list-toolbar, .list-pager';

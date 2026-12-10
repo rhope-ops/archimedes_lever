@@ -296,6 +296,13 @@ def _fixture_body(fault: str) -> str:
 <div class="mt-16"><span id="lblFxSw">Send e-mail</span> <span class="{sw_cls}" role="switch" aria-checked="true"
  aria-labelledby="lblFxSw" tabindex="0"><span></span></span></div>
 <div class="bar-track mt-16" role="progressbar" aria-label="Done" aria-valuenow="40"><span class="bar-fill"></span></div>
+<div class="card-section"><span class="chip chip-info">Running</span> <span class="chip chip-skip">Skipped</span>
+<button type="button" class="btn btn-skip" id="btnFxSkip">Skip</button></div>
+<div class="card-section"><div class="edit-row">
+<div class="field"><label for="txtFxE1">Office</label><input class="input" id="txtFxE1" value="XP"></div>
+<div class="field"><label for="txtFxE2">Role</label><input class="input" id="txtFxE2" value="Reviewer"></div>
+<div class="field"><label for="selFxE3">Action</label><select class="input" id="selFxE3"><option>Concur</option></select></div>
+<div class="row-actions"><button type="button" class="btn btn-dangerline" id="btnFxRemove">Remove</button></div></div></div>
 {'<div class="fx-wide"></div>' if fault == "overflow" else ""}</div></section>
 <section id="viewList" class="view-section" data-view="list" hidden aria-labelledby="fxListHead">
 <div class="page-head"><div><h1 id="fxListHead">List</h1><p class="page-sub">Rows with buttons.</p></div></div>
