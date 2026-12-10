@@ -58,6 +58,9 @@ for app in $APPS; do
   grep -qE '^CHECK (PASS|FAIL)' "$OUT/$app-cand.check.txt" 2>/dev/null || new="no CHECK line (clone, timeout or crash)"
   [ "$(rcof "$OUT/$app-cand.sync.txt")" = 0 ] || new="${new:+$new; }candidate sync failed"
   [ "$(rcof "$OUT/$app-cand.install.txt")" = 0 ] || new="${new:+$new; }candidate kit install failed"
+  # A baseline that did not sync or install runs on the app's own kit: its failures prove nothing, so it excuses none.
+  for f in sync install; do [ "$(rcof "$OUT/$app-base.$f.txt")" = 0 ] || new="${new:+$new; }baseline $f failed (no valid baseline)"; done
+  grep -qE '^CHECK (PASS|FAIL)' "$OUT/$app-base.check.txt" 2>/dev/null || new="${new:+$new; }baseline gave no CHECK line"
   res=pass; [ -n "$new" ] && { res=fail; all=1; }
   sha=$(git -C "$OUT/$app-cand" rev-parse --short HEAD 2>/dev/null || echo -)
   j() { printf '%s' "$1" | paste -sd ';' -; }
