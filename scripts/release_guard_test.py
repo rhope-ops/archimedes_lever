@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test of the tag refusals in scripts/release_guard.py (cadence and fleet test record).
+"""Test of the tag refusals in scripts/release_guard.py (fleet test record; the cadence was removed 2026-12-10).
 
 Run: python3 -m pytest scripts/release_guard_test.py   (or python3 scripts/release_guard_test.py)
 Network: none. Writes: temporary repos only. Credentials: none.
@@ -10,13 +10,13 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import release_guard as rg  # noqa: E402
 
 APPS = {a: "pass" for a in rg.FLEET_APPS}
-HOUR = 3600
 
 
 def run(root, *args, env=None):
@@ -64,33 +64,11 @@ class TagGuardTest(unittest.TestCase):
         run(self.root, "add", "-A")
         run(self.root, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "release")
 
-    def test_cadence_3h_refused(self):
-        """test cadence 3h refused."""
-        self.tag_at("v1.7.0", 1_000_000)
-        out = rg.check_cadence(self.root, "v1.7.1", now=1_000_000 + 3 * HOUR)
-        self.assertEqual(len(out), 1)
-        self.assertIn("3.0 h", out[0])
-
-    def test_cadence_3h_refused_existing_tag(self):
-        """test cadence 3h refused existing tag."""
-        self.tag_at("v1.7.0", 1_000_000)
-        self.tag_at("v1.7.1", 1_000_000 + 3 * HOUR)
-        self.assertEqual(len(rg.check_cadence(self.root, "v1.7.1")), 1)
-
-    def test_cadence_25h_allowed(self):
-        """test cadence 25h allowed."""
-        self.tag_at("v1.7.0", 1_000_000)
-        self.assertEqual(rg.check_cadence(self.root, "v1.7.1", now=1_000_000 + 25 * HOUR), [])
-
-    def test_cadence_older_tag_does_not_count(self):
-        """test cadence older tag does not count."""
-        self.tag_at("v1.6.0", 1_000_000)
-        self.assertEqual(rg.check_cadence(self.root, "v1.7.0", now=1_000_000 + 3 * HOUR), [])
-
-    def test_cadence_kit_prefix_does_not_count(self):
-        """test cadence kit prefix does not count."""
-        self.tag_at("kit-v1.7.0", 1_000_000)
-        self.assertEqual(rg.check_cadence(self.root, "v1.7.1", now=1_000_000 + HOUR), [])
+    def test_recent_tag_does_not_refuse(self):
+        """test a kit tag made a minute ago does not refuse a release with a passing record (no cadence, 2026-12-10)."""
+        self.tag_at("v1.1.0", int(time.time()) - 60)
+        self.release_commit()
+        self.assertEqual(rg.check_tag(self.root, "v1.2.0"), [])
 
     def test_record_ok(self):
         """test record ok."""
@@ -178,14 +156,14 @@ class TagGuardTest(unittest.TestCase):
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
-    """The release workflow must not soften the cadence step."""
+    """The release workflow must not soften the release guard step."""
 
     def test_repo_release_workflow_is_hard(self):
-        """test the kit release.yml cadence step has no continue-on-error."""
+        """test the kit release.yml release guard step has no continue-on-error."""
         self.assertEqual(rg.workflow_findings(rg.ROOT), [])
 
     def test_soft_step_is_found(self):
-        """test a soft cadence step is a finding."""
+        """test a soft release guard step is a finding."""
         text = "      - name: x\n        continue-on-error: true\n        run: python3 scripts/release_guard.py --tag v1\n"
         self.assertEqual(len(rg.step_softened(text)), 1)
 

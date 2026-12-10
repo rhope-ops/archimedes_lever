@@ -8,7 +8,7 @@ permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   runner:
-    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v1.13.1
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v1.13
     secrets:
       PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
       CHECK_TERMS: ${{ secrets.CHECK_TERMS }}

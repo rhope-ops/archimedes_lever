@@ -280,7 +280,8 @@ def print_report(project, rows, not_same):
 
 
 RE_WF_USES = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^'\"\s#]+)")
-RE_VALID_PIN = re.compile(r"^(?:\./.*|.+@(?:[0-9a-f]{40}|(?:(?:kit|engine|schima)-)?v\d+\.\d+\.\d+))$")
+# A kit reusable workflow may also pin the kit minor tag vX.Y, which release.yml moves to each tested patch (2026-12-10).
+RE_VALID_PIN = re.compile(r"^(?:\./.*|.+@(?:[0-9a-f]{40}|(?:(?:kit|engine|schima)-)?v\d+\.\d+\.\d+)|rhope-ops/archimedes_lever/\.github/workflows/[\w.-]+@v\d+\.\d+)$")
 LOCK_COLS = ("repo", ".check.lock", "anax.lock", "schima.lock", "workflows", "app-html", "teams-card", "clean")
 
 

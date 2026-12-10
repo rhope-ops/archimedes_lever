@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Workflow pins: the caller templates pin the one kit tag and pass only inputs that the pinned workflows define.
 
-The kit tag has one home: kit.config.json "kit_tag". Each caller template in docs/templates/workflows/ pins the kit's
-reusable workflows at that tag, and scripts/new_app.py writes that tag into a new app. The value "TODO-TAG" means the
+The kit tag has one home: kit.config.json "kit_tag". It is the minor tag vX.Y (e.g. v1.13), which release.yml moves to
+each tested patch release vX.Y.Z of that minor (the Administrator, 2026-12-10). Each caller template in
+docs/templates/workflows/ pins the kit's reusable workflows at that tag, and scripts/new_app.py writes that tag into a new app. The value "TODO-TAG" means the
 Administrator sets the tag at merge (the version reset after the fleet-guard stack, 2026-12-07); new_app.py refuses
 to run with it.
 Rules (each finding starts with its code):
-    PIN-TAG    a template pins a kit workflow at a ref that is not kit_tag.
+    PIN-TAG    a template pins a kit workflow at a ref that is not kit_tag, or kit_tag is a patch tag vX.Y.Z (apps pin
+               the minor tag vX.Y; the patch tags are the exact tested record).
     PIN-INPUT  a template passes a "with:" input or a "secrets:" name that the reusable workflow does not define:
                in the work tree always, and also at the pinned ref when that ref is in this clone. Why: a caller that
                passes an undefined input fails at once ("input not defined"), so a new app's required check fails.
@@ -32,6 +34,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLACEHOLDER = "TODO-TAG"
 TEMPLATES = "docs/templates/workflows"
+PATCH_TAG = re.compile(r"v\d+\.\d+\.\d+")
 RE_USES = re.compile(r"^(?P<ind> *)uses:\s*(?P<repo>[\w.-]+/[\w.-]+)/\.github/workflows/(?P<file>[\w.-]+\.ya?ml)"
                      r"@(?P<ref>\S+)\s*$")
 RE_KEY = re.compile(r"^(?P<ind> *)(?P<key>[\w-]+):")
@@ -159,6 +162,9 @@ def check(root: pathlib.Path) -> tuple[list[str], list[str]]:
     tag, kit_repo = cfg.get("kit_tag") or "", cfg.get("kit_repo") or ""
     if not tag or not kit_repo:
         return ["kit.config.json:1: PIN-TAG kit_tag and kit_repo are needed"], []
+    if PATCH_TAG.fullmatch(tag):
+        return [f"kit.config.json:1: PIN-TAG kit_tag {tag} is a patch tag: pin the minor tag "
+                f"{tag.rsplit('.', 1)[0]} (release.yml moves it to each tested patch)"], []
     findings: list[str] = []
     notes: set[str] = set()
     for path in sorted((root / TEMPLATES).glob("*.yml")):
@@ -177,7 +183,7 @@ def check(root: pathlib.Path) -> tuple[list[str], list[str]]:
             if at_ref is not None:
                 findings += undefined(rel, call, at_ref, f"@{ref}")
             elif ref == PLACEHOLDER:
-                notes.add(f"NOTE kit_tag is {PLACEHOLDER}: the release PR sets it to v + KIT_VERSION "
+                notes.add(f"NOTE kit_tag is {PLACEHOLDER}: the release PR sets it to v + MAJOR.MINOR of KIT_VERSION "
                           "(release.yml fails until it does); inputs checked against the work tree only")
             elif git_show(root, ref, "kit.config.json") is not None or git_show(root, ref, ".github") is not None:
                 findings.append(f"{rel}:{lineno}: PIN-INPUT {wf} does not exist at @{ref}")
@@ -239,6 +245,7 @@ def self_test() -> int:
         ("TODO-TAG with defined inputs passes, with a note", run(PLACEHOLDER, PLACEHOLDER, "ab"), "", "NOTE"),
         ("an input the work tree lacks fails", run(PLACEHOLDER, PLACEHOLDER, "az"), "PIN-INPUT input 'z'", ""),
         ("a pin other than kit_tag fails", run(PLACEHOLDER, "v1", "a"), "PIN-TAG", ""),
+        ("a patch kit_tag fails (apps pin the minor tag)", run("v1.2.3", "v1.2.3", "a"), "is a patch tag", ""),
         ("an input the pinned tag lacks fails (review repro)", run("v1", "v1", "ab"), "PIN-INPUT input 'b'", ""),
         ("the pinned tag with its own inputs passes", run("v1", "v1", "a"), "", ""),
         ("a workflow the pinned tag lacks fails", run("v1", "v1", "a", "r2.yml"), "does not exist at @v1", ""),
