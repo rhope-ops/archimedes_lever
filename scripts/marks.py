@@ -32,7 +32,7 @@ import subprocess
 import sys
 import tempfile
 
-from build_app_html import optimize_svg  # the logo optimization standard (docs/standards/logo-optimization.md)
+from svg_optimize import optimize_svg  # the logo optimization standard (docs/standards/logo-optimization.md)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MARKS = ROOT / "docs/brand/marks"

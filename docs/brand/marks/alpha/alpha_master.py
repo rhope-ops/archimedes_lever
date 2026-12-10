@@ -31,7 +31,7 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / "scripts"))
-from build_app_html import optimize_svg  # noqa: E402 (the logo optimization standard; the master is written optimized)
+from svg_optimize import optimize_svg  # noqa: E402 (the logo optimization standard; the master is written optimized)
 
 FONT = "/usr/share/fonts/truetype/freefont/FreeSerif.ttf"  # the standard's symbol and phrase font (Debian fonts-freefont-ttf)
 OUT = pathlib.Path(__file__).resolve().parent / "alpha-fulcrum.svg"

@@ -26,6 +26,7 @@ How every kit logo, favicon and tile SVG is stored and shipped (the Administrato
 
 ## Where the standard is enforced
 
-- `scripts/build_app_html.py`: `optimize_svg()` is the one routine. `scripts/marks.py` and `alpha_master.py` call it, so the masters, the derived files and the inline app logo use the same rule.
+- `scripts/svg_optimize.py`: `optimize_svg()` for the kit mark tools. `scripts/marks.py` and `alpha_master.py` call it, so the masters and the derived files use the rule.
+- `scripts/build_app_html.py`: its own copy of `optimize_svg()` for the inline app logo, because the builder moves to Anax (Phase 2 of `docs/plans/2026-12-10-unify-shell-in-anax.md`). `python3 scripts/svg_optimize.py --test` proves that the two copies give the same result for every kit mark.
 - `scripts/marks.py --check` (in `scripts/check.sh`, "generated marks"): derived files current, masters optimized, budgets kept.
 - `scripts/tile_check.py`: each app holds the kit's tile bytes (SHA-256 in `docs/brand/tiles.json`).
