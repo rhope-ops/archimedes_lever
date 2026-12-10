@@ -1,0 +1,2 @@
+MINOR
+The delegate skill is now an account skill (`docs/account-skills/delegate/SKILL.md`, no fleet words). `.claude/skills/delegate/SKILL.md` is that text word for word, plus one "## Fleet rules" section at the end (agents, worker_guard, Lane A/B approvals, status words, handoff links); each Fleet line names the account step it extends. New rule: "Child sessions" step 0 asks "narrow or wide?" before any child starts (wide: one child per repo, up to 5, in parallel); wide adds a 15-minute check. Projects: nothing to do.
