@@ -12,6 +12,7 @@ jobs:
     secrets:
       PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
       CHECK_TERMS: ${{ secrets.CHECK_TERMS }}
+      RHOPE_READ_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}  # fills .anax-cache for app tests; an app without anax_stub.py ignores it
     with:
       # The self-hosted Windows PowerShell 5.1 runner takes only a pull request from a branch of this repo (no fork)
       # whose author and actor are not bots (user type Bot, or a login ending in "[bot]"), and a manual run by a
