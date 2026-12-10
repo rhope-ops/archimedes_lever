@@ -9,6 +9,8 @@ Usage:
 Inputs: app/src/<slug>.manifest.json (+ .css/.body.html/.js), engine/admin/src/<slug>.manifest.json,
 docs/templates/app-shell/*, and brand mark SVGs (docs/brand/marks/<mark>/ or assets/logo/).
 Outputs: Self-contained zero-dependency offline HTML WebUI files at each manifest's declared output path.
+The page's <html> gets data-ui-system="2" when the repo's .check has `ui-system: 2` (the shell's scoped layout rules
+then apply; see ui_system_level).
 Standard library only.
 Prevents: Hand-edited HTML drift, duplicated 1,000+ LOC shell boilerplate, base64 URIs (NIPR-5), and
 broken theme/tutorial/button styling across Rhope-Ops desktop WebUIs.
@@ -30,6 +32,40 @@ import urllib.parse
 
 KIT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANIFEST_GLOBS = ("app/src/*.manifest.json", "engine/admin/src/*.manifest.json")
+UI_SYSTEM_ENFORCED = 2
+# The opt-in line of the layout system in .check: `ui-system: 2` (any key case, spaces, a trailing # comment).
+RE_UI_SYSTEM_KEY = re.compile(r"^\s*ui[\s_-]*system\b", re.I)
+RE_UI_SYSTEM_LINE = re.compile(r"^\s*ui-system\s*:\s*(\d+)\s*(?:#.*)?$", re.I)
+
+
+def ui_system_level(root: pathlib.Path) -> int:
+    """Return the `ui-system: <n>` level of root/.check (0 when the file has no such line).
+
+    Level 2 or more puts the app on the layout system: the build marks <html data-ui-system="2"> (the shell's scoped
+    rules apply) and UI-21..UI-26 and scripts/check_app_layout.py fail on findings instead of warning.
+
+    Args:
+        root: repository root Path.
+
+    Returns:
+        The level, a whole number.
+
+    Raises:
+        ValueError: naming the line, for any other form of the key (`=`, no colon, a word, a second line): fail closed.
+    """
+    path = root / ".check"
+    if not path.is_file():
+        return 0
+    level = None
+    for no, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        if line.lstrip().startswith("#") or not RE_UI_SYSTEM_KEY.match(line):
+            continue
+        m = RE_UI_SYSTEM_LINE.match(line)
+        if not m or level is not None:
+            why = "a second ui-system line" if m else "write it as `ui-system: 2`"
+            raise ValueError(f".check:{no}: bad ui-system line {line.strip()!r} ({why})")
+        level = int(m.group(1))
+    return level or 0
 RE_XML_DECL = re.compile(r"<\?xml[^>]*\?>\s*", re.I)
 RE_SVG_OPEN = re.compile(r"<svg\b([^>]*)>", re.I)
 RE_SVG_DROP_ATTR = re.compile(r"""\s+(?:class|width|height|aria-hidden)\s*=\s*(?:"[^"]*"|'[^']*')""", re.I)
@@ -351,6 +387,7 @@ def render_from_manifest(root: pathlib.Path, manifest_path: pathlib.Path) -> tup
     zip_js = (shell_dir / "zip-store.js").read_text(encoding="utf-8") if data.get("includeZipStore") else ""
     subs = {
         "HTML_TITLE": html.escape(f"{app_name} - {version}"),
+        "UI_SYSTEM_ATTR": f' data-ui-system="{UI_SYSTEM_ENFORCED}"' if ui_system_level(root) >= UI_SYSTEM_ENFORCED else "",
         "APP_NAME": html.escape(app_name),
         "BAND_TITLE": _format_band_title(app_name, subtitle),
         "NAV_ITEMS": _render_nav_items(list(data.get("navItems") or [])),
@@ -448,6 +485,9 @@ def self_test() -> int:
         _, stale_none = process_repo(r, check_only=True)
         (r / "app/demo.html").write_text("stale", encoding="utf-8")
         _, stale_caught = process_repo(r, check_only=True)
+        (r / ".check").write_text("ui-system: 2  # on the layout system\n", encoding="utf-8")
+        process_repo(r, check_only=False)
+        flagged = (r / "app/demo.html").read_text(encoding="utf-8")
         whoami_src = out_html.split("function showWelcome")[1].split("function initWebBridge")[0]
         checks = [
             ("renders 1 manifest", cnt == 1 and not errs),
@@ -480,6 +520,9 @@ def self_test() -> int:
             ("runtime never stores identity", "localStorage" not in whoami_src),
             ("--check passes on clean output", stale_none == []),
             ("--check fails on modified output", len(stale_caught) == 1),
+            ("ui-system: 2 in .check marks <html data-ui-system=\"2\">; no line, no mark",
+             '<html lang="en" data-button-style="default" data-ui-system="2">' in flagged
+             and '<html lang="en" data-button-style="default">' in out_html),
         ]
     failed = [label for label, ok in checks if not ok]
     for label, ok in checks:

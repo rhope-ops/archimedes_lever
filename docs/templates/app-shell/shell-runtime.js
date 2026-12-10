@@ -1419,9 +1419,12 @@
     for (var i = 0; i < els.length; i++) {
       var t = els[i];
       if (t.getAttribute('data-rel-done') === '1') continue;
-      var p = (t.getAttribute('datetime') || '').split('-');
-      if (p.length !== 3) continue;
-      var days = Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - today) / DAY);
+      // The date part only (a datetime with a time keeps its YYYY-MM-DD prefix); a date that does not exist is skipped.
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t.getAttribute('datetime') || '');
+      if (!m) continue;
+      var due = new Date(+m[1], +m[2] - 1, +m[3]);
+      if (isNaN(due.getTime()) || due.getMonth() !== +m[2] - 1 || due.getDate() !== +m[3]) continue;
+      var days = Math.round((due - today) / DAY);
       var s = document.createElement('span');
       s.className = 'rel-date';
       if (days < 0) { s.textContent = (-days) + (days === -1 ? ' day' : ' days') + ' overdue'; s.className += ' is-overdue'; }
@@ -1439,8 +1442,8 @@
   }
 
   /**
-   * Bind one copy button: its name, tooltip and icon when missing, and the click that writes the clipboard
-   * (the tooltip says "Copied" for 1.5 s).
+   * Bind one copy button: its name, tooltip and icon when missing, and the click that writes the clipboard.
+   * The tooltip and a polite live region say "Copied" or "Copy failed" for 1.5 s.
    * @param {Element} b - the button.
    * @returns {void}
    */
@@ -1450,10 +1453,30 @@
     if (!b.title) b.title = 'Copy';
     if (!b.innerHTML.trim()) b.innerHTML = COPY_ICON;
     b.addEventListener('click', function () {
-      try { navigator.clipboard.writeText(b.getAttribute('data-copy')).then(copied, copied); } catch (e) { copied(); }
+      try {
+        navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () { tell('Copied'); }, function () { tell('Copy failed'); });
+      } catch (e) { tell('Copy failed'); }
     });
-    // Say "Copied" in the tooltip for 1.5 s.
-    function copied() { b.title = 'Copied'; setTimeout(function () { b.title = 'Copy'; }, 1500); }
+    // Show the result in the tooltip and say it once to a screen reader; the tooltip goes back to "Copy" after 1.5 s.
+    function tell(text) {
+      b.title = text;
+      announce(text);
+      setTimeout(function () { b.title = 'Copy'; }, 1500);
+    }
+  }
+
+  // Say a short result to a screen reader through one shared polite live region (made on first use).
+  function announce(text) {
+    var live = document.getElementById('shellQolLive');
+    if (!live) {
+      live = document.createElement('div');
+      live.id = 'shellQolLive';
+      live.className = 'sr-only';
+      live.setAttribute('aria-live', 'polite');
+      document.body.appendChild(live);
+    }
+    live.textContent = '';
+    setTimeout(function () { live.textContent = text; }, 50);
   }
 
   // Write "Updated HH:MM" into el (a <time class="updated-at">) for the time given, or now.
@@ -1535,7 +1558,9 @@
   function onKey(e) {
     var tag = (e.target && e.target.tagName) || '';
     var typing = /INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable);
-    if (e.key === '/' && !typing) {
+    // While a dialog is open, "/" belongs to the dialog, not to the screen behind it.
+    var dialogOpen = document.querySelector('.modal-backdrop:not([hidden]), [role="dialog"][open], dialog[open]');
+    if (e.key === '/' && !typing && !dialogOpen) {
       var v = '.view-section:not([hidden]) ';
       var found = document.querySelectorAll(v + 'input[type="search"], ' + v + '.list-search, ' + v + 'input[data-search]');
       if (found.length) { e.preventDefault(); found[0].focus(); }

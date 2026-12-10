@@ -4,7 +4,7 @@
 **Single source of truth:** This document supersedes conflicting layout, button, and shell rules in `docs/brand/workspace-shell.md`.
 **Approved decisions:** DEC 3, 4, 17, 20, 24 (`docs/plans/2026-12-05-fleet-overhaul-sonnet-checklist.md`) and Q1–Q10 + Standard Q1–Q4 (`docs/plans/2026-12-06-fleet-screenwalk-and-e2e-plan.md`).
 **Enforcement:** `.claude/skills/app-ui/SKILL.md` (synced skill) + `scripts/usaf_palette.py` + `scripts/check_app_ui.py` + `scripts/check_app_layout.py` (layout of every screen in Chromium) + `scripts/build_teams_card.py --check` (automated in `scripts/check.sh`) + Playwright `verify` checks + independent review.
-**Layout:** `docs/standards/app-layout-rules.md` (the layout system the Administrator approved on 2026-12-09 and 2026-12-10); section 10 below lists its shell classes. Its checks (UI-21..UI-26, `scripts/check_app_layout.py`) fail only in an app whose `.check` has `ui-system: 2`; elsewhere they warn.
+**Layout:** `docs/standards/app-layout-rules.md` (the layout system the Administrator approved on 2026-12-09 and 2026-12-10); section 10 below lists its shell classes. Opt-in: an app whose `.check` has `ui-system: 2` gets `<html data-ui-system="2">` from `scripts/build_app_html.py`; then the shell's scoped layout rules apply and the checks UI-21..UI-26 and `scripts/check_app_layout.py` fail on findings. Without the line the app keeps its earlier look and the checks warn. UI-7 (1 primary per card, dialog or bar) fails in every app.
 
 ---
 

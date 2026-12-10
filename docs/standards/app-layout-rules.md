@@ -36,7 +36,7 @@
 
 ## Check before you ask for a review
 
-- Put the line `ui-system: 2` in the app's `.check` when the app is on this system: then the checks below fail on a finding; without it they warn.
+- Put the line `ui-system: 2` in the app's `.check` when the app is on this system, then rebuild the page: the build marks `<html data-ui-system="2">`, the shell's layout rules apply, and the checks below fail on a finding. Without the line the app keeps its earlier look and the checks warn.
 - Run `python3 scripts/check_app_layout.py`. It opens every screen at 1440 and 720 px, in light, dark and forced colors, and fails on overflow, uneven rows, row buttons of different widths, row text off the button centre line, fields without a visible label, more than one primary button, and High Contrast states without a shape. Give the path of its `layout-snapshot.json` in the review.
 - Run `python3 scripts/check_app_ui.py` (UI-21 type scale, UI-22 inline spacing, UI-23 primary per screen, UI-24 labels, UI-25 chip tones, UI-26 buttons per card) and the contrast check (`scripts/usaf_palette.py`).
 - Count: primary buttons (1 per screen), buttons in each card (4 or fewer), table columns (6 or fewer), fields in a row (2 or fewer, an editable list row excepted).

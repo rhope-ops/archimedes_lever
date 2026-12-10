@@ -13,7 +13,8 @@ Checks enforced (docs/standards/app-ui-standard.md):
     UI-4. No 'Offline mode' standalone banner text (use the desktop-shortcut banner, DEC 20).
     UI-5. Sun/Moon specificity guard: .rail-icon-btn svg { display: block } cannot override .ico-sun { display: none }.
     UI-6. Option C top band: .app-top-band required with zero floating position:fixed close buttons.
-    UI-7. Anti-sprawl cap: max 4 buttons per action bar (the primary count is UI-23).
+    UI-7. Anti-sprawl caps: max 4 buttons per action bar; max 1 primary blue button per card/modal footer/action bar
+          (always on; UI-23 below adds the count per screen for apps on the layout system).
     UI-8. First-run tutorial present with a full-size 128px app logo.
     UI-11. Zero native disabled attributes / .disabled = assignments (use aria-disabled='true', DEC 24).
     UI-12. Zero inline on* attributes interpolating ${esc(...)} XSS vectors (use data-* delegation).
@@ -54,6 +55,9 @@ import subprocess
 import sys
 import tempfile
 from html.parser import HTMLParser
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from build_app_html import UI_SYSTEM_ENFORCED, ui_system_level  # noqa: E402 - the one opt-in parser (.check ui-system)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -140,15 +144,18 @@ ACTION_BAR_CLASSES = frozenset({
     "modal-footer", "toolbar-actions", "hero-actions", "step-actions",
     "band-actions", "app-actions",
 })
+OUTER_PRIMARY_SCOPES = frozenset({"card", "panel", "modal", "modal-box"})
+BAR_PRIMARY_SCOPES = ACTION_BAR_CLASSES
 PRIMARY_BTN_CLASSES = frozenset({"btn-primary", "btn-pri"})
 CONTAINER_TAGS = frozenset({"div", "section", "footer", "header", "nav", "article", "form", "aside"})
 MAX_BAR_BUTTONS = 4
+MAX_PRIMARY_PER_SCOPE = 1
 MAX_PRIMARY_PER_SCREEN = 1
 MAX_CARD_BUTTONS = 4
 
 
 class _AppHtmlAuditor(HTMLParser):
-    """Parse static HTML structure to inspect buttons, action bars and native disabled attributes."""
+    """Parse static HTML structure to inspect buttons, action bars, native disabled, and primary CTA counts."""
 
     # Initialize parser state and empty finding accumulator for rel_path.
     def __init__(self, rel_path: str) -> None:
@@ -156,7 +163,7 @@ class _AppHtmlAuditor(HTMLParser):
         self.rel_path = rel_path
         self.findings: list[str] = []
         self._depth = 0
-        self._stack: list[tuple[int, str, set[str], int, list[int]]] = []
+        self._stack: list[tuple[int, str, set[str], int, list[int], list[int]]] = []
         self._in_btn = False
         self._btn_line = 0
         self._btn_text: list[str] = []
@@ -193,8 +200,10 @@ class _AppHtmlAuditor(HTMLParser):
             return
         if t in CONTAINER_TAGS:
             self._depth += 1
-            if classes & ACTION_BAR_CLASSES:
-                self._stack.append((self._depth, t, classes, line, []))
+            is_bar = bool(classes & ACTION_BAR_CLASSES)
+            is_scope = bool(classes & (OUTER_PRIMARY_SCOPES | BAR_PRIMARY_SCOPES))
+            if is_bar or is_scope:
+                self._stack.append((self._depth, t, classes, line, [], []))
 
     def handle_endtag(self, tag: str) -> None:
         """Close tracked containers and buttons, emitting UI-7 cap violations on exit.
@@ -217,10 +226,15 @@ class _AppHtmlAuditor(HTMLParser):
             return
         if t in CONTAINER_TAGS:
             if self._stack and self._stack[-1][0] == self._depth and self._stack[-1][1] == t:
-                _, _, classes, line, bar_btns = self._stack.pop()
-                if len(bar_btns) > MAX_BAR_BUTTONS:
+                _, _, classes, line, bar_btns, pri_btns = self._stack.pop()
+                if (classes & ACTION_BAR_CLASSES) and len(bar_btns) > MAX_BAR_BUTTONS:
                     self.findings.append(
                         f"{self.rel_path}:{line}: UI-7 action bar has {len(bar_btns)} buttons (max {MAX_BAR_BUTTONS})"
+                    )
+                if (classes & (OUTER_PRIMARY_SCOPES | BAR_PRIMARY_SCOPES)) and len(pri_btns) > MAX_PRIMARY_PER_SCOPE:
+                    self.findings.append(
+                        f"{self.rel_path}:{line}: UI-7 container has {len(pri_btns)} primary blue buttons "
+                        f"(max {MAX_PRIMARY_PER_SCOPE})"
                     )
             self._depth = max(0, self._depth - 1)
 
@@ -229,10 +243,38 @@ class _AppHtmlAuditor(HTMLParser):
         if self._in_btn and not self._in_ignored:
             self._btn_text.append(data)
 
-    # Count the button in the nearest enclosing action bar (UI-7 cap of 4 per bar).
     def _record_button(self, classes: set[str], line: int) -> None:
-        if self._stack:
-            self._stack[-1][4].append(line)
+        """Attach button and primary CTA counts to nearest enclosing bar and container scopes.
+
+        Args:
+            classes: CSS class set on the current <button> element.
+            line: source line number for error reporting.
+
+        Returns:
+            None.
+        """
+        is_primary = bool(classes & PRIMARY_BTN_CLASSES)
+        for _, _, sc_classes, _, bar_btns, _ in reversed(self._stack):
+            if sc_classes & ACTION_BAR_CLASSES:
+                bar_btns.append(line)
+                break
+        if is_primary:
+            hit_bar = False
+            hit_outer = False
+            for _, _, sc_classes, _, _, pri_btns in reversed(self._stack):
+                is_bar = bool(sc_classes & BAR_PRIMARY_SCOPES)
+                is_outer = bool(sc_classes & OUTER_PRIMARY_SCOPES)
+                added = False
+                if is_bar and not hit_bar:
+                    pri_btns.append(line)
+                    hit_bar = True
+                    added = True
+                if is_outer and not hit_outer:
+                    if not added:
+                        pri_btns.append(line)
+                    hit_outer = True
+                if hit_bar and hit_outer:
+                    break
 
     # Validate accumulated button label text on closing </button>.
     def _finish_button(self) -> None:
@@ -353,31 +395,6 @@ def _top_bar_findings(rel_path: str, no_comments: str) -> list[str]:
 # UI-23..UI-26 read the static markup of the built page; scripts/check_app_layout.py measures what JS draws.
 TYPE_SCALE_PX = frozenset({12, 14, 16, 24, 32})
 LAYOUT_RULES = ("UI-21", "UI-22", "UI-23", "UI-24", "UI-25", "UI-26")
-UI_SYSTEM_ENFORCED = 2
-RE_UI_SYSTEM = re.compile(r"^[ \t]*ui-system[ \t]*:[ \t]*(\S+)[ \t]*$", re.M)
-
-
-def ui_system_level(root: pathlib.Path) -> int:
-    """Return the `ui-system: <n>` level of root/.check (0 when the file or the line is missing).
-
-    Args:
-        root: repository root Path.
-
-    Returns:
-        The level; 2 or more makes the layout rules (UI-21..UI-26, check_app_layout.py) fail, else they warn.
-
-    Raises:
-        ValueError: for a value that is not a whole number, or for two ui-system lines (fail closed).
-    """
-    path = root / ".check"
-    if not path.is_file():
-        return 0
-    found = RE_UI_SYSTEM.findall(path.read_text(encoding="utf-8", errors="replace"))
-    if len(found) > 1 or (found and not found[0].isdigit()):
-        raise ValueError(".check: `ui-system:` must be one line with a whole number, for example `ui-system: 2`")
-    return int(found[0]) if found else 0
-
-
 def is_layout_finding(line: str) -> bool:
     """Return True when a finding line belongs to one of the opt-in layout rules UI-21..UI-26."""
     return any(f": {rule} " in line for rule in LAYOUT_RULES)
@@ -1178,8 +1195,8 @@ def _extra_edge_checks(clean: str) -> list[tuple[str, bool]]:
     return [
         ("UI-17 catches a base64 payload over 20 KB", any("UI-17" in f for f in scan_html("app/d.html", clean + big_uri))),
         ("UI-17 allows a small base64 payload", not any("UI-17" in f for f in scan_html("app/d.html", clean + small_uri))),
-        ("UI-23 survives nested <div> inside .card", any("UI-23" in f for f in scan_html("app/d.html", nested_two_pri))),
-        ("UI-23 catches 2 primary CTAs across 2 bars in 1 card", any("UI-23" in f for f in scan_html("app/d.html", two_bars_two_pri))),
+        ("UI-7 survives nested <div> inside .card", any("UI-7" in f for f in scan_html("app/d.html", nested_two_pri))),
+        ("UI-7 catches 2 primary CTAs across 2 bars in 1 card", any("UI-7" in f for f in scan_html("app/d.html", two_bars_two_pri))),
         ("UI-6 catches fixed .end-session-btn even with top band", any("UI-6" in f for f in scan_html("app/d.html", fixed_with_band))),
         ("UI-4 ignores Offline mode in HTML comment", scan_html("app/d.html", comment_offline) == []),
         ("UI-1 catches multiplication sign × in button", any("UI-1" in f for f in scan_html("app/d.html", bad_times))),
@@ -1500,8 +1517,9 @@ def _build_self_test_checks() -> list[tuple[str, bool]]:
         ("UI-5 catches Sun/Moon specificity bug", any("UI-5" in f for f in scan_html("app/demo.html", bad_sun))),
         ("UI-6 catches floating fixed close", any("UI-6" in f for f in scan_html("app/demo.html", bad_fixed))),
         ("UI-7 catches >4 buttons in action bar", any("UI-7" in f for f in scan_html("app/demo.html", bad_five_btns))),
+        ("UI-7 catches >1 primary blue button", any("UI-7" in f for f in scan_html("app/demo.html", bad_two_pri))),
         ("UI-23 catches >1 primary blue button on one screen", any("UI-23" in f for f in scan_html("app/demo.html", bad_two_pri))),
-        ("UI-23 catches 2 primary CTAs across modal-box sections", any("UI-23" in f for f in scan_html("app/demo.html", bad_modal_box))),
+        ("UI-7 catches 2 primary CTAs across modal-box sections", any("UI-7" in f for f in scan_html("app/demo.html", bad_modal_box))),
         ("UI-8 catches missing tutorial", any("UI-8" in f for f in scan_html("app/demo.html", bad_no_tut))),
         ("UI-8 catches <128px tutorial logo", any("UI-8" in f for f in scan_html("app/demo.html", bad_small_logo))),
         ("UI-11 catches negated .disabled assignment", any("UI-11" in f for f in scan_html("app/demo.html", bad_dis_expr))),
@@ -1538,7 +1556,12 @@ def _screen_rule_checks(clean: str) -> list[tuple[str, bool]]:
     card_tools = '<div class="card">' + seg + '<button class="btn">A</button>' * 3 + '<div hidden>' + '<button class="btn">B</button>' * 3 + '</div></div>'
     js_bad = "<script>var h = '<span class=\"chip\">Open</span>';</script>"
     js_ok = "<script>var h = '<span class=\"chip ' + tone + '\">' + t + '</span>';</script>"
+    pri_a, pri_b = '<button class="btn btn-primary">A</button>', '<button class="btn btn-primary">B</button>'
+    card_hidden = f'<div class="card"><div hidden>{pri_a}</div><div hidden>{pri_b}</div></div>'
+    card_actions = f'<div class="card">{pri_a}<div class="card-actions">{pri_b}</div></div>'
     return [
+        ("UI-7 (always on) catches 2 primaries in one card, one of them in .card-actions", _has_rule("UI-7", _in_main(clean, card_actions))),
+        ("UI-7 counts primaries in [hidden] parts of a card too", _has_rule("UI-7", _in_main(clean, card_hidden))),
         ("UI-23 allows one primary in each of 2 views", not _has_rule("UI-23", two_views)),
         ("UI-23 catches 2 primaries in one view", _has_rule("UI-23", two_in_view)),
         ("UI-23 counts a [hidden] form and a [data-screen] step as states of their own",
@@ -1613,19 +1636,20 @@ def _layout_repo_checks(clean: str) -> list[tuple[str, bool]]:
         found, _, _ = scan_repo(r)
         (r / "app/src/demo.manifest.json").unlink()
         own, _, _ = scan_repo(r)
+    forms = {"ui-system: 2": 2, "  UI-System :  2   # on the layout system": 2, "# ui-system: 2": 0, "": 0,
+             "ui-system = 2": "error", "ui-system: two": "error", "ui_system: 2": "error", "ui-system: 2\nui-system: 2": "error"}
+    levels = {}
     with tempfile.TemporaryDirectory() as tmp:
         r = pathlib.Path(tmp)
-        levels = [ui_system_level(r)]
-        (r / ".check").write_text("# settings\nui-system: 2\n", encoding="utf-8")
-        levels.append(ui_system_level(r))
-        (r / ".check").write_text("ui-system: two\n", encoding="utf-8")
-        try:
-            ui_system_level(r)
-            levels.append("no error")
-        except ValueError:
-            levels.append("error")
+        for text, _ in forms.items():
+            (r / ".check").write_text("profile: dod\n" + text + "\n", encoding="utf-8")
+            try:
+                levels[text] = ui_system_level(r)
+            except ValueError as err:
+                levels[text] = "error" if str(err).startswith(".check:") and "bad ui-system line" in str(err) else str(err)
     return [
-        ("ui-system level: 0 without the line, 2 with it, an error for a word", levels == [0, 2, "error"]),
+        ("ui-system: case, spaces and a comment accepted; =, a word, ui_system and a second line fail naming the line",
+         levels == forms),
         ("is_layout_finding picks UI-21..UI-26 only",
          is_layout_finding("a.css:1: UI-21 font") and not is_layout_finding("a.html:1: UI-7 bar") and not is_layout_finding("a:1: UI-2 x")),
         ("UI-21 names the app CSS line, not the shell in the built page",

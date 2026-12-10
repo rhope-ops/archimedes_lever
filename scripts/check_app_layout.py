@@ -6,6 +6,7 @@ Usage:
     python3 scripts/check_app_layout.py --file PATH.html        # one page
     python3 scripts/check_app_layout.py --out DIR [ROOT]        # write DIR/<slug>/layout-snapshot.json
     python3 scripts/check_app_layout.py --allow-missing [ROOT]  # a SKIP line (exit 0) when Playwright or Chromium is missing
+    (without --allow-missing, a missing browser prints APP LAYOUT SKIP and exits 2: nothing was measured, so no PASS)
     python3 scripts/check_app_layout.py --test                  # self-test; prints APP LAYOUT TEST PASS
 
 Inputs: app/src/*.manifest.json and engine/admin/src/*.manifest.json (their "output" page), else app/*.html and
@@ -18,7 +19,7 @@ Fails on (docs/standards/app-layout-rules.md): horizontal overflow over 0 px; co
 text off the centre line of the row buttons (over 2 px); visible inputs without a visible label; more than one visible
 primary button; in forced colors, a selected row without an outline or border and a switch or progress bar without a
 border.
-Opt-in: findings FAIL only where .check has `ui-system: 2` (scripts/check_app_ui.py ui_system_level); elsewhere
+Opt-in: findings FAIL only where .check has `ui-system: 2` (scripts/build_app_html.py ui_system_level); elsewhere
 they print as WARN lines and the check passes, so a kit sync never turns an app that is not reworked yet red.
 Outputs: one FAIL (or WARN) line per finding and APP LAYOUT PASS/FAIL; a JSON measurement snapshot per app for review diffs
 (sorted keys, whole pixels, no time stamps): DIR/<slug>/layout-snapshot.json, by default under the git folder
@@ -46,7 +47,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 import build_app_html  # noqa: E402 - the one manifest discovery
 from check_app_playwright import is_allowed_request_url  # noqa: E402 - the one air-gap rule for app pages
-from check_app_ui import UI_SYSTEM_ENFORCED, ui_system_level  # noqa: E402 - the one opt-in switch for the layout rules
+from build_app_html import UI_SYSTEM_ENFORCED, ui_system_level  # noqa: E402 - the one opt-in switch for the layout rules
 
 HTML_GLOBS = ("app/*.html", "engine/admin/*.html")
 WIDTHS = (1440, 720)
@@ -211,31 +212,28 @@ def _launch(p):
         return None
 
 
-def run(root: pathlib.Path, targets: list[tuple[str, pathlib.Path]], out_dir: pathlib.Path,
-        allow_missing: bool) -> tuple[int, list[str], list[pathlib.Path]] | None:
-    """Audit every target page; return None when the browser is missing and allow_missing is set.
+def run(root: pathlib.Path, targets: list[tuple[str, pathlib.Path]],
+        out_dir: pathlib.Path) -> tuple[int, list[str], list[pathlib.Path]] | None:
+    """Audit every target page; return None when Playwright or Chromium is missing (nothing measured).
 
     Args:
         root: repository root Path (finding lines name pages relative to it).
         targets: (slug, page) pairs.
         out_dir: the snapshot folder.
-        allow_missing: True turns a missing Playwright or Chromium into a SKIP.
 
     Returns:
-        (pages checked, finding lines, snapshot paths), or None for a SKIP.
+        (pages checked, finding lines, snapshot paths), or None when no browser ran.
     """
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        if allow_missing:
-            return None
-        return 0, [MISSING_HINT], []
+        return None
     findings: list[str] = []
     written: list[pathlib.Path] = []
     with sync_playwright() as p:
         browser = _launch(p)
         if browser is None:
-            return None if allow_missing else (0, [MISSING_HINT], [])
+            return None
         try:
             for slug, page_path in targets:
                 try:
@@ -326,6 +324,7 @@ def _build_fixture(root: pathlib.Path, fault: str) -> pathlib.Path:
     """
     src = root / "app/src"
     src.mkdir(parents=True, exist_ok=True)
+    (root / ".check").write_text("ui-system: 2\n", encoding="utf-8")  # the fixture is on the layout system
     manifest = {"appName": "Fixture", "slug": "fx", "subtitle": "Layout test", "version": "v0.1.0", "output": "app/fx.html",
                 "navItems": [{"id": "home", "label": "Home", "default": True}, {"id": "list", "label": "List"}]}
     (src / "fx.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -429,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
         argv: optional argument list in place of sys.argv[1:].
 
     Returns:
-        Exit code: 0 on pass or SKIP, 1 on any finding.
+        Exit code: 0 on pass (or SKIP with --allow-missing), 1 on an enforced finding, 2 when no browser ran.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--test", action="store_true", help="run the self-test")
@@ -450,10 +449,13 @@ def main(argv: list[str] | None = None) -> int:
     if not targets:
         print("APP LAYOUT PASS: no app pages to check")
         return 0
-    result = run(root, targets, (args.out or default_out_dir(root)).resolve(), args.allow_missing)
+    result = run(root, targets, (args.out or default_out_dir(root)).resolve())
     if result is None:
-        print("SKIP  app layout: " + MISSING_HINT)
-        return 0
+        if args.allow_missing:
+            print("SKIP  app layout: " + MISSING_HINT)
+            return 0
+        print(f"APP LAYOUT SKIP: no browser, 0 pages measured ({MISSING_HINT})")
+        return 2
     count, findings, written = result
     for line in findings:
         print(f"{'FAIL' if enforced else 'WARN'}  {line}")
