@@ -149,6 +149,7 @@ def _run_tests() -> int:
     req = urllib.request.Request("https://raw.githubusercontent.com/a/b/c", headers={"Authorization": "Bearer secret"})
     redir = handler.redirect_request(req, None, 302, "Found", {}, "https://cdn.example.net/x")
     assert redir is not None and not redir.has_header("Authorization")
+    assert API % ("o/r", "a/b.py", "c") == "https://api.github.com/repos/o/r/contents/a/b.py?ref=c"
     print("SCHIMA STUB TEST PASS")
     return 0
 

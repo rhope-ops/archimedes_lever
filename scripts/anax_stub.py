@@ -129,6 +129,7 @@ def _run_tests():
         raise AssertionError('expected http redirect failure')
     except ValueError:
         pass
+    assert API % ('o/r', 'a/b.py', 'c') == 'https://api.github.com/repos/o/r/contents/a/b.py?ref=c'
     print('ANAX STUB TEST PASS')
     return 0
 
