@@ -66,3 +66,4 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 
 - **Fleet choices.** A fleet-page choice counts as approval only after the applying session shows it in full and the Administrator confirms it (26-11-19).
 - **Central log.** Private central log `log/LOG.md` in `rhope-ops/logs`, Project `kit`; `docs/LOG.md` is a read-only archive (26-11-30).
+- **Local checks.** Required checks run on the local runner. A hosted GitHub job that did not start (billing, spending limit) is not a finding and not a blocker: never report it and never ask the Administrator about GitHub billing (26-12-10).
