@@ -2,30 +2,32 @@
 
 Kit · Fleet coordinator, Phase 2
 
-Updated: 2026-12-10 16:45 CST, by session "Kit · Fleet coordinator, Phase 1 · 2026-12-10 · #510". The next coordinator archives this session at its first wake (delegate "Child sessions" step 8).
+Updated: 2026-12-10 22:05 CST, by session "Kit · Fleet coordinator, Phase 1 · 2026-12-10 · #510" (overnight run). The next coordinator archives this session at its first wake (delegate "Child sessions" step 8).
 
-## State
+## Morning summary (2026-12-11)
 
-- Kit `origin/main` 3c5c1a5. Plan: docs/plans/2026-12-10-unify-shell-in-anax.md. Phase 1 is done (rows 1a to 1e merged or closed; DECISIONS 2026-12-10).
-- Freeze (to 2026-12-24) allows the shell removal, Phase 3 and the delegate archive step (#516).
-- Six skills are account skills now (#518 to #523): delegate, handoff, data-change, personal-data, verify, audit. Kit copy = account text plus "## Fleet rules". The Administrator uploads `docs/account-skills/<name>/SKILL.md` at claude.ai.
-- Kanon D6 item 1: Windows runner failures 8 to 2 (#422, #424, #425, #426, #427). #428 (round-bundle path) was open at hand-off; it leaves 1: WebBridge PnP bootstrap ("Expected declined FAIL, got FAIL PnP.PowerShell not installed"), an Anax engine cause (non-interactive on the runner service), for engine-v86.
-- Engine: last tag engine-v84; next is engine-v86 in Phase 2 (D5). Anax README line check merged (#376); weekly engine release rule (#377).
-- Open fleet PRs, one search: https://github.com/pulls?q=is%3Apr+is%3Aopen+repo%3Arhope-ops%2Farchimedes_lever+repo%3Arhope-ops%2Fanax+repo%3Arhope-ops%2Farchon+repo%3Arhope-ops%2Fion+repo%3Arhope-ops%2Fkanon+repo%3Arhope-ops%2Fschima
+- Merged overnight: kit #527 (Phase 2 briefs, docs/plans/2026-12-11-phase2-briefs.md). Nothing else: no Anax PR could merge.
+- Anax is blocked by the new rhope-vm runner setup, not by code (child A3 read the logs of run 48684529043 and 48684529527):
+  1. PowerShell 7 (`pwsh`) is not on PATH on rhope-vm-anax, so the required `runner / local-checks` fails (`code_standard.py:347`, `tests/net_rules_test.sh` lines 27, 42, 54). Probably the same on the other rhope-vm VMs (not checked).
+  2. The runner runs as a non-interactive service at 1024x768, so the `window` shards fail (no focus; tall cards scroll). The last green window run (2026-12-05) had an interactive session at 1920x1080. `window` is not a required check.
+- Anax #378 (window test, DEC 3 buttons; opened by another session): fresh review MAJOR 0 after my call on the B10 contrast skip (only when the test forces contrast while Windows has no contrast theme). Its cited decision "the Administrator, 2026-12-11, 2A" is not on record: confirm it. Merges when the VM checks pass.
+- No job of the overnight re-run ran on the Administrator's PC (shingeki-anax ran only attempt 1, 18:46 CST, before the move).
+- Row 2a is on hold: Anax already holds byte-identical kit copies of the shell and UI checks at kit paths, so a second copy under Anax paths fails 2 kit guards (code standard C5, 160 duplicates; check_blocks placeholders). Options: (1) do kit 2c first, then the Anax sync PR adds Anax-owned copies; (2) a temporary guard exemption (Lane B); (3) Anax locks the kit-path copies it already holds (not yet checked). REC: (3) if it holds, else (1).
+- The Kanon PnP bootstrap fix is already on Anax main (812311f, untagged); engine-v86 carries it.
 
-## Open before or in Phase 2
+## Needs the Administrator
 
-1. Anax `window` workflow: no green run of its 3 shards on main yet (they were cancelled or queued on 2026-12-10). Confirm green before Phase 2a.
-2. The Anax PnP bootstrap fix rides in engine-v86 (Phase 2b).
-3. Phase 1 row 1d: the Administrator fills the Incident column of docs/reviews/2026-12-10-check-incident-map.md; each "none" row is a Lane B removal question.
-4. Drift between account and kit skill copies has no check (REC: a one-line check, ask the Administrator).
-5. Kanon local-mode offices without Id still match by symbol only (pre-existing MINOR, #427 review).
+1. On every rhope-vm runner: install PowerShell 7 machine-wide on PATH; run the runner in an interactive logon session at 1920x1080; restart the runner.
+2. Choose the Phase 2a order: option (1), (2) or (3) above.
+3. Confirm the B10 contrast decision cited in Anax #378.
+4. The overnight safety check refused to store the overnight merge authority in the wake task; nothing depended on it.
 
-## Phase 2 (start now): plan rows 2a to 2d
+## Still open from Phase 1
 
-- Settle the two "Unknowns" in the plan first (files the shell imports; which tool builds app HTML from the Anax lock).
-- Delegate start question: ask the Administrator narrow or wide.
+- docs/reviews/2026-12-10-check-incident-map.md: the Incident column waits for the Administrator.
+- No drift check between account and kit skill copies (REC: one line in check.sh).
+- Kanon local-mode offices without Id match by symbol only (pre-existing MINOR).
 
 ## Do not
 
-- Start an engine release outside Phase 2b (D5).
+- Start an engine release before 2a is merged and reviewed (D5).
