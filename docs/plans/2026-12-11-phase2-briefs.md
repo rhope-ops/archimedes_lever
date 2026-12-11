@@ -4,6 +4,8 @@ Plan: `docs/plans/2026-12-10-unify-shell-in-anax.md`, rows 2a to 2d. Unknowns se
 
 Runners: every fleet self-hosted job runs on the `rhope-vm-<repo>` Hyper-V VMs (label ps51; `rhope-vm-desktop`, label desktop-vm, on Anax). No test, hook or app script runs on the Administrator's own desktop (the Administrator, 2026-12-11).
 
+Overnight authority (the Administrator, 2026-12-10 about 21:42 CST, relayed with their Allow: "don't bother me once overnight. handle everything yourself." and, asked whether merges wait for him, "nope, merge it."): tonight the coordinator merges a PR, Lane B included, when its checks pass on the VM runners and the coordinator's own fresh review passes. No question goes to the Administrator overnight; the morning summary lists every merge.
+
 Common rules: the Phase 1 briefs "Common rules" apply (`docs/plans/2026-12-10-phase1-briefs.md`). Each child reads its repo AGENTS.md first. The coordinator merges; a child never merges.
 
 ## Gate for 2a
