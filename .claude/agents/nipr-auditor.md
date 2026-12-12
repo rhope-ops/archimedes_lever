@@ -24,4 +24,4 @@ Steps:
    - modules outside the allowed list (hard rule 6).
 4. Never run the code under review on a gov device, and never make it reach the network.
 
-Report (final message, under 300 words): MAJOR findings first (file, line, rule), then MINOR, then "Checked and OK". The last line is `VERDICT: MAJOR <n> · MINOR <m>`.
+Report (final message, written for the orchestrator to act on): MAJOR findings first (file, line, rule), then MINOR, then "Checked and OK". The last line is `VERDICT: MAJOR <n> · MINOR <m>`.

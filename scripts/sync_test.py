@@ -203,11 +203,11 @@ class SyncBaselineCli(unittest.TestCase):
     def test_edit_of_a_file_this_sync_does_not_write_is_no_stop(self):
         """Prove: an edited advanced file (full tier) does not stop a --tier starter sync that never writes it."""
         self.synced_and_committed("--tier", "full")
-        (self.path / ".claude/agents/scout.md").write_text("# local\n")
-        self.commit_all("edit scout")
+        (self.path / ".claude/agents/worker.md").write_text("# local\n")
+        self.commit_all("edit worker")
         p = sync(self.path, "--tier", "starter")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertEqual((self.path / ".claude/agents/scout.md").read_text(), "# local\n")
+        self.assertEqual((self.path / ".claude/agents/worker.md").read_text(), "# local\n")
 
     def test_edit_of_the_kit_part_of_agents_md_says_project_rules(self):
         """Prove: an edit in the kit part of AGENTS.md stops the sync and points to "Project rules", not to a PROJECT.md."""
