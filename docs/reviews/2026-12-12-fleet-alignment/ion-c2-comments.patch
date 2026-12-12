@@ -1,0 +1,116 @@
+diff --git a/app/src/ion.js b/app/src/ion.js
+index c8a9059..29e4f47 100644
+--- a/app/src/ion.js
++++ b/app/src/ion.js
+@@ -526,6 +526,7 @@
+    */
+   function statusFromBridge(scan, phase) {
+     var p = (scan && scan.progress) || {};
++    // Return v when it is a finite number, else undefined (a missing count stays blank).
+     var num = function (v) { return (typeof v === 'number' && isFinite(v)) ? v : undefined; };
+     var st = {
+       phase: phase, target: (scan && scan.target) || scanRun.target, message: (scan && scan.message) || '',
+@@ -573,6 +574,7 @@
+     if (!card || !s) return;
+     card.hidden = false;
+     var done = s.phase === 'done';
++    // True when v is a finite number.
+     var has = function (v) { return typeof v === 'number' && isFinite(v); };
+     var known = has(s.total) && s.total > 0 && has(s.done);
+     var pct = known ? Math.floor(Math.min(100, s.done * 100 / s.total)) : null;
+@@ -636,6 +638,7 @@
+       el('hitsConfTitle').parentNode.hidden = !conf;
+       if (conf) {
+         var cRows = [['High', conf.High || 0], ['Medium', conf.Medium || 0], ['Low', conf.Low || 0]];
++        // Draw the confidence meter list; its bar scale is the largest count.
+         renderMeterList('scanByConf', cRows, cRows.reduce(function (a, r) { return Math.max(a, r[1]); }, 0));
+       }
+       el('scanNotScanned').textContent = has(s.notScanned) ? fmtN(s.notScanned) : '';
+@@ -906,6 +909,7 @@
+     var counts = STAGES.map(function () { return 0; });
+     all.forEach(function (f) { counts[stageIndex(f)]++; });
+     var arrow = '<svg class="ion-stage-arrow" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>';
++    // Build one stage filter button with its label and count.
+     var btn = function (key, label, n) {
+       return '<button type="button" class="seg-btn" data-stage="' + key + '" aria-pressed="' + (findStage === key ? 'true' : 'false') + '">' +
+         label + ' <span class="ion-stage-n">' + n + '</span></button>';
+@@ -1263,7 +1267,9 @@
+     var gone = list[at];
+     appState.sites = list.filter(function (s) { return s.Url !== url; });
+     renderAll();
++    // Put the removed site back in its place and redraw (undo).
+     var restore = function () { appState.sites.splice(Math.min(at, appState.sites.length), 0, gone); renderAll(); };
++    // Remove the site through the bridge; on an error, put it back and show the message.
+     var commit = async function () {
+       if (!HAS_BRIDGE) return;
+       var r = await apiPost('/api/site/remove', { url: url });
+@@ -1485,6 +1491,7 @@
+     var saved = 0;
+     // Check every changed row first: one bad row saves nothing, so no typed change is lost when the table redraws.
+     rows.forEach(function (tr) {
++      // Read a trimmed field value from this table row.
+       var g = function (f) { var x = tr.querySelector('[data-train-field="' + f + '"]'); return x ? x.value.trim() : ''; };
+       var t = Number(g('total')), c = Number(g('completed')), name = g('unit') || tr.getAttribute('data-prev-unit');
+       if (!g('unit')) errs.push(name + ': enter a unit name.');
+@@ -1497,6 +1504,7 @@
+     }
+     for (var i = 0; i < rows.length; i++) {
+       var tr = rows[i];
++      // Read a trimmed field value from this table row.
+       var v = function (f) { var x = tr.querySelector('[data-train-field="' + f + '"]'); return x ? x.value.trim() : ''; };
+       var unitName = v('unit') || tr.getAttribute('data-prev-unit');
+       var ok = await saveTrainingRow(v('unit'), v('total'), v('completed'), tr.getAttribute('data-prev-unit') || '', function (m) { errs.push(unitName + ': ' + m); });
+@@ -1520,7 +1528,9 @@
+       var gone = list[at];
+       appState.training = list.filter(function (x) { return x.Unit !== prev; });
+       renderAll();
++      // Put the removed unit back in its place and redraw (undo).
+       var restore = function () { if (gone) { appState.training.splice(Math.min(at, appState.training.length), 0, gone); renderAll(); } };
++      // Remove the unit through the bridge; on an error, put it back and show the message.
+       var commit = async function () {
+         if (!HAS_BRIDGE) return;
+         var r = await apiPost('/api/training/remove', { unit: prev });
+@@ -1530,6 +1540,7 @@
+       if (window.ShellQol) window.ShellQol.undo(prev + ' removed.', restore, commit); else commit();
+       return;
+     }
++    // Read a trimmed field value from this table row.
+     function val(f) { var i = tr.querySelector('[data-train-field="' + f + '"]'); return i ? i.value.trim() : ''; }
+     await saveTrainingRow(val('unit'), val('total'), val('completed'), prev);
+   }
+@@ -1763,6 +1774,7 @@
+    */
+   function renderImportMap() {
+     el('impFileLine').innerHTML = '<span class="cell-main">' + esc(imp.name) + '</span><span class="cell-sub">' + imp.rows.length + ' rows, ' + imp.headers.length + ' columns</span>';
++    // Build the CSV header options for one Ion field, with its current choice selected.
+     var opts = function (key) {
+       var cur = imp.map[key] || '';
+       var o = '<option value="">Not in this file</option>';
+@@ -1800,6 +1812,7 @@
+     el('impSkipped').textContent = fmtN(r.skippedTotal);
+     el('impResultBody').innerHTML = r.result.map(function (u) {
+       var b = u.before;
++      // Build one table cell: the result count, with the current and file counts below it.
+       var cell = function (now, file, res) {
+         return '<span class="cell-main">' + fmtN(res) + '</span><span class="cell-sub">now ' + (b ? fmtN(now) : 'none') + ', file ' + fmtN(file) + '</span>';
+       };
+@@ -2146,6 +2159,7 @@
+     });
+   }
+ 
++  // Start the app: set up the shell and controls, load the saved settings, then read the state.
+   async function initIonApp() {
+     if (window.RhopeShell) {
+       window.RhopeShell.init({
+diff --git a/scripts/checkin_clones.sh b/scripts/checkin_clones.sh
+index 8a9b714..7a98c48 100755
+--- a/scripts/checkin_clones.sh
++++ b/scripts/checkin_clones.sh
+@@ -58,6 +58,7 @@ checkin() {
+ if [ "${1:-}" = "--test" ]; then
+   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+   fail=0
++  # ok NAME RC: print the case result; a non-zero RC fails the self-test.
+   ok() {  # ok NAME RC: print the case result; any non-zero RC fails the self-test
+     if [ "$2" = 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi
+   }
