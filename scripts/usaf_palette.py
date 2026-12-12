@@ -10,8 +10,8 @@ Usage:
 
 Inputs: docs/brand/usaf.json (name, version, date, source, rules, light, dark, contrast pairs [fore, back, minimum]).
 Outputs: "USAF PASS" and exit 0, or one line per finding and exit 1; with --write, docs/brand/usaf.css.
-The values were locked on 2026-11-30 (docs/reviews/2026-11-30-theme-impeccable.md). The PowerShell
-windows read the same names from the Anax engine's engine/ui-tokens.json; this file is the kit's copy for pages.
+The values were locked on 2026-11-30 (docs/reviews/2026-11-30-theme-impeccable.md). The Anax
+engine keeps its own copy of the names in engine/ui-tokens.json; this file is the kit's copy for pages.
 Standard library only; the contrast maths is the one in scripts/fulcrum_palette.py (WCAG 2.x).
 Prevents: the app colours drift: a theme misses a name, a value is not a colour, a pair fails its contrast minimum, the
 CSS is stale against the JSON, or an app CSS/HTML file uses fulcrum tokens (docs/standards/app-ui-standard.md)

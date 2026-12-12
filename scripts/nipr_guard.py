@@ -5,10 +5,9 @@ Enforces the 7 non-overridable NIPR invariants across PowerShell, Python,
 shell scripts, workflows, and generated paste bundles:
   1. Zero -ExecutionPolicy Bypass / Unrestricted, and zero Set-ExecutionPolicy (any value), anywhere (defensive clearing
      of inherited PSExecutionPolicyPreference is allowed).
-  2. Zero arbitrary inline C# compilation (Add-Type -MemberDefinition/-TypeDefinition,
-     csc.exe, CodeDomProvider). Narrow allowlist (Administrator Q1, 2026-12-06):
-     single-line Anax engine P/Invoke strictly for user32.dll DPI awareness
-     and shell32.dll taskbar AUMID (engine/ and built .txt pastes only).
+  2. Zero inline C# compilation (Add-Type -MemberDefinition/-TypeDefinition,
+     csc.exe, CodeDomProvider). No allowlist: the old Anax window's DPI/AUMID P/Invoke went with the
+     Windows Forms window (engine-v86, the Administrator 2026-12-11).
   3. Zero .ps1 script execution or staging under %TEMP% (GetTempPath / $env:TEMP).
   4. Zero hardcoded tenant/OneDrive paths ('OneDrive - United States Air Force',
      or non-placeholder https://<tenant>.example/sites/<name> in code).
@@ -26,10 +25,10 @@ shell scripts, workflows, and generated paste bundles:
      outside tests/) never use hidden child PowerShell (CreateNoWindow, powershell/pwsh -Command,
      -WindowStyle Hidden with -Command, numeric -WindowStyle 1, ProcessWindowStyle::Hidden, or
      -WindowStyle Hidden without both -File and a SECURITY-REVIEWER comment), BindingFlags NonPublic reflection,
-     arbitrary Add-Type -MemberDefinition/-TypeDefinition or DllImport (outside the narrow Anax engine DPI/AUMID
-     allowlist), rogue runspaces (RunspaceFactory/CreateRunspace/[powershell]::Create outside the Invoke-AnaxRunspace
-     helper), Assembly::Load, split/concatenated base64 in FromBase64String, PowerShell code payloads in
-     here-strings, or literal 'Bypass' token strings.
+     Add-Type -MemberDefinition/-TypeDefinition or DllImport, rogue runspaces
+     (RunspaceFactory/CreateRunspace/[powershell]::Create outside the Invoke-AnaxRunspace helper), Assembly::Load,
+     split/concatenated base64 in FromBase64String, PowerShell code payloads in here-strings, or literal 'Bypass' token
+     strings.
 A PowerShell line that ends with a backtick continues on the next line: the
 invariants 2, 3, 5 and 7 read the joined statement. Only files under tests/
 may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
@@ -96,93 +95,13 @@ RE_UNBLOCK = re.compile(
     r"|Zone\.Identifier\b[^\r\n]*(?:Remove-Item|Clear-Content)\b)"
 )
 
-# Invariant 2: Inline C# compilation (Add-Type -AssemblyName is allowed; narrow Anax engine DPI/AUMID P/Invoke allowed)
+# Invariant 2: Inline C# compilation (Add-Type -AssemblyName is allowed)
 RE_INLINE_CS = re.compile(
     r"(?i)(?:Add-Type\s+[^\r\n]*-(?:MemberDef(?:inition)?|TypeDef(?:inition)?|CodeDomProvider)\b"
     r"|\bcsc\.exe\b)"
 )
 # Splatting: a hashtable key for Add-Type (@{ TypeDefinition = ... }; Add-Type @p).
 RE_INLINE_CS_SPLAT = re.compile(r"(?i)(?:^|[@{;(\s])['\"]?(?:MemberDefinition|TypeDefinition)['\"]?\s*=")
-_PINVOKE_CALL = (
-    r"Add-Type\s+-Namespace\s+Anax\s+-Name\s+(?P<name>Dpi|Aumid)\s+"
-    r"-MemberDefinition\s+'(?P<body>[^']+)'"
-    r"(?:\s+-ErrorAction\s+(?:SilentlyContinue|Stop|Ignore))?"
-    r"(?:\s*\|\s*Out-Null)?"
-)
-RE_ALLOWED_UI_PINVOKE_BARE = re.compile(rf"(?i)^{_PINVOKE_CALL}$")
-RE_ALLOWED_UI_PINVOKE_TRY = re.compile(rf"(?i)^try\s*\{{\s*{_PINVOKE_CALL}\s*\}}\s*catch\s*\{{\s*\}}$")
-_PINVOKE_ATTR_OPT = (
-    r"(?:\s*,\s*(?:CharSet\s*=\s*CharSet\.(?:Unicode|Auto)"
-    r"|SetLastError\s*=\s*(?:true|false)"
-    r"|ExactSpelling\s*=\s*(?:true|false)))*"
-)
-_PINVOKE_PARAM = (
-    r"(?:\[MarshalAs\(UnmanagedType\.LPWStr\)\]\s*)?"
-    r"(?:IntPtr|UIntPtr|int|uint|bool|string)\s+[A-Za-z_][A-Za-z0-9_]*"
-)
-RE_PINVOKE_DECL = re.compile(
-    rf'\[\s*DllImport\s*\(\s*"(?P<dll>user32\.dll|shell32\.dll)"{_PINVOKE_ATTR_OPT}\s*\)\s*\]\s*'
-    rf'public\s+static\s+extern\s+(?:IntPtr|UIntPtr|int|uint|bool|void)\s+'
-    rf'(?P<api>[A-Za-z_][A-Za-z0-9_]*)\s*\(\s*(?:{_PINVOKE_PARAM}(?:\s*,\s*{_PINVOKE_PARAM})*)?\s*\)\s*;\s*'
-)
-_ALLOWED_PINVOKE_BY_DLL = {
-    "user32.dll": {
-        "GetThreadDpiAwarenessContext",
-        "GetAwarenessFromDpiAwarenessContext",
-        "SetThreadDpiAwarenessContext",
-        "GetDpiForSystem",
-        "SetProcessDPIAware",
-    },
-    "shell32.dll": {
-        "SetCurrentProcessExplicitAppUserModelID",
-    },
-}
-_PINVOKE_NAME_TO_DLL = {"dpi": "user32.dll", "aumid": "shell32.dll"}
-
-
-def _is_engine_or_paste(rel_path: str) -> bool:
-    """Return True when rel_path is inside top-level engine/ or is a built .txt paste bundle."""
-    norm = rel_path.replace("\\", "/").lower()
-    return norm.startswith("engine/") or pathlib.PurePosixPath(norm).suffix == ".txt"
-
-
-def _is_allowed_ui_pinvoke(rel_path: str, line: str) -> bool:
-    """Return True only for single-line Anax DPI or AUMID P/Invoke in engine/ or built .txt pastes.
-
-    Args:
-        rel_path: relative path to the file being scanned.
-        line: single source statement from a PowerShell file or paste bundle.
-
-    Returns:
-        True if the entire statement only declares allowlisted user32.dll DPI or shell32.dll AUMID P/Invoke APIs.
-    """
-    if not _is_engine_or_paste(rel_path) or "\n" in line or "\r" in line:
-        return False
-    raw = line.strip()
-    if pathlib.PurePosixPath(rel_path.replace("\\", "/")).suffix.lower() == ".txt":
-        m_emb = RE_TXT_EMBEDDED_LINE.fullmatch(raw)
-        if m_emb:
-            raw = m_emb.group(1).replace("''", "'")
-    code = _code_part(raw).strip()
-    if not code or code.endswith("`"):
-        return False
-    match = RE_ALLOWED_UI_PINVOKE_BARE.fullmatch(code) or RE_ALLOWED_UI_PINVOKE_TRY.fullmatch(code)
-    if not match:
-        return False
-    expected_dll = _PINVOKE_NAME_TO_DLL[match.group("name").lower()]
-    body = match.group("body").strip()
-    pos, count = 0, 0
-    while pos < len(body):
-        decl = RE_PINVOKE_DECL.match(body, pos)
-        if not decl:
-            return False
-        dll = decl.group("dll").lower()
-        api = decl.group("api")
-        if dll != expected_dll or api not in _ALLOWED_PINVOKE_BY_DLL[dll]:
-            return False
-        count += 1
-        pos = decl.end()
-    return count >= 1 and pos == len(body)
 
 # Invariant 3: %TEMP% .ps1 execution/staging
 RE_TEMP_PS1 = re.compile(
@@ -647,7 +566,7 @@ def _amsi_statement_findings(
 
     Args:
         statement: one statement (a raw line or a joined backtick-continued statement) without its comment.
-        rel_path: relative path to the file being scanned (scopes narrow DPI/AUMID allowlist).
+        rel_path: relative path to the file being scanned.
         is_anax_helper: True when the statement is inside the Invoke-AnaxRunspace function body.
         has_reviewer: True when a SECURITY-REVIEWER / NIPR-6 reviewer comment precedes the line.
         suffix: lower-case file extension.
@@ -670,8 +589,7 @@ def _amsi_statement_findings(
     if RE_NONPUBLIC.search(statement):
         msgs.append("BindingFlags NonPublic reflection forbidden")
     if RE_INLINE_CS.search(statement) or RE_INLINE_CS_SPLAT.search(statement) or RE_DLLIMPORT.search(statement):
-        if not _is_allowed_ui_pinvoke(rel_path, statement):
-            msgs.append("Add-Type -MemberDefinition/-TypeDefinition / DllImport forbidden")
+        msgs.append("Add-Type -MemberDefinition/-TypeDefinition / DllImport forbidden")
     if RE_ROGUE_RUNSPACE.search(statement) and not is_anax_helper:
         msgs.append("rogue runspace (RunspaceFactory/CreateRunspace/[powershell]::Create) forbidden outside Invoke-AnaxRunspace helper")
     if RE_ASSEMBLY_LOAD.search(statement):
@@ -902,7 +820,7 @@ def _check_ps_invariants(
     lineno = idx + 1
     if suffix in {".ps1", ".psm1", ".txt"} and RE_INLINE_CS_SPLAT.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-2 inline C# compilation (Add-Type splatted TypeDefinition/MemberDefinition) forbidden")
-    if RE_INLINE_CS.search(line) and not _is_allowed_ui_pinvoke(rel_path, line):
+    if RE_INLINE_CS.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-2 inline C# compilation (Add-Type/csc.exe) forbidden")
     if RE_TEMP_PS1.search(line):
         findings.append(f"{rel_path}:{lineno}: NIPR-3 .ps1 execution/staging in %TEMP% forbidden")
@@ -1204,7 +1122,7 @@ def scan_repo(root: pathlib.Path, paths: list[str] | None = None) -> list[str]:
 
 
 def _pinvoke_test_cases() -> list[tuple[str, str, str, str]]:
-    """Build NIPR-2 P/Invoke unit test cases for the Q1 narrow Anax engine DPI/AUMID allowlist.
+    """Build NIPR-2 P/Invoke unit test cases: the old Anax window DPI/AUMID forms are caught everywhere (no allowlist).
 
     Returns:
         List of (label, relative_path, content, expected_code) tuples.
@@ -1231,11 +1149,11 @@ def _pinvoke_test_cases() -> list[tuple[str, str, str, str]]:
         "'[DllImport(\"kernel32.dll\")] public static extern IntPtr GetCurrentProcess();'"
     )
     return [
-        ("NIPR-2 allows DPI P/Invoke in engine/", "engine/anax_ui.ps1", dpi_ok, ""),
-        ("NIPR-2 allows DPI P/Invoke in built .txt paste", "paste/anax.txt", dpi_ok, ""),
+        ("NIPR-2 catches DPI P/Invoke in engine/ (allowlist removed)", "engine/anax_ui.ps1", dpi_ok, "NIPR-2"),
+        ("NIPR-2 catches DPI P/Invoke in built .txt paste (allowlist removed)", "paste/anax.txt", dpi_ok, "NIPR-2"),
         ("NIPR-2 catches legacy Rade.Dpi after G6 cutover", "engine/anax_ui.ps1", rade_try_ok, "NIPR-2"),
-        ("NIPR-2 allows AUMID P/Invoke in engine/", "engine/anax_ui.ps1", aumid_ok, ""),
-        ("NIPR-2 allows AUMID P/Invoke in built .txt paste", "paste/anax.txt", aumid_ok, ""),
+        ("NIPR-2 catches AUMID P/Invoke in engine/ (allowlist removed)", "engine/anax_ui.ps1", aumid_ok, "NIPR-2"),
+        ("NIPR-2 catches AUMID P/Invoke in built .txt paste (allowlist removed)", "paste/anax.txt", aumid_ok, "NIPR-2"),
         ("NIPR-2 catches DPI P/Invoke outside engine/", "src/app/WebBridge.ps1", dpi_ok, "NIPR-2"),
         ("NIPR-2 catches mismatched DLL/API pair in Anax.Dpi", "engine/ui.ps1", mismatched_dll, "NIPR-2"),
         ("NIPR-2 catches non-DPI DllImport in Anax.Dpi", "engine/ui.ps1", sneaky, "NIPR-2"),
@@ -1659,7 +1577,7 @@ def _recheck_quote_cases() -> list[tuple[str, str, str, str]]:
         ("AMSI catches -eq'a # ' operator-string comment bypass", "engine/run.ps1", op_sq, "NIPR-AMSI"),
         ("RECON catches return'a # ' keyword-string comment bypass", "engine/run.ps1", kw_sq, "NIPR-RECON"),
         ("AMSI tracks multiline quote brace inside Invoke-AnaxRunspace", "engine/ps/run.ps1", ml_sq_brace, "NIPR-AMSI"),
-        ("AMSI allows embedded .txt line wrapping Anax.Dpi P/Invoke", "paste/app.txt", txt_dpi_ok, ""),
+        ("AMSI catches embedded .txt line wrapping Anax.Dpi P/Invoke (allowlist removed)", "paste/app.txt", txt_dpi_ok, "NIPR-AMSI"),
     ]
 
 
@@ -1755,7 +1673,7 @@ def _amsi_test_cases() -> list[tuple[str, str, str, str]]:
         ("AMSI skips a trailing comment", app, f"$a = 1 # {cnw}", ""),
         ("AMSI catches CreateNoWindow in engine/ (no longer exempt)", "engine/ps/03-files.ps1", f"$psi.{cnw} = $true", "NIPR-AMSI"),
         ("AMSI catches CreateNoWindow in nested engine/ (no longer exempt)", "src/engine/run.ps1", f"$psi.{cnw} = $true", "NIPR-AMSI"),
-        ("AMSI allows Anax.Dpi in engine/ (Q1 narrow DPI allowlist)", "engine/ui.ps1", dpi, ""),
+        ("AMSI catches Anax.Dpi in engine/ (allowlist removed)", "engine/ui.ps1", dpi, "NIPR-AMSI"),
         ("AMSI catches CreateNoWindow in paste/ (no longer exempt)", "paste/Run.ps1", f"$psi.{cnw} = $true", "NIPR-AMSI"),
         ("AMSI skips tests/ fixtures", "tests/Run-Tests.ps1", f"$psi.{cnw} = $true", ""),
         ("AMSI catches code inside anax-ui comment block (no longer exempt)", app, block.format(dpi + f"\n$psi.{cnw} = $true"), "NIPR-AMSI"),
@@ -1914,7 +1832,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
     tls_bad = "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor " + "3072"
     hidden_no_comment = "Start-Process powershell.exe -ArgumentList '-WindowStyle " + "Hidden -File app.ps1'"
     hidden_with_comment = (
-        "# SECURITY-REVIEWER: hides only the background console behind the visible WinForms GUI.\n"
+        "# SECURITY-REVIEWER: hides only the background console behind the visible GUI host.\n"
         + hidden_no_comment
     )
     webclient_bad = "$wc = New-Object System.Net." + "WebClient"
