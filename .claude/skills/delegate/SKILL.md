@@ -5,7 +5,7 @@ description: Use before delegating, running parallel agents, writing a brief, or
 
 # Orchestration: more than one agent
 
-Read this before you delegate or run more than one agent. Ask each agent for concise findings with evidence paths. The Administrator's decisions (2026-11-10): the orchestrator stays on the strongest model; models are chosen per task with the routing table below. Routing names tiers; the table below maps them to Claude models. A `PROJECT.md` beside this skill overrides this file.
+Read this before you delegate or run more than one agent. Ask each agent for concise findings with evidence paths. The Administrator's decisions (2026-11-10): the orchestrator stays on the strongest model; models are chosen per task with the routing table below. Routing names tiers; the table below maps them to Claude models. A `PROJECT.md` beside this skill, or AGENTS.md "Project rules", overrides this file.
 
 ## Agents (.claude/agents/)
 
@@ -13,9 +13,9 @@ Read this before you delegate or run more than one agent. Ask each agent for con
 |---|---|---|---|
 | `worker` | sonnet | Read, Edit, Write, Bash, Grep, Glob; guard hook | One brief-ready task on its own branch |
 | `reviewer` | inherit (the author's tier) | Read, Grep, Glob, Bash; guard hook | Fresh review: diff and brief only; lane and guard verdict |
-| `verifier` | inherit | Read, Grep, Glob, Bash | Adversarial check of a feature PR against the original request |
+| `verifier` | inherit | Read, Grep, Glob, Bash; guard hook | Adversarial check of a feature PR against the original request |
 | `nipr-auditor`, `ps51-tester` | inherit | Read, Grep, Glob, Bash; guard hook | Fixed check scripts for gov-device code |
-| `cross-lab-reviewer` | inherit | Read, Grep, Glob, Bash | Optional Gemini review loop; needs a Gemini host |
+| `cross-lab-reviewer` | inherit | Read, Grep, Glob, Bash; guard hook | Optional Gemini review loop; needs a Gemini host |
 
 `scripts/worker_guard.py` (PreToolUse hook) blocks push to main or master, every force-push form, rebase, reset --hard, clean and branch deletes for `worker`; with `--readonly` it also blocks every git verb that changes the repo, and rm, rmdir, unlink and shred, for the read-only agents. It is a seat belt for honest mistakes, not a security boundary: it cannot see file writes or commands built at run time.
 

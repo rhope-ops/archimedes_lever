@@ -19,7 +19,7 @@ AGENTS.md "Kit files" points here. The kit (`kit_repo` in `kit.config.json`) own
 | Its own words, limits, parser or checks for the steps a person follows | `scripts/check_instructions_local.py`; the interface is in the header of `scripts/check_instructions.py` |
 | Stricter code-standard rules | `scripts/code_standard_gate.py`, with `code-` lines in `.check`; the interface is in the header of `scripts/code_standard.py` |
 | Steps added to a kit skill, or a limit on it | `.claude/skills/<name>/PROJECT.md` |
-| A procedure or an agent of its own | A skill with its own name in `.claude/skills/`; an agent with its own name in `.claude/agents/` (`scout`, `worker` and `reviewer` are kit files) |
+| A procedure or an agent of its own | A skill with its own name in `.claude/skills/`; an agent with its own name in `.claude/agents/` (`worker`, `reviewer`, `verifier`, `cross-lab-reviewer`, `nipr-auditor` and `ps51-tester` are kit files; delete a left-over `scout.md` or `implementer.md`: the kit removed them on 2026-12-12) |
 | Its own hooks and permissions | Its entries in `.claude/settings.json` (a sync merges, kit entries first) |
 
 An extension file (`scripts/*_local.py`) proves itself: give it a `--test` mode, and `scripts/check.sh` runs it.

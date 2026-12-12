@@ -5,7 +5,7 @@ Plan 2026-12-12 fleet alignment, P4 step 2 (DEC 21): run each reviewer on 3 past
 ## Method
 
 - PRs: 498 (release flow, 18 files), 507 (GitHub retry, 3 files), 530 (content-hook matcher, 2 files). Each is reviewed at the head its first fresh review saw (74b626f, 014dceb, 5e8d8c9), against its PR base.
-- Known findings: the first-round findings in each PR's `Review:` line. 498: 5 MINOR (2 more in later rounds). 507: 4 MINOR. 530: 2 MINOR.
+- Known findings: the first-round findings in each PR's `Review:` line. 498: 5 MINOR (3 more in later rounds). 507: 4 MINOR. 530: 2 MINOR.
 - Input per arm: the diff and the PR text with every review and finding line removed. Model: the session default (Opus tier). One run per arm and PR.
 - `reviewer`: the kit agent, on a worktree at the base with the diff applied.
 - `/code-review`: the built-in skill at medium, run by a general-purpose subagent. Target: a local branch `eval/pr<N>` (one commit on the PR base), so the branch diff is the PR diff.
@@ -37,4 +37,4 @@ New findings that were not in the known list (not all checked against later hist
 
 REC: the fresh review of Lane A code and every Lane B change is `/code-review` at medium on the branch, plus `reviewer` for the lane and guard verdict. "Small change" keeps `reviewer` alone at the fast tier. `cross-lab-reviewer` stays and is optional; it needs a Gemini host. This changes Default 11, so it is Lane B.
 
-Limits: n=1 run per arm and PR; the known lists are the first reviewer's findings, so they favour neither arm; the new MAJORs were not all proven.
+Limits: n=1 run per arm and PR. The known lists come from the kit `reviewer` of the time, so they may favour the `reviewer` arm. Severity is each arm's own label: the merge-commit item was MINOR in the first review and MAJOR in both arms now, so MAJOR counts are not on one scale, and not every new MAJOR was proven.
