@@ -28,6 +28,6 @@ Write the row in the place AGENTS.md names: docs/LOG.md, or the place in "Projec
 
 When "Project rules" names a central log (for example `log/LOG.md` in rhope-ops/logs), it serves several projects: a Project column follows `#` in the Log table and leads the Arcs table, and the value is the name that rule gives. Add each row at the end of the Log table, with the next number. `python3 scripts/log_check.py <path>` checks it.
 
-1. Claude cloud session: if that repo is not attached, attach it (`add_repo`, access `push`; the Administrator's decision of 2026-11-30 in the kit's docs/DECISIONS.md covers this write) and clone it with `--depth 1`.
+1. Claude cloud session: the session must start with that repo attached (the cloud environment's Repositories list). Clone it with `--depth 1`. If it is not attached, do not attach it yourself (`add_repo`): give the full row and the failed step in your turn summary (see "Write the row"), and tell the Administrator to add the repo under Repositories in the cloud environment settings.
 2. Add the row at the end of the Log table, and update the arc row in the Arcs table (or add one).
 3. Commit on your branch, push, open a pull request into the default branch with the line `Review: none (lane A)`, and merge it. The same for Claude and Antigravity: no direct push to a default branch (AGENTS.md "Git history").
