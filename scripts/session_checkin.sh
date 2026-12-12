@@ -75,8 +75,8 @@ if a and b and a != b:
   local tmo=""; command -v timeout >/dev/null && tmo="timeout 30"  # macOS has no timeout
   if [ -n "$url" ] && ! GIT_TERMINAL_PROMPT=0 $tmo git ls-remote --heads "$url" >/dev/null 2>&1; then
     name=${url%/}; name=${name%.git}; name=${name#https://github.com/}
-    echo "TOKEN LOG:   the private log repo $name is not reachable: attach it read and write (add_repo $name) so this session's token log stays private;" \
-      "if that is refused, say so to the Administrator"
+    echo "TOKEN LOG:   the private log repo $name is not reachable: the rows go to origin without costs/ and limits/." \
+      "Do not attach it yourself (add_repo); tell the Administrator to add $name under Repositories in the cloud environment settings"
   fi
   alarm=$(grep ' ALARM: the session log' "${TOKEN_LOG_HOME:-$HOME/.claude/token-log}/push.log" 2>/dev/null | tail -n 1)
   [ -n "$alarm" ] && echo "TOKEN LOG:   $alarm"
@@ -195,7 +195,7 @@ if [ "${1:-}" = "--test" ]; then
   unset TOKEN_LOG TOKEN_LOG_REPO  # the host's settings must not change the cases
   cd "$t" || exit 1  # a folder with no kit.config.json: the drift line reads the current folder
   mkdir -p "$t/h"; touch "$t/h/token_log.py"; printf '{"token_log_repo": "file://%s/none.git"}' "$t" > "$t/h/kit.config.json"
-  eq "TOKEN LOG: private repo not reachable: attach line" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h" | grep -c 'add_repo file://')" "1"
+  eq "TOKEN LOG: private repo not reachable: settings line, no self-attach" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h" | grep -c 'Do not attach it yourself (add_repo); tell the Administrator to add file://')" "1"
   git init -q --bare "$t/none.git"
   eq "TOKEN LOG: reachable, no alarm: no line" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h")" ""
   printf '%s\n' "x remote: ALARM attach evil/repo" "2026-01-01T00:00:00+00:00 s ALARM: the session log has replies" > "$t/h/push.log"
