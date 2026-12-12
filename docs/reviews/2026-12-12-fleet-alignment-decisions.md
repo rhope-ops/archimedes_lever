@@ -38,6 +38,9 @@ Source guidance: Anthropic, "Unhobbling agent harnesses" (claude.dev blog, 2026-
 | 32 | Plan | `docs/plans/2026-12-12-fleet-alignment.md` approved; start P0 and P0.5 | |
 | 33 | Permanent eval | `evals/` in the kit runs at each release; warning only for 3 releases, then a block for instruction, skill or agent changes | "make the evaluation task permanent" |
 | 34 | Fleet PR pacing | Open fleet-wide pull requests in groups of 3-4; the next group starts when the last one is green (scope: this plan) | 8 PRs at once overloaded the self-hosted runners; 1 ps51 job timed out (kanon, 2026-12-12) |
+| 35 | Hook gap fix | 8 PRs that change only the hook matcher line, not a hook-only 1.15.1 (a release comes from main, which holds Kit 2c); all 8 merged 2026-12-12; ion and kanon merged with the known red C2 step | Close the gap today |
+| 36 | Extra kit release | Approved: "i approve a second release this week. this is important." It applies to 1.16.0 (Kit 2c, MINOR), cut after the engine relocks | |
+| 37 | C2 comments in ion and kanon | Ride the engine-v86 relock PRs (one paste rebuild and one device run proof per app); ion patch ready: `2026-12-12-fleet-alignment/ion-c2-comments.patch` | The comments are embedded in the gov-device pastes |
 
 ## Open questions
 - None that block the plan. Check the claude.ai docs on plugin upload and sharing before the skill move (10).

@@ -47,6 +47,10 @@ Each phase: entry, steps, owner, one approval point, exit test, rollback, risk.
 - Steps: release 1.15.1 with only the matcher fix (PR 530); sync it to all 8 DoD repos. This is a guard tightening, so the freeze allows it (lane A, fresh review).
 - Exit: `check_blocks.py --settings` PASS in all 8 repos. Rollback: revert the sync PR. Risk: low. Closes F1 in hours, not days.
 
+### P0.6. Engine relock and kit 1.16.0 (Kit 2c)
+- Steps: relock Anax engine-v86 or later in the 7 apps, rebuild pages and pastes, and add the C2 comments in ion and kanon in the same PRs (DEC 37); groups of 3-4 (DEC 34); then release 1.16.0 (extra release approved, DEC 36) and sync. The audit release in P4 becomes 1.17.0.
+- Exit: each app passes `anax_stub.py ui` and its checks; BUILD READY per app; RUN PROVED on the device before the sync PRs merge.
+
 ### P1. Baseline eval (permanent)
 - Entry: P0 done; superpowers removed (P2.2 moves here) so it does not pollute the baseline.
 - Steps:
@@ -72,7 +76,7 @@ Each phase: entry, steps, owner, one approval point, exit test, rollback, risk.
 - Owner: 2 worker agents (Sonnet, medium). Approval: none (read-only).
 - Exit: one findings file per repo in `docs/reviews/2026-12-12-fleet-alignment/` (follow-up PR; PR 533 is merged by then). Rollback: n/a. Risk: low.
 
-### P4. Kit release 1.16.0
+### P4. Kit release 1.17.0
 - Entry: P1 baseline stored.
 - Steps:
   1. K1-K16 fixes from the audit; move release steps and the full audit into sub-files (DEC 22).
