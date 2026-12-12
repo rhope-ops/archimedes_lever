@@ -67,6 +67,10 @@ OUTBOUND = [
     "mcp__claude-artifacts__copy_file", "mcp__claude-code-remote__set_session_title",
     "mcp__claude-code-remote__set_session_tags", "mcp__plugin_engineering_slack__slack_send_message",
     "mcp__plugin_engineering_github__create_pull_request", "mcp__plugin_engineering_notion__notion-create-pages",
+    "mcp__claude-artifacts__copy_asset", "mcp__claude-artifacts__create_folder",
+    "mcp__claude-artifacts__declare_capabilities", "mcp__claude-code-remote__fire_trigger",
+    "mcp__claude-code-remote__request_credential", "mcp__ccd_session__start_session", "mcp__ccd_session__dismiss_task",
+    "mcp__Gmail__create_label", "mcp__Gmail__update_label", "mcp__Spotify__generate_playlist",
 ]
 CONTENT_HOOK = "check.sh --hook"  # the command of the content-check hook entry
 PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}")
