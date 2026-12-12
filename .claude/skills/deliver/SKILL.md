@@ -82,7 +82,7 @@ While `scripts/check.local.sh` does not exist (check.sh says SKIP project checks
 
 ## Kit releases
 
-In the kit repo only: a kit pull request that is not a release adds a change note, and a release follows the release train. Before either, read `.claude/skills/deliver/release.md` in full.
+In the kit repo only: a kit pull request that is not a release adds a change note, and a release follows the release train. Before either, read `release.md` in this skill's folder in full (the kit repo has it; apps do not).
 
 ## Branch clean-up
 
