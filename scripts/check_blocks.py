@@ -61,6 +61,12 @@ OUTBOUND = [
     "mcp__Google_Sheets__update_values", "mcp__Google_Calendar__create_event", "mcp__ccd_session__spawn_task",
     "mcp__claude-code-remote__send_message", "mcp__claude-code-remote__create_session",
     "mcp__github__create_pull_request", "mcp__github__add_issue_comment",
+    # Added 2026-12-12: plugin MCP servers (Slack, Notion, Jira, Linear, Asana, GitHub plugin) and more
+    # artifact and session tools that send content out were not matched.
+    "mcp__claude-artifacts__db_write_files", "mcp__claude-artifacts__create_from_type",
+    "mcp__claude-artifacts__copy_file", "mcp__claude-code-remote__set_session_title",
+    "mcp__claude-code-remote__set_session_tags", "mcp__plugin_engineering_slack__slack_send_message",
+    "mcp__plugin_engineering_github__create_pull_request", "mcp__plugin_engineering_notion__notion-create-pages",
 ]
 CONTENT_HOOK = "check.sh --hook"  # the command of the content-check hook entry
 PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}")
