@@ -303,7 +303,15 @@ def short_name_cases(base, results):
 
 def app_html_cases(tmp, results):
     """The app-html cell: the app's own stub or the engine repo's assembler runs; a stale page, a failure before the pages
-    (fetch error, lock) and no stub each get their own word. Fake scripts stand in for the stub and the assembler."""
+    (fetch error, lock) and no stub each get their own word. Fake scripts stand in for the stub and the assembler.
+
+    Args:
+        tmp: temporary folder Path for the fake app repos.
+        results: list of booleans; one result is appended per case.
+
+    Returns:
+        None.
+    """
     cases = (
         ("no stub", None, None, "no-stub"),
         ("stub passes", "scripts/anax_stub.py", "print('APP BUILD CHECK: 1 manifest(s)')", "ok"),
