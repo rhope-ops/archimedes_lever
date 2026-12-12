@@ -25,7 +25,9 @@ Exit 0 always, unless --strict and something is not "same" (exit 1).
 Standard library only; it imports sync_baseline.py from this folder for the shared parsing.
 Prevents: a project's AGENTS.md sections drift from the kit baseline without anyone seeing it
 Network: the baseline repo, only when --baseline is a URL (one git clone); none for a local folder and in the self-test.
-Writes: none (the self-test: temporary folders).
+    The fleet matrix runs each app's own scripts/anax_stub.py html --check, which fetches the locked Anax files from GitHub
+    once per lock (each app's .anax-cache keeps them).
+Writes: none (the self-test: temporary folders); the fleet matrix: each app's .anax-cache (git-ignored).
 Credentials: none itself; a clone uses the credentials git already has.
 """
 import argparse
@@ -379,12 +381,34 @@ def _schima_lock_status(repo_dir, is_packager):
     return "missing" if need else "none"
 
 
+def _app_html_status(repo_dir):
+    """Return the app-html cell: the page check of the Anax lock (anax_stub.py html --check) or of the engine repo.
+
+    Args:
+        repo_dir: sibling repository Path that has app sources (app/src or engine/admin/src manifests).
+
+    Returns:
+        "ok", "stale" (the assembler names a page that differs from its sources), "error" (the check did not get to the
+        pages: a fetch error, a lock without the assembler, a stub failure) or "no-stub" (no way to run the check).
+    """
+    if (repo_dir / "engine/app_html.py").is_file():  # the engine repo (Anax): its own assembler, no lock
+        cmd = [sys.executable, str(repo_dir / "engine/app_html.py"), "--check"]
+    elif (repo_dir / "scripts/anax_stub.py").is_file():
+        cmd = [sys.executable, str(repo_dir / "scripts/anax_stub.py"), "html", "--check", "--app-root", str(repo_dir)]
+    else:
+        return "no-stub"
+    done = subprocess.run(cmd, capture_output=True, text=True, cwd=repo_dir)
+    if done.returncode == 0:
+        return "ok"
+    return "stale" if "APP BUILD FAIL" in done.stdout + done.stderr else "error"
+
+
 def _app_and_card_status(repo_dir, base):
     """Return (app_html_status, teams_card_status) tuple for a sibling repository.
 
     Args:
         repo_dir: sibling repository Path.
-        base: kit repository Path containing build_app_html.py and build_teams_card.py.
+        base: kit repository Path containing build_teams_card.py.
 
     Returns:
         Two-string tuple (app_val, card_val).
@@ -393,8 +417,7 @@ def _app_and_card_status(repo_dir, base):
                       for g in ("app/src/*.manifest.json", "engine/admin/src/*.manifest.json"))
     has_raw_html = bool(list((repo_dir / "app").glob("*.html"))) if (repo_dir / "app").is_dir() else False
     if has_app_src:
-        ok = _subcheck_ok([sys.executable, str(base / "scripts/build_app_html.py"), "--check", str(repo_dir)])
-        app_val = "ok" if ok else "stale"
+        app_val = _app_html_status(repo_dir)
     else:
         app_val = "unbuilt" if has_raw_html else "none"
     card_path = repo_dir / "docs/TEAMS_CARD.md"
@@ -412,7 +435,7 @@ def _repo_lock_row(repo_dir, base, base_head):
 
     Args:
         repo_dir: target sibling repository Path.
-        base: kit baseline repository Path holding build_app_html.py and build_teams_card.py.
+        base: kit baseline repository Path holding build_teams_card.py.
         base_head: 40-char git HEAD SHA of the baseline kit (or empty string).
 
     Returns:

@@ -4,7 +4,7 @@ stays under the line cap of docs/code-standard.md C4). Kit only: projects do not
 
 It compares sample projects with this baseline repo: a legacy AGENTS.md, a synced one with the Administrator renamed, a
 copied file, the tiers, the settings merge, the place of the project log, the short name, a sync that keeps the
-project's own files, and the files a project may tune.
+project's own files, the files a project may tune, and the app-html cell of the fleet matrix (fake page checks, no network).
 Input: this baseline repo (its AGENTS.md must still hold its placeholders; elsewhere the test is skipped).
 Output: one ok/FAIL line per case, then DRIFT TEST PASS or FAIL; run() returns the exit code.
 Usage:   imported by scripts/drift.py (--test); `python3 -m unittest` and pytest find DriftTest.
@@ -23,7 +23,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sync_baseline as sb  # noqa: E402
-from drift import file_rows, log_kept_elsewhere, report, sections  # noqa: E402 - scripts/drift.py, the code under test
+from drift import _app_html_status, file_rows, log_kept_elsewhere, report, sections  # noqa: E402 - scripts/drift.py, the code under test
 
 
 def status(proj, base, item):
@@ -301,6 +301,28 @@ def short_name_cases(base, results):
         print(("ok   " if good else "FAIL ") + f"short name: {label}")
 
 
+def app_html_cases(tmp, results):
+    """The app-html cell: the app's own stub or the engine repo's assembler runs; a stale page, a failure before the pages
+    (fetch error, lock) and no stub each get their own word. Fake scripts stand in for the stub and the assembler."""
+    cases = (
+        ("no stub", None, None, "no-stub"),
+        ("stub passes", "scripts/anax_stub.py", "print('APP BUILD CHECK: 1 manifest(s)')", "ok"),
+        ("stub names a stale page", "scripts/anax_stub.py",
+         "print('app/x.html: stale or missing'); print('APP BUILD FAIL: 1 mismatch(es) across 1 manifest(s)'); raise SystemExit(1)", "stale"),
+        ("stub fetch error", "scripts/anax_stub.py", "raise SystemExit('FAIL cannot download x (URLError: offline)')", "error"),
+        ("engine repo assembler", "engine/app_html.py", "print('APP BUILD CHECK: 2 manifest(s)')", "ok"),
+    )
+    for i, (label, rel, code, want) in enumerate(cases):
+        repo = tmp / f"app{i}"
+        (repo / "app/src").mkdir(parents=True)
+        if rel:
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_text(code + "\n", encoding="utf-8")
+        got = _app_html_status(repo)
+        results.append(got == want)
+        print(("ok   " if got == want else "FAIL ") + f"app-html {label}: {got} (want {want})")
+
+
 def run():
     """Compare sample projects with this baseline repo; prints one line per case and DRIFT TEST PASS or FAIL.
 
@@ -322,6 +344,8 @@ def run():
         apply_keeps_project_files_case(proj, base, results)
     with tempfile.TemporaryDirectory() as d:
         tunable_cases(pathlib.Path(d), results)
+    with tempfile.TemporaryDirectory() as d:
+        app_html_cases(pathlib.Path(d), results)
     ok = all(results)
     print("DRIFT TEST " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1

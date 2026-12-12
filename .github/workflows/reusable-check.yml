@@ -70,7 +70,8 @@ jobs:
       - name: Install Playwright Chromium (shard 1 when UI gate present)
         if: matrix.shard == 1
         run: |
-          if [ -f scripts/check_app_playwright.py ]; then
+          # The UI gate: the engine repo's own checks, or an app with HTML pages that runs the Anax-locked checks.
+          if [ -f tools/check_app_playwright.py ] || { [ -f scripts/anax_stub.py ] && compgen -G "app/*.html" >/dev/null; }; then
             pip install -q playwright==1.65.2
             python3 -m playwright install chromium
           fi
@@ -81,12 +82,17 @@ jobs:
           GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
           CHECK_SHARD: ${{ matrix.shard }}/3
         run: scripts/check.sh
+      # Strict (no --allow-missing): a missing Playwright or Chromium fails. An app runs the checks its Anax lock names
+      # (scripts/anax_stub.py ui; the locked files come from .anax-cache or GitHub); the engine repo runs its own copies.
       - name: Playwright WebUI matrix & stress gate
         if: matrix.shard == 1
         run: |
-          if [ -f scripts/check_app_playwright.py ]; then
-            python3 scripts/check_app_playwright.py --test
-            python3 scripts/check_app_playwright.py
+          set -euo pipefail
+          if [ -f tools/check_app_playwright.py ]; then
+            python3 tools/check_app_playwright.py --test
+            python3 tools/check_app_playwright.py
+          elif [ -f scripts/anax_stub.py ] && compgen -G "app/*.html" >/dev/null; then
+            python3 scripts/anax_stub.py ui --app-root .
           fi
 
   content-check:

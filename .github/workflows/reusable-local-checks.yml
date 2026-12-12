@@ -149,15 +149,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f scripts/check_app_playwright.py ]; then
+          # Strict (no --allow-missing). An app runs the checks its Anax lock names (scripts/anax_stub.py ui; "Repo checks"
+          # put the locked files in .anax-cache); the engine repo runs its own copies.
+          if [ -f tools/check_app_playwright.py ] || { [ -f scripts/anax_stub.py ] && compgen -G "app/*.html" >/dev/null; }; then
             # Chromium goes into the runner tool cache, so later runs reuse it (no admin, no system Chrome).
             export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/ms-playwright"
             python3 -I -m pip install -q playwright==1.65.2
             python3 -I -m playwright install chromium
-            python3 scripts/check_app_playwright.py --test
-            python3 scripts/check_app_playwright.py
+            if [ -f tools/check_app_playwright.py ]; then
+              python3 tools/check_app_playwright.py --test
+              python3 tools/check_app_playwright.py
+            else
+              python3 scripts/anax_stub.py ui --app-root .
+            fi
           else
-            echo "SKIP Playwright gate: scripts/check_app_playwright.py is not in this repo"
+            echo "SKIP Playwright gate: no app HTML pages with scripts/anax_stub.py, and no engine UI checks in this repo"
           fi
       # bandit in its own venv: hash-pinned requirements.txt, and `pip check` must not see the linters.
       - name: Bandit (medium severity and higher)
