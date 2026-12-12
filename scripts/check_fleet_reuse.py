@@ -39,7 +39,7 @@ RE_PS_PII_MASKER = re.compile(
 )
 RE_PY_FLOW_SCHEMA = re.compile(r"schema\.management\.azure\.com/providers/Microsoft\.Logic", re.I)
 
-MAX_STUB_LINES = 180
+MAX_STUB_LINES = 220  # the Administrator, 2026-12-12: "Raise limit to 220" (the stub's release-file fallback)
 RE_PS_FUNC_DEF = re.compile(r"(?im)^\s*function\s+([\w-]+)")
 
 

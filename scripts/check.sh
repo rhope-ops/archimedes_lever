@@ -783,7 +783,11 @@ for ((i = 1; i <= n; i++)); do
   rc=1 us=0
   [ -f "$tmp/$i.rc" ] && read -r rc us <"$tmp/$i.rc"
   case "$rc" in ''|*[!0-9]*) rc=1 ;; esac; case "$us" in ''|*[!0-9]*) us=0 ;; esac  # an empty or odd .rc file is a failure
-  if [ "$rc" = 0 ]; then
+  if [ "$rc" = 0 ] && [ "${names[i]}" = "app ui checks" ] && grep -q '^SKIP ' "$tmp/$i.out" 2>/dev/null; then
+    # A browser check did not run (--allow-missing): a SKIP line, never PASS (the Administrator, 2026-12-12: "1yes").
+    echo "SKIP  ${names[i]} (a browser check did not run; CI runs it)"; skip=$((skip + 1))
+    grep '^SKIP ' "$tmp/$i.out" | sed 's/^/      /'
+  elif [ "$rc" = 0 ]; then
     echo "PASS  ${names[i]}"; pass=$((pass + 1))
     grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)
   elif soft_fail "${names[i]}" "$tmp/$i.out"; then
