@@ -32,7 +32,7 @@ import tempfile
 # every git client; these rules stop the local forms in Claude Code. scripts/worker_guard.py parses the same
 # commands for the worker and reviewer subagents. Tags: an agent may make and push one release tag; no rule lets it move
 # or delete a tag: scripts/git-hooks/pre-push blocks any push that changes a tag on the remote (the Administrator,
-# 2026-11-30; .claude/skills/deliver/SKILL.md "Release").
+# 2026-11-30; .claude/skills/deliver/release.md "Release").
 DENY = [
     "Bash(git *diff*--no-index*)", "Bash(git *diff*--output*)",
     "Bash(git push --force*)", "Bash(git push -f*)", "Bash(git push * --force*)", "Bash(git push * -f*)",
