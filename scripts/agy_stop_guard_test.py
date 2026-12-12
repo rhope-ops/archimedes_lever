@@ -123,6 +123,12 @@ class AgyStopGuardTests(unittest.TestCase):
         res = _run_stop({"cwd": str(repo), "continuationActive": False})
         self.assertEqual(res["decision"], "continue")
 
+    def test_removed_option_fails_loudly(self):
+        """An argument (the removed --check-stubs) exits 2 instead of passing silently."""
+        cli = subprocess.run([sys.executable, str(GUARD_SCRIPT), "--check-stubs"], input="", capture_output=True, text=True, timeout=10)
+        self.assertEqual(cli.returncode, 2)
+        self.assertIn("--check-stubs was removed", cli.stderr)
+
     def test_hooks_json_stop_entry_runs(self):
         """Validate Stop hook entry in .agents/hooks.json and execute it from .agents/."""
         cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))

@@ -183,8 +183,11 @@ def main():
     """CLI entry: process an Antigravity Stop hook JSON payload on stdin.
 
     Returns:
-        Exit code (always 0).
+        Exit code: 0 in Stop hook mode; 2 when any argument is given (no options; --check-stubs was removed).
     """
+    if len(sys.argv) > 1:
+        print(f"agy_stop_guard: no options (got {sys.argv[1]}); --check-stubs was removed", file=sys.stderr)
+        return 2
     try:
         raw = sys.stdin.read()
         event = json.loads(raw) if raw.strip() else {}
