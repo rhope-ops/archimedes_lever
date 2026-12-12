@@ -140,6 +140,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/brand/usaf.json",
     "docs/code-standard.md",
     "docs/rules/rounds.md",
+    "docs/standards/app-layout-rules.md",
     "docs/standards/app-ui-standard.md",
     "docs/standards/fleet-modules.md",
     "docs/standards/ui-before-after.md",
@@ -288,6 +289,7 @@ NO_OWNER_RENAME = {
     "scripts/sync_baseline.py",
     "scripts/first_use_check.py",
     "docs/FIRST_USE.md",
+    "docs/standards/app-layout-rules.md",
     "docs/standards/app-ui-standard.md",
 }
 OWNER_RE = r"[A-Za-z0-9 ._,()-]+"  # safe inside Python strings, JSON and Markdown
