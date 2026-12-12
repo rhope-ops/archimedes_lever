@@ -786,7 +786,7 @@ for ((i = 1; i <= n; i++)); do
   if [ "$rc" = 0 ] && [ "${names[i]}" = "app ui checks" ] && grep -q '^SKIP ' "$tmp/$i.out" 2>/dev/null; then
     # A browser check did not run (--allow-missing): a SKIP line, never PASS (the Administrator, 2026-12-12: "1yes").
     echo "SKIP  ${names[i]} (a browser check did not run; CI runs it)"; skip=$((skip + 1))
-    grep '^SKIP ' "$tmp/$i.out" | sed 's/^/      /'
+    grep -E '^(SKIP|WARN) ' "$tmp/$i.out" | sed 's/^/      /'
   elif [ "$rc" = 0 ]; then
     echo "PASS  ${names[i]}"; pass=$((pass + 1))
     grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)

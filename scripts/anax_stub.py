@@ -213,5 +213,7 @@ if __name__ == '__main__':
         spec = importlib.util.spec_from_file_location('anax_app', target)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        sys.exit(mod.cmd_lock(mod.parser().parse_args(sys.argv[1:] + extra), opener=api_opener(mod.open_url)))
+        tok = os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN')   # no token: the tool's own gh fallback stays
+        kw = {'opener': api_opener(mod.open_url)} if tok else {}
+        sys.exit(mod.cmd_lock(mod.parser().parse_args(sys.argv[1:] + extra), **kw))
     sys.exit(subprocess.call([sys.executable, '-B', str(target)] + sys.argv[1:] + extra))  # nosec B603
