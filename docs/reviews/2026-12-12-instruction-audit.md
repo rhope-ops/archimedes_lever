@@ -1,7 +1,7 @@
 # Instruction audit against "10 ways you make Claude Code worse" (2026-12-12)
 
 Scope: the Administrator's account preferences, the session plugins, and AGENTS.md of no-more-beyond (NMB), anax and this kit.
-Source of the 10 points: a YouTube summary of an Anthropic article. The article was not found (search 2026-12-12); its numbers (+55 %, +89 %, +23 %, 41 % vs 100 %) are unverified. Direction agrees with Anthropic's public prompt guidance (give reasons, avoid forced process). Confidence: medium.
+Source of the 10 points: Anthropic, "Unhobbling agent harnesses" (claude.dev blog, 2026-12-08; footer "(c) 2026 Anthropic PBC"). Numbers from its toy support-desk benchmark: verification ritual +23 % cost, reviewer on every tool call +89 %, mandatory delegation +55 %, booster +11 %, 6,000-token budget for 12 tickets resolved 41 % of late tickets vs 100 % with 40,000. Correction: the first version of this file called the article unverified.
 
 ## Measured load (as of commit heads 2026-12-12)
 
@@ -43,3 +43,19 @@ Other: preferences repeat repo rules (delivery, review, question format, STE), s
 ## Repo rule text
 
 Not changed: rule text needs the Administrator's approval of exact text, and the kit has a rule freeze until 2026-12-24. Candidates after the freeze: give reasons in anax hard rules 2-6; move NMB "Defaults" procedure lines (2,701 words) into skills.
+
+## Prompt audit (claude-api skill `prompt-audit`, 2026-12-12)
+
+44 findings (High 10, Medium 21, Low 13) over account preferences, NMB, anax, kit and the superpowers plugin. Spot-checked 3 High findings against the code: all true.
+
+| Target | High | Medium | Low |
+|---|---|---|---|
+| Account preferences | 0 | 3 | 4 |
+| no-more-beyond | 2 | 8 | 3 |
+| anax | 4 | 1 | 3 |
+| kit | 3 | 9 | 3 |
+| superpowers plugin | 1 | 0 | 0 |
+
+Top items: S1 superpowers "1 % chance, ABSOLUTELY MUST" injection (remove plugin); K13 skills listed 3-4 times; P1/P2 delegation mandates in preferences; K8 audit skill 24 KB loads on every slow run (move to full-audit.md); N3 NMB sends searches to scout; K7 release steps load on every delivery; K2 app-ui says 720 px but measure.mjs:123 measures [375, 1440]; A1 anax reads docs/standards/app-layout-rules.md, which anax does not have; N1 NMB verify/PROJECT.md says "No GitHub Actions" but AGENTS.md says pull requests run them.
+
+Proposed changes (not applied): `2026-12-12-prompt-audit/` holds one diff per repo (apply with `patch -p1`) and proposed preferences. Kit and anax hunks wait for the rule freeze to end (2026-12-24); anax takes them through a kit release.
