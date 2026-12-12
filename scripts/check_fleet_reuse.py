@@ -23,14 +23,6 @@ import tempfile
 KIT_REQUIRED_FILES = (
     "docs/standards/fleet-modules.md",
     "docs/standards/fleet-api.json",
-    "docs/templates/app-shell/palette.css",
-    "docs/templates/app-shell/shell-option-c.css",
-    "docs/templates/app-shell/shell-chrome.html",
-    "docs/templates/app-shell/shell-runtime.js",
-    "docs/templates/app-shell/zip-store.js",
-    "scripts/build_app_html.py",
-    "scripts/check_app_ui.py",
-    "scripts/check_app_playwright.py",
     "scripts/build_teams_card.py",
 )
 
@@ -47,7 +39,7 @@ RE_PS_PII_MASKER = re.compile(
 )
 RE_PY_FLOW_SCHEMA = re.compile(r"schema\.management\.azure\.com/providers/Microsoft\.Logic", re.I)
 
-MAX_STUB_LINES = 180
+MAX_STUB_LINES = 220  # the Administrator, 2026-12-12: "Raise limit to 220" (the stub's release-file fallback)
 RE_PS_FUNC_DEF = re.compile(r"(?im)^\s*function\s+([\w-]+)")
 
 
@@ -105,13 +97,13 @@ def _check_fr1_html_and_zip(root: pathlib.Path, role: str) -> list[str]:
             if not manifest.is_file():
                 rel_html = html_file.relative_to(root).as_posix()
                 rel_man = manifest.relative_to(root).as_posix()
-                findings.append(f"[FR-1] {rel_html}: hand-rolled HTML missing {rel_man} (build with scripts/build_app_html.py)")
+                findings.append(f"[FR-1] {rel_html}: hand-rolled HTML missing {rel_man} (build with python3 scripts/anax_stub.py html)")
         if src_dir.is_dir():
             for js_file in sorted(src_dir.rglob("*.js")):
                 js_text = js_file.read_text(encoding="utf-8", errors="replace")
                 if RE_JS_CRC_ZIP.search(js_text):
                     rel_js = js_file.relative_to(root).as_posix()
-                    findings.append(f"[FR-1] {rel_js}: duplicates CRC32/ZIP builder; use shared docs/templates/app-shell/zip-store.js")
+                    findings.append(f"[FR-1] {rel_js}: duplicates CRC32/ZIP builder; use the shared zip-store.js of the Anax app shell")
     return findings
 
 
@@ -390,7 +382,6 @@ def _run_self_tests() -> int:
     """
     base = {
         "docs/standards/fleet-modules.md": "# catalog\n",
-        "docs/templates/app-shell/shell-chrome.html": "<div></div>\n",
     }
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = pathlib.Path(tmpdir)

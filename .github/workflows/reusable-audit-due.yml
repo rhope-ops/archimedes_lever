@@ -54,7 +54,7 @@ jobs:
           - [ ] Dead code, unused files and stale branches are removed (`.claude/skills/audit/SKILL.md`).
           - [ ] `scripts/code_standard.py` debt is zero or lower than at the last audit.
           - [ ] PowerShell: PSScriptAnalyzer clean on 5.1; the CLM pass covers each gov-device entry script.
-          - [ ] App UI: `scripts/check_app_ui.py` passes; before/after screenshots exist for UI changes since the last audit.
+          - [ ] App UI: `python3 scripts/anax_stub.py ui` passes; before/after screenshots exist for UI changes since the last audit.
           - [ ] `docs/LESSONS_LEARNED.md`: each new lesson names its `Check:`; a lesson with `Check: none` gets a guard when it can.
           - [ ] Docs and handoff (`docs/NEXT_PROMPT.md`) match the code.
           MD

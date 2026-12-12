@@ -6,9 +6,8 @@ Usage:
     python3 scripts/svg_optimize.py --test     # self-test; prints SVG OPTIMIZE TEST PASS
 
 Inputs: SVG text. Outputs: the same SVG with straight-line vertices dropped and geometry cut to 1 decimal.
-The app HTML builder (scripts/build_app_html.py) keeps its own copy of this routine, because it moves to Anax with the
-app shell (docs/plans/2026-12-10-unify-shell-in-anax.md, Phase 2; the Administrator chose option 1A, 2026-12-10).
-While both copies are in the kit, the self-test proves that they give the same result for every kit mark.
+The Anax page assembler (engine/app_html.py) keeps its own copy of this routine: the app shell moved to Anax
+(docs/plans/2026-12-10-unify-shell-in-anax.md, Phase 2; the Administrator chose option 1A, 2026-12-10).
 Standard library only.
 Prevents: the kit marks check (scripts/marks.py --check) breaking when the app HTML builder leaves the kit.
 Network: none.
@@ -18,7 +17,6 @@ Credentials: none.
 from __future__ import annotations
 
 import math
-import pathlib
 import re
 import sys
 
@@ -118,7 +116,7 @@ def optimize_svg(svg_text: str) -> str:
 
 
 def self_test() -> int:
-    """Run the self-test: fixed point, decimals, and the same result as the builder's copy for every kit mark.
+    """Run the self-test: fixed point, decimals and transform factors.
 
     Returns:
         0 when every case passes, else 1.
@@ -130,20 +128,6 @@ def self_test() -> int:
         ("coordinates keep 1 decimal", 'cx="1.2"' in optimize_svg('<svg><circle cx="1.23456" cy="0" r="1"/></svg>')),
         ("transform factors stay", 'scale(0.05)' in optimize_svg('<svg><g transform="scale(0.05)"/></svg>')),
     ]
-    here = pathlib.Path(__file__).resolve().parent
-    if (here / "build_app_html.py").is_file():
-        sys.path.insert(0, str(here))
-        import build_app_html  # noqa: PLC0415 (only while the builder is still in the kit)
-        svgs = sorted((here.parent / "docs/brand/marks").glob("*/*.svg"))
-        # The kit marks are optimized already, so each mark also goes in with 2 more digits on each decimal (input
-        # that both copies must change); a copy that cut less or kept more vertices then gives another result.
-        texts = [(p.name, p.read_text(encoding="utf-8")) for p in svgs]
-        texts += [(p + " (more digits)", re.sub(r"(\d\.\d)", r"\g<1>37", t)) for p, t in texts]
-        texts += [("sample", sample), ("points", '<svg><polygon points="1.23456,2.34567 3.45678,4.56789"/></svg>')]
-        changed = sum(optimize_svg(t) != t for _, t in texts)
-        diff = [name for name, t in texts if optimize_svg(t) != build_app_html.optimize_svg(t)]
-        cases.append((f"same result as build_app_html for {len(texts)} inputs, {changed} of them changed (differ: {diff[:3]})",
-                      bool(svgs) and changed > len(svgs) and not diff))
     failed = [name for name, ok in cases if not ok]
     for name, ok in cases:
         print(("PASS  " if ok else "FAIL  ") + name)

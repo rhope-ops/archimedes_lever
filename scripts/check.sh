@@ -29,10 +29,10 @@
 #   5. the fleet format (scripts/fleet_harvest.py --check), when .check has the line `fleet: on`,
 #   5b. the site's shared parts (scripts/build_site.py --check: index.html says what README.md's site sections say;
 #      a project's own kinds in scripts/build_site_local.py), when README.md has a `<!-- site:` mark,
-#   5b2. USAF palette (usaf_palette.py), Option C app HTML build (build_app_html.py --check), App UI Standard v2.0
-#      (check_app_ui.py), fleet-first reuse (check_fleet_reuse.py), and Teams card freshness (build_teams_card.py --check),
-#      and, full lane only, the layout rules of every app screen in Chromium (check_app_layout.py; a SKIP line when
-#      Playwright is missing),
+#   5b2. USAF palette (usaf_palette.py), the app HTML build and the UI checks from the Anax engine lock
+#      (scripts/anax_stub.py html --check and ui: check_app_ui.py, check_app_playwright.py, check_app_layout.py; the
+#      engine repo runs its own copies), fleet-first reuse (check_fleet_reuse.py), and Teams card freshness
+#      (build_teams_card.py --check),
 #   5c. the steps a person follows (scripts/check_instructions.py), both lanes, when .check has `audit-instructions:`
 #      lines (else on README.md); a project's own module: scripts/check_instructions_local.py,
 #   5d. the app tiles (scripts/tile_check.py: each tile file is the kit's, the repo of a mark holds every tile a role
@@ -52,7 +52,8 @@
 # Prints one PASS/FAIL/SKIP line per check, the output of each failed check, a TIME line (wall time and the 3 slowest
 # checks), and "CHECK PASS" or "CHECK FAIL" last.
 # Exit 0 only when no check failed. Needs bash, git and python3.
-# Network: none itself; a project's scripts/check.local.sh may use the network for its own tests.
+# Network: none itself, except in an app with HTML pages: scripts/anax_stub.py fetches the locked Anax files from GitHub
+#   (once per lock; .anax-cache keeps them). A project's scripts/check.local.sh may use the network for its own tests.
 # Writes: .git/check-pass and .git/check-last (the stamp and the last TIME line); with --record the time baselines in
 #   .check.state.json; temporary folders.
 # Credentials: none; the content check reads the word lists from an environment variable or a file (scripts/check_content.py).
@@ -374,8 +375,6 @@ selftest fleet_guard scripts/fleet_guard_test.py scripts/fleet_guard.py scripts/
 selftest pr_guard scripts/pr_guard.py -- python3 scripts/pr_guard.py --test
 # The paste lane (tests/paste_lane.py, kit only): its rule checks everywhere; its paste runs only where Windows PowerShell is.
 selftest paste_lane tests/paste_lane.py -- python3 tests/paste_lane.py --test
-# The UI before/after screenshot helper (docs/standards/ui-before-after.md): its browser-free self-test.
-selftest ui_shots scripts/ui_shots.py scripts/check_app_playwright.py -- python3 scripts/ui_shots.py --test
 # A project's own extension files (the kit has none): each proves itself when it has a self-test. The deps are the
 # file, its sibling files (for example its test cases: scripts/check_content_local_test.py) and the kit files it extends.
 # extension NAME FILE [KIT FILES IT EXTENDS...]: run "python3 FILE --test" when its code names "--test" (not only a comment); else a SKIP line
@@ -400,22 +399,12 @@ selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scrip
 selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
 [ -f scripts/release_guard.py ] && selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
 selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
-selftest check_app_ui scripts/check_app_ui.py -- python3 scripts/check_app_ui.py --test
-selftest build_app_html scripts/build_app_html.py docs/templates/app-shell/palette.css docs/templates/app-shell/shell-option-c.css \
-  docs/templates/app-shell/shell-chrome.html docs/templates/app-shell/shell-runtime.js docs/templates/app-shell/zip-store.js \
-  -- python3 scripts/build_app_html.py --test
-# The kit's copy of the logo routine gives the same result as the builder's copy (kit only: the mark tools use it).
-[ -f scripts/svg_optimize.py ] && selftest svg_optimize scripts/svg_optimize.py scripts/build_app_html.py -- python3 scripts/svg_optimize.py --test
+# The kit's copy of the logo routine (kit only: the mark tools use it).
+[ -f scripts/svg_optimize.py ] && selftest svg_optimize scripts/svg_optimize.py -- python3 scripts/svg_optimize.py --test
 [ -f scripts/build_teams_card_test.py ] && selftest build_teams_card scripts/build_teams_card.py scripts/build_teams_card_test.py docs/templates/TEAMS_CARD.md \
   -- python3 scripts/build_teams_card.py --test
 [ -f scripts/check_fleet_reuse.py ] && selftest check_fleet_reuse scripts/check_fleet_reuse.py docs/standards/fleet-modules.md \
   -- python3 scripts/check_fleet_reuse.py --test
-[ -f scripts/check_app_playwright.py ] && selftest check_app_playwright scripts/check_app_playwright.py scripts/check_app_playwright_probe.js \
-  -- python3 scripts/check_app_playwright.py --test
-# The layout test's self-test builds a small app with the shell; its browser part runs when Playwright and Chromium do.
-[ -f scripts/check_app_layout.py ] && selftest check_app_layout scripts/check_app_layout.py scripts/check_app_layout_probe.js \
-  scripts/check_app_playwright.py scripts/build_app_html.py docs/templates/app-shell/palette.css docs/templates/app-shell/shell-option-c.css \
-  docs/templates/app-shell/shell-chrome.html docs/templates/app-shell/shell-runtime.js -- python3 scripts/check_app_layout.py --test
 [ -f scripts/anax_stub.py ] && selftest anax_stub scripts/anax_stub.py -- python3 scripts/anax_stub.py --test
 [ -f scripts/schima_stub.py ] && selftest schima_stub scripts/schima_stub.py -- python3 scripts/schima_stub.py --test
 [ -f scripts/new_app.py ] && selftest new_app scripts/new_app.py -- python3 scripts/new_app.py --test
@@ -587,26 +576,35 @@ pkg_mode && run "kit package" kit_package
 [ -f scripts/build_site.py ] && grep -qs -- '<!-- site:' README.md && run "site from README" python3 scripts/build_site.py --check
 # USAF 1.3.0 token file + app-fulcrum check: docs/brand/usaf.json tokens are valid and no app CSS/HTML references fulcrum.
 [ -f scripts/usaf_palette.py ] && [ -f docs/brand/usaf.json ] && run "usaf palette" python3 scripts/usaf_palette.py
-# Option C HTML shell build check: assembled app/*.html and engine/admin/*.html match manifests and partials.
-if [ -f scripts/build_app_html.py ] && { compgen -G 'app/src/*.manifest.json' >/dev/null || compgen -G 'engine/admin/src/*.manifest.json' >/dev/null; }; then
-  run "app html build" python3 scripts/build_app_html.py --check
+# The app pages and the UI checks come from the Anax engine (plan 2026-12-10 Phase 2c; engine-v86 locks them): the
+# page assembler checks that each app/*.html and engine/admin/*.html matches its manifest, partials and the shell; the UI
+# checks are check_app_ui.py (App UI Standard v2.0, UI-11 to UI-13 included), check_app_playwright.py (Chromium matrix and
+# long-text stress) and check_app_layout.py (docs/standards/app-layout-rules.md). An app runs the copies its
+# scripts/anax.lock.json names, through scripts/anax_stub.py; the engine repo (Anax) runs its own copies. Both steps are
+# hard: a stale page, a UI finding, a fetch error and a lock that does not list the files all fail. A repo with app pages
+# and no way to run them fails too. Locally the page checks print SKIP when Playwright or Chromium is missing
+# (--allow-missing); the CI Playwright step runs them without it.
+if [ -f engine/app_html.py ] && [ -f tools/check_app_ui.py ]; then  # the engine repo: its own assembler and checks, no lock
+  app_html_check() { python3 engine/app_html.py --check; }
+  app_ui_checks() {
+    local rc=0
+    python3 tools/check_app_ui.py || rc=1
+    python3 tools/check_app_playwright.py --allow-missing || rc=1
+    python3 tools/check_app_layout.py --allow-missing || rc=1
+    return "$rc"
+  }
+elif [ -f scripts/anax_stub.py ]; then
+  app_html_check() { python3 scripts/anax_stub.py html --check --app-root .; }
+  app_ui_checks() { python3 scripts/anax_stub.py ui --allow-missing --app-root .; }
+else
+  app_html_check() { echo "FAIL app pages need scripts/anax_stub.py and scripts/anax.lock.json (engine-v86 or later): run the kit sync"; return 1; }
+  app_ui_checks() { app_html_check; }
 fi
-# App UI Standard v2.0 check (docs/standards/app-ui-standard.md): runs when app HTML or paste_bundles.json exists.
-if [ -f scripts/check_app_ui.py ] && { compgen -G 'app/*.html' >/dev/null || compgen -G 'engine/admin/*.html' >/dev/null || [ -f scripts/paste_bundles.json ]; }; then
-  run "app ui standard" python3 scripts/check_app_ui.py
+if compgen -G 'app/src/*.manifest.json' >/dev/null || compgen -G 'engine/admin/src/*.manifest.json' >/dev/null; then
+  run "app html build" app_html_check
 fi
-# Headless Chromium matrix & long-text stress gate when assembled HTML apps exist (strict mode in CI).
-if [ -f scripts/check_app_playwright.py ] && { compgen -G 'app/*.html' >/dev/null || compgen -G 'engine/admin/*.html' >/dev/null; }; then
-  run "app playwright" python3 scripts/check_app_playwright.py --allow-missing
-fi
-# Layout rules of every app screen in Chromium (docs/standards/app-layout-rules.md; the Administrator, 2026-12-10):
-# 1440 and 720 px, light, dark and forced colors. Full lane only (about 1 s per screen and mode); a SKIP line, not a
-# failure, when Playwright is missing; the script itself prints SKIP when Chromium does not start.
-if [ -f scripts/check_app_layout.py ] && { compgen -G 'app/*.html' >/dev/null || compgen -G 'engine/admin/*.html' >/dev/null; }; then
-  if [ "$lane" = fast ]; then skip "app layout" "fast lane: the full lane runs it"
-  elif ! python3 -c 'import playwright.sync_api' 2>/dev/null; then
-    skip "app layout" "Playwright is missing: pip install playwright, then python3 -m playwright install chromium"
-  else run "app layout" python3 scripts/check_app_layout.py --allow-missing; fi
+if compgen -G 'app/*.html' >/dev/null || compgen -G 'engine/admin/*.html' >/dev/null || [ -f scripts/paste_bundles.json ]; then
+  run "app ui checks" app_ui_checks
 fi
 # Fleet-first module reuse check (AGENTS.md Default 2, FR-1..FR-5).
 [ -f scripts/check_fleet_reuse.py ] && run "fleet reuse" python3 scripts/check_fleet_reuse.py
@@ -756,18 +754,17 @@ fi
 
 # Soft steps (the owner, 2026-12-08, blocker audit docs: fleet-audit/2026-12-08-blocker-audit.md): a step about wording, style,
 # size, generated copies or review paperwork warns and never fails the lane. A step that mixes those with a safety finding
-# (app ui standard, fleet guard, python lint) is soft only when its output holds no safety finding; a Python traceback is never soft.
+# (fleet guard, python lint) is soft only when its output holds no safety finding; a Python traceback is never soft.
 # NIPR, secrets and personal data, git safety, PS 5.1 parse and ASCII, and app tests are not listed here: they stay hard.
 soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
   local name="$1" out="$2" hard="" o=""
   grep -q '^TIMEOUT: .* (CHECK_DEADLINE)' "$out" 2>/dev/null && return 1  # a step that timed out is never soft
   grep -q 'Traceback (most recent call last)' "$out" 2>/dev/null && return 1
   case "$name" in
-    "instructions"*|"AGENTS.md cap"|"code standard"|"skills well-formed"|"site from README"|"teams card"|"app html build") return 0 ;;
+    "instructions"*|"AGENTS.md cap"|"code standard"|"skills well-formed"|"site from README"|"teams card") return 0 ;;
     "usaf palette"|"app tiles"|"generated marks"|"readme scripts"|"fleet reuse"|"release guard") return 0 ;;
     "project log"|"decisions approval quote"|"plan coverage"*) return 0 ;;
     "kit lock") [ "${GITHUB_ACTIONS:-}" = "true" ] && return 1; return 0 ;;  # the CI content job still verifies the lock
-    "app ui standard") hard='UI-1[123]' ;;
     "fleet guard") [ -s "$out" ] || return 1; hard='NIPR|FG-(HEADER|ASCII|PARSE)|SyntaxError|Error:' ;;  # a broken guard or empty output is hard
     "python lint")  # no pipe: grep -q would end the first grep early and pipefail would then read that as "no findings"
       o=$(grep -E '(^|: )[A-Z]+[0-9]+ |invalid-syntax|SyntaxError' "$out" 2>/dev/null || true)
@@ -786,7 +783,11 @@ for ((i = 1; i <= n; i++)); do
   rc=1 us=0
   [ -f "$tmp/$i.rc" ] && read -r rc us <"$tmp/$i.rc"
   case "$rc" in ''|*[!0-9]*) rc=1 ;; esac; case "$us" in ''|*[!0-9]*) us=0 ;; esac  # an empty or odd .rc file is a failure
-  if [ "$rc" = 0 ]; then
+  if [ "$rc" = 0 ] && [ "${names[i]}" = "app ui checks" ] && grep -q '^SKIP ' "$tmp/$i.out" 2>/dev/null; then
+    # A browser check did not run (--allow-missing): a SKIP line, never PASS (the Administrator, 2026-12-12: "1yes").
+    echo "SKIP  ${names[i]} (a browser check did not run; CI runs it)"; skip=$((skip + 1))
+    grep -E '^(SKIP|WARN) ' "$tmp/$i.out" | sed 's/^/      /'
+  elif [ "$rc" = 0 ]; then
     echo "PASS  ${names[i]}"; pass=$((pass + 1))
     grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)
   elif soft_fail "${names[i]}" "$tmp/$i.out"; then

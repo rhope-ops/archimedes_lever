@@ -24,10 +24,7 @@ SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 KIT_ROOT = SCRIPT_DIR.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-import build_app_html  # noqa: E402
 import build_teams_card  # noqa: E402
-import check_app_playwright  # noqa: E402
-import check_app_ui  # noqa: E402
 import check_fleet_reuse  # noqa: E402
 import check_instructions  # noqa: E402
 import nipr_guard  # noqa: E402
@@ -43,23 +40,18 @@ KIT_SYNC_FILES = tuple(dict.fromkeys((
     "docs/standards/app-ui-standard.md",
     "docs/standards/fleet-modules.md",
     "docs/templates/TEAMS_CARD.md",
-    "docs/templates/app-shell/shell-chrome.html",
-    "docs/templates/app-shell/shell-option-c.css",
-    "docs/templates/app-shell/shell-runtime.js",
-    "docs/templates/app-shell/palette.css",
-    "docs/templates/app-shell/zip-store.js",
     "scripts/anax_stub.py",
-    "scripts/build_app_html.py",
     "scripts/build_teams_card.py",
-    "scripts/check_app_playwright.py",
-    "scripts/check_app_playwright_probe.js",
-    "scripts/check_app_ui.py",
     "scripts/check_fleet_reuse.py",
     "scripts/nipr_guard.py",
     "scripts/schima_stub.py",
 )))
 
+# The Anax page assembler reads the app's own marks only (app/src/marks/<mark>/, assets/logo/, assets/; decision 2A):
+# the 2 tutorial logos (usaf-light, usaf) and the favicon (app-blue) must be there.
 TILE_SUFFIXES = (
+    "usaf-light.svg",
+    "usaf.svg",
     "app-blue.svg",
     "app-white.svg",
     "app-element-blue.svg",
@@ -303,7 +295,7 @@ def _write_docs_and_ps(dest: pathlib.Path, cfg: dict[str, str]) -> None:
 
 
 def _write_app_src(dest: pathlib.Path, cfg: dict[str, str]) -> None:
-    """Create starter app/src/<slug>.* source files, then assemble HTML and Teams card.
+    """Create starter app/src/<slug>.* source files and the Teams card; the HTML page comes from the Anax assembler.
 
     Args:
         dest: target repository root Path.
@@ -338,8 +330,6 @@ def _write_app_src(dest: pathlib.Path, cfg: dict[str, str]) -> None:
     )
     _write_text(dest / f"app/src/{slug}.body.html", body)
     _write_text(dest / f"app/src/{slug}.js", "(function () {\n  'use strict';\n})();\n")
-    built_n, errs = build_app_html.process_repo(dest, check_only=False)
-    assert built_n >= 1 and not errs, f"build_app_html errors: {errs}"
     card_text = build_teams_card.render_teams_card(dest, template_path=dest / "docs/templates/TEAMS_CARD.md")
     _write_text(dest / "docs/TEAMS_CARD.md", card_text)
 
@@ -365,7 +355,7 @@ def scaffold_app(cfg: dict[str, str], dest: pathlib.Path) -> pathlib.Path:
 
 
 def _validate_generated_repo(dest: pathlib.Path) -> None:
-    """Run all core static, UI, reuse, instructions, card, NIPR, and Playwright checks on dest.
+    """Run the kit's static, reuse, instructions, card and NIPR checks on dest (the page and UI checks are Anax's).
 
     Args:
         dest: generated repository root Path.
@@ -377,11 +367,7 @@ def _validate_generated_repo(dest: pathlib.Path) -> None:
     assert (dest / "scripts/check_content_scan.py").is_file(), "check_content_scan.py missing for check.sh"
     lock_lines, lock_bad = sb.check_lock.verify(dest)
     assert not lock_bad, f"check_lock.verify failed: {lock_lines}"
-    _, build_errs = build_app_html.process_repo(dest, check_only=True)
-    assert not build_errs, f"build_app_html --check failed: {build_errs}"
     assert usaf_palette.run(dest, write=False) == 0, "usaf_palette failed"
-    ui_findings, _, _ = check_app_ui.scan_repo(dest)
-    assert not ui_findings, f"check_app_ui findings: {ui_findings}"
     _, fr_findings = check_fleet_reuse.scan_repo(dest)
     assert not fr_findings, f"check_fleet_reuse findings: {fr_findings}"
     _, rs_findings = readme_script_check.check(dest)
@@ -399,9 +385,6 @@ def _validate_generated_repo(dest: pathlib.Path) -> None:
     ]
     nipr_hits = nipr_guard.scan_repo(dest, scan_paths)
     assert not nipr_hits, f"nipr_guard findings: {nipr_hits}"
-    pw_targets = check_app_playwright.discover_html_targets(dest)
-    pw_hits = check_app_playwright.audit_targets(pw_targets, allow_missing=True)
-    assert not pw_hits, f"playwright findings: {pw_hits}"
 
 
 def _run_self_tests() -> int:
@@ -418,6 +401,10 @@ def _run_self_tests() -> int:
         }
         scaffold_app(cfg, dest)
         _validate_generated_repo(dest)
+        # The marks the Anax page assembler needs are where it reads them (assets/logo/), and no kit shell copy is left.
+        for name in ("alpha-usaf-light.svg", "alpha-usaf.svg", "alpha-app-blue.svg"):
+            assert (dest / "assets/logo" / name).is_file(), f"assets/logo/{name} missing"
+        assert not (dest / "docs/templates/app-shell").exists() and not (dest / "scripts/build_app_html.py").exists()
         # The generated callers pin the given tag on every kit workflow (the templates hold kit_tag; re-review of #402).
         for wf in ("check.yml", "ps51.yml"):
             text = (dest / ".github/workflows" / wf).read_text(encoding="utf-8")
@@ -485,6 +472,8 @@ def main(argv: list[str] | None = None) -> int:
     scaffold_app(cfg, args.out)
     if not (args.out / "scripts/anax.lock.json").is_file():
         print("NOTE: scripts/anax.lock.json omitted (unpinned); run anax_stub.py lock after Anax sync.")
+    print("NEXT: python3 scripts/anax_stub.py lock engine-v<N> (an engine release that locks the page assembler), then "
+          "python3 scripts/anax_stub.py html and python3 scripts/anax_stub.py ui")
     print(f"SCAFFOLD PASS: {args.out}")
     return 0
 

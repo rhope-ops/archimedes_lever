@@ -3,8 +3,8 @@
 **Applies to:** All Rhope-Ops apps (Anax, Ion, Kanon, Archon, Schima, Nomos, Poros, and every future app).
 **Single source of truth:** This document supersedes conflicting layout, button, and shell rules in `docs/brand/workspace-shell.md`.
 **Approved decisions:** DEC 3, 4, 17, 20, 24 (`docs/plans/2026-12-05-fleet-overhaul-sonnet-checklist.md`) and Q1–Q10 + Standard Q1–Q4 (`docs/plans/2026-12-06-fleet-screenwalk-and-e2e-plan.md`).
-**Enforcement:** `.claude/skills/app-ui/SKILL.md` (synced skill) + `scripts/usaf_palette.py` + `scripts/check_app_ui.py` + `scripts/check_app_layout.py` (layout of every screen in Chromium) + `scripts/build_teams_card.py --check` (automated in `scripts/check.sh`) + Playwright `verify` checks + independent review.
-**Layout:** `docs/standards/app-layout-rules.md` (the layout system the Administrator approved on 2026-12-09 and 2026-12-10); section 10 below lists its shell classes. Opt-in: an app whose `.check` has `ui-system: 2` gets `<html data-ui-system="2">` from `scripts/build_app_html.py`; then the shell's scoped layout rules apply and the checks UI-21..UI-26 and `scripts/check_app_layout.py` fail on findings. Without the line the app keeps its earlier look and the checks warn. UI-7 (1 primary per card, dialog or bar) fails in every app.
+**Enforcement:** `.claude/skills/app-ui/SKILL.md` (synced skill) + `scripts/usaf_palette.py` + the Anax UI checks `check_app_ui.py`, `check_app_layout.py` (layout of every screen in Chromium) and `check_app_playwright.py` (`python3 scripts/anax_stub.py ui`) + `scripts/build_teams_card.py --check` (automated in `scripts/check.sh`) + Playwright `verify` checks + independent review.
+**Layout:** `docs/standards/app-layout-rules.md` (the layout system the Administrator approved on 2026-12-09 and 2026-12-10); section 10 below lists its shell classes. Opt-in: an app whose `.check` has `ui-system: 2` gets `<html data-ui-system="2">` from the Anax page assembler (`python3 scripts/anax_stub.py html`); then the shell's scoped layout rules apply and the checks UI-21..UI-26 and `check_app_layout.py` fail on findings. Without the line the app keeps its earlier look and the checks warn. UI-7 (1 primary per card, dialog or bar) fails in every app.
 
 ---
 
@@ -18,7 +18,7 @@
   - `Gold` (`--usaf-gold`): the `3 px` accent rule under the top band or active stage only.
   - `Chip` (`--usaf-chip`): `YOUR TURN` status chip fill only.
   - `Green` / `Amber` / `Red` / `Skip`: passed/success, warning/needs review, failed/error/close/destructive, skipped (neutral slate `--usaf-skip`, `#475569` light, `#A9B8CC` dark; never mustard or amber; the Administrator, 2026-12-09) — always paired with a word or icon (WCAG 1.4.1).
-  - **Status chips:** `.chip` plus one tone class: `chip-ok` (passed, done), `chip-warn` (needs review, pending, due), `chip-bad` (failed), `chip-info` (running), `chip-skip` (skipped), `chip-neutral` (other). `scripts/check_app_ui.py` UI-25 fails a chip without a tone.
+  - **Status chips:** `.chip` plus one tone class: `chip-ok` (passed, done), `chip-warn` (needs review, pending, due), `chip-bad` (failed), `chip-info` (running), `chip-skip` (skipped), `chip-neutral` (other). `check_app_ui.py` UI-25 fails a chip without a tone.
   - **Selected navigation/tab state (Option D3):** `Face` fill + `FaceInk` bold text + `2 px Ink` outline. Never use `Blue`, `Info`, or `Yellow` for selected items.
 
 ---
@@ -29,7 +29,7 @@ Every operational HTML WebUI app (`app/*.html`, `engine/admin/*.html`) uses one 
 
 - **Top Band (`64 px` height, full viewport width, `z-index` above rail and canvas):**
   - Background `--usaf-band` (`#0B2545` Light / `#08101C` Dark), text `--usaf-band-ink`, bottom border `3 px solid var(--usaf-gold)`.
-  - **Left cluster:** `40 × 40 px` canonical app tile (`*-app-element-white.svg` / `*-app-element-blue.svg` or `*-app-blue.svg`) + two-line identity block: `AppName` over `Subtitle`, with no version (the version and round number are in the window title and in Help; never repeat `AppName` twice).
+  - **Left cluster:** no app logo (the Administrator, 2026-12-11; Anax UI-27 checks it; the tutorial logo and the favicon stay) + two-line identity block: `AppName` over `Subtitle`, with no version (the version and round number are in the window title and in Help; never repeat `AppName` twice).
   - **Right cluster:** optional compact update indicator + one vertically centered `40 × 40 px` red `X` Close button (`right: 16 px`, centered inside the `61 px` band above the gold rule). Never float the close button with `position: fixed`, never place it inside `.main`, and never label it `"✕ Close"`.
 - **Left Side Rail (`208 px` width = `13 × 16`, USAF Navy `--usaf-band`, directly under the Top Band with zero seam):**
   - **Navigation only:** no duplicate app logo, app name, or subtitle in the rail.
@@ -77,11 +77,11 @@ Saved in `%LOCALAPPDATA%\Anax\ui-prefs.json` (`buttonStyle: "default" | "icons"`
 | 18 | Change Site | neutral | `40×40` icon | globe |
 
 ### Hard anti-sprawl rules
-1. **Max 1 primary blue button** (`btn-primary` / `btn-pri`) per screen: a view, an open dialog (its own screen), or a wizard step marked `data-screen`. A form or step that starts `hidden` counts as a state of its own *(automated: `scripts/check_app_ui.py` UI-23 on the page markup, `scripts/check_app_layout.py` on the visible screen; it replaces the older count per card)*.
+1. **Max 1 primary blue button** (`btn-primary` / `btn-pri`) per screen: a view, an open dialog (its own screen), or a wizard step marked `data-screen`. A form or step that starts `hidden` counts as a state of its own *(automated: `check_app_ui.py` UI-23 on the page markup, `check_app_layout.py` on the visible screen (both: `python3 scripts/anax_stub.py ui`); it replaces the older count per card)*.
 2. **Max 4 buttons** per action bar / button row (UI-7) and per card (UI-26; a segmented control, a menu, a table or the row buttons count as one tool) — split or group larger sets into dedicated sections or a "More" menu.
 3. **Zero duplicate action buttons** performing the same action across views — Settings owns settings actions; Dashboard owns task actions *(verified in screen walk / review)*.
-4. **Zero raw emojis in buttons** (`🛡️`, `💾`, `🔄`, `🖨`, `▶`, `⚠`, `✕` as text) — use crisp `1.8–2.2 px` stroke SVGs (`currentColor`) *(automated in `scripts/check_app_ui.py`)*.
-5. **Zero keyboard-shortcut text in button labels** — never write `(Esc)`, `(Enter)`, `(F2)`, or `(Ctrl+...)` inside button text; keep hotkeys working and document them in `?` Help *(automated in `scripts/check_app_ui.py`)*.
+4. **Zero raw emojis in buttons** (`🛡️`, `💾`, `🔄`, `🖨`, `▶`, `⚠`, `✕` as text) — use crisp `1.8–2.2 px` stroke SVGs (`currentColor`) *(automated in `check_app_ui.py`)*.
+5. **Zero keyboard-shortcut text in button labels** — never write `(Esc)`, `(Enter)`, `(F2)`, or `(Ctrl+...)` inside button text; keep hotkeys working and document them in `?` Help *(automated in `check_app_ui.py`)*.
 6. **Row actions:** at most 2 quiet buttons of the same width in `.row-actions`; no red text links; red only inside a confirm step (`docs/standards/app-layout-rules.md` rule 7).
 7. **Undo, not confirm,** for a removal the page can undo (`ShellQol.undo`); a confirm dialog only for an action that cannot be undone.
 
@@ -101,7 +101,7 @@ Every HTML app and Anax Admin MUST ship a first-run tutorial with all 5 behavior
 
 ## 5. Spatial Grid, Long-Title Tables, Inline Errors & No Dead Clicks (DEC 24 + Standard Q3)
 
-- **Grid:** All spacing, card padding, modal widths, and scroll heights use `8 px` / `16 px` multiples (`0 px` horizontal page scroll at `720 px` and `1440 px`, the two laptop widths that `scripts/check_app_layout.py` and `scripts/check_app_playwright.py` check; interactive targets `>= 24 × 24 px`; `prefers-reduced-motion` honored).
+- **Grid:** All spacing, card padding, modal widths, and scroll heights use `8 px` / `16 px` multiples (`0 px` horizontal page scroll at `720 px` and `1440 px`, the two laptop widths that `check_app_layout.py` and `check_app_playwright.py` check; interactive targets `>= 24 × 24 px`; `prefers-reduced-motion` honored).
 - **Wide modals for emails & publication titles:** Setup/intake modals use `min(1152px, 92vw)` width; a dialog body grows to `min(640px, 70vh)` before it scrolls, so long `.mil` Org Box addresses, publication titles and lists never clip.
 - **70/30 operational workspace:** Desk/queue views use a `70/30` split (`.split`: wide primary queue/table with multi-line wrapping + a side panel of at least `300 px` for the selected item), never squeezed 50/50 cards that wrap titles awkwardly.
 - **Full wrapped inline errors:** Form, intake, and SharePoint errors render inside a wrapped inline alert box inside the active modal/card (`overflow-wrap: anywhere`), never truncated inside a narrow single-line toast.
@@ -144,7 +144,7 @@ Every HTML app and Anax Admin MUST ship a first-run tutorial with all 5 behavior
 
 ## 9. Clean GitHub READMEs, DoD Teams Cards & Product Showcase Rules (Standard Q4)
 
-App front pages (`README.md` on GitHub) and DoD Microsoft Teams channel cards (`docs/TEAMS_CARD.md`, generated by `scripts/build_teams_card.py` from `docs/templates/TEAMS_CARD.md` and enforced by `scripts/check_app_ui.py` `UI-16`) are external user-facing documents. Write them directly for prospective teammates and end users—never as internal agent logs:
+App front pages (`README.md` on GitHub) and DoD Microsoft Teams channel cards (`docs/TEAMS_CARD.md`, generated by `scripts/build_teams_card.py` from `docs/templates/TEAMS_CARD.md` and enforced by the Anax `check_app_ui.py` `UI-16`) are external user-facing documents. Write them directly for prospective teammates and end users—never as internal agent logs:
 
 ### GitHub `README.md` (External Repository Front Page)
 - Keep `README.md` concise, product-focused, and matter-of-fact, preserving the standard `[**Open the script**](paste/<AppName>.txt)` + `go.md` link block required when `.check` enables `readme-scripts`.
@@ -153,7 +153,7 @@ App front pages (`README.md` on GitHub) and DoD Microsoft Teams channel cards (`
 
 ### No large embedded images (`UI-17`)
 
-App HTML holds no base64 data-URI payload over 20 KB. Use an inline SVG or a separate file. `scripts/check_app_ui.py` fails the build otherwise. The inline SVG logo is the kit tile as saved (already optimized); the size budget per tile and the trim rules are in `docs/standards/logo-optimization.md`.
+App HTML holds no base64 data-URI payload over 20 KB. Use an inline SVG or a separate file. The Anax `check_app_ui.py` (`python3 scripts/anax_stub.py ui`) fails the build otherwise. The inline SVG logo is the kit tile as saved (already optimized); the size budget per tile and the trim rules are in `docs/standards/logo-optimization.md`.
 
 ### `docs/TEAMS_CARD.md` & User-Facing UI (`UI-16`)
 - Channel readers work in Microsoft Teams on a gov computer and **cannot** open private GitHub repositories, `go.md`, `docs/SPEC.md`, `docs/PRIVACY_GATE.md`, `anax.lock.json`, or `paste_bundles.json`. Never link or mention them in `docs/TEAMS_CARD.md`.
@@ -184,7 +184,7 @@ App HTML holds no base64 data-URI payload over 20 KB. Use an inline SVG or a sep
 
 ## 10. Layout System, High Contrast & Light/Dark (the Administrator, 2026-12-09 and 2026-12-10)
 
-The rules are in `docs/standards/app-layout-rules.md`. The shell (`docs/templates/app-shell/shell-option-c.css` and `shell-runtime.js`, shell 1.8.0) draws each shared pattern one way. Use these classes; do not draw the patterns again in app CSS.
+The rules are in `docs/standards/app-layout-rules.md`. The shell (Anax `docs/templates/app-shell/shell-option-c.css` and `shell-runtime.js`) draws each shared pattern one way. Use these classes; do not draw the patterns again in app CSS.
 
 | Pattern | Classes and calls |
 |---|---|
@@ -206,5 +206,5 @@ The rules are in `docs/standards/app-layout-rules.md`. The shell (`docs/template
 
 - **Settings text:** the shell's Settings screen is in sentence case ("Display and buttons", "Color theme", "Replay tutorial", "Wing prefix" with the hint "3 to 10 capital letters or numbers"), and both of its cards fold (`shell.settings.display`, `shell.settings.workspace`).
 - **Tokens:** use `--usaf-page` for the page background (there is no `--usaf-canvas`), and `--usaf-skip` / `--usaf-on-skip` for skipped states.
-- **High Contrast (forced colors):** the shell gives every state a shape that does not depend on color: a selected row has a `Highlight` outline and a 4 px left edge; `role="switch"` has a border and a `Highlight` fill when on; `role="progressbar"`, `.progress` and `.bar-track` have a border and a `Highlight` fill; a selected rail item or segmented option has a 3 px edge and an underline; chips, pills, stats, the undo bar and menus keep their edges. `scripts/check_app_layout.py` checks selected rows, switches and progress bars in forced colors.
-- **Light and dark:** every app has the rail Sun/Moon toggle and the Settings "Color theme" control; check every screen in both themes (`scripts/check_app_layout.py` runs light, dark and forced colors).
+- **High Contrast (forced colors):** the shell gives every state a shape that does not depend on color: a selected row has a `Highlight` outline and a 4 px left edge; `role="switch"` has a border and a `Highlight` fill when on; `role="progressbar"`, `.progress` and `.bar-track` have a border and a `Highlight` fill; a selected rail item or segmented option has a 3 px edge and an underline; chips, pills, stats, the undo bar and menus keep their edges. `check_app_layout.py` checks selected rows, switches and progress bars in forced colors.
+- **Light and dark:** every app has the rail Sun/Moon toggle and the Settings "Color theme" control; check every screen in both themes (`check_app_layout.py` runs light, dark and forced colors).
