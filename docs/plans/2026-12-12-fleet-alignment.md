@@ -90,6 +90,7 @@ Each phase: entry, steps, owner, one approval point, exit test, rollback, risk.
 - Exit: eval no worse than baseline; `check_blocks.py --settings` PASS. Rollback: close the PR; anax stays on 1.15.0. Approval: none if lane A (sync of a released tag).
 
 ### P6. Fleet sync and own-layer fixes
+- Pacing (DEC 34): open the PRs in groups of 3-4; start the next group when the last one is green.
 - Steps:
   1. Sync ion, archon, schima, kanon (lane A).
   2. Sync nomos, poros, chrysos from 1.7.1 (lane B: hard rule 4 text changes, F2). Before the PR: diff every hook matcher, deny rule and `check_blocks.py` list from 1.7.1 to 1.16.0, and list each breaking change from the kit changelog. You confirm the office-symbol change for these 3 repos.

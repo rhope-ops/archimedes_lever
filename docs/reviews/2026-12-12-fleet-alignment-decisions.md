@@ -37,6 +37,7 @@ Source guidance: Anthropic, "Unhobbling agent harnesses" (claude.dev blog, 2026-
 | 31 | NMB and the kit | Detach: NMB owns its whole AGENTS.md; general fixes copied once (replaces "later" in 23) | The kit is DoD-only |
 | 32 | Plan | `docs/plans/2026-12-12-fleet-alignment.md` approved; start P0 and P0.5 | |
 | 33 | Permanent eval | `evals/` in the kit runs at each release; warning only for 3 releases, then a block for instruction, skill or agent changes | "make the evaluation task permanent" |
+| 34 | Fleet PR pacing | Open fleet-wide pull requests in groups of 3-4; the next group starts when the last one is green (scope: this plan) | 8 PRs at once overloaded the self-hosted runners; 1 ps51 job timed out (kanon, 2026-12-12) |
 
 ## Open questions
 - None that block the plan. Check the claude.ai docs on plugin upload and sharing before the skill move (10).
