@@ -24,7 +24,7 @@ In the kit clone itself (the KIT line at start), docs/NEXT_PROMPT.md is the temp
 4. A decision by the Administrator: a row in docs/DECISIONS.md (date, scope, what it replaces). Public-safe fleet decisions live in lever docs/DECISIONS.md, private fleet decisions in rhope-ops/logs DECISIONS.md, and app-only decisions in the app. Memory and threads point to the row. Before the handoff, check that each decision saved to project memory in this session has its row. Full tier: a story event also gets a project log row (the `project-log` skill).
 5. Write the handoff once for each session or pause, as a commit in the session's last pull request before its last review (a commit after the review moves the head and runs the review again); a handoff-only pull request (lane A) only when that pull request has merged.
 6. In the turn summary, give a resume prompt. This step is its home; other skills point here.
-   - One code block, at most 100 words, that stands alone: goal, state, approved decisions, next step, full links.
+   - One code block that stands alone and holds only what the next session needs to start: goal, state, approved decisions, next step, full links.
    - Its first line is the next session's title without the date and pull request number (`Anax · Build round R31`), so that session starts named and adds its own date ("Session names").
    - Each claim in it is true on origin now (a commit that is pushed, a pull request that exists): the next session checks them.
    - Add the session part of `python3 ~/.claude/hooks/token_log.py --summary` (in the kit: `scripts/token_log.py --summary`).
