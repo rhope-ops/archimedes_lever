@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report how a project repo differs from the archimedes_lever baseline. Report only: it never writes.
+"""Report how a project repo differs from the archimedes_lever baseline. Report only: it never writes project files.
 
 Usage:
     python3 scripts/drift.py [--project DIR] [--baseline PATH_OR_URL] [--owner NAME] [--strict]
