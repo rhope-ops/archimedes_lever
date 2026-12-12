@@ -508,12 +508,26 @@ def check_file(path, text, rules):
 
 # Kit text checks (plan v2 K8): WARN lines only, never a failure; a guard file with a finding is listed, not fixed here.
 SKILL_WORDS_WARN = 1000  # a SKILL.md over this many words is a WARN line (AGENTS.md has its own token cap in check.sh)
-KIT_TEXT_GLOBS = ("AGENTS.md", ".claude/skills/*/*.md", ".agents/rules/*.md", "docs/*.md", "docs/standards/*.md")
+KIT_TEXT_GLOBS = ("AGENTS.md", ".claude/skills/*/*.md", ".claude/agents/*.md", ".agents/rules/*.md", "docs/*.md",
+                  "docs/standards/*.md")
 KIT_TEXT_SKIP = ("docs/CHANGELOG.md", "docs/DECISIONS.md", "docs/LESSONS_LEARNED.md", "docs/NEXT_PROMPT.md")  # history
 RETIRED_TERMS = re.compile(r"\bRADE\b|\b90161Z\b|\bLanes B (?:&|and) C\b")
 RETIRED_HISTORY = re.compile(r"(?i)\b(?:is now|was|were|retired|renamed|formerly|left the fleet|replaced)\b")  # a line that tells the history
 SECTION_POINTER = re.compile(r'AGENTS\.md\s+"([^"]+)"')
 SKILL_PATH = re.compile(r"\.claude/skills/([A-Za-z0-9_-]+)(?:/([A-Za-z0-9_./-]*[A-Za-z0-9_]))?")
+# A backticked repo path in kit text (not a skill path: SKILL_PATH reads those). A stale one sends the agent to a file
+# that is gone (P4 GAP, 2026-12-12). WARN only: a kit text may name a file that only a project has.
+TICK_PATH = re.compile(r"`((?:\.claude/agents|\.agents|\.github|scripts|docs|tests|evals)/[A-Za-z0-9_./-]*[A-Za-z0-9_])`")
+PLACEHOLDER = re.compile(r"YYYY")  # a dated placeholder names no real file (TICK_PATH never matches <, *, $ or {)
+PROJECT_FILES = {  # files a project owns and the kit does not have: their absence in the kit is no finding
+    "scripts/check.local.sh", "scripts/check_content_local.py", "scripts/check_instructions_local.py",
+    "scripts/code_standard_gate.py", "scripts/paste_bundles.json", "docs/LOG.md", "docs/TEAMS_CARD.md",
+    "docs/reviews/archive-index.md", ".github/workflows/ps51.yml", "docs/SPEC.md", "docs/PRIVACY_GATE.md",
+    "tests/webbridge_smoke.ps1", "scripts/gov",
+    # anax files, and local forks that docs/standards/fleet-modules.md forbids: named on purpose, never in the kit
+    "docs/templates/app-shell/zip-store.js", "docs/templates/app-shell/shell-option-c.css",
+    "scripts/build_paste_bundles.py", "scripts/build_flow_package.py",
+}
 
 
 def agents_sections(root):
@@ -529,7 +543,7 @@ def agents_sections(root):
 
 
 def pointer_findings(root, rel, text, sections):
-    """WARN lines for each AGENTS.md "<section>" or .claude/skills path in one kit text that does not exist.
+    """WARN lines for each AGENTS.md "<section>", .claude/skills path or backticked repo path in one kit text that does not exist.
 
     Args:
         root: the repo root.
@@ -550,6 +564,11 @@ def pointer_findings(root, rel, text, sections):
                 continue  # PROJECT.md is the project's own optional file
             if not target.exists():
                 out.append(f"{rel}:{n}: pointer: no file {target.relative_to(root).as_posix()}")
+        for m in TICK_PATH.finditer(line):
+            path = m.group(1)
+            if PLACEHOLDER.search(path) or path in PROJECT_FILES or (root / path).exists():
+                continue
+            out.append(f"{rel}:{n}: pointer: no file {path}")
     return out
 
 
