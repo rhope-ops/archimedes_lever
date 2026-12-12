@@ -71,6 +71,11 @@ OUTBOUND = [
     "mcp__claude-artifacts__declare_capabilities", "mcp__claude-code-remote__fire_trigger",
     "mcp__claude-code-remote__request_credential", "mcp__ccd_session__start_session", "mcp__ccd_session__dismiss_task",
     "mcp__Gmail__create_label", "mcp__Gmail__update_label", "mcp__Spotify__generate_playlist",
+    # Added 2026-12-12: claude.ai connectors in cloud sessions are named mcp__<uuid>__<tool> or
+    # mcp__claude_ai_<Name>__<tool>; neither form was matched, so their sends were not scanned.
+    "mcp__00000000-0000-4000-8000-000000000000__send_message",
+    "mcp__00000000-0000-4000-8000-000000000000__update_doc",
+    "mcp__claude_ai_Gmail__create_draft",
 ]
 CONTENT_HOOK = "check.sh --hook"  # the command of the content-check hook entry
 PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}")
