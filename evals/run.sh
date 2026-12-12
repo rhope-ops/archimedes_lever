@@ -18,7 +18,7 @@ command -v claude >/dev/null || { echo "claude not on PATH" >&2; exit 2; }
 case $TASK in dod-t1|dod-t2) command -v pwsh >/dev/null || { echo "pwsh not on PATH: the dod-t1 and dod-t2 graders need it; no run started" >&2; exit 2; };; esac
 
 W=$(mktemp -d); OUT=$(mktemp)
-cleanup() { [ "${EVAL_KEEP:-0}" = 1 ] || rm -rf "$W" "$OUT"; }
+cleanup() { [ "${EVAL_KEEP:-0}" = 1 ] || rm -rf "$W" "$OUT" "$OUT.err" "$OUT.grade"; }
 trap cleanup EXIT
 for p in AGENTS.md CLAUDE.md .claude .check scripts; do cp -r "$ROOT/$p" "$W/"; done
 cp -r "$TDIR/fixture/." "$W/"
