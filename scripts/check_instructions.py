@@ -518,11 +518,15 @@ SKILL_PATH = re.compile(r"\.claude/skills/([A-Za-z0-9_-]+)(?:/([A-Za-z0-9_./-]*[
 # A backticked repo path in kit text (not a skill path: SKILL_PATH reads those). A stale one sends the agent to a file
 # that is gone (P4 GAP, 2026-12-12). WARN only: a kit text may name a file that only a project has.
 TICK_PATH = re.compile(r"`((?:\.claude/agents|\.agents|\.github|scripts|docs|tests|evals)/[A-Za-z0-9_./-]*[A-Za-z0-9_])`")
-PLACEHOLDER = re.compile(r"YYYY|<|\*|\$|\{")  # a path with a placeholder names no real file
+PLACEHOLDER = re.compile(r"YYYY")  # a dated placeholder names no real file (TICK_PATH never matches <, *, $ or {)
 PROJECT_FILES = {  # files a project owns and the kit does not have: their absence in the kit is no finding
     "scripts/check.local.sh", "scripts/check_content_local.py", "scripts/check_instructions_local.py",
     "scripts/code_standard_gate.py", "scripts/paste_bundles.json", "docs/LOG.md", "docs/TEAMS_CARD.md",
-    "docs/reviews/archive-index.md", ".github/workflows/ps51.yml",
+    "docs/reviews/archive-index.md", ".github/workflows/ps51.yml", "docs/SPEC.md", "docs/PRIVACY_GATE.md",
+    "tests/webbridge_smoke.ps1", "scripts/gov",
+    # anax files, and local forks that docs/standards/fleet-modules.md forbids: named on purpose, never in the kit
+    "docs/templates/app-shell/zip-store.js", "docs/templates/app-shell/shell-option-c.css",
+    "scripts/build_paste_bundles.py", "scripts/build_flow_package.py",
 }
 
 
