@@ -288,6 +288,20 @@ def case_kit_text():
         assert got == sorted(want), f"kit text findings: {got}"
 
 
+def case_tick_paths():
+    """A backticked repo path in kit text that does not exist warns; a real one, a placeholder or a project file does not."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "scripts").mkdir()
+        (root / "scripts/real.py").write_text("x\n")
+        (root / ".claude/agents").mkdir(parents=True)
+        (root / ".claude/agents/a.md").write_text(
+            "Run `scripts/real.py`, then `scripts/gone.py`.\n"
+            "Write `docs/reviews/YYYY-MM-DD-x.md` and `docs/<topic>.md`; run `scripts/check.local.sh`.\n")
+        got = ci.kit_text_findings(root, [".claude/agents/a.md"])
+        assert got == [".claude/agents/a.md:1: pointer: no file scripts/gone.py"], f"tick paths: {got}"
+
+
 def run():
     """Run every case; print the result line.
 
@@ -299,6 +313,7 @@ def run():
         case_jargon()
         case_html_and_globs()
         case_kit_text()
+        case_tick_paths()
         repo_cases()
     except AssertionError as err:
         print(f"INSTRUCTIONS TEST FAIL: {err}")
@@ -335,6 +350,10 @@ class CheckInstructionsTest(unittest.TestCase):
     def test_kit_text(self):
         """Pointer integrity, SKILL.md size and retired terms (WARN lines)."""
         case_kit_text()
+
+    def test_tick_paths(self):
+        """A stale backticked repo path in kit text warns (WARN line)."""
+        case_tick_paths()
 
     def test_repo(self):
         """The project's own module, a run on a sample repo, and the hook."""
