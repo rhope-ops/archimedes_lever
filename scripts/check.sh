@@ -358,6 +358,8 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
   -- python3 scripts/skill_slice_guard_test.py
 [ -f scripts/preview_guard_test.py ] && selftest preview_guard scripts/preview_guard.py scripts/preview_guard_test.py .claude/settings.json \
   -- python3 scripts/preview_guard_test.py
+[ -f scripts/agy_pretool_guard_test.py ] && selftest agy_pretool_guard scripts/agy_pretool_guard.py scripts/agy_pretool_guard_test.py \
+  scripts/check_content.py scripts/worker_guard.py .agents/hooks.json -- python3 scripts/agy_pretool_guard_test.py
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json -- python3 scripts/synced_hooks_test.py
