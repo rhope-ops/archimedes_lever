@@ -112,7 +112,7 @@ class AgyStopGuardTests(unittest.TestCase):
             "allow",
         )
 
-    def test_single_char_unstaged_filename_and_self_scan(self):
+    def test_single_char_unstaged_filename(self):
         """Unstaged edit to a 1-char code filename (a.py) forces continue."""
         repo = self._init_repo("short")
         (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
@@ -122,7 +122,6 @@ class AgyStopGuardTests(unittest.TestCase):
         (repo / "a.py").write_text("x = 2\n", encoding="utf-8")
         res = _run_stop({"cwd": str(repo), "continuationActive": False})
         self.assertEqual(res["decision"], "continue")
-
 
     def test_hooks_json_stop_entry_runs(self):
         """Validate Stop hook entry in .agents/hooks.json and execute it from .agents/."""
