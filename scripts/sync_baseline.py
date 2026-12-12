@@ -111,6 +111,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".claude/agents/ps51-tester.md",
     ".claude/agents/reviewer.md",
     ".claude/agents/scout.md",
+    ".claude/agents/verifier.md",
     ".claude/agents/worker.md",
     ".claude/skills/app-ui/SKILL.md",
     ".claude/skills/audit/SKILL.md",
@@ -145,6 +146,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "ruff.toml",
     "scripts/ag_setup.sh",
     "scripts/agy_pretool_guard.py",
+    "scripts/agy_stop_guard.py",
     "scripts/anax_stub.py",
     "scripts/build_teams_card.py",
     "scripts/check.sh",
@@ -254,6 +256,7 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand.
 KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/agy_pretool_guard_test.py",
+    "scripts/agy_stop_guard_test.py",
     "scripts/build_site.py",
     "scripts/build_teams_card_test.py",
     "scripts/check_content_test.py",
