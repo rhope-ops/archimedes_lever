@@ -17,6 +17,7 @@ Source guidance: Anthropic, "Unhobbling agent harnesses" (claude.dev blog, 2026-
 | 11 | Non-Claude tools | They still work in the fleet | Tag so only non-Claude tools read them |
 | 12 | Skill sweep | Prompt-audit all account plugins and archimedes_plugins; recommend keep, merge or uninstall; change nothing first | |
 | 13 | Turn-end format | One status line plus open questions | GAPs matter most |
+| 14 | GAP and CHALLENGE lines | A (recommended option); see also 20 | |
 | 15 | APPLIED lines | Only when a rule changes what Claude does in an unexpected way | |
 | 16 | Rule test | 1 run each for a one-line rule; 3 runs each for a skill or fleet change | |
 | 17 | Drift | Stop only when outcome or scope would change | |
@@ -33,6 +34,9 @@ Source guidance: Anthropic, "Unhobbling agent harnesses" (claude.dev blog, 2026-
 | 28 | Preferences delivery | Full text in one block plus an old-to-new table with reasons; user approves before use | |
 | 29 | Caps in the fleet | Audit every cap: source, defect, who reads the limited thing, blocks caused, applicable standard; keep, raise or remove with evidence | Are they arbitrary; does an industry standard apply to an AI? |
 | 30 | Cap register (GAP) | Write `docs/standards/caps.md`: every cap with the defect it prevents; a new cap must add a row | Approved |
+| 31 | NMB and the kit | Detach: NMB owns its whole AGENTS.md; general fixes copied once (replaces "later" in 23) | The kit is DoD-only |
+| 32 | Plan | `docs/plans/2026-12-12-fleet-alignment.md` approved; start P0 and P0.5 | |
+| 33 | Permanent eval | `evals/` in the kit runs at each release; warning only for 3 releases, then a block for instruction, skill or agent changes | "make the evaluation task permanent" |
 
 ## Open questions
 - None that block the plan. Check the claude.ai docs on plugin upload and sharing before the skill move (10).
@@ -44,4 +48,4 @@ Source guidance: Anthropic, "Unhobbling agent harnesses" (claude.dev blog, 2026-
 - claude.ai syncs uploaded plugins into Claude Code (`~/.claude/plugins/synced/`) · this session's file layout · medium
 
 ## Next step
-Write the plan from these decisions for approval; nothing is built before that.
+Plan approved (32): `docs/plans/2026-12-12-fleet-alignment.md`. P0 and P0.5 start 2026-12-12.
