@@ -7,7 +7,7 @@ Usage:
 
 Inputs: the git diff from the merge base of HEAD and origin/main to the working tree, and the files in docs/changes/.
 The check is on only in a repo that has the folder docs/changes/ (the kit); elsewhere it prints a SKIP line and exits 0.
-Rule (2026-12-01, docs/DECISIONS.md; deliver skill "Change notes"): a kit pull request that is not a release does not change
+Rule (2026-12-01, docs/DECISIONS.md; deliver skill release.md "Change notes"): a kit pull request that is not a release does not change
 KIT_VERSION or docs/CHANGELOG.md; it adds a note in docs/changes/. A release collects every note into one CHANGELOG row,
 sets KIT_VERSION and deletes the notes.
 Checks: when KIT_VERSION or docs/CHANGELOG.md differs from the merge base, the same diff deletes at least one note
@@ -15,7 +15,7 @@ Checks: when KIT_VERSION or docs/CHANGELOG.md differs from the merge base, the s
 Tag mode (`--tag vX.Y.Z`, run before the tag exists or on the tagged commit; refuses a release, no exemptions, a revert PATCH too):
   Two refusals: the fleet test record, and the release pace. Pace: a tag whose commit is less than 7 days after the
   commit of the newest lower patch tag needs a non-empty "extra_release" in the fleet test record: the Administrator's
-  words and time ("at most one kit release a week", deliver skill "Release"; the Administrator, 2026-12-10).
+  words and time ("at most one kit release a week", deliver skill release.md "Release"; the Administrator, 2026-12-10).
   Fleet test record: `docs/releases/<version>-fleet-test.json` must exist at the tagged commit (the tag, else HEAD):
      {"version": "X.Y.Z", "commit_tested": "<sha>", "apps": {"anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
       "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"}}
