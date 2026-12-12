@@ -99,6 +99,7 @@ DEFAULT_BASELINE = kit_config.value("kit_url")  # None when kit.config.json is m
 RULES_HEADING = "## Project rules"
 COMMANDS_HEADING = "## Commands"
 COPY_FILES = [  # one path on each line, sorted: two branches that each add a path touch different lines
+    ".agents/hooks.json",
     ".agents/rules/git-and-prs.md",
     ".agents/rules/powershell-dod365.md",
     ".agents/rules/security-and-pii.md",
@@ -143,6 +144,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/templates/TEAMS_CARD.md",
     "ruff.toml",
     "scripts/ag_setup.sh",
+    "scripts/agy_pretool_guard.py",
     "scripts/anax_stub.py",
     "scripts/build_teams_card.py",
     "scripts/check.sh",
@@ -251,6 +253,7 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # Kit-only scripts that a project must not keep (Kit v24.0.0 DEC 1a: kit self-tests and kit-only utilities stay in the kit):
 # bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand.
 KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
+    "scripts/agy_pretool_guard_test.py",
     "scripts/build_site.py",
     "scripts/build_teams_card_test.py",
     "scripts/check_content_test.py",
