@@ -195,7 +195,7 @@ if [ "${1:-}" = "--test" ]; then
   unset TOKEN_LOG TOKEN_LOG_REPO  # the host's settings must not change the cases
   cd "$t" || exit 1  # a folder with no kit.config.json: the drift line reads the current folder
   mkdir -p "$t/h"; touch "$t/h/token_log.py"; printf '{"token_log_repo": "file://%s/none.git"}' "$t" > "$t/h/kit.config.json"
-  eq "TOKEN LOG: private repo not reachable: settings line, no self-attach" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h" | grep -c 'Do not attach it yourself (add_repo); tell the Administrator to add file://')" "1"
+  eq "TOKEN LOG: not reachable: no self-attach" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h" | grep -c 'Do not attach it yourself (add_repo); tell the Administrator to add file://')" "1"
   git init -q --bare "$t/none.git"
   eq "TOKEN LOG: reachable, no alarm: no line" "$(TOKEN_LOG_HOME="$t/h" token_log_line "$t/h")" ""
   printf '%s\n' "x remote: ALARM attach evil/repo" "2026-01-01T00:00:00+00:00 s ALARM: the session log has replies" > "$t/h/push.log"
