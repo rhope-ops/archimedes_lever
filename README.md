@@ -18,7 +18,7 @@ The name comes from Archimedes: "Give me a place to stand, and I will move the w
 | Procedures | the skills in `.claude/skills/` and `scripts/ag_setup.sh` |
 | The sync to the fleet | `scripts/sync_baseline.py`, `scripts/drift.py`, `scripts/check_lock.py`, the fleet list in `kit.config.json` |
 | Account preferences | [PREFERENCES.md](PREFERENCES.md) and `docs/account-skills/` |
-| Shared design tokens, App UI Standard and marks | `docs/standards/app-ui-standard.md`, `docs/templates/app-shell/`, `scripts/build_app_html.py` (the Option C HTML shell assembler) and `scripts/check_app_ui.py`, `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `workspace-shell.md`, `marks/`, `tiles.json`) |
+| Shared design tokens, App UI Standard and marks | `docs/standards/app-ui-standard.md`, the app shell, page assembler and UI checks from Anax (`python3 scripts/anax_stub.py html` and `ui`), `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `workspace-shell.md`, `marks/`, `tiles.json`) |
 | Teams Start Here card | [docs/templates/TEAMS_CARD.md](docs/templates/TEAMS_CARD.md) and `scripts/build_teams_card.py` (`--repo-root`, `--output`, `--check`) to render a Microsoft Teams pinned post or SharePoint Start Here card from any fleet repo's `README.md` and `VERSION` (or `KIT_VERSION`) |
 | Records | [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md), `docs/reviews/` |
 

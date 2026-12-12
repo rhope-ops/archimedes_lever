@@ -68,7 +68,6 @@ PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}")
 PLACEHOLDER_TOOLS = {"scripts/session_checkin.sh", "scripts/sync_baseline.py",
                      "scripts/first_use_check.py", "scripts/drift.py", "scripts/check.sh", "scripts/check_blocks.py",
                      "scripts/build_teams_card.py", "docs/templates/TEAMS_CARD.md",
-                     "scripts/build_app_html.py", "docs/templates/app-shell/shell-chrome.html",
                      "README.md", "docs/KIT_HANDOFF.md"}
 
 

@@ -1,6 +1,6 @@
 # App layout rules (standing)
 
-**Applies to:** every app screen and every Anax window card. Read it before you build or change a screen.
+**Applies to:** every app screen and every Anax installer page card. Read it before you build or change a screen.
 **Why:** the Ion Breach Workbench (round I9, 2026-12-08) put 14 controls, 2 forms and 2 tables on one screen. The fleet layout rework (2026-12-09) found the same faults on every app: cramped rows, uneven controls, red links in tables, many blue buttons. These rules and the shared shell classes make the fix repeatable.
 **Approved:** the layout direction (the Administrator, 2026-12-09, from the gallery of reworked screens), High Contrast support, a light and dark toggle in every app, and the checks that keep apps on this system (2026-12-10).
 **Related:** `docs/standards/app-ui-standard.md` (tokens, shell, buttons, the class catalog in section 10). This file covers layout and content only.
@@ -37,8 +37,8 @@
 ## Check before you ask for a review
 
 - Put the line `ui-system: 2` in the app's `.check` when the app is on this system, then rebuild the page: the build marks `<html data-ui-system="2">`, the shell's layout rules apply, and the checks below fail on a finding. Without the line the app keeps its earlier look and the checks warn.
-- Run `python3 scripts/check_app_layout.py`. It opens every screen at 1440 and 720 px, in light, dark and forced colors, and fails on overflow, uneven rows, row buttons of different widths, row text off the button centre line, fields without a visible label, more than one primary button, and High Contrast states without a shape. Give the path of its `layout-snapshot.json` in the review.
-- Run `python3 scripts/check_app_ui.py` (UI-21 type scale, UI-22 inline spacing, UI-23 primary per screen, UI-24 labels, UI-25 chip tones, UI-26 buttons per card) and the contrast check (`scripts/usaf_palette.py`).
+- Run `python3 scripts/anax_stub.py ui` (it runs the Anax copies of `check_app_layout.py`, `check_app_ui.py` and `check_app_playwright.py`). The layout check opens every screen at 1440 and 720 px, in light, dark and forced colors, and fails on overflow, uneven rows, row buttons of different widths, row text off the button centre line, fields without a visible label, more than one primary button, and High Contrast states without a shape. Give the path of its `layout-snapshot.json` in the review.
+- Read the `check_app_ui.py` lines of that run (UI-21 type scale, UI-22 inline spacing, UI-23 primary per screen, UI-24 labels, UI-25 chip tones, UI-26 buttons per card) and the contrast check (`scripts/usaf_palette.py`).
 - Count: primary buttons (1 per screen), buttons in each card (4 or fewer), table columns (6 or fewer), fields in a row (2 or fewer, an editable list row excepted).
 - Take a before and an after screenshot of every screen you changed, in light and dark. If the after has more controls than the before, say why.
 

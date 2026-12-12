@@ -5,7 +5,7 @@ A pull request that changes an HTML app page shows a before screenshot and an af
 ## Rules
 
 - Use invented data only. Never take a screenshot of a gov page, gov data, a tenant URL or a real name (AGENTS.md hard rules 3 and 4).
-- Take the screenshots on the dev machine with `scripts/ui_shots.py`. The script aborts each page request (the page, its files, fetch and XHR) that is not local, and it blocks service workers. It does not block WebSocket connections or the browser's own background traffic, so it is not an air gap: the invented-data rule above still applies.
+- Take the screenshots on the dev machine with `tools/ui_shots.py` from a clone of `rhope-ops/anax`. The script aborts each page request (the page, its files, fetch and XHR) that is not local, and it blocks service workers. It does not block WebSocket connections or the browser's own background traffic, so it is not an air gap: the invented-data rule above still applies.
 - Take both screenshots at the same size and theme.
 
 ## Steps
@@ -17,7 +17,7 @@ A pull request that changes an HTML app page shows a before screenshot and an af
 3. Run the script, with one `--page` for each changed page:
 
    ```
-   python3 scripts/ui_shots.py --page app/index.html --page engine/admin/admin.html
+   python3 <anax clone>/tools/ui_shots.py --page app/index.html --page engine/admin/admin.html
    ```
 
    - The script renders "before" from `origin/main` (`--before <ref>` changes the ref) and "after" from your work tree.
