@@ -1,0 +1,23 @@
+{
+  "archimedes-kit-guards": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "cd .. && bash scripts/session_checkin.sh >/dev/null 2>&1 || true",
+        "timeout": 30
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content|view_file|view_file_outline|view_code_item|grep_search|google_search|google:browse|read_url_content|browser_subagent|invoke_subagent|send_message|manage_task|swarm|create_trigger|update_trigger|attach_project_resource|create_github_repository|fork_github_repository|detach_github_repository|mcp_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ../scripts/agy_pretool_guard.py",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

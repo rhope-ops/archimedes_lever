@@ -1,0 +1,2 @@
+MINOR
+Add Antigravity workspace hooks (`.agents/hooks.json`) and a fail-closed PreToolUse guard adapter (`scripts/agy_pretool_guard.py`, with self-test `scripts/agy_pretool_guard_test.py`) wrapping `scripts/check_content.py` (`_hook` directly) and `scripts/worker_guard.py`. Tightens DoD/PII, OAuth CLI outbound scanning, sensitive-file read/symlink blocking, git diff/update-ref/unborn-HEAD checks, and workspace/tool CWD separation under Lane A (AGENTS.md Hard rule 8). Projects: sync brings `.agents/hooks.json` and `scripts/agy_pretool_guard.py`.
