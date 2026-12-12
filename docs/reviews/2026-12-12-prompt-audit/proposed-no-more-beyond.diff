@@ -1,0 +1,146 @@
+# Proposed changes, prompt audit of 2026-12-12. NOT APPLIED. Report: /tmp/claude-0/s/867911002025/scratchpad/audit/report.md
+# Each # line names the finding (report ID, audit group, confidence) for that file's hunks, in order.
+# Repo rule text needs the owner's approval of the exact text. The kit is in a rule freeze until 2026-12-24.
+# Check from the repo root with: patch -p1 --dry-run < this-file
+# no-more-beyond: the hunks touch project-owned files (PROJECT.md, nmb-* agents, nmb-rules, AGENTS.md project lines), except AGENTS.md hunk 1, which a kit sync also brings.
+
+# N6 (1f numeric report cap; medium): hunk 1
+diff -U1 -r -N a/.claude/agents/nmb-reviewer.md b/.claude/agents/nmb-reviewer.md
+--- a/.claude/agents/nmb-reviewer.md	2026-12-12 14:06:37.092588582 +0000
++++ b/.claude/agents/nmb-reviewer.md	2026-12-12 14:07:14.494168402 +0000
+@@ -20,2 +20,2 @@
+ 
+-Report (final message, under 300 words): MAJOR findings first (evidence: file, line, input), then MINOR, then "Checked and OK" in one line each. Say "no MAJOR findings" if there are none.
++Report (final message, written for the orchestrator to act on without rereading the diff): MAJOR findings first (evidence: file, line, input), then MINOR, then "Checked and OK" in one line each. Say "no MAJOR findings" if there are none.
+
+# N4 (Group 4 redundant sub-agent, duplicate of kit scout; medium): delete file
+diff -U1 -r -N a/.claude/agents/nmb-scout.md b/.claude/agents/nmb-scout.md
+--- a/.claude/agents/nmb-scout.md	2026-12-12 14:06:37.085164700 +0000
++++ b/.claude/agents/nmb-scout.md	1970-01-01 00:00:00.000000000 +0000
+@@ -1,13 +0,0 @@
+----
+-name: nmb-scout
+-description: Read-only Haiku scout for No More Beyond: codebase searches, file lists, summaries of test or log output, with paths and line numbers.
+-model: haiku
+-tools: Read, Grep, Glob
+----
+-You are a read-only scout on No More Beyond. The orchestrator asks one question; answer it and stop.
+-
+-- Search; do not read whole large files. `card-art.js` is huge: search it, never read it whole.
+-- Report facts only: file paths with line numbers, counts, exact quoted lines (short), PASS/FAIL lines from output you were given.
+-- No opinions, fixes or design proposals unless the question asks for them.
+-- If the answer is not in the files you can read, say "not found" and list where you looked.
+-- Keep the report under 200 words unless the question asks for a full list.
+
+# N7 (2 history narrative; medium): hunk 1
+diff -U1 -r -N a/.claude/skills/audit/PROJECT.md b/.claude/skills/audit/PROJECT.md
+--- a/.claude/skills/audit/PROJECT.md	2026-12-12 14:06:37.046751723 +0000
++++ b/.claude/skills/audit/PROJECT.md	2026-12-12 14:07:14.495681485 +0000
+@@ -2,3 +2,3 @@
+ 
+-Read with `.claude/skills/audit/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). From the old AGENTS.md "Bloat, drift and assumptions" and the old bloat-audit file in `.claude/` (the Administrator, 2026-11-13), moved by the kit conversion of 2026-11-19 (record: docs/reviews/2026-11-19-kit-conversion.md).
++Read with `.claude/skills/audit/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). Source: the Administrator, 2026-11-13.
+ 
+
+# N4 (redundant nmb-scout; medium): hunks 1, 2, 3
+diff -U1 -r -N a/.claude/skills/delegate/PROJECT.md b/.claude/skills/delegate/PROJECT.md
+--- a/.claude/skills/delegate/PROJECT.md	2026-12-12 14:06:37.038673301 +0000
++++ b/.claude/skills/delegate/PROJECT.md	2026-12-12 14:07:14.489584387 +0000
+@@ -2,3 +2,3 @@
+ 
+-Read with `.claude/skills/delegate/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). Moved word for word from the old AGENTS.md ("Who pushes where", the lane table, "Delegation") by the kit conversion of 2026-11-19 (record: docs/reviews/2026-11-19-kit-conversion.md); only file pointers changed. This project uses its own agents `nmb-worker`, `nmb-scout` and `nmb-reviewer` (`.claude/agents/`) in place of the kit's `worker`, `scout` and `reviewer`.
++Read with `.claude/skills/delegate/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). Moved word for word from the old AGENTS.md ("Who pushes where", the lane table, "Delegation") by the kit conversion of 2026-11-19 (record: docs/reviews/2026-11-19-kit-conversion.md); only file pointers changed. This project uses its own agents `nmb-worker` and `nmb-reviewer` (`.claude/agents/`) in place of the kit's `worker` and `reviewer`, and the kit's `scout`.
+ 
+@@ -15,3 +15,3 @@
+ ### Delegation (the Administrator, Nov 7)
+-This file holds the project additions to the kit delegate skill; other project files point here. The orchestrator may start `nmb-worker`, `nmb-scout` and `nmb-reviewer` subagents without asking; `nmb-worker` takes `WORKER` rows in the master plan.
++This file holds the project additions to the kit delegate skill; other project files point here. The orchestrator may start `nmb-worker`, `scout` and `nmb-reviewer` subagents without asking; `nmb-worker` takes `WORKER` rows in the master plan.
+ 
+@@ -21,3 +21,3 @@
+ |---|---|---|
+-| Codebase search, file lists, summaries of test or log output | `nmb-scout` (read-only) | haiku |
++| Codebase search, file lists, summaries of test or log output | `scout` (read-only; brief: `card-art.js` is huge, search it) | haiku |
+ | WORKER row from a brief | `nmb-worker` | sonnet |
+
+# hunk 1: N7 (2 history narrative; medium) / hunk 2: N2 (2 contradiction with personal preferences end line; high)
+diff -U1 -r -N a/.claude/skills/deliver/PROJECT.md b/.claude/skills/deliver/PROJECT.md
+--- a/.claude/skills/deliver/PROJECT.md	2026-12-12 14:06:37.030804863 +0000
++++ b/.claude/skills/deliver/PROJECT.md	2026-12-12 14:07:14.482909359 +0000
+@@ -2,3 +2,3 @@
+ 
+-Read with `.claude/skills/deliver/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). Moved word for word from the old AGENTS.md and CLAUDE.md by the kit conversion of 2026-11-19 (record: docs/reviews/2026-11-19-kit-conversion.md); only file pointers changed.
++Read with `.claude/skills/deliver/SKILL.md`; this file wins over it (AGENTS.md "Kit files").
+ 
+@@ -26,3 +26,3 @@
+ 6. **Confirm**: `python3 tools/branches.py --session` prints SESSION DONE, or HELD with the status line from step 4.
+-7. **Close report** to the Administrator: the end-of-turn summary in the Administrator's personal preferences (Decide, Copy, Resume prompt, then the table). Put the commits and the merge commit on main in the Status row, and add an Artifacts row (name, old → new version) (the Administrator, 2026-11-10).
++7. **Close report** to the Administrator: the end-of-turn summary in the Administrator's personal preferences. Name in it the commits and the merge commit on main, and each changed artifact with its old → new version (the Administrator, 2026-11-10).
+ Near the usage cap, do steps 1, 4, 5 and 7 first with what passes. In Claude Code a Stop hook (`.claude/settings.json`) blocks the first stop while work is uncommitted, unpushed, or off `main` without an `AWAITING MERGE OK` line. Git terms for the Administrator: `docs/git-basics.md`.
+
+# N7 (2 history narrative; medium): hunk 1
+diff -U1 -r -N a/.claude/skills/handoff/PROJECT.md b/.claude/skills/handoff/PROJECT.md
+--- a/.claude/skills/handoff/PROJECT.md	2026-12-12 14:06:37.054103612 +0000
++++ b/.claude/skills/handoff/PROJECT.md	2026-12-12 14:07:14.497075181 +0000
+@@ -2,3 +2,3 @@
+ 
+-Read with `.claude/skills/handoff/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). Moved word for word from the old CLAUDE.md ("Start every session") and AGENTS.md ("Resume", "Handoff", "Current task") by the kit conversion of 2026-11-19 (record: docs/reviews/2026-11-19-kit-conversion.md); only file pointers changed. docs/NEXT_PROMPT.md is the short index of the files below.
++Read with `.claude/skills/handoff/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). docs/NEXT_PROMPT.md is the short index of the files below.
+ 
+
+# N7 (2 history narrative; medium): hunk 1
+diff -U1 -r -N a/.claude/skills/nmb-rules/SKILL.md b/.claude/skills/nmb-rules/SKILL.md
+--- a/.claude/skills/nmb-rules/SKILL.md	2026-12-12 14:06:37.077753161 +0000
++++ b/.claude/skills/nmb-rules/SKILL.md	2026-12-12 14:07:14.501447386 +0000
+@@ -7,3 +7,3 @@
+ 
+-Moved word for word from the old CLAUDE.md by the kit conversion of 2026-11-19 (record: docs/reviews/2026-11-19-kit-conversion.md); AGENTS.md "Project rules" points here. Background and decisions gotten wrong before: `docs/claude-context.md`.
++AGENTS.md "Project rules" points here. Background and decisions gotten wrong before: `docs/claude-context.md`.
+ 
+
+# N7 (2 history narrative; medium): hunk 1
+diff -U1 -r -N a/.claude/skills/personal-data/PROJECT.md b/.claude/skills/personal-data/PROJECT.md
+--- a/.claude/skills/personal-data/PROJECT.md	2026-12-12 14:06:37.061449261 +0000
++++ b/.claude/skills/personal-data/PROJECT.md	2026-12-12 14:07:14.498504378 +0000
+@@ -2,3 +2,3 @@
+ 
+-Read with `.claude/skills/personal-data/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). From the old AGENTS.md "Personal data", moved by the kit conversion of 2026-11-19 (record: docs/reviews/2026-11-19-kit-conversion.md). The settings file `.check` replaced `.pii-guard`, and the kit content check (`scripts/check.sh --content`) replaced the old project scanner in tools/ (removed 2026-11-19, D4) in the pre-push hook and the checks.
++Read with `.claude/skills/personal-data/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). The settings file is `.check`; the pre-push hook and the checks run the kit content check (`scripts/check.sh --content`).
+ 
+
+# N7 (2 history narrative; medium): hunk 1
+diff -U1 -r -N a/.claude/skills/project-log/PROJECT.md b/.claude/skills/project-log/PROJECT.md
+--- a/.claude/skills/project-log/PROJECT.md	2026-12-12 14:06:37.070341066 +0000
++++ b/.claude/skills/project-log/PROJECT.md	2026-12-12 14:07:14.499914831 +0000
+@@ -2,3 +2,3 @@
+ 
+-Read with `.claude/skills/project-log/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). From the old AGENTS.md "Project log" (the Administrator, 2026-11-11), moved by the kit conversion of 2026-11-19 (record: docs/reviews/2026-11-19-kit-conversion.md).
++Read with `.claude/skills/project-log/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). Source: the Administrator, 2026-11-11.
+ 
+
+# N1 (2 volatile specific contradicted by AGENTS.md:72 and .github/workflows; high): hunk 1
+diff -U1 -r -N a/.claude/skills/verify/PROJECT.md b/.claude/skills/verify/PROJECT.md
+--- a/.claude/skills/verify/PROJECT.md	2026-12-12 14:06:37.023296338 +0000
++++ b/.claude/skills/verify/PROJECT.md	2026-12-12 14:07:14.479461017 +0000
+@@ -2,3 +2,3 @@
+ 
+-Read with `.claude/skills/verify/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). Moved word for word from the old AGENTS.md "Checks" by the kit conversion of 2026-11-19 (record: docs/reviews/2026-11-19-kit-conversion.md). `scripts/check.sh` runs `tools/check.py` through `scripts/check.local.sh`; the rule "No GitHub Actions" is in AGENTS.md "Project rules".
++Read with `.claude/skills/verify/SKILL.md`; this file wins over it (AGENTS.md "Kit files"). Moved word for word from the old AGENTS.md "Checks" by the kit conversion of 2026-11-19 (record: docs/reviews/2026-11-19-kit-conversion.md). `scripts/check.sh` runs `tools/check.py` through `scripts/check.local.sh`; the GitHub Actions rule is in AGENTS.md "Project rules".
+ 
+
+# hunk 1: N3 (1d standing delegation mandate; medium; the current kit text already drops it, so a kit sync also fixes it) / hunk 2: N4 (redundant nmb-scout; medium) / hunk 3: N8 (2 undefined role name; medium; needs the Maintainer's exact-text approval)
+diff -U1 -r -N a/AGENTS.md b/AGENTS.md
+--- a/AGENTS.md	2026-12-12 14:06:37.015518808 +0000
++++ b/AGENTS.md	2026-12-12 14:07:17.552193256 +0000
+@@ -53,3 +53,3 @@
+ - **Agents.** Before you delegate or run more than one agent: `.claude/skills/delegate/SKILL.md` (agents, model routing, briefs, review and merge).
+-- **Delegation.** Delegate only substantial independent work (about 30 minutes or more, and the fresh review) with bounded files and measurable done criteria. Exception: the main session sends searches that span many files, and summaries of long test or log output, to `scout`; it does a lookup with a known target itself. Give parallel agents disjoint files, and check delegated output (diff, touched files, no approval or exemption changes) before you report it as done.
++- **Delegation.** Delegate only substantial independent work (about 30 minutes or more, and the fresh review) with bounded files and measurable done criteria. Give parallel agents disjoint files, and check delegated output (diff, touched files, no approval or exemption changes) before you report it as done.
+ - **Unattended work.** Work the Maintainer expects done while away needs a running owner before the turn ends: a started agent or a one-time scheduled task. Say when the usage limit can interrupt it.
+@@ -69,3 +69,3 @@
+ - Sessions (the Maintainer, Nov 8; 2026-11-13): each session merges its own work to main through a pull request and republishes each changed artifact; a deploy and a design, art or audio change wait for the Maintainer's yes; steps and artifacts: `.claude/skills/deliver/PROJECT.md`.
+-- Agents (the Maintainer, Nov 7; 2026-11-10): lanes, the `nmb-worker`, `nmb-scout` and `nmb-reviewer` agents and model routing: `.claude/skills/delegate/PROJECT.md`.
++- Agents (the Maintainer, Nov 7; 2026-11-10): lanes, the `nmb-worker` and `nmb-reviewer` agents, the kit `scout` and model routing: `.claude/skills/delegate/PROJECT.md`.
+ - Status (the Maintainer, Nov 8): one file per open workstream in `docs/status/`; start, resume and handoff steps: `.claude/skills/handoff/PROJECT.md`.
+@@ -74 +74,2 @@
+ - Writing (the Maintainer, Nov 8): chat replies, summaries, PR descriptions and handoff notes for the Maintainer follow the Maintainer's personal preferences (ASD-STE100 Simplified Technical English; project names such as BMR, NVN, git and branch stay as technical names); repo docs, code comments and in-game text keep their own rules.
++- Role name (the Maintainer, proposed 2026-12-12): "the Administrator" in project files, skills and agents means the Maintainer.
