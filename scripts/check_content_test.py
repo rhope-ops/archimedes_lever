@@ -138,6 +138,11 @@ def case_secrets_and_masks():
     expect("URL path not a phone", "github.com/x/pull/123-456-" + "7890", [])
     expect("phone keyword, no separators", "tel: 555123" + "4567", ["phone"])
     expect("+1 packed", "+1555123" + "4567", ["phone"])
+    expect("bare US number", "212-867-" + "5309", ["phone"])
+    expect("US number after the trunk prefix 1-", "1-212-867-" + "5309", ["phone"])
+    expect("US number after the trunk prefix 1 and parens", "1 (212) 867-" + "5309", ["phone"])
+    expect("version with a leading 1 not a phone", "v1.2.3.4", [])
+    expect("example address still allowed next to a number shape", "a" + at + "example" + dot + "com 2026-11-11", [])
     expect("SSN keyword, no dashes", "SSN 123456" + "789", ["id"])
     expect("short name fully masked", "Sam", ["name"], deny=["Sam"])
     good = mask("name", "Sam") == "<3 chars>" and mask("email", "a" + at + "b" + dot + "io") == "***@****"

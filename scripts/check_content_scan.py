@@ -359,6 +359,7 @@ PHONE = [
     re.compile(r"(?<![\w+])\+\d{1,3}[ -]\(?\d{1,4}\)?[ -]\d{2,4}[ -]\d{3,4}(?![\w-])"),
     re.compile(r"(?i)\b(?:phone|tel|cell|mobile|fax|call)\b\D{0,20}?(\+?1?[ .-]?\d{3}[ .-]?\d{3}[ .-]?\d{4})\b"),
     re.compile(r"(?<![\w+])\+1\d{10}\b"),
+    re.compile(r"(?<![\w./+-])1[-. ]\(?\d{3}\)?[-. ]\d{3}[-.]\d{4}(?![\w-])"),   # the US trunk prefix: 1-NNN-NNN-NNNN
 ]
 SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 SSN_KW = re.compile(r"(?i)\b(?:SSN|social security)\b\D{0,20}?(\d{3}[ -]?\d{2}[ -]?\d{4})\b")
