@@ -1,7 +1,7 @@
 message_id,timestamp,turn,session_id,repo,model,source,agent,agent_id,input_tokens,cache_creation_input_tokens,cache_read_input_tokens,output_tokens,cache_write_1h_tokens,speed,web_search_requests,inference_geo,skill_use
 msg_011Ci1sTHE98vQdqpzZRxEXK,2026-12-14T15:40:31.800Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,32848,63978,456,32848,standard,0,global,
 msg_011Ci1sTpGwMpSKt25AyXGR4,2026-12-14T15:40:35.381Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,4494,96826,214,4494,standard,0,global,
-msg_011Ci1sU7p8cJKHDtCvYvL28,2026-12-14T15:40:40.743Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,7942,101320,313,7942,standard,0,global,
+msg_011Ci1sU7p8cJKHDtCvYvL28,2026-12-14T15:40:40.743Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,7942,101320,313,7942,standard,0,global,"{""audit"":{""slice"":1}}"
 msg_011Ci1sUcYX3z26UCnFpMSz3,2026-12-14T15:40:50.686Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,2941,109262,1262,2941,standard,0,global,
 msg_011Ci1sWGkhT7GQHiyvHaGjT,2026-12-14T15:41:10.145Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,1,18476,112203,415,18476,standard,0,global,
 msg_011Ci1sXSCkXicGzXBeKQsvL,2026-12-14T15:41:24.789Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,566,130679,939,566,standard,0,global,
@@ -15,8 +15,8 @@ msg_011Ci1sehwVRRSZNe2Mhrxa9,2026-12-14T15:43:03.839Z,1,0ce49ec4-9866-55d0-8e38-
 msg_011Ci1sewY43UfbBm4vUMwpM,2026-12-14T15:43:06.303Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,2365,140899,135,2365,standard,0,global,
 msg_011Ci1sf8CkHetX3oSAvNKHD,2026-12-14T15:43:08.888Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,666,143264,369,666,standard,0,global,
 msg_011Ci1sfdZ6XspNMM4EZJ7PA,2026-12-14T15:43:16.238Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,1,639,143930,401,639,standard,0,global,
-msg_011Ci1sg5hDNFsekUZ8HJnb8,2026-12-14T15:43:21.801Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,415,144569,213,415,standard,0,global,
-msg_011Ci1sgLmL5aYTzTMoX3ETC,2026-12-14T15:43:35.644Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,2622,144984,1158,2622,standard,0,global,
+msg_011Ci1sg5hDNFsekUZ8HJnb8,2026-12-14T15:43:21.801Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,415,144569,213,415,standard,0,global,"{""delegate"":{""slice"":1}}"
+msg_011Ci1sgLmL5aYTzTMoX3ETC,2026-12-14T15:43:35.644Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,2622,144984,1158,2622,standard,0,global,"{""deliver"":{""slice"":1}}"
 msg_011Ci1shMegjsRXpB9aEJHTo,2026-12-14T15:43:52.164Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,4943,147606,1471,4943,standard,0,global,
 msg_011Ci1sigR5HqdCqMEnNytqx,2026-12-14T15:43:56.888Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,1591,152549,3217,1591,standard,0,global,
 msg_011Ci1sm21rAer3CRFZPoaqg,2026-12-14T15:44:33.605Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,3279,154140,6349,3279,standard,0,global,
@@ -40,7 +40,7 @@ msg_011Ci1sq9C4SY555QZjLZaXH,2026-12-14T15:45:24.484Z,1,0ce49ec4-9866-55d0-8e38-
 msg_011Ci1sqAmKBn95w2WzwQ3tN,2026-12-14T15:45:24.687Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,subagent,worker,a9e64669ea981d4eb,2,5204,15304,232,0,standard,0,global,
 msg_011Ci1sqAWBjzmw2ztxYoPrk,2026-12-14T15:45:24.981Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,subagent,worker,ad8f560ee3ce17654,2,5204,14741,96,0,standard,0,global,
 msg_011Ci1sqL2vkGfSrzSRMH4zW,2026-12-14T15:45:25.524Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,abdbbb76be14e0bb2,2,4597,19723,343,0,standard,0,global,"{""audit"":{""read"":1}}"
-msg_011Ci1sqJ5rDPmSzZnqgp2Hr,2026-12-14T15:45:25.665Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,a1452078df1801931,2,4676,19692,156,0,standard,0,global,
+msg_011Ci1sqJ5rDPmSzZnqgp2Hr,2026-12-14T15:45:25.665Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,a1452078df1801931,2,4676,19692,156,0,standard,0,global,"{""audit"":{""slice"":1}}"
 msg_011Ci1sqHxAXsajgwFcDAJLy,2026-12-14T15:45:26.080Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,ac6f7e9601e5c1311,2,4705,19699,222,0,standard,0,global,
 msg_011Ci1sqJKz5KQoiHzWFPxaT,2026-12-14T15:45:26.226Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,abac4eeef810a972c,2,4711,19685,223,0,standard,0,global,
 msg_011Ci1sqQChYie5NKKYZC7M1,2026-12-14T15:45:26.696Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,a1452078df1801931,2,1294,24368,455,0,standard,0,global,
@@ -58,7 +58,7 @@ msg_011Ci1sqju7soSpZF7x9BpXx,2026-12-14T15:45:32.470Z,1,0ce49ec4-9866-55d0-8e38-
 msg_011Ci1sqfQFeqBjJmQ4vJp34,2026-12-14T15:45:32.504Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,subagent,worker,a9e64669ea981d4eb,2,22033,25438,296,0,standard,0,global,
 msg_011Ci1sqifCsVUs4RRiTbHez,2026-12-14T15:45:32.714Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,subagent,worker,acde6095ad78ce2c2,2,4657,20038,150,0,standard,0,global,
 msg_011Ci1sqmDW1ryx2hkZA1oLf,2026-12-14T15:45:33.227Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,subagent,worker,ad8f560ee3ce17654,2,391,24143,215,0,standard,0,global,
-msg_011Ci1sqpdP5BXhyB4KeybBz,2026-12-14T15:45:33.433Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,aea3be4543fc9e23f,2,15734,24316,391,0,standard,0,global,
+msg_011Ci1sqpdP5BXhyB4KeybBz,2026-12-14T15:45:33.433Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,aea3be4543fc9e23f,2,15734,24316,391,0,standard,0,global,"{""deliver"":{""slice"":1}}"
 msg_011Ci1sqrK5hsqg1cFVSvr7M,2026-12-14T15:45:33.688Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,ac6f7e9601e5c1311,2,11209,36906,310,0,standard,0,global,
 msg_011Ci1sqyTTCydxVwQvgr5ij,2026-12-14T15:45:34.793Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,a1452078df1801931,2,4201,33800,455,0,standard,0,global,
 msg_011Ci1sr4ihnSSwTXU1AzK1Z,2026-12-14T15:45:35.578Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,abac4eeef810a972c,2,1004,37370,335,0,standard,0,global,
@@ -250,7 +250,7 @@ msg_011Ci1t6Fj8eWzTUktRtSvwe,2026-12-14T15:48:48.671Z,1,0ce49ec4-9866-55d0-8e38-
 msg_011Ci1t669AuXPSMYcHxAQKi,2026-12-14T15:48:48.770Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,abac4eeef810a972c,2,969,61949,746,0,standard,0,global,
 msg_011Ci1t69KAh6ZkD2Cu5otFg,2026-12-14T15:48:52.616Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,a1452078df1801931,2,668,80940,1126,0,standard,0,global,
 msg_011Ci1t6Xi4Z8khFk8FHXn9r,2026-12-14T15:48:53.901Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,abac4eeef810a972c,2,2539,62918,701,0,standard,0,global,
-msg_011Ci1t6xPdAQzTxQpT191zu,2026-12-14T15:49:00.237Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,abac4eeef810a972c,2,964,65457,788,0,standard,0,global,
+msg_011Ci1t6xPdAQzTxQpT191zu,2026-12-14T15:49:00.237Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,abac4eeef810a972c,2,964,65457,788,0,standard,0,global,"{""kit-update"":{""slice"":1}}"
 msg_011Ci1t6kn85QGrLnsSXjTAH,2026-12-14T15:49:00.680Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,a1452078df1801931,2,1994,81608,1188,0,standard,0,global,
 msg_011Ci1t7KCmLJ33GcDpciMgX,2026-12-14T15:49:04.185Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,subagent,worker,ad8f560ee3ce17654,2,865,56823,602,0,standard,0,global,
 msg_011Ci1t7PXTzwizs5QMFqtPJ,2026-12-14T15:49:05.405Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-sonnet-5-5,subagent,worker,abac4eeef810a972c,2,1875,66421,594,0,standard,0,global,
@@ -571,3 +571,12 @@ msg_011Ci1uNsraujzvN2NJtSCuc,2026-12-14T16:05:43.361Z,1,0ce49ec4-9866-55d0-8e38-
 msg_011Ci1uPAN1pxso3NvkvZe1t,2026-12-14T16:05:46.168Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,subagent,worker,a9e64669ea981d4eb,2,238,135579,274,0,standard,0,global,
 msg_011Ci1uPLgNytBmjZcBiaCDs,2026-12-14T16:05:51.377Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,737,212470,295,737,standard,0,global,
 msg_011Ci1uPY5UurmN1JR7xRcnN,2026-12-14T16:05:53.345Z,1,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,subagent,worker,ad8f560ee3ce17654,2,134050,7082,434,0,standard,0,global,
+msg_011Ci1uPwPgYv3eXUJ4WL3a4,2026-12-14T16:05:56.469Z,2,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,4,632,213207,30,632,standard,0,global,
+msg_011Ci1uPrE8eQtbAiDVEduiy,2026-12-14T16:05:57.430Z,2,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,subagent,worker,a9e64669ea981d4eb,2,378,135817,299,0,standard,0,global,
+msg_011Ci1uPxfaqpxtRhh1dwJcg,2026-12-14T16:06:00.091Z,2,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,subagent,worker,ad8f560ee3ce17654,2,2678,141132,986,0,standard,0,global,
+msg_011Ci1uQ7qVCfFht2orogrvv,2026-12-14T16:06:00.179Z,2,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,28319,213839,135,28319,standard,0,global,
+msg_011Ci1uQQ44LZsRNVdAW3nR4,2026-12-14T16:06:03.434Z,2,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,8497,242158,477,8497,standard,0,global,
+msg_011Ci1uRTBrCCf5xBWGa73Bk,2026-12-14T16:06:19.978Z,2,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,1019,250655,599,1019,standard,0,global,
+msg_011Ci1uSVPb7afzqHKkNFQdd,2026-12-14T16:06:32.093Z,2,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,729,251674,181,729,standard,0,global,
+msg_011Ci1uU5rnmq5JYeDfhNuCq,2026-12-14T16:06:53.452Z,2,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,2,294,252403,363,294,standard,0,global,
+msg_011Ci1uURawfXjYgnpKwJWor,2026-12-14T16:07:00.334Z,2,0ce49ec4-9866-55d0-8e38-0929381b0615,archimedes_lever,claude-opus-5-5,main,main,,1,763,252697,318,763,standard,0,global,
