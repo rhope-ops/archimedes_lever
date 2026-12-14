@@ -26,3 +26,16 @@ Coordinator: session_01PyXpdSjNvogvX8HRtg3Qui. Decisions: `docs/plans/2026-12-14
 - Item 1 (runner overlap): "Add vCPUs instead" (option B): keep the per-repo runners; give the VM more cores. The Administrator's action.
 - Child 2: fleet sync item 12 (nomos, poros, chrysos to kit v2.1.0). Items 6, 9, 13, 14, 15, 16 go to the next coordinator.
 - Items 17 and 18 (relayed by the Anax coordinator: the Administrator, about 10:50 CT, "I approve all of these recommendations"; information, not a Lane B approval): 17 = the session check-in (or the sync) runs `scripts/check.sh --kit-install` when the `.check.lock` commit differs from the installed package (kit, Lane A guard fix with a fresh review; seen in ion, kanon, anax#394); 18 = a notice that changes nothing gets no report or one line; status goes in the hourly check (behavior only). Item 17 goes to the next coordinator handoff with items 6, 9, 13, 14, 15, 16.
+
+## Child 1, part 2: ion Run-Tests speed (the Administrator, 2026-12-14 about 11:50 CT: "do them in the order you think most appropriate")
+
+Start only after ion #316 (item 5) is merged. Same session, same rules as part 1. One PR per step.
+
+- Step A (audit row 3, part 2): in `scripts/check.local.sh`, start `tests/Run-Tests.ps1` at the same time as `tests/Lint.ps1` and the Python checks, not after them. Today it runs only after `wait "$py_pid"` and `wait "$lint_pid"`. Keep every check, every exit code and the output order of the logs (print the logs after all jobs end).
+  - Allowed files: `scripts/check.local.sh` only.
+  - Done: project checks step time before and after on the same runner (3 runs each, median, from the TIME line or the job log); the same checks run (list them); `runner / local-checks` and `ps51` green.
+- Step B: split `tests/Run-Tests.ps1` into 2 groups that run in parallel (for example by test file), with one combined pass/fail count that equals today's total (2,673 tests or the count on main then).
+  - First measure: time per test file on the runner or locally (pwsh), and name the 3 slowest. If no split gives a saving of 20 % or more of the Run-Tests time, stop and report the numbers; do not build it.
+  - Allowed files: `tests/Run-Tests.ps1`, `scripts/check.local.sh`, and a new helper under `tests/` if needed.
+  - Done: the total test count is the same; no test is dropped or skipped; time before and after (3 runs each, median); checks green.
+- Both steps: no change to a test's content, a limit or a timeout. Any skip or dropped case is a weaker guard: stop and report it. No design decisions: list candidates with trade-offs. A blocked command or check stops the task. Do not merge. Report to @parent with PR number, head, checks and the before/after times.
