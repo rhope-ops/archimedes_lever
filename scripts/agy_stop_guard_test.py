@@ -229,6 +229,23 @@ class AgyStopGuardTests(unittest.TestCase):
         (repo / "new_mod.py").write_text("x = 1\n", encoding="utf-8")  # untracked code after the pass
         self.assertTrue(self._claude_stop(repo)[0])
 
+    def test_claude_stop_deleted_code_and_no_origin(self):
+        """Claude mode: a deleted code file with a matching receipt allows; with no origin/main, committed code blocks."""
+        repo = self._init_repo()
+        (repo / "scripts" / "check.sh").write_text(CHECK_SH, encoding="utf-8")
+        subprocess.run(["git", *GIT_ID, "commit", "-qam", "receipt writer"], cwd=repo, check=True)
+        subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=repo, check=True)
+        subprocess.run(["git", *GIT_ID, "rm", "-q", "app.py"], cwd=repo, check=True)
+        subprocess.run(["git", *GIT_ID, "commit", "-qm", "drop app"], cwd=repo, check=True)
+        self.assertTrue(self._claude_stop(repo)[0])
+        subprocess.run(["bash", "scripts/check.sh"], cwd=repo, check=True)
+        self.assertEqual(self._claude_stop(repo), (False, ""))
+        subprocess.run(["git", "update-ref", "-d", "refs/remotes/origin/main"], cwd=repo, check=True)
+        (repo / "b.py").write_text("y = 2\n", encoding="utf-8")
+        subprocess.run(["git", *GIT_ID, "add", "b.py"], cwd=repo, check=True)
+        subprocess.run(["git", *GIT_ID, "commit", "-qm", "b"], cwd=repo, check=True)
+        self.assertTrue(self._claude_stop(repo)[0])
+
     def test_claude_stop_allows_no_code_change_and_loop_guard(self):
         """Claude mode: no code change (clean tree, doc edit) allows with no receipt; stop_hook_active allows."""
         repo = self._init_repo()
@@ -264,6 +281,8 @@ class AgyStopGuardTests(unittest.TestCase):
             ("Bash", {"command": "mv x .git/check-receipt"}),
             ("Bash", {"command": "echo x | tee .git/check-receipt"}),
             ("Bash", {"command": "echo x > .git/check-rec''eipt"}),
+            ("Bash", {"command": "echo x > .git/check-recei*"}),
+            ("Bash", {"command": "cp x .git/check-{receip,x}t"}),
             ("Write", {"file_path": ".git/check-receipt", "content": "x full PASS\n"}),
             ("Write", {"file_path": str(receipt), "content": "x full PASS\n"}),
             ("Write", {"file_path": "./.git/../.git/check-receipt", "content": "x full PASS\n"}),

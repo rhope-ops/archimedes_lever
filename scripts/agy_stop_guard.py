@@ -10,8 +10,9 @@ outside a git repo, or when no code files changed. Always exits 0 with strict pr
     {"decision":"continue","reason":"..."}
 
 Claude Code (--claude, wired in .claude/settings.json "Stop"): blocks only when a code file of this branch (changed
-since the merge base with origin/main, committed or not, untracked included) differs from the tree of the last passing
-receipt; with no receipt, any such code file blocks. No code change since the last pass allows the stop with no check
+since the merge base with origin/main, committed or not, untracked included; with no merge base: since the receipt
+tree, else every code file) differs from the tree of the last passing receipt; with no receipt, any such code file
+blocks; a git failure blocks. No code change since the last pass allows the stop with no check
 run, so a turn that ends with a question or an error report ends at once. Anti-loop: allows when `stop_hook_active` is
 true. Exit 0 always; a block prints {"decision":"block","reason":"..."}; an allow prints nothing.
 
@@ -159,17 +160,18 @@ def _receipt_matches_head(repo):
     return rc_tree == 0 and bool(tree_sha) and _receipt_tree(repo) == tree_sha
 
 
-def _branch_code_files(repo, base_ref):
-    """Return the code files this branch changed: merge base with base_ref (else HEAD) to the working tree.
+def _branch_code_files(repo, base_ref, fallback):
+    """Return the code files this branch changed: merge base with base_ref to the working tree.
 
     Args:
         repo: repository root path string.
         base_ref: default branch ref or None.
+        fallback: tree-ish to use when there is no merge base (the receipt tree, else the empty tree).
 
     Returns:
-        Set of repo-relative code paths (tracked changes and untracked files).
+        Set of repo-relative code paths (tracked changes and untracked files), or None when git fails (block).
     """
-    base = "HEAD"
+    base = fallback
     if base_ref:
         rc, mb = _git(repo, "merge-base", base_ref, "HEAD")
         if rc == 0 and mb:
@@ -177,8 +179,9 @@ def _branch_code_files(repo, base_ref):
     files = set()
     for args in (("diff", "--name-only", base, "--"), ("ls-files", "--others", "--exclude-standard")):
         rc, out = _git(repo, *args)
-        if rc == 0 and out:
-            files.update(p for p in out.splitlines() if p and _is_code_file(p))
+        if rc != 0:
+            return None
+        files.update(p for p in out.splitlines() if p and _is_code_file(p))
     return files
 
 
@@ -204,8 +207,11 @@ def _differs_from_tree(repo, tree, paths):
         rc_t, tracked = _git(repo, "ls-files", "--", p)
         if rc_t == 0 and tracked:
             continue
-        rc_w, blob = _git(repo, "hash-object", "--", p)
+        on_disk = os.path.isfile(os.path.join(repo, p))
         rc_r, old = _git(repo, "rev-parse", "--verify", "--quiet", f"{tree}:{p}")
+        if not on_disk and rc_r != 0:
+            continue  # deleted here and absent in the receipt tree: unchanged
+        rc_w, blob = _git(repo, "hash-object", "--", p) if on_disk else (1, "")
         if rc_w != 0 or rc_r != 0 or blob != old:
             changed.add(p)
     return sorted(changed)
@@ -229,10 +235,14 @@ def evaluate_claude_stop(event, project_dir=""):
     repo = _repo_root(ws)
     if not repo or not (Path(repo) / "scripts" / "check.sh").is_file():
         return None
-    code = _branch_code_files(repo, _default_ref(repo))
+    tree = _receipt_tree(repo)
+    rc_e, empty = _git(repo, "hash-object", "-t", "tree", "/dev/null")
+    code = _branch_code_files(repo, _default_ref(repo), tree or (empty if rc_e == 0 else "HEAD"))
+    if code is None:
+        return {"decision": "block", "reason": "Stop guard: git could not list the changed files; run scripts/check.sh "
+                "and git status, then report what failed."}
     if not code:
         return None
-    tree = _receipt_tree(repo)
     changed = _differs_from_tree(repo, tree, code) if tree else sorted(code)
     if not changed:
         return None

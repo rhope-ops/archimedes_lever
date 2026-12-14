@@ -161,6 +161,7 @@ RECEIPT_NAME = "check-receipt"
 FILE_TOOL_PATH_KEYS = ("file_path", "notebook_path", "path")
 RECEIPT_WRITERS = re.compile(r"(?<![\w.-])(?:tee|cp|mv|install|dd|ln|rsync|truncate|touch|sed|perl|python|python3|ruby"
                              r"|node|awk|gawk|sponge)(?![\w-])")
+RECEIPT_GLOB = re.compile(r"\.git/[^\s;|&<>]*[*?\[{]")  # .git/check-recei* or .git/check-{receip,x}t
 SAFE_REDIRECT = re.compile(r"\d*>&\d+|\d*>\s*/dev/null\b")
 
 
@@ -193,7 +194,7 @@ def receipt_write(name, tool_input, cwd):
     if name != "Bash" or not isinstance(cmd, str):
         return ""
     flat = re.sub(r"[\\'\"]", "", cmd)   # check-rec''eipt and check-rec\eipt name the same file
-    if RECEIPT_NAME not in flat:
+    if RECEIPT_NAME not in flat and not RECEIPT_GLOB.search(flat):
         return ""
     if ">" in SAFE_REDIRECT.sub("", flat) or RECEIPT_WRITERS.search(flat):
         return why
