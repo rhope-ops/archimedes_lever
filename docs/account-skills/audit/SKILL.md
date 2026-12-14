@@ -35,7 +35,7 @@ When the cause is spread over many files (layers of small additions), stop and p
 ### Time a new repeatable process
 
 - A command people or hooks run: add a timing with its command to the baseline file, then record it.
-- An agent procedure (deliver, a review, an audit): write its phase times in the report. A review or an audit lists its hand steps in its report, and a step that a script could do gets a proposal for a script; use the same test against the latest report of the same kind.
+- An agent procedure (deliver, a review, an audit): write its phase times in the report when the Administrator or an audit asks. A review or an audit lists its hand steps in its report, and a step that a script could do gets a proposal for a script; use the same test against the latest report of the same kind.
 
 ## The full audit: bloat, drift and assumptions
 

@@ -359,6 +359,7 @@ PHONE = [
     re.compile(r"(?<![\w+])\+\d{1,3}[ -]\(?\d{1,4}\)?[ -]\d{2,4}[ -]\d{3,4}(?![\w-])"),
     re.compile(r"(?i)\b(?:phone|tel|cell|mobile|fax|call)\b\D{0,20}?(\+?1?[ .-]?\d{3}[ .-]?\d{3}[ .-]?\d{4})\b"),
     re.compile(r"(?<![\w+])\+1\d{10}\b"),
+    re.compile(r"(?<![\w./+-])1[-. ]\(?\d{3}\)?[-. ]\d{3}[-.]\d{4}(?![\w-])"),   # the US trunk prefix: 1-NNN-NNN-NNNN
 ]
 SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 SSN_KW = re.compile(r"(?i)\b(?:SSN|social security)\b\D{0,20}?(\d{3}[ -]?\d{2}[ -]?\d{4})\b")
@@ -553,7 +554,7 @@ KIT_FINDERS = {"email": [find_email], "secret": [find_secret], "phone": [find_ph
 # the lower-case copy of the text (a plain search there is fast); when the text holds a letter in FOLD_EXTRAS, or its
 # lower-case copy has another length, it is searched with (?i) in the text itself. A gate holds only while the kind
 # uses the kit's finders alone (scan_text checks that). Proved by the self-test case "gates".
-_DIGITS = r"\d{3}(?:\)?[-. ]\d{3}[-.]\d{4}|\) ?\d{3}[-. ]\d{4}|-\d{2}-\d{4}|\d{7})"   # PHONE 0 and 1, SSN, DODID
+_DIGITS = r"\d{3}(?:\)?[-. ]\d{3}[-.]\d{4}|\) ?\d{3}[-. ]\d{4}|-\d{2}-\d{4}|\d{7})"   # PHONE 0, 1 and the last (1- prefix), SSN, DODID
 GATES = {
     "email": (["@"], []),
     "secret": (["-----BEGIN "], []),

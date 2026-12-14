@@ -18,6 +18,13 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ../scripts/agy_stop_guard.py",
+        "timeout": 10
+      }
     ]
   }
 }

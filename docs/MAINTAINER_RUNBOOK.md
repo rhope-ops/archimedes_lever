@@ -26,7 +26,7 @@ The file `KIT_VERSION` holds the version. The version has the form MAJOR.MINOR.P
 - Use MINOR for new behavior that the sync alone brings.
 - Use PATCH for a fix.
 
-The weekly release task does steps 1 to 5 each Monday, and an agent then makes the tag (`.claude/skills/deliver/SKILL.md` "Release"). Use these steps when you make a release yourself.
+The weekly release task does steps 1 to 5 each Monday, and an agent then makes the tag (`.claude/skills/deliver/release.md` "Release"). Use these steps when you make a release yourself.
 
 1. In the file `KIT_VERSION`, write the new version. You see the version and one new line.
 2. Move each note in the folder `docs/changes/` into one row at the top of the table in `docs/CHANGELOG.md`. Then delete the notes. Do not delete `docs/changes/README.md`. You see the new row.

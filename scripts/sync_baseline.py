@@ -38,7 +38,7 @@ What it changes:
     CLAUDE.md              Adds "@AGENTS.md" at the top if it is missing. Keeps the rest.
     scripts/session_checkin.sh, scripts/checkin_clones.sh, scripts/stop_check.py, scripts/worker_guard.py,
     .claude/skills/ (every kit skill), scripts/check_instructions.py, scripts/check_instructions_test.py,
-    .claude/agents/worker.md, scout.md, reviewer.md, implementer.md, cross-lab-reviewer.md, nipr-auditor.md, ps51-tester.md
+    .claude/agents/worker.md, reviewer.md, cross-lab-reviewer.md, nipr-auditor.md, ps51-tester.md, verifier.md
                            Replaced with the baseline copies.
     docs/FIRST_USE.md      Added when missing on a first sync (no .check.lock yet); a synced project that deleted it
                            keeps it deleted. A project may tune it (it holds the denylist places that the
@@ -106,18 +106,19 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".agents/rules/ui-and-html.md",
     ".agents/rules/usage-log.md",
     ".claude/agents/cross-lab-reviewer.md",
-    ".claude/agents/implementer.md",
     ".claude/agents/nipr-auditor.md",
     ".claude/agents/ps51-tester.md",
     ".claude/agents/reviewer.md",
-    ".claude/agents/scout.md",
+    ".claude/agents/verifier.md",
     ".claude/agents/worker.md",
     ".claude/skills/app-ui/SKILL.md",
     ".claude/skills/audit/SKILL.md",
+    ".claude/skills/audit/full-audit.md",
     ".claude/skills/cleanroom/SKILL.md",
     ".claude/skills/data-change/SKILL.md",
     ".claude/skills/delegate/SKILL.md",
     ".claude/skills/deliver/SKILL.md",
+    ".claude/skills/deliver/identity.md",
     ".claude/skills/handoff/SKILL.md",
     ".claude/skills/instructions/SKILL.md",
     ".claude/skills/kit-update/SKILL.md",
@@ -138,6 +139,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/brand/usaf.json",
     "docs/code-standard.md",
     "docs/rules/rounds.md",
+    "docs/standards/app-layout-rules.md",
     "docs/standards/app-ui-standard.md",
     "docs/standards/fleet-modules.md",
     "docs/standards/ui-before-after.md",
@@ -145,6 +147,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "ruff.toml",
     "scripts/ag_setup.sh",
     "scripts/agy_pretool_guard.py",
+    "scripts/agy_stop_guard.py",
     "scripts/anax_stub.py",
     "scripts/build_teams_card.py",
     "scripts/check.sh",
@@ -194,9 +197,9 @@ BASELINE_OWNER = "the Administrator"  # role word in baseline text; no real name
 
 # Advanced parts: a starter project has none of these (one list for bootstrap, sync and drift).
 ADVANCED_FILES = [  # one path on each line, sorted (see COPY_FILES)
-    ".claude/agents/scout.md",
     ".claude/agents/worker.md",
     ".claude/skills/audit/SKILL.md",
+    ".claude/skills/audit/full-audit.md",
     ".claude/skills/cleanroom/SKILL.md",
     ".claude/skills/delegate/SKILL.md",
     ".claude/skills/project-log/SKILL.md",
@@ -254,6 +257,7 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # bootstrap deletes them, and a sync never copies them and names a leftover copy for deletion by hand.
 KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/agy_pretool_guard_test.py",
+    "scripts/agy_stop_guard_test.py",
     "scripts/build_site.py",
     "scripts/build_teams_card_test.py",
     "scripts/check_content_test.py",
@@ -279,10 +283,26 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/worker_guard_scan_samples.json",
 ]
 TIERS = ("starter", "full")
+# The skills that the archimedes-skills plugin (rhope-ops/archimedes_plugins) also ships. A project whose lock says
+# "skills_mode": "plugin" gets these from the plugin, so the sync leaves them out; every other kit skill (deliver,
+# app-ui, round, verify and the rest) the plugin does not have, so the sync still copies it (P2.4 item 2, 2026-12-14).
+PLUGIN_SKILLS = ("audit", "cleanroom", "data-change", "delegate", "handoff", "instructions")
+
+
+def plugin_skill(rel):
+    """True when rel is a file of a skill that the plugin ships (PLUGIN_SKILLS).
+
+    Args:
+        rel: a kit path, for example ".claude/skills/delegate/SKILL.md".
+    """
+    return any(rel.startswith(f".claude/skills/{name}/") for name in PLUGIN_SKILLS)
+
+
 NO_OWNER_RENAME = {
     "scripts/sync_baseline.py",
     "scripts/first_use_check.py",
     "docs/FIRST_USE.md",
+    "docs/standards/app-layout-rules.md",
     "docs/standards/app-ui-standard.md",
 }
 OWNER_RE = r"[A-Za-z0-9 ._,()-]+"  # safe inside Python strings, JSON and Markdown
@@ -930,7 +950,7 @@ def planned_files(base, root, args):
     except ValueError:
         prev_lock = {}
     if prev_lock.get("skills_mode") == "plugin":
-        copy_files = [f for f in copy_files if not f.startswith(".claude/skills/")]
+        copy_files = [f for f in copy_files if not plugin_skill(f)]
     eff_mode = None if args.mode == "vendored" else (args.mode or prev_lock.get("mode"))
     cached_mode = eff_mode == "cached"
     tracked_scripts = set()

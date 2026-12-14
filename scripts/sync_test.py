@@ -203,11 +203,11 @@ class SyncBaselineCli(unittest.TestCase):
     def test_edit_of_a_file_this_sync_does_not_write_is_no_stop(self):
         """Prove: an edited advanced file (full tier) does not stop a --tier starter sync that never writes it."""
         self.synced_and_committed("--tier", "full")
-        (self.path / ".claude/agents/scout.md").write_text("# local\n")
-        self.commit_all("edit scout")
+        (self.path / ".claude/agents/worker.md").write_text("# local\n")
+        self.commit_all("edit worker")
         p = sync(self.path, "--tier", "starter")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertEqual((self.path / ".claude/agents/scout.md").read_text(), "# local\n")
+        self.assertEqual((self.path / ".claude/agents/worker.md").read_text(), "# local\n")
 
     def test_edit_of_the_kit_part_of_agents_md_says_project_rules(self):
         """Prove: an edit in the kit part of AGENTS.md stops the sync and points to "Project rules", not to a PROJECT.md."""
@@ -457,6 +457,26 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertIn(".pylintrc", p.stdout)
         lock = json.loads((self.path / ".check.lock").read_text())
         self.assertNotIn(".pylintrc", lock["files"])
+
+
+class PluginSkills(unittest.TestCase):
+    """skills_mode "plugin" leaves out only the skills that the plugin ships (PLUGIN_SKILLS)."""
+
+    def test_plugin_mode_drops_only_plugin_skills(self):
+        """Prove: delegate and audit sub-files are plugin skills; deliver, app-ui, round and verify are not."""
+        import sync_baseline as sb
+        for rel in (".claude/skills/delegate/SKILL.md", ".claude/skills/audit/full-audit.md",
+                    ".claude/skills/instructions/SKILL.md"):
+            self.assertTrue(sb.plugin_skill(rel), rel)
+        for rel in (".claude/skills/deliver/SKILL.md", ".claude/skills/app-ui/SKILL.md", ".claude/skills/round/SKILL.md",
+                    ".claude/skills/verify/measure.mjs", ".claude/skills/auditx/SKILL.md", "scripts/check.sh"):
+            self.assertFalse(sb.plugin_skill(rel), rel)
+
+    def test_every_plugin_skill_is_a_kit_skill(self):
+        """Prove: each name in PLUGIN_SKILLS is a skill folder of the kit (a typo would copy nothing less)."""
+        import sync_baseline as sb
+        for name in sb.PLUGIN_SKILLS:
+            self.assertTrue((KIT / ".claude/skills" / name / "SKILL.md").is_file(), name)
 
 
 class ApplyOwner(unittest.TestCase):
