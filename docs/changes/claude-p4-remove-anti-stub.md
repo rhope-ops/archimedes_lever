@@ -1,3 +1,0 @@
-MINOR
-Remove the diff-scoped anti-stub scan from `scripts/agy_stop_guard.py` (stub regexes, `--check-stubs`, its tests). The Antigravity Stop receipt gate stays as it was. Any argument now exits 2, so a caller of the removed `--check-stubs` fails loudly. This replaces the stub part of the unreleased note `antigravity-agy-stop-and-verifier.md`. Reason: the P4 coordinator brief of 2026-12-12 asks for its removal. Hard rule 8 and the rule freeze: this needs the Administrator's own approval before merge. Lane B (a guard gets weaker): the Administrator approves the merge.
-Projects: the next sync brings the shorter guard; nothing else to do.
