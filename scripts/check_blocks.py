@@ -21,12 +21,16 @@ Network: none.
 Writes: none (the self-test writes temporary files only).
 Credentials: none.
 """
+import contextlib
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import unittest.mock
 
 # Git commands that can lose work, and reads of key files. scripts/git-hooks/pre-push blocks the push forms for
 # every git client; these rules stop the local forms in Claude Code. scripts/worker_guard.py parses the same
@@ -120,23 +124,55 @@ def missing_script_hooks(settings_path):
     missing, as in a cached-mode clone before the kit install), fail or print no line that names
     scripts/check.sh --kit-install (K3, 2026-12-03).
 
+    The hooks run in the bash on PATH, by its full path (Git Bash on Windows). A bare "bash" would not do: Windows looks
+    in its system folder before PATH, so on a machine with WSL (the windows-latest runner) it starts
+    C:\\Windows\\System32\\bash.exe, which fails with no Linux installed (release smoke, run 49301689239, 2026-12-14).
+
     Args:
         settings_path: the path of a .claude/settings.json.
 
     Returns:
-        The failing commands (empty when all pass).
+        One line per failing command: the start of the command, its exit code and its last output line (empty when all pass).
     """
     hooks = json.loads(pathlib.Path(settings_path).read_text())["hooks"]
     commands = [h.get("command", "") for entries in hooks.values() for e in entries for h in e.get("hooks", [])]
     bad = []
+    bash = shutil.which("bash") or "bash"
     with tempfile.TemporaryDirectory() as project:
+        env = {"PATH": "/usr/bin:/bin", "CLAUDE_PROJECT_DIR": project}
+        env.update({k: os.environ[k] for k in ("SYSTEMROOT",) if k in os.environ})  # Windows needs it to start a program
         for c in (c for c in commands if '"$CLAUDE_PROJECT_DIR"/scripts/' in c and "exit 2" not in c
                   and not c.startswith("cd ")):
-            r = subprocess.run(["bash", "-c", c], input="{}", text=True, capture_output=True,
-                               env={"PATH": "/usr/bin:/bin", "CLAUDE_PROJECT_DIR": project}, timeout=10)
+            r = subprocess.run([bash, "-c", c], input="{}", text=True, capture_output=True, env=env, timeout=10)
             if r.returncode != 0 or "scripts/check.sh --kit-install" not in r.stdout + r.stderr:
-                bad.append(c)
+                said = (r.stderr.strip() or r.stdout.strip()).splitlines()
+                bad.append(f"{c[:50]}...: exit {r.returncode}: {said[-1][:120] if said else '(no output)'}")
     return bad
+
+
+@contextlib.contextmanager
+def windows_lookup(folder):
+    """Within the block, subprocess.run starts a bare program name as Windows does on the windows-latest runner: from
+    the system folder before PATH, where bash is the WSL launcher (C:\\Windows\\System32\\bash.exe), which fails when
+    no Linux is installed. A stand-in in folder/System32 prints the WSL message and exits 1. A path is run as given.
+
+    Args:
+        folder: a temporary folder for the stand-in.
+    """
+    system = pathlib.Path(folder, "System32")
+    system.mkdir(exist_ok=True)
+    stub = system / "bash"
+    stub.write_text("#!/bin/sh\necho 'Windows Subsystem for Linux has no installed distributions.' >&2\nexit 1\n")
+    stub.chmod(0o755)
+    real = subprocess.run
+
+    def run(args, *rest, **kw):
+        """subprocess.run, with a bare "bash" swapped for the stand-in."""
+        if isinstance(args, list) and args and os.path.dirname(args[0]) == "" and args[0] == "bash":
+            args = [str(stub), *args[1:]]
+        return real(args, *rest, **kw)
+    with unittest.mock.patch.object(subprocess, "run", run):
+        yield
 
 
 def placeholders(paths):
@@ -236,6 +272,17 @@ def self_test():
         pathlib.Path(d, "b.bin").write_bytes(b"\xff\xfe\x00{" + b"{X}}")
         ok("placeholders: a file that is not text is skipped",
            placeholders([pathlib.Path(d, "b.bin"), pathlib.Path(d, "none")]) == [])
+        # The missing-script hook test (missing_script_hooks): one hook that says so and one that fails.
+        says = ('f="$CLAUDE_PROJECT_DIR"/scripts/x.py; [ -f "$f" ] || { echo "x: scripts/x.py is missing (cached mode: '
+                'run scripts/check.sh --kit-install)"; exit 0; }; python3 "$f"')
+        s.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"command": says}]}]}}))
+        ok("missing-script hook: one that says so and exits 0 passes", missing_script_hooks(s) == [])
+        with windows_lookup(d):
+            ok("missing-script hook: the bash on PATH runs it, not a bare name Windows finds in its system folder first",
+               missing_script_hooks(s) == [])
+        s.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"command": 'f="$CLAUDE_PROJECT_DIR"/scripts/x.py; '
+                                                                           '[ -f "$f" ] || exit 1'}]}]}}))
+        ok("missing-script hook: one that fails is reported", len(missing_script_hooks(s)) == 1)
     wrong = corpus_failures()
     ok("shared bypass corpus: every case is as the corpus says" + (f" (wrong: {wrong})" if wrong else ""), not wrong)
     here = pathlib.Path(__file__).resolve().parent.parent / ".claude/settings.json"
@@ -244,7 +291,9 @@ def self_test():
         gaps = unmatched_outbound(here)
         ok("this repo's content-check matcher matches every outbound tool" + (f" (missing: {gaps})" if gaps else ""),
            gaps == [])
-        ok("a hook whose script is missing says so in one line and does not block", missing_script_hooks(here) == [])
+        bad = missing_script_hooks(here)
+        ok("a hook whose script is missing says so in one line and does not block" + (f" (failing: {bad})" if bad else ""),
+           not bad)
     print("BLOCKS TEST " + ("FAIL" if fails else "PASS"))
     return 1 if fails else 0
 
