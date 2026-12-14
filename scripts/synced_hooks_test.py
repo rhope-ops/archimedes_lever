@@ -346,7 +346,7 @@ class AgHooksInSyncedProject(unittest.TestCase):
         for tool in ("pip", "go"):
             with open(os.path.join(stubs, tool), "w", encoding="utf-8") as fh:
                 fh.write("#!/bin/sh\nexit 0\n")
-            os.chmod(os.path.join(stubs, tool), 0o755)
+            os.chmod(os.path.join(stubs, tool), 0o700)
         env = {**self.env, "PATH": stubs + os.pathsep + self.env.get("PATH", "")}
         setup = run(["bash", "scripts/ag_setup.sh"], project, env=env, timeout=TIMEOUT)
         self.assertIn("ag_setup: skills synced to .agents/skills", setup.stdout, setup.stdout + setup.stderr)
