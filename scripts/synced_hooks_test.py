@@ -331,13 +331,20 @@ class AgHooksInSyncedProject(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(project, "scripts", "agy_pretool_guard.py")))
 
     def test_cached_session_start_installs_the_kit_scripts(self):
-        """SessionStart runs the kit install; then the guard runs, every named path exists and the skills copy works."""
+        """SessionStart runs the kit install and the skills copy; then the guard runs and every named path exists."""
         project = self._project("--mode", "cached")
         self._seed_cache(project)
         start = self._ag(project, "SessionStart", json.dumps({"cwd": project}))
         self.assertEqual(start.returncode, 0, start.stdout + start.stderr)
         for rel in ("scripts/agy_pretool_guard.py", "scripts/agy_stop_guard.py", "scripts/ag_setup.sh"):
             self.assertTrue(os.path.isfile(os.path.join(project, rel)), rel + " was not installed")
+        # The hook also runs the skills copy (ag_setup.sh --skills-only) and the first-use check (audit 2026-12-14, item 7).
+        self.assertTrue(os.path.isfile(os.path.join(project, ".agents", "skills", "personal-data", "SKILL.md")),
+                        "SessionStart did not copy the skills: " + start.stdout + start.stderr)
+        resumed = self._ag(project, "SessionStart", json.dumps({"cwd": project, "source": "resume"}))
+        self.assertRegex(resumed.stdout, r"(?m)^RESUMED", "the first-use check did not run or lost its stdin: " + resumed.stdout)
+        bad = run(["bash", "scripts/ag_setup.sh", "--skills_only"], project, env=self.env, timeout=TIMEOUT)
+        self.assertEqual(bad.returncode, 2, "an unknown ag_setup.sh argument must stop before any install")
         _, res = self._pretool(project)
         self.assertEqual(res, {"decision": "allow"})
         self._assert_named_paths(project)

@@ -4,8 +4,10 @@
 # Network: the package registries (pip, Go proxy) only when a check tool is missing.
 # Writes: a copy of .claude/skills in .agents/skills (kept out of git in info/exclude of the common git dir); missing check tools.
 # Credentials: none. It never prints the name list: check_content.py --status reads it and shows only a count and a fingerprint.
-# Run it at session start from the repo root: bash scripts/ag_setup.sh. It is idempotent.
+# Run it at session start from the repo root: bash scripts/ag_setup.sh. It is idempotent. The Antigravity SessionStart hook
+# runs only the skills copy (--skills-only).
 set -u
+case "${1:-}" in ''|--skills-only) ;; *) echo "ag_setup: unknown argument '$1' (usage: bash scripts/ag_setup.sh [--skills-only])"; exit 2 ;; esac
 top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "ag_setup: run it inside a repo (no git work tree here)"; exit 1; }
 cd "$top" || exit 1
 
@@ -37,6 +39,9 @@ else
     echo "ag_setup: skills synced to .agents/skills (cached=${cached_skills:-none}, local=.claude/skills)"
   fi
 fi
+
+# --skills-only (the Antigravity SessionStart hook, .agents/hooks.json): step 1 only; no installs, no network.
+[ "${1:-}" = "--skills-only" ] && exit 0
 
 # 2. Check tools the full lane runs (pins from toolchain.json when present, else Kit v25.0.0 defaults).
 read -r ruff_v sc_v bandit_v gl_v pt_v xd_v < <(python3 -c 'import json, os
