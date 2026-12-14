@@ -1,0 +1,7 @@
+{
+ "kit_repo": "example-org/sample-kit",
+ "kit_url": "https://example.invalid/example-org/sample-kit",
+ "kit_tag": "v0.0",
+ "token_log_repo": "https://example.invalid/example-org/logs",
+ "fleet_page": "https://example.invalid/fleet"
+}
