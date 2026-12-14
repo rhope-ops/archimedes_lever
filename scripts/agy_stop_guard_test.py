@@ -4,7 +4,7 @@
 Usage:
     python3 scripts/agy_stop_guard_test.py
 
-Prevents: regressions in Stop receipt gating, diff-scoped anti-stub detection, and continuationActive anti-loop.
+Prevents: regressions in Stop receipt gating and continuationActive anti-loop.
 Network: none.
 Writes: temporary directories only.
 Credentials: none.
@@ -112,36 +112,8 @@ class AgyStopGuardTests(unittest.TestCase):
             "allow",
         )
 
-    def test_diff_stub_detection_blocks_and_cli_mode(self):
-        """TODO, NotImplementedError, and empty def/pass stubs in added code lines fail; test files are exempt."""
-        repo = self._init_repo()
-        (repo / "app.py").write_text(
-            "def greet():\n    return 'hi'\n\ndef stub_fn():\n    pass\n\ndef later():\n    raise NotImplementedError('x')\n",
-            encoding="utf-8",
-        )
-        (repo / "app_test.py").write_text("def test_x():\n    # TODO allowed in tests\n    pass\n", encoding="utf-8")
-        res = _run_stop({"cwd": str(repo), "continuationActive": False})
-        self.assertEqual(res["decision"], "continue")
-        self.assertIn("stub/placeholder", res["reason"].lower())
-
-        cli = subprocess.run([sys.executable, str(GUARD_SCRIPT), "--check-stubs"], cwd=repo, capture_output=True, text=True, timeout=10)
-        self.assertEqual(cli.returncode, 1)
-        self.assertIn("empty-stub-body", cli.stdout)
-        self.assertIn("not-implemented", cli.stdout)
-        self.assertNotIn("app_test.py", cli.stdout)
-
-        # Committed stub cleared in working tree must pass; untracked stub must fail
-        subprocess.run(["git", *GIT_ID, "commit", "-qam", "wip stub"], cwd=repo, check=True)
-        (repo / "app.py").write_text("def greet():\n    return 'hi'\n", encoding="utf-8")
-        cli_clean = subprocess.run([sys.executable, str(GUARD_SCRIPT), "--check-stubs"], cwd=repo, capture_output=True, text=True, timeout=10)
-        self.assertEqual(cli_clean.returncode, 0, cli_clean.stdout)
-        (repo / "new_mod.py").write_text("# TODO wire me\nx = 1\n", encoding="utf-8")
-        cli_untracked = subprocess.run([sys.executable, str(GUARD_SCRIPT), "--check-stubs"], cwd=repo, capture_output=True, text=True, timeout=10)
-        self.assertEqual(cli_untracked.returncode, 1)
-        self.assertIn("new_mod.py:1: todo-stub", cli_untracked.stdout)
-
-    def test_single_char_unstaged_filename_and_self_scan(self):
-        """Unstaged edit to a 1-char code filename (a.py) forces continue, and agy_stop_guard.py does not self-flag."""
+    def test_single_char_unstaged_filename(self):
+        """Unstaged edit to a 1-char code filename (a.py) forces continue."""
         repo = self._init_repo("short")
         (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
         subprocess.run(["git", *GIT_ID, "add", "a.py"], cwd=repo, check=True)
@@ -151,8 +123,11 @@ class AgyStopGuardTests(unittest.TestCase):
         res = _run_stop({"cwd": str(repo), "continuationActive": False})
         self.assertEqual(res["decision"], "continue")
 
-        self_cli = subprocess.run([sys.executable, str(GUARD_SCRIPT), "--check-stubs"], cwd=KIT_ROOT, capture_output=True, text=True, timeout=10)
-        self.assertEqual(self_cli.returncode, 0, self_cli.stdout)
+    def test_removed_option_fails_loudly(self):
+        """An argument (the removed --check-stubs) exits 2 instead of passing silently."""
+        cli = subprocess.run([sys.executable, str(GUARD_SCRIPT), "--check-stubs"], input="", capture_output=True, text=True, timeout=10)
+        self.assertEqual(cli.returncode, 2)
+        self.assertIn("--check-stubs was removed", cli.stderr)
 
     def test_hooks_json_stop_entry_runs(self):
         """Validate Stop hook entry in .agents/hooks.json and execute it from .agents/."""
