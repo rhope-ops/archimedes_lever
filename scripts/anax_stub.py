@@ -11,8 +11,8 @@ Credentials: optional GH_TOKEN or GITHUB_TOKEN (sent to GitHub hosts only; strip
 Prevents: App repos running unverified engine downloads or duplicating bootstrap fetchers.
 Usage: python3 scripts/anax_stub.py build|lock|convert|verify [options]   (or --test; ANAX_DIR=<folder> overrides cache)
 """
-import hashlib
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
