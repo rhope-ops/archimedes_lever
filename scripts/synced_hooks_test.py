@@ -341,6 +341,10 @@ class AgHooksInSyncedProject(unittest.TestCase):
         # The hook also runs the skills copy (ag_setup.sh --skills-only) and the first-use check (audit 2026-12-14, item 7).
         self.assertTrue(os.path.isfile(os.path.join(project, ".agents", "skills", "personal-data", "SKILL.md")),
                         "SessionStart did not copy the skills: " + start.stdout + start.stderr)
+        resumed = self._ag(project, "SessionStart", json.dumps({"cwd": project, "source": "resume"}))
+        self.assertRegex(resumed.stdout, r"(?m)^RESUMED", "the first-use check did not run or lost its stdin: " + resumed.stdout)
+        bad = run(["bash", "scripts/ag_setup.sh", "--skills_only"], project, env=self.env, timeout=TIMEOUT)
+        self.assertEqual(bad.returncode, 2, "an unknown ag_setup.sh argument must stop before any install")
         _, res = self._pretool(project)
         self.assertEqual(res, {"decision": "allow"})
         self._assert_named_paths(project)

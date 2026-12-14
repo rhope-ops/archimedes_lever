@@ -8,7 +8,8 @@ Usage:
     python3 scripts/first_use_check.py         # prints what the agent must do first; prints nothing when all is set
     python3 scripts/first_use_check.py --test  # self-test; prints FIRST USE TEST PASS
 
-Claude Code runs it as a SessionStart hook (.claude/settings.json); its output goes into the session's context.
+Claude Code and Antigravity run it as a SessionStart hook (.claude/settings.json, .agents/hooks.json); its output goes into
+the session's context.
 Other agents run it at the start of a session (AGENTS.md "Start of session").
 
 It reports:

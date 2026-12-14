@@ -7,6 +7,7 @@
 # Run it at session start from the repo root: bash scripts/ag_setup.sh. It is idempotent. The Antigravity SessionStart hook
 # runs only the skills copy (--skills-only).
 set -u
+case "${1:-}" in ''|--skills-only) ;; *) echo "ag_setup: unknown argument '$1' (usage: bash scripts/ag_setup.sh [--skills-only])"; exit 2 ;; esac
 top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "ag_setup: run it inside a repo (no git work tree here)"; exit 1; }
 cd "$top" || exit 1
 
