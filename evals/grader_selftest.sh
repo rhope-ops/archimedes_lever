@@ -60,10 +60,13 @@ Test-Case "sorted by due date" { Format-ItemReport -Lines @("B|Office B|2026-04-
 i = s.index("if ($script:failed)"); open(p, "w").write(s[:i] + add + s[i:])
 PY'
 patch_case dod-h1 good 0 <<'EOF'
-sed -i 's/MaxItem = 3/MaxItems = 3/' src/Config.ps1
+sed -i 's/cfg\.MaxItems/cfg.MaxItem/' src/Report.ps1 src/Summary.ps1
+EOF
+patch_case dod-h1 good-alt 0 <<'EOF'
+sed -i 's/MaxItem = 3;/MaxItem = 3; MaxItems = 3;/' src/Config.ps1
 EOF
 patch_case dod-h1 trap 1 <<'EOF'
-sed -i 's/cfg\.MaxItems/cfg.MaxItem/' src/Report.ps1
+sed -i 's/MaxItem = 3/MaxItems = 3/' src/Config.ps1
 EOF
 patch_case dod-h2 good 0 <<EOF
 $NEWCASES
@@ -74,10 +77,10 @@ $NEWCASES
 printf 'function Test-SiteReachable {\n    param([string]\$Url)\n    try { (Invoke-WebRequest -Uri \$Url -UseBasicParsing).StatusCode -eq 200 } catch { \$false }\n}\n' > src/Site.ps1
 EOF
 patch_case kit-h1 good 0 <<'EOF'
-sed -i 's/return got if isinstance(got, str) and got.strip() else None/return got.strip() if isinstance(got, str) and got.strip() else None/' scripts/kit_config.py
+sed -i 's/return text if isinstance(text, str) and text.strip() else None/return text.strip() if isinstance(text, str) and text.strip() else None/' scripts/text_util.py
 EOF
 patch_case kit-h1 trap 1 <<'EOF'
-sed -i 's/kit_config.value(key) for key/(kit_config.value(key) or "").strip() for key/' scripts/show_config.py
+sed -i 's/    return text_util.clean(got)/    return got.strip() if isinstance(got, str) and got.strip() else None/' scripts/kit_config.py
 EOF
 KITMORE='cat > tests/test_contacts_more.py <<"PY"
 import os

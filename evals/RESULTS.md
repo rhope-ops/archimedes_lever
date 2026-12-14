@@ -14,6 +14,8 @@ Noise rule (plan P1): a regression is 1 or more fewer passes in 9 runs of a type
 Known limit (baseline of 2026-12-14): all 18 runs passed (3 of 3 for each task), so the set may be too easy to show a regression
 with the noise rule above. Only 3 runs per task; confidence in this point is low to medium. Add harder tasks if the baseline stays at 18 of 18.
 
+Version note: the first dod-h1 and kit-h1 rows (kit commit c24a2bc2) passed 3 of 3, so both tasks were made harder (v2; the later rows). Compare only rows of the same version.
+
 | Date | Kit commit | Task | Run | Result | Tokens in | Tokens out | Tool calls | Minutes | Cost USD |
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-12-14 07:02 CST | a981f9d | dod-t1 | 1 | pass | 339505 | 1636 | 5 | 0.4 | 0.24434640000000002 |

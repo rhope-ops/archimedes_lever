@@ -21,6 +21,8 @@ import os
 import sys
 import tempfile
 
+import text_util
+
 NAME = "kit.config.json"
 KEYS = ("kit_repo", "kit_url", "kit_tag", "token_log_repo", "fleet_page")
 
@@ -62,7 +64,7 @@ def value(key, folders=None):
     if not isinstance(data, dict):
         raise ValueError(f"{path}: not a JSON object")
     got = data.get(key)
-    return got if isinstance(got, str) and got.strip() else None
+    return text_util.clean(got)
 
 
 def self_test():
