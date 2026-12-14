@@ -51,6 +51,16 @@ From the kit coordinator, 2026-12-14 13:13 UTC. Measured gap: anax, ion, archon 
 4. Release-merge gap: kit PRs 540 to 543 and 548 merged while the v2.0.0 release PR was open, and `release_guard` refused the tag 2 times. Options (still asked): A ruleset, B pre-merge check, C merge lock, or skip.
 5. Soft warnings seen in every sync: the AGENTS.md cap (kit about 2311 tokens, max 1920) and the DECISIONS approval quote. Rank them with the rule census (full-audit.md Step 2, item 14).
 
+## Part D: leftovers from the kit coordinator (2026-12-14 14:32 UTC)
+
+1. Guard self-protection: neither the AG guard nor the Claude guard blocks writes to its own guard files (finding from kit PR 560).
+2. schima `.check` lines 18 and 19 still name `scripts/gov/paste/`.
+3. schima `docs/SPEC.md:73` names an old build (dated text).
+4. kanon `README.md` link check fails locally (pre-existing).
+5. Local checks after a kit sync need `scripts/check.sh --kit-install` (anax#394; seen again in ion on 2026-12-14). Nothing warns before the push fails.
+6. Round e-mail cleanup: kanon round step 6 keeps "trash the e-mail when results are on main" (the Administrator, 2026-12-14, scope kanon); the kit round skill says right after intake. Decide whether the kit text changes (a proposal; rule freeze).
+7. ion tests: tests in `check.local.sh` read `.anax-cache/` while the page steps fill it; check whether this caused the ion#313 "project checks" FAIL (not proved).
+
 ## Output
 
 - Per repo: `docs/reviews/2026-12-DD-bloat-audit.md` in that repo (full-audit.md Step 5); the kit report links each one.
