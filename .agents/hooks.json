@@ -3,8 +3,8 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "cd .. && bash scripts/session_checkin.sh >/dev/null 2>&1 || true",
-        "timeout": 30
+        "command": "cd .. && { { if command -v archimedes-kit >/dev/null; then archimedes-kit --verify; else python3 -m archimedes_kit.kit_package --verify; fi; } >/dev/null 2>&1 || bash scripts/check.sh --kit-install >/dev/null 2>&1; bash scripts/session_checkin.sh >/dev/null 2>&1; true; }",
+        "timeout": 180
       }
     ],
     "PreToolUse": [
@@ -13,7 +13,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ../scripts/agy_pretool_guard.py",
+            "command": "f=../scripts/agy_pretool_guard.py; if [ -f \"$f\" ]; then exec python3 \"$f\"; fi; echo '{\"decision\":\"deny\",\"reason\":\"agy_pretool_guard: scripts/agy_pretool_guard.py is missing, so the call is blocked (cached mode: run bash scripts/check.sh --kit-install in a terminal in the repo, then retry)\"}'",
             "timeout": 15
           }
         ]
@@ -22,7 +22,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python3 ../scripts/agy_stop_guard.py",
+        "command": "f=../scripts/agy_stop_guard.py; if [ -f \"$f\" ]; then exec python3 \"$f\"; fi; echo 'agy_stop_guard: scripts/agy_stop_guard.py is missing, so the stop check did not run (cached mode: run bash scripts/check.sh --kit-install)' >&2; echo '{\"decision\":\"allow\"}'",
         "timeout": 10
       }
     ]

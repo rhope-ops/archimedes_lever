@@ -9,6 +9,9 @@ What it does: builds a temporary project the way a project gets the kit (scripts
 checkout, offline, tier full), then runs each hook command of the project's .claude/settings.json (every event and
 matcher) with CLAUDE_PROJECT_DIR set to the project and a harmless stdin JSON for the event, with a timeout.
 Pass: no command exits 2, crashes (another exit code, or a Python traceback) or runs out of time.
+Antigravity (AgHooksInSyncedProject): in a cached project the .agents/hooks.json SessionStart installs the kit
+scripts, the PreToolUse guard denies (exit 0, one line) while its script is missing, and every path that
+.agents/hooks.json, .agents/rules/*.md and scripts/ag_setup.sh name exists, cached or tracked.
 Expected block: EXPECTED_BLOCKS below (the Stop hook blocks a project with no remote, by design); no skip for any hook.
 Run:        python3 scripts/synced_hooks_test.py     (also: python3 -m unittest scripts/synced_hooks_test.py)
 Prevents: a kit hook that depends on a kit-only file blocks or breaks every tool call in a synced project
@@ -19,6 +22,7 @@ Credentials: none.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -38,11 +42,12 @@ def run(args, cwd, **kw):
     return subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=False, **kw)
 
 
-def build_project(path):
+def build_project(path, *extra):
     """Make the temporary project: a git repo, then the kit synced in from this checkout.
 
     Args:
         path: an empty folder.
+        *extra: more sync_baseline.py arguments (for example "--mode", "cached").
     Returns:
         The finished sync process.
     """
@@ -50,7 +55,7 @@ def build_project(path):
     run(GIT + ["commit", "-q", "--allow-empty", "-m", "init"], path)
     return run([sys.executable, os.path.join(KIT, "scripts", "sync_baseline.py"), "--baseline", KIT, "--name", "Demo",
                 "--repo", "org/demo", "--purpose", "A demo.", "--timezone", "UTC", "--owner", "the administrator",
-                "--tier", "full", "--apply"], path)
+                "--tier", "full", "--apply", *extra], path)
 
 
 def hook_input(event, matcher, project):
@@ -183,6 +188,157 @@ class CheckinHookChoice(unittest.TestCase):
             self._make(project, "OWN-RAN")
             out = self._run(project).stdout
             self.assertIn("OWN-RAN", out)
+
+
+def ag_hooks(project):
+    """The Antigravity hook commands of the project's .agents/hooks.json: {event: command} (the first entry of each).
+
+    Args:
+        project: the project folder.
+    Returns:
+        A dict of event name to command text.
+    """
+    with open(os.path.join(project, ".agents", "hooks.json"), encoding="utf-8") as fh:
+        entry = json.load(fh)["archimedes-kit-guards"]
+    return {"SessionStart": entry["SessionStart"][0]["command"], "PreToolUse": entry["PreToolUse"][0]["hooks"][0]["command"],
+            "Stop": entry["Stop"][0]["command"]}
+
+
+def ag_named_paths(project):
+    """Every repo path that .agents/hooks.json, .agents/rules/*.md and scripts/ag_setup.sh name, and the AGENTS.md
+    sections the rules quote.
+
+    Args:
+        project: the project folder (the kit checkout or a synced project).
+    Returns:
+        (paths, sections): a sorted list of repo paths and a sorted list of section names.
+    """
+    paths, sections = set(), set()
+    with open(os.path.join(project, ".agents", "hooks.json"), encoding="utf-8") as fh:
+        paths.update(re.findall(r"(?:\.\./)?(scripts/[\w.-]+)", fh.read()))
+    rules = os.path.join(project, ".agents", "rules")
+    for name in sorted(os.listdir(rules)):
+        with open(os.path.join(rules, name), encoding="utf-8") as fh:
+            text = fh.read()
+        for tok in re.findall(r"`([^`\s]+)`", text):
+            if tok.startswith(("<", "~", "*", "-")) or "*" in tok or "=" in tok or "://" in tok:
+                continue
+            if "/" in tok or tok.endswith(".md"):  # a bare script name (`token_log.py`) is the kit checkout's (<kit>/scripts/)
+                paths.add(tok)
+        for skill in re.findall(r"load the `([^`]+)` skill", text):
+            paths.add(f".claude/skills/{skill}/SKILL.md")
+        for quoted in re.findall(r"`AGENTS\.md` \(([^)]*)\)", text):
+            sections.update(re.findall(r'"([^"]+)"', quoted))
+    with open(os.path.join(project, "scripts", "ag_setup.sh"), encoding="utf-8") as fh:
+        text = fh.read()
+    paths.update(m.rstrip(".") for m in re.findall(r"(?:python3|bash) (scripts/[\w.-]+)", text))
+    if ".claude/skills" in text:
+        paths.add(".claude/skills")
+    return sorted(paths), sorted(sections)
+
+
+class AgHooksInSyncedProject(unittest.TestCase):
+    """Antigravity gets the kit scripts and a fail-closed guard in a synced project, cached or tracked (2026-12-14)."""
+
+    def setUp(self):
+        """A temporary folder and an invented name list, so the content check runs offline."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.realpath(self.tmp.name)
+        deny = os.path.join(self.root, "denylist.txt")
+        with open(deny, "w", encoding="utf-8") as fh:
+            fh.write("ZorbaxInventedName\n")
+        self.env = {**os.environ, "PII_GUARD_DENYLIST": "", "PII_GUARD_DENYLIST_FILE": deny, "CHECK_TERMS": "",
+                    "CHECK_TERMS_FILE": os.path.join(self.root, "no_terms.txt"),
+                    "ARCHIMEDES_KIT_CACHE": os.path.join(self.root, "cache")}
+
+    def tearDown(self):
+        """Remove the temporary folder."""
+        self.tmp.cleanup()
+
+    def _project(self, *extra):
+        """Sync the kit into a new project and commit it, as a fleet repo is after a sync."""
+        project = os.path.join(self.root, "proj")
+        os.makedirs(project)
+        built = build_project(project, *extra)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        run(["git", "add", "-A"], project)
+        run(GIT + ["commit", "-q", "-m", "sync"], project)
+        return project
+
+    def _seed_cache(self, project):
+        """Put this checkout's scripts in the per-SHA kit cache at the lock commit (what pip --target writes; offline)."""
+        with open(os.path.join(project, ".check.lock"), encoding="utf-8") as fh:
+            commit = json.load(fh)["commit"]
+        cdir = os.path.join(self.env["ARCHIMEDES_KIT_CACHE"], commit)
+        shutil.copytree(os.path.join(KIT, "scripts"), os.path.join(cdir, "archimedes_kit"))
+        with open(os.path.join(cdir, ".commit"), "w", encoding="utf-8") as fh:
+            fh.write(commit + "\n")
+
+    def _ag(self, project, event, payload=""):
+        """Run one Antigravity hook as Antigravity does: through a shell, from .agents/, the event JSON on stdin."""
+        return run(["sh", "-c", ag_hooks(project)[event]], os.path.join(project, ".agents"), input=payload,
+                   env=self.env, timeout=TIMEOUT * 3)
+
+    def _pretool(self, project):
+        """Run the PreToolUse hook on a harmless run_command; return (process, decision dict)."""
+        ev = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": "git status", "Cwd": project}},
+                         "workspacePaths": [project], "cwd": project})
+        r = self._ag(project, "PreToolUse", ev)
+        self.assertEqual(r.returncode, 0, r.stderr)  # Antigravity fails open on a non-zero exit
+        self.assertEqual(len(r.stdout.strip().splitlines()), 1, r.stdout)
+        return r, json.loads(r.stdout)
+
+    def test_cached_guard_fails_closed_when_its_script_is_missing(self):
+        """A fresh cached clone (no kit install yet): the PII guard denies with a one-line reason, never allows."""
+        project = self._project("--mode", "cached")
+        self.assertFalse(os.path.exists(os.path.join(project, "scripts", "agy_pretool_guard.py")))
+        _, res = self._pretool(project)
+        self.assertEqual(res["decision"], "deny", res)
+        self.assertIn("agy_pretool_guard.py is missing", res["reason"])
+        self.assertIn("scripts/check.sh --kit-install", res["reason"])
+        stop = self._ag(project, "Stop", json.dumps({"cwd": project, "continuationActive": False}))
+        self.assertEqual(stop.returncode, 0, stop.stderr)
+        self.assertIn("agy_stop_guard.py is missing", stop.stderr)
+
+    def test_cached_session_start_installs_the_kit_scripts(self):
+        """SessionStart runs the kit install; then the guard runs, every named path exists and the skills copy works."""
+        project = self._project("--mode", "cached")
+        self._seed_cache(project)
+        start = self._ag(project, "SessionStart", json.dumps({"cwd": project}))
+        self.assertEqual(start.returncode, 0, start.stdout + start.stderr)
+        for rel in ("scripts/agy_pretool_guard.py", "scripts/agy_stop_guard.py", "scripts/ag_setup.sh"):
+            self.assertTrue(os.path.isfile(os.path.join(project, rel)), rel + " was not installed")
+        _, res = self._pretool(project)
+        self.assertEqual(res, {"decision": "allow"})
+        self._assert_named_paths(project)
+        stubs = os.path.join(self.root, "stubs")  # no network: pip and go do nothing
+        os.makedirs(stubs)
+        for tool in ("pip", "go"):
+            with open(os.path.join(stubs, tool), "w", encoding="utf-8") as fh:
+                fh.write("#!/bin/sh\nexit 0\n")
+            os.chmod(os.path.join(stubs, tool), 0o755)
+        env = {**self.env, "PATH": stubs + os.pathsep + self.env.get("PATH", "")}
+        setup = run(["bash", "scripts/ag_setup.sh"], project, env=env, timeout=TIMEOUT)
+        self.assertIn("ag_setup: skills synced to .agents/skills", setup.stdout, setup.stdout + setup.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(project, ".agents", "skills", "personal-data", "SKILL.md")))
+
+    def test_tracked_project_has_every_named_path(self):
+        """A tracked (vendored) project: the guard runs and every path the AG files name exists."""
+        project = self._project()
+        _, res = self._pretool(project)
+        self.assertEqual(res, {"decision": "allow"})
+        self._assert_named_paths(project)
+
+    def _assert_named_paths(self, project):
+        """Each path the AG files name exists in the project, and each AGENTS.md section they quote is there."""
+        paths, sections = ag_named_paths(project)
+        self.assertIn("scripts/agy_pretool_guard.py", paths)
+        missing = [p for p in paths if not os.path.exists(os.path.join(project, p))]
+        self.assertEqual(missing, [], "named by .agents/ or ag_setup.sh but missing in the synced project")
+        with open(os.path.join(project, "AGENTS.md"), encoding="utf-8") as fh:
+            agents = fh.read()
+        self.assertTrue(sections)
+        self.assertEqual([s for s in sections if s not in agents], [], "AGENTS.md sections the rules quote")
 
 
 if __name__ == "__main__":
