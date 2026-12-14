@@ -10,8 +10,9 @@ checkout, offline, tier full), then runs each hook command of the project's .cla
 matcher) with CLAUDE_PROJECT_DIR set to the project and a harmless stdin JSON for the event, with a timeout.
 Pass: no command exits 2, crashes (another exit code, or a Python traceback) or runs out of time.
 Antigravity (AgHooksInSyncedProject): in a cached project the .agents/hooks.json SessionStart installs the kit
-scripts, the PreToolUse guard denies (exit 0, one line) while its script is missing, and every path that
-.agents/hooks.json, .agents/rules/*.md and scripts/ag_setup.sh name exists, cached or tracked.
+scripts (or says it failed), the PreToolUse hook denies (exit 0, one line) when its script is missing or gives no
+decision, and every path that .agents/hooks.json, .agents/rules/*.md and scripts/ag_setup.sh name exists, cached or
+tracked.
 Expected block: EXPECTED_BLOCKS below (the Stop hook blocks a project with no remote, by design); no skip for any hook.
 Run:        python3 scripts/synced_hooks_test.py     (also: python3 -m unittest scripts/synced_hooks_test.py)
 Prevents: a kit hook that depends on a kit-only file blocks or breaks every tool call in a synced project
@@ -274,16 +275,16 @@ class AgHooksInSyncedProject(unittest.TestCase):
         with open(os.path.join(cdir, ".commit"), "w", encoding="utf-8") as fh:
             fh.write(commit + "\n")
 
-    def _ag(self, project, event, payload=""):
+    def _ag(self, project, event, payload="", env=None):
         """Run one Antigravity hook as Antigravity does: through a shell, from .agents/, the event JSON on stdin."""
-        return run(["sh", "-c", ag_hooks(project)[event]], os.path.join(project, ".agents"), input=payload,
-                   env=self.env, timeout=TIMEOUT * 3)
+        return run(["/bin/sh", "-c", ag_hooks(project)[event]], os.path.join(project, ".agents"), input=payload,
+                   env=env or self.env, timeout=TIMEOUT * 3)
 
-    def _pretool(self, project):
+    def _pretool(self, project, env=None):
         """Run the PreToolUse hook on a harmless run_command; return (process, decision dict)."""
         ev = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": "git status", "Cwd": project}},
                          "workspacePaths": [project], "cwd": project})
-        r = self._ag(project, "PreToolUse", ev)
+        r = self._ag(project, "PreToolUse", ev, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)  # Antigravity fails open on a non-zero exit
         self.assertEqual(len(r.stdout.strip().splitlines()), 1, r.stdout)
         return r, json.loads(r.stdout)
@@ -299,6 +300,35 @@ class AgHooksInSyncedProject(unittest.TestCase):
         stop = self._ag(project, "Stop", json.dumps({"cwd": project, "continuationActive": False}))
         self.assertEqual(stop.returncode, 0, stop.stderr)
         self.assertIn("agy_stop_guard.py is missing", stop.stderr)
+
+    def test_guard_with_no_decision_fails_closed(self):
+        """A guard that crashes, prints no protojson, allows with a non-zero exit, or has no python3: deny, one line."""
+        project = self._project()
+        guard = os.path.join(project, "scripts", "agy_pretool_guard.py")
+        for body in ("import sys\nsys.exit(1)\n", "print('not json')\n",
+                     "import sys\nprint('{\"decision\":\"allow\"}')\nsys.exit(1)\n",
+                     "print('{\"decision\":\"deny\",\"reason\":\"x\"}')\nprint('{\"decision\":\"allow\"}')\n"):
+            with open(guard, "w", encoding="utf-8") as fh:
+                fh.write(body)
+            _, res = self._pretool(project)
+            self.assertEqual(res["decision"], "deny", body)
+            self.assertIn("gave no decision", res["reason"], body)
+        empty = os.path.join(self.root, "empty_path")
+        os.makedirs(empty)
+        _, res = self._pretool(project, env={**self.env, "PATH": empty})
+        self.assertEqual(res["decision"], "deny")
+        self.assertIn("gave no decision", res["reason"])
+
+    def test_cached_session_start_says_when_the_install_fails(self):
+        """A kit install that fails at session start prints one KIT PACKAGE FAIL line (parity with Claude Code)."""
+        project = self._project("--mode", "cached")
+        with open(os.path.join(project, ".check.lock"), encoding="utf-8") as fh:
+            commit = json.load(fh)["commit"]
+        os.makedirs(os.path.join(self.env["ARCHIMEDES_KIT_CACHE"], commit, "archimedes_kit"))  # a broken cache: no pip, no network
+        start = self._ag(project, "SessionStart", json.dumps({"cwd": project}))
+        self.assertEqual(start.returncode, 0, start.stderr)
+        self.assertEqual([ln for ln in start.stdout.splitlines() if ln.startswith("KIT PACKAGE FAIL")], [start.stdout.strip()])
+        self.assertFalse(os.path.exists(os.path.join(project, "scripts", "agy_pretool_guard.py")))
 
     def test_cached_session_start_installs_the_kit_scripts(self):
         """SessionStart runs the kit install; then the guard runs, every named path exists and the skills copy works."""

@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "cd .. && { { if command -v archimedes-kit >/dev/null; then archimedes-kit --verify; else python3 -m archimedes_kit.kit_package --verify; fi; } >/dev/null 2>&1 || bash scripts/check.sh --kit-install >/dev/null 2>&1; bash scripts/session_checkin.sh >/dev/null 2>&1; true; }",
+        "command": "cd .. && { { if command -v archimedes-kit >/dev/null; then archimedes-kit --verify; else python3 -m archimedes_kit.kit_package --verify; fi; } >/dev/null 2>&1 || bash scripts/check.sh --kit-install >/dev/null 2>&1 || echo 'KIT PACKAGE FAIL: the install at session start failed; run bash scripts/check.sh --kit-install to see why (until then, the Antigravity guard blocks every tool call)'; bash scripts/session_checkin.sh >/dev/null 2>&1; true; }",
         "timeout": 180
       }
     ],
@@ -13,7 +13,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=../scripts/agy_pretool_guard.py; if [ -f \"$f\" ]; then exec python3 \"$f\"; fi; echo '{\"decision\":\"deny\",\"reason\":\"agy_pretool_guard: scripts/agy_pretool_guard.py is missing, so the call is blocked (cached mode: run bash scripts/check.sh --kit-install in a terminal in the repo, then retry)\"}'",
+            "command": "f=../scripts/agy_pretool_guard.py; if [ -f \"$f\" ]; then o=$(python3 \"$f\"); rc=$?; case \"$o\" in *'\n'*) ;; '{\"decision\":\"deny\",'*'}') printf '%s\\n' \"$o\"; exit 0 ;; '{\"decision\":\"allow\"}') [ \"$rc\" = 0 ] && { printf '%s\\n' \"$o\"; exit 0; } ;; esac; r='scripts/agy_pretool_guard.py gave no decision (no python3, or the guard crashed)'; else r='scripts/agy_pretool_guard.py is missing'; fi; printf '{\"decision\":\"deny\",\"reason\":\"agy_pretool_guard: %s, so the call is blocked (cached mode: run bash scripts/check.sh --kit-install in a terminal in the repo, then retry)\"}\\n' \"$r\"",
             "timeout": 15
           }
         ]
