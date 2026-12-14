@@ -1,10 +1,10 @@
 PATCH
-scripts/anax_stub.py: parallel check.sh steps ("app html build", "app ui checks", project checks) no longer download the
-Anax files into one .anax-cache at the same time. Before it runs build, html or ui, the stub takes a lock on
-.anax-cache/.fetch.lock, checks tools/anax_app.py and fetches every locked file with the tool's own fetch_locked, then
-releases the lock and runs the step. The step then finds every file cached and replaces none, so Windows no longer stops
-with "os.replace ... WinError 5". Each file is still checked by SHA-256: a wrong hash still fails and is not kept. With a
-warm cache the lock adds about 10 ms to each step. A tool too old to have fetch_locked fetches in the step, as before.
-The self-test (anax_stub.py --test) runs two fetches at once with a Windows-like os.replace and shows the race without
-the lock and none with it.
-A project must do nothing: the kit sync brings the new stub.
+check.sh now fills .anax-cache once, alone, before it starts the app steps ("app html build", "app ui checks") and the
+project checks in parallel. Before, each step downloaded the Anax files into the same .anax-cache at the same time, and
+on Windows os.replace failed with WinError 5 (a file another step had open). The new kit script scripts/anax_warm.py
+checks tools/anax_app.py through scripts/anax_stub.py, then fetches every locked file with the tool's own fetch_locked;
+each file is still checked by SHA-256 and a wrong file is not kept. The steps then find every file cached and replace
+none. With a warm cache this takes about 0.1 s. When the warm-up fails, each step fetches again and reports the FAIL
+itself, as before: no check is skipped. Its self-test (anax_warm.py --test) reproduces the race with a Windows-like
+os.replace and shows that the steps after the warm-up do not race. The stub itself is unchanged (its 220-line limit).
+A project must do nothing: the kit sync brings scripts/anax_warm.py and the new check.sh.
