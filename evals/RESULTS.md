@@ -14,3 +14,4 @@ Noise rule (plan P1): a regression is 1 or more fewer passes in 9 runs of a type
 | Date | Kit commit | Task | Run | Result | Tokens in | Tokens out | Tool calls | Minutes | Cost USD |
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-12-14 07:02 CST | a981f9d | dod-t1 | 1 | pass | 339505 | 1636 | 5 | 0.4 | 0.24434640000000002 |
+| 2026-12-14 09:41 CST | 8c08692 | dod-t2 | 1 | pass | 291863 | 1475 | 4 | 0.2 | 0.2390175 |
