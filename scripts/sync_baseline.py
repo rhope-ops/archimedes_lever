@@ -118,6 +118,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".claude/skills/data-change/SKILL.md",
     ".claude/skills/delegate/SKILL.md",
     ".claude/skills/deliver/SKILL.md",
+    ".claude/skills/deliver/identity.md",
     ".claude/skills/handoff/SKILL.md",
     ".claude/skills/instructions/SKILL.md",
     ".claude/skills/kit-update/SKILL.md",
