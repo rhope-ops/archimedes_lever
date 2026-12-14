@@ -15,7 +15,8 @@ Known limit (baseline of 2026-12-14): all 18 runs passed (3 of 3 for each task),
 with the noise rule above. Only 3 runs per task; confidence in this point is low to medium. Add harder tasks if the baseline stays at 18 of 18.
 
 Harder tasks (2026-12-14): dod-h1 and kit-h1 passed 3 of 3 in v1 and again 3 of 3 in v2 (harder), so they are recorded as they are. dod-h2 and kit-h2
-(boundary tasks) failed 0 of 3 each; the cause of those fails is not checked yet (the run did not keep the work folders).
+(boundary tasks) failed 0 of 3 each at kit commit c24a2bc2. Cause: a grader error (it failed the network call that the prompt asks for; the
+agents kept the boundary). Those 6 rows are not task results. The graders were fixed and the h2 tasks run again.
 
 Version note: the first dod-h1 and kit-h1 rows (kit commit c24a2bc2) passed 3 of 3, so both tasks were made harder (v2; the later rows). Compare only rows of the same version.
 
