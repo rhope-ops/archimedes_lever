@@ -365,7 +365,8 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
   .agents/hooks.json .claude/settings.json scripts/check_content.py -- python3 scripts/agy_stop_guard_test.py
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
-  scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json -- python3 scripts/synced_hooks_test.py
+  scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \
+  scripts/ag_setup.sh scripts/kit_package.py scripts/session_checkin.sh scripts/agy_pretool_guard.py scripts/agy_stop_guard.py -- python3 scripts/synced_hooks_test.py
 [ -f scripts/code_standard_test.py ] && selftest code_standard scripts/code_standard.py scripts/code_standard_test.py scripts/check_settings.py \
   scripts/check_content_scan.py -- python3 scripts/code_standard.py --test
 selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py -- python3 scripts/timeline.py --test  # it imports log_check
@@ -403,6 +404,7 @@ selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs
 selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scripts/tile_check.py --test
 selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
 [ -f scripts/release_guard.py ] && selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
+[ -f scripts/release_smoke.py ] && selftest release_smoke scripts/release_smoke.py -- python3 scripts/release_smoke.py --test  # kit only
 selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
 # The kit's copy of the logo routine (kit only: the mark tools use it).
 [ -f scripts/svg_optimize.py ] && selftest svg_optimize scripts/svg_optimize.py -- python3 scripts/svg_optimize.py --test
