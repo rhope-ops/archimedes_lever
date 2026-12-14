@@ -70,10 +70,10 @@ From the kit coordinator, 2026-12-14 13:13 UTC. Measured gap: anax, ion, archon 
 
 ## Checklist
 
-- [ ] AG parity PR merged and released; kanon synced to that tag
-- [ ] Fresh audit session started (title "Kit · Fleet audit · 2026-12-DD", tag project:kit)
-- [ ] Part A table done, measured causes labelled
-- [ ] Part B gaps listed per repo and mode
-- [ ] Part C items closed or proposed
+- [x] AG parity PR merged and released; kanon synced to that tag
+- [x] Fresh audit session started (title "Kit · Fleet audit · 2026-12-DD", tag project:kit)
+- [x] Part A table done, measured causes labelled
+- [x] Part B gaps listed per repo and mode
+- [x] Part C items closed or proposed
 - [ ] Per-repo reports and the kit report merged
 - [ ] Questions sent to the Administrator in one list
