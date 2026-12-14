@@ -402,6 +402,7 @@ selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs
 selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scripts/tile_check.py --test
 selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
 [ -f scripts/release_guard.py ] && selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
+[ -f scripts/release_smoke.py ] && selftest release_smoke scripts/release_smoke.py -- python3 scripts/release_smoke.py --test  # kit only
 selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
 # The kit's copy of the logo routine (kit only: the mark tools use it).
 [ -f scripts/svg_optimize.py ] && selftest svg_optimize scripts/svg_optimize.py -- python3 scripts/svg_optimize.py --test
