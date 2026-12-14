@@ -138,6 +138,11 @@ def case_secrets_and_masks():
     expect("URL path not a phone", "github.com/x/pull/123-456-" + "7890", [])
     expect("phone keyword, no separators", "tel: 555123" + "4567", ["phone"])
     expect("+1 packed", "+1555123" + "4567", ["phone"])
+    expect("bare US number", "212-867-" + "5309", ["phone"])
+    expect("US number after the trunk prefix 1-", "1-212-867-" + "5309", ["phone"])
+    expect("US number after the trunk prefix 1 and parens", "1 (212) 867-" + "5309", ["phone"])
+    expect("version with a leading 1 not a phone", "v1.2.3.4", [])
+    expect("example address still allowed next to a number shape", "a" + at + "example" + dot + "com 2026-11-11", [])
     expect("SSN keyword, no dashes", "SSN 123456" + "789", ["id"])
     expect("short name fully masked", "Sam", ["name"], deny=["Sam"])
     good = mask("name", "Sam") == "<3 chars>" and mask("email", "a" + at + "b" + dot + "io") == "***@****"
@@ -929,7 +934,7 @@ def gate_samples():
         "mail ann" + at + "corp" + dot + "io", "x" + at + "users.noreply.github" + dot + "com",
         "-----BEGIN RSA " + "PRIVATE KEY-----",
         "call 555-123-" + "4567", "(555) 123-" + "4567", "+44 20 7946 " + "0958", "TEL: 555123" + "4567", "tel 555 123 " + "4567",
-        "+1555123" + "4567", "phone " + arabic, "\uff15\uff15\uff15-123-" + "4567".replace("4", "\uff14"),
+        "+1555123" + "4567", "1-555-123-" + "4567", "phone " + arabic, "\uff15\uff15\uff15-123-" + "4567".replace("4", "\uff14"),
         "123-45-" + "6789", "SSN 123456" + "789", "Social Security: 123 45 " + "6789", "\u017f\u017fn 123456" + "789",
         "EDIPI 12345" + "67890", "12345" + "67890 (DoD ID)", "see " + mil, mil.upper(), "unit" + dot + "m\u0130" + "l",
         "x" + dot + "sharepoint-mi" + "l" + dot + "us", "dod" + dot + "teams" + dot + "microsoft" + dot + "us",

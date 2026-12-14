@@ -38,7 +38,7 @@ What it changes:
     CLAUDE.md              Adds "@AGENTS.md" at the top if it is missing. Keeps the rest.
     scripts/session_checkin.sh, scripts/checkin_clones.sh, scripts/stop_check.py, scripts/worker_guard.py,
     .claude/skills/ (every kit skill), scripts/check_instructions.py, scripts/check_instructions_test.py,
-    .claude/agents/worker.md, scout.md, reviewer.md, implementer.md, cross-lab-reviewer.md, nipr-auditor.md, ps51-tester.md
+    .claude/agents/worker.md, reviewer.md, cross-lab-reviewer.md, nipr-auditor.md, ps51-tester.md, verifier.md
                            Replaced with the baseline copies.
     docs/FIRST_USE.md      Added when missing on a first sync (no .check.lock yet); a synced project that deleted it
                            keeps it deleted. A project may tune it (it holds the denylist places that the
@@ -106,11 +106,9 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".agents/rules/ui-and-html.md",
     ".agents/rules/usage-log.md",
     ".claude/agents/cross-lab-reviewer.md",
-    ".claude/agents/implementer.md",
     ".claude/agents/nipr-auditor.md",
     ".claude/agents/ps51-tester.md",
     ".claude/agents/reviewer.md",
-    ".claude/agents/scout.md",
     ".claude/agents/verifier.md",
     ".claude/agents/worker.md",
     ".claude/skills/app-ui/SKILL.md",
@@ -199,7 +197,6 @@ BASELINE_OWNER = "the Administrator"  # role word in baseline text; no real name
 
 # Advanced parts: a starter project has none of these (one list for bootstrap, sync and drift).
 ADVANCED_FILES = [  # one path on each line, sorted (see COPY_FILES)
-    ".claude/agents/scout.md",
     ".claude/agents/worker.md",
     ".claude/skills/audit/SKILL.md",
     ".claude/skills/audit/full-audit.md",
