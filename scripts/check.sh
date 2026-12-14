@@ -49,8 +49,8 @@
 # The checks run in parallel: each one works on its own temporary files. CHECK_SERIAL=1 runs them one at a time.
 # At most CHECK_JOBS steps run at once (default: the core count). CHECK_SHARD=i/n runs only shard i of n of the steps
 # (the CI matrix of .github/workflows/check.yml; the n shards together run each step once; a shard writes no stamp).
-# Prints one PASS/FAIL/SKIP line per check, the output of each failed check, a TIME line (wall time and the 3 slowest
-# checks), and "CHECK PASS" or "CHECK FAIL" last.
+# Prints one PASS/FAIL/SKIP line per check, the output of each failed check (every FAIL line and the last 25 lines),
+# a TIME line (wall time and the 3 slowest checks), and "CHECK PASS" or "CHECK FAIL" last.
 # Exit 0 only when no check failed. Needs bash, git and python3.
 # Network: none itself, except in an app with HTML pages: scripts/anax_stub.py fetches the locked Anax files from GitHub
 #   (once per lock; .anax-cache keeps them; scripts/anax_warm.py fills it first, alone). A project's
@@ -65,6 +65,9 @@
 # Self-test (temporary repos, no network): scripts/check.sh --test (runs scripts/check_sh_test.sh; kit only: a project
 # has no such file, and --test then says so and exits 0)
 set -uo pipefail
+# PowerShell 7 sends usage data to a public host at start; every pwsh that a step starts inherits this opt-out
+# (hard rule 2: no outbound call that the work does not need; fleet audit 2026-12-14, item 4).
+export POWERSHELL_TELEMETRY_OPTOUT=1
 self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 # The content check's own modes: before any "cd", so they work from any folder (the hook also runs outside a repo).
 case "${1:-}" in
@@ -797,6 +800,16 @@ soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
 
 wait_below 1  # all steps done, or the deadline
 wait 2>/dev/null || true
+# fail_output FILE: every FAIL line above the last 25 lines of a failed step, then those 25 lines. A step that prints many
+# lines after its first FAIL no longer hides it (fleet audit 2026-12-14, item 8).
+# awk counts a last line with no newline (wc -l does not); -a keeps FAIL lines visible when the output has a NUL byte.
+fail_output() {
+  local lines
+  [ -f "$1" ] || return 0
+  lines=$(awk 'END { print NR }' "$1")
+  [ "$lines" -gt 25 ] && head -n $((lines - 25)) "$1" | grep -aE '^[[:space:]]*FAIL'
+  tail -n 25 "$1" | awk 1  # awk 1 ends a last line that has no newline, so the next summary line starts on its own line
+}
 times="" items=()
 for ((i = 1; i <= n; i++)); do
   rc=1 us=0
@@ -811,9 +824,9 @@ for ((i = 1; i <= n; i++)); do
     grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)
   elif soft_fail "${names[i]}" "$tmp/$i.out"; then
     echo "WARN  ${names[i]} (soft: a wording, style, size or paperwork finding; it never fails the lane)"
-    sed 's/^/      /' "$tmp/$i.out" 2>/dev/null | tail -n 25; pass=$((pass + 1))
+    fail_output "$tmp/$i.out" | sed 's/^/      /'; pass=$((pass + 1))
   else
-    echo "FAIL  ${names[i]}"; sed 's/^/      /' "$tmp/$i.out" 2>/dev/null | tail -n 25; fail=$((fail + 1))
+    echo "FAIL  ${names[i]}"; fail_output "$tmp/$i.out" | sed 's/^/      /'; fail=$((fail + 1))
   fi
   times+="$us ${names[i]}"$'\n'
   items+=("check:${names[i]}=$(secs "$us")")

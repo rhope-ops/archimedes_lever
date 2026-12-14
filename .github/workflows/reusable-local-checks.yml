@@ -33,6 +33,10 @@ permissions:
   issues: read
   pull-requests: read
 
+# PowerShell 7 sends usage data to a public host at start: off for every step (hard rule 2; fleet audit 2026-12-14, item 4).
+env:
+  POWERSHELL_TELEMETRY_OPTOUT: '1'
+
 jobs:
   local-checks:
     name: local-checks

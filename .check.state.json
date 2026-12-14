@@ -1,9 +1,9 @@
 {
  "audit": {
   "last_audit": {
-   "commit": "0f268e01ef11dbe2fcc9761301bda82e4f418200",
-   "date": "2026-12-04",
-   "report": "docs/reviews/2026-12-04-full-audit.md"
+   "commit": "6db66c8e6d94b924e7d894d6a608e2a7d7578714",
+   "date": "2026-12-14",
+   "report": "docs/reviews/2026-12-14-bloat-audit.md"
   }
  },
  "code_standard": {

@@ -343,7 +343,7 @@ def powershell_functions(root, paths, full=False):
     """
     if not paths:
         return {}
-    env = dict(os.environ, CODE_STANDARD_FULL='1' if full else '0')
+    env = dict(os.environ, CODE_STANDARD_FULL='1' if full else '0', POWERSHELL_TELEMETRY_OPTOUT='1')
     run = subprocess.run(['pwsh', '-NoProfile', '-NonInteractive', '-Command', PS_SCRIPT],
                          input='\n'.join(str(root / p) for p in paths), capture_output=True, text=True, env=env)
     if run.returncode != 0:
