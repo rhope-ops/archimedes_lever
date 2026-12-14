@@ -1,7 +1,7 @@
 # Proposal: kit AGENTS.md text under 2,000 tokens (2026-12-14)
 
 Asked by the Administrator, 2026-12-14. Lane B (rule text): nothing changes until the Administrator approves this exact text.
-Size (bytes/4, the check.sh method): before 2,339 tokens, after 1,997 tokens (limit 2,000).
+Size (bytes/4, the check.sh method): before 2,339 tokens, after 1,998 tokens (limit 2,000).
 
 Method: same rules, fewer words. Only permissions move out, to a new `docs/rules/allowed.md` with the same force;
 every restriction stays in AGENTS.md, so an agent that does not open the file is stricter, never looser.
@@ -12,15 +12,17 @@ every restriction stays in AGENTS.md, so an agent that does not open the file is
 
 Before:
 ```
+   Local/mapped drives may list unchecked; read nothing until confirmed. Any doubt: ask the Administrator first.
    - **Hosts:** gov-device code sends no request to a host outside DoD365 (no GitHub, no public web). Only exception: the app's own local window on 127.0.0.1. A check may send one request to the site or Power Automate address the person typed or saved, show pass/fail on screen, and not retry.
    - **Own session:** a script may read its own session (language mode, execution policy, its own process, whether Word or Outlook is open) to decide what to do. It shows the result on screen only and never writes it to a file, log, list or e-mail.
    - **Groups and flows:** an app sees only its own groups on the site the person selects. Nomos may also list every group of that site and its members, on screen, for the site owner. No app saves or sends member lists, or looks past the selected site. Flows: an app lists only the flows the person owns or co-owns, never with `-AsAdmin`. A flow that someone else owns is reached by co-ownership: the app shows the owner, and the owner adds the person.
 ```
 After:
 ```
-   - **Hosts:** gov-device code sends no request outside DoD365 (no GitHub, no public web), except the app's own window on 127.0.0.1. A check may send one request, no retry, to the site or Power Automate address the person typed or saved, and show pass/fail on screen.
-   - **Groups and flows:** no app saves or sends member lists or looks past the selected site; an app lists only flows the person owns or co-owns, never with `-AsAdmin`.
-   Allowed reads (own session, Nomos group lists, flow co-ownership): `docs/rules/allowed.md`.
+   Local/mapped drives may list unchecked; read nothing until confirmed. Any doubt: ask the Administrator.
+   - **Hosts:** gov-device code sends no request outside DoD365 (no GitHub, no public web), except the app's own window on 127.0.0.1. A check may send one request, no retry, to the site or Power Automate address the person typed or saved; pass/fail on screen only.
+   - **Groups and flows:** an app sees only its own groups on the selected site, saves or sends no member lists, never looks past that site, and lists only flows the person owns or co-owns, never `-AsAdmin`.
+   Allowed reads (own session, Nomos, flow co-owners): `docs/rules/allowed.md`.
 ```
 
 ### Change 2
@@ -33,7 +35,7 @@ Before:
 After:
 ```
 3. **Secrets and personal data.** Never commit, log or send secrets/credentials (tokens, keys, passwords, cookies, signed URLs, tokens in URLs) or personal data (real names, e-mails, phones, addresses, IDs, job details). Exception: an app's Power Automate trigger URL may stay in its device config file, shown masked on screen only. Use roles and invented data; commit with a GitHub noreply address. On leak: stop, tell the Administrator, rotate. Enforced: content check.
-4. **Data boundary.** Gov data (files, names, list items, posts, e-mails, IDs, unit names, site/tenant URLs, network details, gov screenshots/errors, metadata) stays in DoD365 and GenAI.mil—never in repos, chats, tests, logs, issues, or outside AI/search tools. Office symbols and names are public and may appear anywhere. Use invented data: examples use `https://usaf.dps.mil/sites/<site>` (`example` in tests); the host `usaf.dps.mil` and prefix `https://dod.teams.microsoft.us/` may appear, site names and team/channel IDs are always invented, no other invented host. Public .mil links may appear in docs and on-screen help; code never requests them. Round results leave as counts and pass/fail only. Allowed reads of round e-mails: `docs/rules/allowed.md`.
+4. **Data boundary.** Gov data (files, names, list items, posts, e-mails, IDs, unit names, site/tenant URLs, network details, gov screenshots/errors, metadata) stays in DoD365 and GenAI.mil—never in repos, chats, tests, logs, issues, or outside AI/search tools. Office symbols/names are public. Invented data: examples use `https://usaf.dps.mil/sites/<site>` (`example` in tests); the host `usaf.dps.mil` and prefix `https://dod.teams.microsoft.us/` may appear, site names and team/channel IDs are always invented, no other invented host. Public .mil links may appear in docs and on-screen help; code never requests them. Round results leave as counts and pass/fail only. Allowed reads of round e-mails: `docs/rules/allowed.md`.
 ```
 
 ### Change 3
@@ -44,7 +46,7 @@ Before:
 ```
 After:
 ```
-6. **Gov platform.** Gov-device code targets Windows PowerShell 5.1 using only `PnP.PowerShell 1.12.0`, project modules, built-in .NET/WinRT, and COM `Word.Application`, `Outlook.Application`, `WScript.Shell`, `Scripting.Dictionary`. Pastes deliver as `.txt` raw links; code never downloads code at run time. Allowed update and PnP install paths: `docs/rules/allowed.md`.
+6. **Gov platform.** Gov-device code targets Windows PowerShell 5.1 using only `PnP.PowerShell 1.12.0`, project modules, built-in .NET/WinRT, and COM `Word.Application`, `Outlook.Application`, `WScript.Shell`, `Scripting.Dictionary`. Pastes deliver as `.txt` raw links; code never downloads code at run time and makes no other network call, except the update and PnP install paths in `docs/rules/allowed.md`.
 ```
 
 ### Change 4
@@ -55,7 +57,7 @@ Before:
 ```
 After:
 ```
-8. **Guards stay intact.** Edit rule/guard files (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `docs/rules/`, `scripts/git-hooks/`, hook scripts and what they run (e.g. `scripts/nipr_guard.py`, the content check), `.github/workflows/`, `.check`, `.fleet-guard.json`) only on the Administrator's request, or to fix or tighten them (Lane A; the fresh review confirms no guard is weaker and no access wider). Passing more inputs (narrower pattern, new allow or skip, higher limit) or adding a host, permission, secret or token scope is weaker or wider. Edits to the lane and review rules (AGENTS.md Defaults 3 and 11, deliver "Merge lanes" and "Small change", kit-update step 8, `.claude/agents/reviewer.md`) stay Lane B. Never weaken a guard, add exemptions, or skip tests.
+8. **Guards stay intact.** Edit rule/guard files (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `docs/rules/`, `scripts/git-hooks/`, hook scripts and what they run (e.g. `scripts/nipr_guard.py`, the content check), `.github/workflows/`, `.check`, `.fleet-guard.json`) only on the Administrator's request, or to fix or tighten them (Lane A; the fresh review confirms no guard is weaker and no access wider). Passing more inputs (narrower pattern, new allow or skip, higher limit) or adding a host, permission, secret or token scope is weaker/wider. Edits to the lane and review rules (AGENTS.md Defaults 3 and 11, deliver "Merge lanes" and "Small change", kit-update step 8, `.claude/agents/reviewer.md`) stay Lane B. Never weaken a guard, add exemptions, or skip tests.
 ```
 
 ### Change 5
@@ -67,7 +69,7 @@ Before:
 ```
 After:
 ```
-1. **Act.** Run `scripts/session_checkin.sh`; read handoff. Do reversible work you hold a REC for, then report it in one line; ask only on hard rules (2–3 options, REC first; rule 9 asks still apply). Put every Lane B ask in one list at the end of the turn.
+1. **Act.** Run `scripts/session_checkin.sh`; read handoff. Do reversible work you hold a REC for, then report it in one line; ask only on hard rules (2–3 options, REC first; rule 9 asks still apply). List every Lane B ask once, at the end of the turn.
 2. **Fleet-first reuse.** Prefer platform tools, existing code (search anax and schima first, `docs/standards/fleet-modules.md`), or deletion; pass `check_fleet_reuse.py`.
 ```
 
@@ -102,7 +104,7 @@ Before:
 ```
 After:
 ```
-12. **Kit files.** The kit owns `.check.lock` and this file outside Commands and Project rules. Overrides: `.claude/skills/<name>/PROJECT.md`; steps: `kit-update` skill.
+12. **Kit files.** The kit owns `.check.lock` and this file outside Commands and Project rules. Overrides: `.claude/skills/<name>/PROJECT.md`; steps: `kit-update`.
 ```
 
 ## New file docs/rules/allowed.md
