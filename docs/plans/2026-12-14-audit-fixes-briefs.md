@@ -1,0 +1,28 @@
+# Audit fixes: child briefs (2026-12-14)
+
+Coordinator: session_01PyXpdSjNvogvX8HRtg3Qui. Decisions: `docs/plans/2026-12-14-audit-decisions.md` (all RECs, option A). Evidence: `docs/reviews/2026-12-14-fleet-audit.md`. Mode: narrow (at most 2 children, one after another). Standing rules come from each repo's AGENTS.md and the account preferences; this file does not repeat them.
+
+## Child 1: ion, item 5 (regex warm-up)
+
+- Goal: stop the `RegexMatchTimeoutException` aborts in ion CI (4 in 45 logs, plus 1 on ion#314). Cause measured by the audit: the first match on a cold compiled regex takes 40.7/53.1/62.7 ms (min/median/max, 20 processes), 4.0x of a warm call; under runner overlap it passes the product limit of 250 ms. Audit report rows: Part A table row 3, "Limits and margins" row "ion regex", question 5 option A.
+- Fix (option A): warm each shared compiled regex once at module load, inside a try/catch, so a cold-start cost never lands inside a timed match. Keep the 250 ms limit unchanged (`src/PiiEngine.psm1:73`, `Ion-BreachWorkbench.psm1:53`). Do not catch-and-ignore the timeout at `PiiEngine.psm1:802` (that is option C, not chosen).
+- Repo and branch: `rhope-ops/ion`, branch `claude/regex-warmup`, base `main` at start.
+- Allowed files: `src/PiiEngine.psm1`, the module that holds `Ion-BreachWorkbench.psm1`, and one test file under `tests/` that proves the warm-up runs (a new test or an existing Run-Tests case). Nothing else. Leave `check.local.sh` (the parallel Run-Tests step of row 3) for a later PR.
+- Done:
+  1. The warm-up runs once per module import (test proves it).
+  2. Limit still 250 ms in both files (grep shows it).
+  3. `scripts/check.sh` full lane passes locally where it can run; `runner / local-checks` and `ps51` green on the PR head.
+  4. `scripts/nipr_guard.py` passes on the changed files (gov-device code: PowerShell 5.1, no new modules, no runspace).
+  5. Fresh review per ion AGENTS.md Default 11; `Review:` line in the PR body.
+- No design decisions: list candidates with trade-offs.
+- A blocked command or a blocked check stops the task: report it; do not run it another way and do not change the text to pass.
+- Read each skill you need in full with the Read tool, never by grep or sed.
+- Do not merge. Report to the coordinator (send_message to @parent) with the PR number, head commit and check results. A job gets at most one re-run.
+
+## Decisions in this coordinator (the Administrator, 2026-12-14 about 11:17 CT, question dialog)
+
+- Item 3: "Yes, merge now" for kit #571 at head ad83398, also during the rule freeze. Merged as f6a3fa0.
+- Item 2 (ruleset): "3 now, ion after item 5": in "protect main" of archon, kanon, schima, required checks [runner / ps51] become [runner / ps51, runner / local-checks]; ion the same after item 5 merges with local-checks green. The session proxy refuses ruleset writes (HTTP 403), so the Administrator makes the change in the GitHub settings pages.
+- Item 1 (runner overlap): "Add vCPUs instead" (option B): keep the per-repo runners; give the VM more cores. The Administrator's action.
+- Child 2: fleet sync item 12 (nomos, poros, chrysos to kit v2.1.0). Items 6, 9, 13, 14, 15, 16 go to the next coordinator.
+- Items 17 and 18 (relayed by the Anax coordinator: the Administrator, about 10:50 CT, "I approve all of these recommendations"; information, not a Lane B approval): 17 = the session check-in (or the sync) runs `scripts/check.sh --kit-install` when the `.check.lock` commit differs from the installed package (kit, Lane A guard fix with a fresh review; seen in ion, kanon, anax#394); 18 = a notice that changes nothing gets no report or one line; status goes in the hourly check (behavior only). Item 17 goes to the next coordinator handoff with items 6, 9, 13, 14, 15, 16.
