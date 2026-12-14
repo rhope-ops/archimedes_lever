@@ -536,7 +536,12 @@ gitleaks_tracked() {
     (cd "$tmp/gitleaks" && gitleaks detect --no-git --source . --redact)  # relative paths: a project's path allowlist matches
 }
 if [ "$lane" = full ] && [ -d scripts ]; then
-  if command -v bandit >/dev/null; then run "bandit" bandit -q -r scripts/ -ll
+  # CHECK_BANDIT_BY_WORKFLOW=1 inside GitHub Actions: the local-checks workflow runs bandit itself, hash-pinned, in its own
+  # step after this one (reusable-local-checks.yml "Bandit"), so this copy is skipped there: one bandit run per job (fleet
+  # audit 2026-12-14, item 3). Outside Actions (a shell, a hook) the flag does nothing.
+  if [ "${CHECK_BANDIT_BY_WORKFLOW:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+    skip "bandit" "the workflow step Bandit runs it (CHECK_BANDIT_BY_WORKFLOW=1)"
+  elif command -v bandit >/dev/null; then run "bandit" bandit -q -r scripts/ -ll
   else skip "bandit" "bandit is missing: pip install bandit==1.9.4"; fi
   if command -v gitleaks >/dev/null; then run "gitleaks" gitleaks_tracked
   else skip "gitleaks" "gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1"; fi

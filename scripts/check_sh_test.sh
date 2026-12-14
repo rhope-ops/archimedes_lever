@@ -17,7 +17,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_IMPLICI
 if ! base="$(mktemp -d)" || [ ! -d "$base" ]; then echo "CHECK SELF-TEST FAIL: no temporary folder"; exit 1; fi
 trap 'rm -rf "$base"' EXIT
 export CHECK_IN_TEST=1
-unset CHECK_ALL CHECK_SHARD  # a forced full run or a CI shard must not change the cases below
+unset CHECK_ALL CHECK_SHARD CHECK_BANDIT_BY_WORKFLOW  # a forced full run, a CI shard or the workflow's bandit flag must not
+# change the cases below
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1  # the host's git config (signing, templates) must not matter
 unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT  # nor "git -c ..." on the command that started this run
 
@@ -187,6 +188,12 @@ group_lint() {
   # bandit: full lane only; a missing bandit is a SKIP line that names the install.
   ok "a missing bandit is a SKIP line that names the install (full lane)" \
     "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
+  ok "CHECK_BANDIT_BY_WORKFLOW=1 in Actions: bandit is a SKIP line that names the workflow step" \
+    "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=1 GITHUB_ACTIONS=true bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (the workflow step Bandit runs it (CHECK_BANDIT_BY_WORKFLOW=1))$')" 1
+  ok "CHECK_BANDIT_BY_WORKFLOW=1 outside Actions does not skip bandit" \
+    "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=1 GITHUB_ACTIONS= PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
+  ok "CHECK_BANDIT_BY_WORKFLOW other than 1 does not skip bandit" \
+    "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=yes GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
   ok "the fast lane runs no bandit" "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh --fast 2>&1 | grep -c 'bandit')" 0
   ok "a missing gitleaks is a SKIP line that names the install (full lane)" \
     "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1)$')" 1
