@@ -28,15 +28,17 @@ permissions:
   contents: write
 
 concurrency:
-  group: release
+  # A smoke_only run has its own group: a queued one never replaces a queued release run.
+  group: release${{ inputs.smoke_only && '-smoke' || '' }}
   cancel-in-progress: false
 
 jobs:
   smoke:
     name: smoke (${{ matrix.os }})
-    # Measured 2026-12-14 on Linux: about 45 s for the smoke and one check.sh run, plus ag_setup.sh tool installs.
+    # Measured 2026-12-14 on Linux: 11 s for the smoke with one check.sh run, 42 s when ag_setup.sh installs the check tools
+    # (Windows not measured; a guess: 3 to 8 minutes with two check.sh runs).
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
@@ -59,6 +61,7 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          fetch-depth: 0  # the sync reads the kit history (sync_baseline.py kit_history); the install clones the kit folder
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:

@@ -57,6 +57,7 @@ PATH_TOKEN = re.compile(r"^(?:\.\./)*[\w.-]+(?:/[\w.-]+)+\.(?:py|sh)$")  # a scr
 RULE_PATH = re.compile(r"(?<![\w<>/.~-])((?:scripts|docs|\.claude|\.agents)/[\w./-]*\w)")  # not <kit>/scripts/...
 AG_RUN = re.compile(r"\b(?:python3|bash|sh)\s+(scripts/[\w./-]*\w)")  # a script ag_setup.sh runs
 GUARD_ERRORS = ("agy_pretool_guard error", "agy_pretool_guard: timeout", "invalid hook payload")
+# A deny of the PII write must come from scripts/check_content.py, whose block text names "personal data".
 CHECK_TIMEOUT_S = 900  # one check.sh run; the CI job has its own limit (release.yml "smoke")
 STEP_TIMEOUT_S = 600   # sync, clone, kit install, ag_setup.sh (ag_setup may pip-install or go-install a tool)
 
@@ -220,8 +221,8 @@ def judge(label, want, rc, out, err):
     got, reason = decision(out)
     if got != want:
         return f"{label}: decision {got!r}, wanted {want!r}: {reason or last_line(err)}"
-    if want == "deny" and reason.startswith(GUARD_ERRORS):
-        return f"{label}: blocked only by a guard error, not by the personal-data check: {reason[:200]}"
+    if want == "deny" and (any(e in reason for e in GUARD_ERRORS) or "personal data" not in reason):
+        return f"{label}: not blocked by the personal-data check: {reason[:200]}"
     return None
 
 
@@ -262,7 +263,10 @@ def hook_problems(root, env, bash, phase):
         A list of problem lines.
     """
     problems = []
-    hooks = json.loads((root / ".agents/hooks.json").read_text(encoding="utf-8"))
+    try:
+        hooks = json.loads((root / ".agents/hooks.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return [f"{phase}: .agents/hooks.json cannot be read: {e}"]
     for event, matcher, cmd, timeout in hook_entries(hooks):
         if matcher is not None and not all(re.fullmatch(matcher, t) for t in ("view_file", "write_to_file")):
             problems.append(f"{phase}: the PreToolUse matcher does not match view_file and write_to_file: {matcher}")
@@ -297,9 +301,9 @@ def skill_problems(root):
     for rel in want:
         copy = root / ".agents/skills" / rel[len(".claude/skills/"):]
         if not copy.is_file():
-            problems.append(f"after scripts/ag_setup.sh: .agents/skills lacks {copy.relative_to(root).as_posix()}")
+            problems.append(f"scripts/ag_setup.sh: .agents/skills lacks {copy.relative_to(root).as_posix()}")
         elif (root / rel).is_file() and copy.read_bytes() != (root / rel).read_bytes():
-            problems.append(f"after scripts/ag_setup.sh: {copy.relative_to(root).as_posix()} differs from {rel}")
+            problems.append(f"scripts/ag_setup.sh: {copy.relative_to(root).as_posix()} differs from {rel}")
     return problems
 
 
@@ -370,12 +374,25 @@ def install_step(clone, env, bash):
     return [] if rc == 0 else [f"scripts/check.sh --kit-install exit {rc}: {last_line(err) or last_line(out)}"]
 
 
-def ag_setup_step(clone, env, bash):
-    """Run scripts/ag_setup.sh as AG does at session start, then check the skill copies; return problem lines."""
+def ag_setup_step(clone, env, bash, phase):
+    """Run scripts/ag_setup.sh as AG does at session start, then check the skill copies.
+
+    Args:
+        clone: the clone folder.
+        env: the environment.
+        bash: the bash program.
+        phase: "before install" (skipped with a NOTE when a fresh clone has no ag_setup.sh) or "after install".
+
+    Returns:
+        A list of problem lines.
+    """
+    if phase == "before install" and not (clone / "scripts/ag_setup.sh").is_file():
+        print("NOTE  before install: no scripts/ag_setup.sh in the fresh clone; it runs after the install")
+        return []
     rc, out, err = run([bash, "scripts/ag_setup.sh"], clone, env)
     if rc != 0:
-        return [f"scripts/ag_setup.sh exit {rc}: {last_line(err) or last_line(out)}"]
-    return skill_problems(clone)
+        return [f"{phase}: scripts/ag_setup.sh exit {rc}: {last_line(err) or last_line(out)}"]
+    return [f"{phase}: {p}" for p in skill_problems(clone)]
 
 
 def check_runs(clone, env, bash, count):
@@ -424,12 +441,13 @@ def smoke(kit, tmp, bash, runs):
     needs = []
     problems = path_problems(clone, "before install", needs)
     problems += timed("hooks before install", hook_problems, clone, env, bash, "before install")
+    problems += timed("ag_setup.sh before install", ag_setup_step, clone, env, bash, "before install")
     if needs:
         print(f"NOTE  needs install (named by AG rules or ag_setup.sh, absent in a fresh clone): {', '.join(sorted(set(needs)))}")
     problems += timed("kit install", install_step, clone, env, bash)
     problems += path_problems(clone, "after install", [])
     problems += timed("hooks after install", hook_problems, clone, env, bash, "after install")
-    problems += timed("ag_setup.sh", ag_setup_step, clone, env, bash)
+    problems += timed("ag_setup.sh after install", ag_setup_step, clone, env, bash, "after install")
     if runs:
         problems += check_runs(clone, env, bash, runs)
     return problems
@@ -477,8 +495,9 @@ def self_test():
         ok("matcher filters cases", [c[0] for c in hook_cases(root, "PreToolUse", "view_file")] == ["benign read"])
     ok("judge: exit 2 fails open", "fails open" in (judge("x", "allow", 2, "", "can't open file") or ""))
     ok("judge: allow", judge("x", "allow", 0, '{"decision":"allow"}', "") is None)
-    ok("judge: deny", judge("x", "deny", 0, '{"decision":"deny","reason":"blocked: SSN"}', "") is None)
-    ok("judge: guard error is no block", "guard error" in (judge("x", "deny", 0, json.dumps(
+    ok("judge: deny", judge("x", "deny", 0, '{"decision":"deny","reason":"1 finding(s) of personal data"}', "") is None)
+    ok("judge: another deny is no PII block", "personal-data" in (judge("x", "deny", 0, '{"decision":"deny","reason":"no"}', "") or ""))
+    ok("judge: guard error is no block", "personal-data" in (judge("x", "deny", 0, json.dumps(
         {"decision": "deny", "reason": "agy_pretool_guard error (ImportError): x"}), "") or ""))
     ok("judge: wrong decision", "wanted 'deny'" in (judge("x", "deny", 0, '{"decision":"allow"}', "") or ""))
     ok("judge: not JSON", "None" in (judge("x", "allow", 0, "oops", "") or ""))
