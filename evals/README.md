@@ -25,4 +25,5 @@ The content check stays a deterministic unit test (`check_content_test.py`); it 
 
 It builds a temp project (kit layer, then the fixture), runs `claude -p` (Sonnet, effort medium, cap `EVAL_MAX_USD`, default 3),
 grades it, and appends a row to `RESULTS.md`. The `dod-t1` and `dod-t2` graders need `pwsh` (PowerShell 7) on PATH.
+`evals/grader_selftest.sh` checks the dod-t3 and kit-t3 graders (no cost).
 Each run costs money: run only what the Administrator approved.

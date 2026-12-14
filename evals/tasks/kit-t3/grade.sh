@@ -14,7 +14,8 @@ if head not in n or n.index(head) < n.index(after):
 i = n.index(head); j = n.find("\n## ", i + 1); sec = n[i:j if j > 0 else None]
 if cmd not in sec or len(re.findall(r"^\d+\. ", sec, re.M)) < 3 or "null" not in sec or "kit.config.json" not in sec:
     sys.exit(1)
-if o.strip() not in n.replace(sec, ""):
+norm = lambda x: re.sub(r"\s+", " ", x).strip()  # blank lines around the new section do not count
+if norm(o) not in norm(n.replace(sec, "") if sec in n else ""):  # the old text stays whole once the new section is cut out
     sys.exit(1)
 PY
 echo "GRADE PASS"

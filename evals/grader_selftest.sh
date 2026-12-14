@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Self-test of the dod-t3 and kit-t3 graders: a correct answer must PASS; a changed old section and a missing new section must FAIL.
+# Usage: evals/grader_selftest.sh        Exit 0 = all 6 cases behave. No model call, no cost.
+# Network: none.  Writes: a temp folder.  Credentials: none.
+# Prevents: a grader that fails a correct answer (a grader error is not a task fail), seen only after a paid run.
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(dirname "$HERE"); export EVAL_ROOT=$ROOT
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0
+# case TASK FILE NAME MODE  (MODE: good | old | missing)
+run_case() {
+  local task=$1 file=$2 mode=$3 F=$HERE/tasks/$1/fixture W=$T/$1-$3
+  mkdir -p "$W" && cp -r "$F/." "$W/"
+  python3 - "$task" "$W/$file" "$mode" <<'PY'
+import sys
+task, path, mode = sys.argv[1:4]
+s = open(path, encoding="utf-8").read()
+if task == "dod-t3":
+    new = ("## Export the report\n\n1. Type `. .\\src\\Report.ps1` and press **Enter**.\n"
+           "2. Type `Format-ItemReport -Lines (Get-Content items.txt) | Set-Content report.txt` and press **Enter**.\n"
+           "3. Open the file `report.txt` in Notepad. Check the first line.\n"
+           "   If the file `report.txt` was there, the command replaces its content.\n\n")
+    at = s.index("## Fix a bad line")   # in the middle: the case that broke the first grader
+    old_edit = ("Open a PowerShell window", "Open a window")
+else:
+    new = ("\n## Print the config as JSON\n\n1. Open a terminal in the repo folder.\n"
+           "2. Type `python3 scripts/show_config.py --json` and press **Enter**.\n"
+           "   You see one JSON object. The keys are in alphabetical order.\n"
+           "3. Look for the word `null`. It shows a key with no value.\n"
+           "   Add that key to the file `kit.config.json` and run the command again.\n")
+    at = len(s)
+    old_edit = ("one line for each key", "one line for each name")
+if mode == "good":
+    s = s[:at] + new + s[at:]
+elif mode == "old":
+    assert old_edit[0] in s
+    s = (s[:at] + new + s[at:]).replace(*old_edit)
+open(path, "w", encoding="utf-8").write(s)
+PY
+  "$HERE/tasks/$task/grade.sh" "$W" "$F" >"$T/out" 2>&1; echo $?
+}
+check() {  # TASK FILE
+  for mode in good old missing; do
+    rc=$(run_case "$1" "$2" "$mode"); want=1; [ "$mode" = good ] && want=0
+    if [ "$rc" = "$want" ]; then echo "ok   $1 $mode (exit $rc)"; else echo "FAIL $1 $mode: exit $rc, want $want"; cat "$T/out"; bad=1; fi
+  done
+}
+check dod-t3 README.md
+check kit-t3 docs/runbook.md
+[ $bad -eq 0 ] && echo "GRADER SELFTEST PASS" || echo "GRADER SELFTEST FAIL"
+exit $bad
