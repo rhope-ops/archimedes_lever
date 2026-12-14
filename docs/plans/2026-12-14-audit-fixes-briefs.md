@@ -18,3 +18,10 @@ Coordinator: session_01PyXpdSjNvogvX8HRtg3Qui. Decisions: `docs/plans/2026-12-14
 - A blocked command or a blocked check stops the task: report it; do not run it another way and do not change the text to pass.
 - Read each skill you need in full with the Read tool, never by grep or sed.
 - Do not merge. Report to the coordinator (send_message to @parent) with the PR number, head commit and check results. A job gets at most one re-run.
+
+## Decisions in this coordinator (the Administrator, 2026-12-14 about 11:17 CT, question dialog)
+
+- Item 3: "Yes, merge now" for kit #571 at head ad83398, also during the rule freeze. Merged as f6a3fa0.
+- Item 2 (ruleset): "3 now, ion after item 5": in "protect main" of archon, kanon, schima, required checks [runner / ps51] become [runner / ps51, runner / local-checks]; ion the same after item 5 merges with local-checks green. The session proxy refuses ruleset writes (HTTP 403), so the Administrator makes the change in the GitHub settings pages.
+- Item 1 (runner overlap): "Add vCPUs instead" (option B): keep the per-repo runners; give the VM more cores. The Administrator's action.
+- Child 2: fleet sync item 12 (nomos, poros, chrysos to kit v2.1.0). Items 6, 9, 13, 14, 15, 16 go to the next coordinator.
