@@ -178,6 +178,10 @@ group_lint() {
   # bandit: full lane only; a missing bandit is a SKIP line that names the install.
   ok "a missing bandit is a SKIP line that names the install (full lane)" \
     "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
+  ok "CHECK_BANDIT_BY_WORKFLOW=1: bandit is a SKIP line that names the workflow step" \
+    "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=1 bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (the workflow step Bandit runs it (CHECK_BANDIT_BY_WORKFLOW=1))$')" 1
+  ok "CHECK_BANDIT_BY_WORKFLOW other than 1 still runs bandit (or names the install)" \
+    "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=yes bash scripts/check.sh 2>&1 | grep -c 'CHECK_BANDIT_BY_WORKFLOW')" 0
   ok "the fast lane runs no bandit" "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh --fast 2>&1 | grep -c 'bandit')" 0
   ok "a missing gitleaks is a SKIP line that names the install (full lane)" \
     "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1)$')" 1
