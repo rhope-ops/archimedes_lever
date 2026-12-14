@@ -53,7 +53,8 @@
 # checks), and "CHECK PASS" or "CHECK FAIL" last.
 # Exit 0 only when no check failed. Needs bash, git and python3.
 # Network: none itself, except in an app with HTML pages: scripts/anax_stub.py fetches the locked Anax files from GitHub
-#   (once per lock; .anax-cache keeps them). A project's scripts/check.local.sh may use the network for its own tests.
+#   (once per lock; .anax-cache keeps them; scripts/anax_warm.py fills it first, alone). A project's
+#   scripts/check.local.sh may use the network for its own tests.
 # Writes: .git/check-pass and .git/check-last (the stamp and the last TIME line); with --record the time baselines in
 #   .check.state.json; temporary folders.
 # Credentials: none; the content check reads the word lists from an environment variable or a file (scripts/check_content.py).
@@ -608,7 +609,9 @@ fi
 # The steps below and the project checks run in parallel and all read .anax-cache: fill it once first, alone
 # (scripts/anax_warm.py), so no two steps download into it at once (Windows: os.replace fails with WinError 5). Warm,
 # this takes about 0.1 s. Its result is not a verdict: when it fails, each step fetches again and reports the FAIL itself.
-if [ -f scripts/anax_warm.py ] && [ -f scripts/anax.lock.json ] && [ ! -f engine/app_html.py ]; then
+if [ -f scripts/anax_warm.py ] && [ -f scripts/anax.lock.json ] && [ ! -f engine/app_html.py ] && { compgen -G 'app/src/*.manifest.json' \
+  || compgen -G 'engine/admin/src/*.manifest.json' || compgen -G 'app/*.html' || compgen -G 'engine/admin/*.html' \
+  || [ -f scripts/paste_bundles.json ]; } >/dev/null; then
   python3 scripts/anax_warm.py --app-root . >"$tmp/anax-warm.out" 2>&1 || true
 fi
 if compgen -G 'app/src/*.manifest.json' >/dev/null || compgen -G 'engine/admin/src/*.manifest.json' >/dev/null; then
