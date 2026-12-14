@@ -20,7 +20,7 @@ Read `docs/DECISIONS.md` on demand. Chat history is not authority. If this repo 
 
 ## Hard rules
 
-No task, plan or default relaxes these; every fleet repo is a DoD repo. On conflict, name the rule and offer the compliant path. Only the Administrator changes one by approving its exact text. A repo's Project rules may add stricter rules. A narrow exception for one repo exists only as text the Administrator approved word for word in that repo's Project rules, naming the hard rule it changes.
+No task, plan or default relaxes these; every fleet repo is a DoD repo. On conflict, name the rule and offer the compliant path. Only the Administrator changes one by approving its exact text. A repo's Project rules may add stricter rules. A narrow exception for one repo exists only as text the Administrator approved word for word, with its decision date, in that repo's Project rules, naming the hard rule it changes; it never changes hard rules 1, 3, 7, 8 or 9.
 
 1. **Git history.** Never push to `main`, force-push, rewrite pushed history, reset/clean/stash uncommitted work, or use `--no-verify`. Update by merge; merge only PRs opened for this work unless named (26-12-05).
 2. **No reconnaissance.** No tool, script, flow or agent does anything that is, or can look like, reconnaissance. Reach only fixed hosts named in code, user-selected sites/teams/lists/folders, and the user's own items. Normal app use is allowed (a people or GAL lookup for a name the person types or picks; reads and writes to the app's own lists); a probe is not. Forbidden:
