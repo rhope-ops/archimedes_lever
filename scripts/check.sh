@@ -614,7 +614,7 @@ fi
 if [ -f scripts/anax_warm.py ] && [ -f scripts/anax.lock.json ] && [ ! -f engine/app_html.py ] && { compgen -G 'app/src/*.manifest.json' \
   || compgen -G 'engine/admin/src/*.manifest.json' || compgen -G 'app/*.html' || compgen -G 'engine/admin/*.html' \
   || [ -f scripts/paste_bundles.json ]; } >/dev/null; then
-  python3 scripts/anax_warm.py --app-root . >"$tmp/anax-warm.out" 2>&1 || true
+  python3 scripts/anax_warm.py --app-root . >"$tmp/anax-warm.out" 2>&1 || echo "NOTE  anax warm-up failed, each app step fetches itself: $(tail -n 1 "$tmp/anax-warm.out")"
 fi
 if compgen -G 'app/src/*.manifest.json' >/dev/null || compgen -G 'engine/admin/src/*.manifest.json' >/dev/null; then
   run "app html build" app_html_check
