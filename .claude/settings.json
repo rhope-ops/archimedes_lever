@@ -103,6 +103,11 @@
             "type": "command",
             "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/stop_check.py; [ -f \"$f\" ] || { echo \"stop check: scripts/stop_check.py is missing, so it did not run (cached mode: run scripts/check.sh --kit-install)\" >&2; exit 0; }; python3 \"$f\"",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/agy_stop_guard.py; [ -f \"$f\" ] || { echo \"stop guard: scripts/agy_stop_guard.py is missing, so it did not run (cached mode: run scripts/check.sh --kit-install)\" >&2; exit 0; }; python3 \"$f\" --claude",
+            "timeout": 30
           }
         ]
       }

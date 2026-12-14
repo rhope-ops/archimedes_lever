@@ -15,7 +15,7 @@ Updated: 2026-12-10 22:05 CST, by session "Kit · Fleet coordinator, Phase 1 · 
 - Row 2a is on hold: Anax already holds byte-identical kit copies of the shell and UI checks at kit paths, so a second copy under Anax paths fails 2 kit guards (code standard C5, 160 duplicates; check_blocks placeholders). Options: (1) do kit 2c first, then the Anax sync PR adds Anax-owned copies; (2) a temporary guard exemption (Lane B); (3) Anax locks the kit-path copies it already holds (not yet checked). REC: (3) if it holds, else (1).
 - The Kanon PnP bootstrap fix is already on Anax main (812311f, untagged); engine-v86 carries it.
 
-- Runner VM name: `rhope-test-vm`, not `rhope-vm-<repo>` (coordinator, 2026-12-14). `docs/plans/2026-12-11-phase2-briefs.md` line 5 is dated history and keeps the old name.
+- Runner VM: the Hyper-V VM `rhope-test-vm` on the Administrator's desktop. It holds one runner per repo, named `rhope-vm-<repo>` (for example `rhope-vm-kanon`, from the job log of kanon run job 151654160265, 2026-12-14). The runners run jobs at the same time.
 
 ## Needs the Administrator
 

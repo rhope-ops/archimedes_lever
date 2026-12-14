@@ -3,6 +3,9 @@ name: release
 # CHANGELOG.md entry, creates the GitHub Release + patch tag vX.Y.Z, then moves the minor tag vX.Y (the apps' pin) to it.
 # It runs when a release PR merges (KIT_VERSION or a fleet test record changes on main) and by hand as a fallback
 # (the Administrator, 2026-12-10: the tag is made on merge; apps pin vX.Y; vX.Y.Z is the exact tested record).
+# The job "smoke" runs first on Linux and Windows (scripts/release_smoke.py: a fresh clone of a project synced in cached
+# mode must work for Antigravity and for scripts/check.sh); the release job needs it, so no tag is made while it fails
+# (the Administrator, 2026-12-14: "add the pre-release AG and Windows smoke run"). A manual run with smoke_only runs it alone.
 on:
   push:
     branches: [main]
@@ -12,20 +15,79 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.2.0)"
-        required: true
+        description: "Release tag (e.g. v1.2.0); empty: v + KIT_VERSION; not used with smoke_only"
+        required: false
         type: string
+      smoke_only:
+        description: "Run only the smoke job (no release, no tag)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
+  # A smoke_only run has its own group: a queued one never replaces a queued release run.
+  group: release${{ inputs.smoke_only && '-smoke' || '' }}
   cancel-in-progress: false
 
 jobs:
+  smoke:
+    name: smoke (${{ matrix.os }})
+    # Measured 2026-12-14 on Linux: 11 s for the smoke with one check.sh run, 42 s when ag_setup.sh installs the check tools
+    # (Windows not measured; a guess: 3 to 8 minutes with two check.sh runs).
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            check_runs: 1
+          # Windows (Git Bash): check.sh twice, to give a race between its parallel steps a chance to show.
+          - os: windows-latest
+            check_runs: 2
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONUTF8: "1"
+      NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe or python.exe from the checkout
+      GIT_TERMINAL_PROMPT: "0"
+      GCM_INTERACTIVE: never
+    steps:
+      - name: Keep repository line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # the sync reads the kit history (sync_baseline.py kit_history); the install clones the kit folder
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      # Windows has no `python3`: a small script of that name calls the setup-python Python (as reusable-local-checks.yml).
+      - name: The python3 name (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/python3-name"; mkdir -p "$d"
+          printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$(cygpath -u "$(command -v python)")" > "$d/python3"
+          chmod +x "$d/python3"
+          echo "$d" >> "$GITHUB_PATH"
+      - name: Install the linters
+        # Same pins as the release job (toolchain.json python_tools); ag_setup.sh would install them otherwise.
+        shell: bash
+        run: python3 -m pip install -q ruff==0.17.6 shellcheck-py==0.9.0.6 bandit==1.9.4
+      - name: Release smoke
+        shell: bash
+        run: python3 scripts/release_smoke.py --check-runs ${{ matrix.check_runs }} < /dev/null
+
   release:
     name: release
+    needs: smoke
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.smoke_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

@@ -1,0 +1,24 @@
+{
+  "version": "2.1.0",
+  "commit_tested": "0ea666a15308ea9bdb93612a04c971ec62e70bf4",
+  "extra_release": "The Administrator asked for it in their own words in a question dialog answered on 2026-12-14 at 14:31:33Z (08:31 America/Chicago). Question: 'Make the extra release v2.1.0 now?' Answer: 'Yes, extra release v2.1.0 now (Recommended)'. The last kit release, v2.0.0, was made on 2026-12-14 at 12:36Z.",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "frozen"
+  },
+  "method": "scripts/fleet_test.sh v2.0.0 0ea666a1 on Linux, 2026-12-14, FLEET_JOBS 2 (10 lanes, 2 at a time), started 14:45:31Z, ended 14:57:46Z, with Python Playwright and Chromium installed for both sides. Each active app was cloned fresh from its main for each side (anax c72291c, archon 8b7235e, ion 1391984, kanon 209124b6, schima e4511d9). Baseline: kit f27b8b05 (v2.0.0). Candidate: kit 0ea666a1 (= commit_tested, the release PR head before this record; it includes kit PRs 544, 547, 550 to 558, 560 to 564). Each lane runs sync_baseline.py --apply, scripts/check.sh --kit-install and the full scripts/check.sh; the candidate lane also moves the caller pins to @v2.1. Every app passed: the candidate fails no check that the baseline passes. An earlier run on d31897a0 (before main moved by PR 564, docs only) gave the same result.",
+  "deviations": [
+    "Every app fails 'project checks (check.local.sh)' on both sides, so the kit did not cause it: anax and archon have no PSScriptAnalyzer in this Linux container; schima fails test_studio_ui_end_to_end_in_headless_browser (as in the 2.0.0 record); kanon has no scripts/build_app_html.py ('app_html', 'rebuild order'; the 2.0.0 migration step is not yet in kanon main); ion's log keeps only its last lines, so the failing item is not shown.",
+    "kanon: the baseline also fails 'kit workflow pins' (its main still pins @v1.15); the candidate passes it after the pin move to @v2.1.",
+    "Linux container, not the Windows runner: the release smoke (run 49312843273, Linux and Windows, passed on 0ea666a1) and the sync PRs' runner results stay the Windows proof."
+  ],
+  "notes": [
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ]
+}

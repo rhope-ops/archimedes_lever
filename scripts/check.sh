@@ -53,7 +53,8 @@
 # checks), and "CHECK PASS" or "CHECK FAIL" last.
 # Exit 0 only when no check failed. Needs bash, git and python3.
 # Network: none itself, except in an app with HTML pages: scripts/anax_stub.py fetches the locked Anax files from GitHub
-#   (once per lock; .anax-cache keeps them). A project's scripts/check.local.sh may use the network for its own tests.
+#   (once per lock; .anax-cache keeps them; scripts/anax_warm.py fills it first, alone). A project's
+#   scripts/check.local.sh may use the network for its own tests.
 # Writes: .git/check-pass and .git/check-last (the stamp and the last TIME line); with --record the time baselines in
 #   .check.state.json; temporary folders.
 # Credentials: none; the content check reads the word lists from an environment variable or a file (scripts/check_content.py).
@@ -361,10 +362,11 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 [ -f scripts/agy_pretool_guard_test.py ] && selftest agy_pretool_guard scripts/agy_pretool_guard.py scripts/agy_pretool_guard_test.py \
   scripts/check_content.py scripts/worker_guard.py .agents/hooks.json -- python3 scripts/agy_pretool_guard_test.py
 [ -f scripts/agy_stop_guard_test.py ] && selftest agy_stop_guard scripts/agy_stop_guard.py scripts/agy_stop_guard_test.py \
-  .agents/hooks.json -- python3 scripts/agy_stop_guard_test.py
+  .agents/hooks.json .claude/settings.json scripts/check_content.py -- python3 scripts/agy_stop_guard_test.py
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
-  scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json -- python3 scripts/synced_hooks_test.py
+  scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \
+  scripts/ag_setup.sh scripts/kit_package.py scripts/session_checkin.sh scripts/agy_pretool_guard.py scripts/agy_stop_guard.py -- python3 scripts/synced_hooks_test.py
 [ -f scripts/code_standard_test.py ] && selftest code_standard scripts/code_standard.py scripts/code_standard_test.py scripts/check_settings.py \
   scripts/check_content_scan.py -- python3 scripts/code_standard.py --test
 selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py -- python3 scripts/timeline.py --test  # it imports log_check
@@ -402,6 +404,7 @@ selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs
 selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scripts/tile_check.py --test
 selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
 [ -f scripts/release_guard.py ] && selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
+[ -f scripts/release_smoke.py ] && selftest release_smoke scripts/release_smoke.py -- python3 scripts/release_smoke.py --test  # kit only
 selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
 # The kit's copy of the logo routine (kit only: the mark tools use it).
 [ -f scripts/svg_optimize.py ] && selftest svg_optimize scripts/svg_optimize.py -- python3 scripts/svg_optimize.py --test
@@ -410,6 +413,7 @@ selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/br
 [ -f scripts/check_fleet_reuse.py ] && selftest check_fleet_reuse scripts/check_fleet_reuse.py docs/standards/fleet-modules.md \
   -- python3 scripts/check_fleet_reuse.py --test
 [ -f scripts/anax_stub.py ] && selftest anax_stub scripts/anax_stub.py -- python3 scripts/anax_stub.py --test
+[ -f scripts/anax_warm.py ] && selftest anax_warm scripts/anax_warm.py scripts/anax_stub.py -- python3 scripts/anax_warm.py --test
 [ -f scripts/schima_stub.py ] && selftest schima_stub scripts/schima_stub.py -- python3 scripts/schima_stub.py --test
 [ -f scripts/new_app.py ] && selftest new_app scripts/new_app.py -- python3 scripts/new_app.py --test
 [ -f scripts/stage_teams_bundles.py ] && selftest stage_teams_bundles scripts/stage_teams_bundles.py -- python3 scripts/stage_teams_bundles.py --test
@@ -603,6 +607,14 @@ elif [ -f scripts/anax_stub.py ]; then
 else
   app_html_check() { echo "FAIL app pages need scripts/anax_stub.py and scripts/anax.lock.json (engine-v86 or later): run the kit sync"; return 1; }
   app_ui_checks() { app_html_check; }
+fi
+# The steps below and the project checks run in parallel and all read .anax-cache: fill it once first, alone
+# (scripts/anax_warm.py), so no two steps download into it at once (Windows: os.replace fails with WinError 5). Warm,
+# this takes about 0.1 s. Its result is not a verdict: when it fails, each step fetches again and reports the FAIL itself.
+if [ -f scripts/anax_warm.py ] && [ -f scripts/anax.lock.json ] && [ ! -f engine/app_html.py ] && { compgen -G 'app/src/*.manifest.json' \
+  || compgen -G 'engine/admin/src/*.manifest.json' || compgen -G 'app/*.html' || compgen -G 'engine/admin/*.html' \
+  || [ -f scripts/paste_bundles.json ]; } >/dev/null; then
+  python3 scripts/anax_warm.py --app-root . >"$tmp/anax-warm.out" 2>&1 || echo "NOTE  anax warm-up failed, each app step fetches itself: $(tail -n 1 "$tmp/anax-warm.out")"
 fi
 if compgen -G 'app/src/*.manifest.json' >/dev/null || compgen -G 'engine/admin/src/*.manifest.json' >/dev/null; then
   run "app html build" app_html_check
