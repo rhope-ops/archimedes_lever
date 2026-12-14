@@ -799,11 +799,13 @@ wait_below 1  # all steps done, or the deadline
 wait 2>/dev/null || true
 # fail_output FILE: every FAIL line above the last 25 lines of a failed step, then those 25 lines. A step that prints many
 # lines after its first FAIL no longer hides it (fleet audit 2026-12-14, item 8).
+# awk counts a last line with no newline (wc -l does not); -a keeps FAIL lines visible when the output has a NUL byte.
 fail_output() {
   local lines
-  lines=$(wc -l <"$1" 2>/dev/null) || return 0
-  [ "$lines" -gt 25 ] && head -n $((lines - 25)) "$1" | grep -E '^[[:space:]]*FAIL'
-  tail -n 25 "$1"
+  [ -f "$1" ] || return 0
+  lines=$(awk 'END { print NR }' "$1")
+  [ "$lines" -gt 25 ] && head -n $((lines - 25)) "$1" | grep -aE '^[[:space:]]*FAIL'
+  tail -n 25 "$1" | awk 1  # awk 1 ends a last line that has no newline, so the next summary line starts on its own line
 }
 times="" items=()
 for ((i = 1; i <= n; i++)); do
@@ -819,7 +821,7 @@ for ((i = 1; i <= n; i++)); do
     grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)
   elif soft_fail "${names[i]}" "$tmp/$i.out"; then
     echo "WARN  ${names[i]} (soft: a wording, style, size or paperwork finding; it never fails the lane)"
-    sed 's/^/      /' "$tmp/$i.out" 2>/dev/null | tail -n 25; pass=$((pass + 1))
+    fail_output "$tmp/$i.out" | sed 's/^/      /'; pass=$((pass + 1))
   else
     echo "FAIL  ${names[i]}"; fail_output "$tmp/$i.out" | sed 's/^/      /'; fail=$((fail + 1))
   fi
