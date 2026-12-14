@@ -53,7 +53,8 @@
 # checks), and "CHECK PASS" or "CHECK FAIL" last.
 # Exit 0 only when no check failed. Needs bash, git and python3.
 # Network: none itself, except in an app with HTML pages: scripts/anax_stub.py fetches the locked Anax files from GitHub
-#   (once per lock; .anax-cache keeps them). A project's scripts/check.local.sh may use the network for its own tests.
+#   (once per lock; .anax-cache keeps them; scripts/anax_warm.py fills it first, alone). A project's
+#   scripts/check.local.sh may use the network for its own tests.
 # Writes: .git/check-pass and .git/check-last (the stamp and the last TIME line); with --record the time baselines in
 #   .check.state.json; temporary folders.
 # Credentials: none; the content check reads the word lists from an environment variable or a file (scripts/check_content.py).
@@ -412,6 +413,7 @@ selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/br
 [ -f scripts/check_fleet_reuse.py ] && selftest check_fleet_reuse scripts/check_fleet_reuse.py docs/standards/fleet-modules.md \
   -- python3 scripts/check_fleet_reuse.py --test
 [ -f scripts/anax_stub.py ] && selftest anax_stub scripts/anax_stub.py -- python3 scripts/anax_stub.py --test
+[ -f scripts/anax_warm.py ] && selftest anax_warm scripts/anax_warm.py scripts/anax_stub.py -- python3 scripts/anax_warm.py --test
 [ -f scripts/schima_stub.py ] && selftest schima_stub scripts/schima_stub.py -- python3 scripts/schima_stub.py --test
 [ -f scripts/new_app.py ] && selftest new_app scripts/new_app.py -- python3 scripts/new_app.py --test
 [ -f scripts/stage_teams_bundles.py ] && selftest stage_teams_bundles scripts/stage_teams_bundles.py -- python3 scripts/stage_teams_bundles.py --test
@@ -605,6 +607,14 @@ elif [ -f scripts/anax_stub.py ]; then
 else
   app_html_check() { echo "FAIL app pages need scripts/anax_stub.py and scripts/anax.lock.json (engine-v86 or later): run the kit sync"; return 1; }
   app_ui_checks() { app_html_check; }
+fi
+# The steps below and the project checks run in parallel and all read .anax-cache: fill it once first, alone
+# (scripts/anax_warm.py), so no two steps download into it at once (Windows: os.replace fails with WinError 5). Warm,
+# this takes about 0.1 s. Its result is not a verdict: when it fails, each step fetches again and reports the FAIL itself.
+if [ -f scripts/anax_warm.py ] && [ -f scripts/anax.lock.json ] && [ ! -f engine/app_html.py ] && { compgen -G 'app/src/*.manifest.json' \
+  || compgen -G 'engine/admin/src/*.manifest.json' || compgen -G 'app/*.html' || compgen -G 'engine/admin/*.html' \
+  || [ -f scripts/paste_bundles.json ]; } >/dev/null; then
+  python3 scripts/anax_warm.py --app-root . >"$tmp/anax-warm.out" 2>&1 || echo "NOTE  anax warm-up failed, each app step fetches itself: $(tail -n 1 "$tmp/anax-warm.out")"
 fi
 if compgen -G 'app/src/*.manifest.json' >/dev/null || compgen -G 'engine/admin/src/*.manifest.json' >/dev/null; then
   run "app html build" app_html_check

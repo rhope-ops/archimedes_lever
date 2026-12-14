@@ -149,6 +149,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/agy_pretool_guard.py",
     "scripts/agy_stop_guard.py",
     "scripts/anax_stub.py",
+    "scripts/anax_warm.py",
     "scripts/build_teams_card.py",
     "scripts/check.sh",
     "scripts/check_blocks.py",
