@@ -32,6 +32,7 @@ Every file in archimedes_lever, the Administrator's fleet repo, and what it does
 | .check.state.json | Everything tools write (scripts/check_settings.py): the code standard's shrink-only debt list, the last audit and the timing baselines. |
 | PREFERENCES.md | The source of the Administrator's own Claude account preferences, with the reason for each rule. Kit only. |
 | docs/account-skills/ | Account skills that PREFERENCES.md points to (the Administrator uploads them at claude.ai): `turn-summary`, `ship`, `where-to-save`, `pages-and-tools`, `spec`, `deeper-version`, `sme-perspective`, `skill-quality`, and `instructions` (a pointer to the kit skill of that name). The account copy of `cleanroom` is the kit skill `.claude/skills/cleanroom/SKILL.md` itself. Kit only. |
+| docs/standards/plugin-skills.md | The method for the six skills that both the kit and the archimedes-skills plugin ship: the plugin holds the generic body, the kit copy adds one kit section; the compare steps at each kit release. |
 | LICENSE | The repo's license (MIT). |
 | SECURITY.md | How to report a vulnerability (GitHub private reporting); the Administrator answers. Kit only (DoD files are opt-in per project). |
 | .editorconfig, .gitattributes | Editor settings and LF line ends for text files. |
