@@ -155,6 +155,51 @@ HOOK_MAX_BYTES = 8_000_000  # named files above this total block: the scan must 
 HOOK_BUDGET_S = 8  # seconds; the hook timeout in .claude/settings.json is 10
 
 
+# .git/check-receipt: only scripts/check.sh writes it (scripts/deliver.py merge and the Stop guards trust it). A tool
+# call that writes or moves it is blocked in every tier. Limit: a name built at run time ($f, git plumbing) is not seen.
+RECEIPT_NAME = "check-receipt"
+FILE_TOOL_PATH_KEYS = ("file_path", "notebook_path", "path")
+RECEIPT_WRITERS = re.compile(r"(?<![\w.-])(?:tee|cp|mv|install|dd|ln|rsync|truncate|touch|sed|perl|python|python3|ruby"
+                             r"|node|awk|gawk|sponge)(?![\w-])")
+SAFE_REDIRECT = re.compile(r"\d*>&\d+|\d*>\s*/dev/null\b")
+
+
+def receipt_write(name, tool_input, cwd):
+    """Return a block reason when the tool call writes, moves or deletes .git/check-receipt, else "".
+
+    Args:
+        name: the tool name.
+        tool_input: the tool_input object of the hook input.
+        cwd: the directory relative paths resolve in.
+
+    Returns:
+        The reason text, or "" when the call does not touch the receipt.
+    """
+    if not isinstance(tool_input, dict):
+        return ""
+    why = "blocked: only scripts/check.sh writes .git/check-receipt; run scripts/check.sh to get a receipt."
+    if name in WRITE_KEYS or name == "MultiEdit":
+        for key in FILE_TOOL_PATH_KEYS:
+            p = tool_input.get(key)
+            if isinstance(p, str) and p:
+                full = os.path.normpath(os.path.join(cwd, os.path.expanduser(p)))
+                parts = full.replace("\\", "/").split("/")
+                if parts[-1] == RECEIPT_NAME and ".git" in parts[:-1]:
+                    return why
+                if os.path.basename(os.path.realpath(full)) == RECEIPT_NAME:
+                    return why
+        return ""
+    cmd = tool_input.get("command")
+    if name != "Bash" or not isinstance(cmd, str):
+        return ""
+    flat = re.sub(r"[\\'\"]", "", cmd)   # check-rec''eipt and check-rec\eipt name the same file
+    if RECEIPT_NAME not in flat:
+        return ""
+    if ">" in SAFE_REDIRECT.sub("", flat) or RECEIPT_WRITERS.search(flat):
+        return why
+    return ""
+
+
 def outgoing(cmd):
     """True when a Bash command can send something out: it names a network client or a URL, one of its simple
     commands (split on newline ; | &) has the word git and a publishing verb, or a line ends in a backslash. One pass
@@ -295,6 +340,10 @@ def _hook(stdin_text):
     cwd = event.get("cwd") or project or "."  # relative paths in the call resolve here
     if not isinstance(cwd, str):
         raise TypeError("cwd is not text")  # bad input blocks (hook() turns any error into exit 2)
+    why = receipt_write(str(event.get("tool_name", "")), tool_input, cwd)
+    if why:
+        print("check hook: " + why, file=sys.stderr)
+        return 2
     root = _hook_root(project, cwd)
     allow = load_allow(root)
     prof = profile_of(allow)
