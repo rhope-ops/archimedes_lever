@@ -114,7 +114,7 @@ Measured in fresh clones. Kit v2.1.0 (PR 560) fixes: the AG guards are installed
 ## Part C: findings from the v2.0.0 syncs
 
 1. **Shared cache race (C1).** Fixed in kit v2.1.0 (warm once, PR 562); synced in kanon only. Seen again today: archon (2 of 2 runs that ran both page steps in parallel; the plan's "a re-run passed in archon" is not what the logs show: attempt 2, job 151662117389, failed the same way), schima#135 (re-run passed), ion (2). Anax review: v2.1.0 adds no file lock; 3 paths stay open (warm-up failure, app tests that fetch in parallel, the `dest.unlink()` branch). Question 9.
-2. **Whole-tree lints (C2).** ion fixed by ion#313 (`tests/Lint.ps1:27` uses `git ls-files`). No other repo has a lint that walks the whole tree. Kit `scripts/worker_guard.py:417` and kit `reusable-ps51.yml:116` walk without skipping `.anax-cache` (kit; candidates, not measured as a fault).
+2. **Whole-tree lints (C2).** ion fixed by ion#313 (`tests/Lint.ps1:27` uses `git ls-files`). No other repo has a lint that walks the whole tree. Kit `scripts/worker_guard.py:503` (`rglob('*')`, skips only `.git` and worktrees) walks without skipping `.anax-cache` (kit; a candidate, not measured as a fault).
 3. **Required checks (C3).** `gh api repos/rhope-ops/<repo>/rules/branches/main`:
 
    | Repo | Required |
@@ -138,7 +138,7 @@ Measured in fresh clones. Kit v2.1.0 (PR 560) fixes: the AG guards are installed
 | D4 kanon README link check | passes with `markdown-it-py`; fails `ModuleNotFoundError: No module named 'markdown_it'` without it; `tests/run.sh:215` hides the cause | kanon: print the import error |
 | D5 kit-install after a sync | check-in tests only that lock files exist, not their hashes (`scripts/session_checkin.sh:279-283`); `check.sh --fast` then fails "kit package"; the Claude SessionStart hook re-installs, so the gap is the session that did the sync | proposal: check-in runs `kit --verify` and prints the install line |
 | D6 round e-mail trash timing | Kanon holds both texts: kanon `.claude/skills/round/PROJECT.md:21` "when all results are on origin/main" (the Administrator, 2026-12-14, scope kanon); kit-owned kanon `docs/rules/rounds.md:5` "after intake" (AGENTS.md Default 6 points to it, and it ranks above a skill PROJECT.md) and kit `.claude/skills/round/SKILL.md:54`. A real conflict | Question 11 |
-| D7 ion#313 "project checks" FAIL | in attempt 2 tests and lint were clean; the failing line is above `check.sh`'s 25-line tail (`scripts/check.sh:801`); app ui checks failed with WinError 5 in the same job. Cache as the cause: guessed | Question 8 |
+| D7 ion#313 "project checks" FAIL | in attempt 2 tests and lint were clean; the failing line is above `check.sh`'s 25-line tail (ion v2.0.0 `scripts/check.sh:801`; kit main `:813`); app ui checks failed with WinError 5 in the same job. Cache as the cause: guessed | Question 8 |
 
 ## Done, not done, drift
 
