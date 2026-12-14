@@ -39,3 +39,14 @@ Start only after ion #316 (item 5) is merged. Same session, same rules as part 1
   - Allowed files: `tests/Run-Tests.ps1`, `scripts/check.local.sh`, and a new helper under `tests/` if needed.
   - Done: the total test count is the same; no test is dropped or skipped; time before and after (3 runs each, median); checks green.
 - Both steps: no change to a test's content, a limit or a timeout. Any skip or dropped case is a weaker guard: stop and report it. No design decisions: list candidates with trade-offs. A blocked command or check stops the task. Do not merge. Report to @parent with PR number, head, checks and the before/after times.
+
+## Child 2: fleet sync, item 12 (nomos, poros, chrysos to kit v2.1.0)
+
+- Goal: bring rhope-ops/nomos, rhope-ops/poros and rhope-ops/chrysos from 18 tags behind to kit v2.1.0 (tag `v2.1.0`, commit e2df2f1d), as was done for anax, archon, ion, kanon and schima on 2026-12-14. Closes the AG hook gaps, the shared cache race (C1) and the 54-56 warnings the audit found (`docs/reviews/2026-12-14-fleet-audit.md`, question 12).
+- Method: `.claude/skills/kit-update/SKILL.md` in each repo, in full (Read tool). One repo at a time: nomos, then poros, then chrysos. One PR per repo, branch `claude/kit-2-1-0-sync`, made by `scripts/sync_baseline.py` at the `v2.1.0` tag (not kit main: main has unreleased changes).
+- Before each repo: list its open PRs and `claude/*` branches; if another writer changed one in the last 60 minutes, skip that repo and report it.
+- Allowed files: what the sync writes, plus the repo's own fixes the sync needs (`.claude/skills/<name>/PROJECT.md`, AGENTS.md "Project rules"/"Commands", `.check`, `scripts/check.local.sh`), each named in the PR text with its reason. No product code. No guard weakened: a check that fails after the sync is fixed at its cause or reported, never skipped.
+- Done, per repo: `.check.lock` names v2.1.0; `python3 scripts/drift.py` (or the skill's check) clean; `scripts/check.sh` full lane passes locally; its required check (`run-ps51 / ps51`) green on the head; fresh review per the repo's AGENTS.md Default 11; `Review:` line in the PR.
+- Known traps (from today's syncs): run `scripts/check.sh --kit-install` after the sync before the checks (audit item 17); attach rhope-ops/anax (and rhope-ops/schima if the repo uses its stub) with read access if app checks fetch from them; built paste files may be stale on main and need a rebuild.
+- No design decisions: list candidates with trade-offs. A blocked command or a blocked check stops that repo: report it; do not run it another way and do not change the text to pass. Read each skill you need in full with the Read tool, never by grep or sed.
+- Do not merge. After each PR, send @parent one short message: repo, PR, head, checks. A job gets at most one re-run.
