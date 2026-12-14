@@ -283,6 +283,21 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/worker_guard_scan_samples.json",
 ]
 TIERS = ("starter", "full")
+# The skills that the archimedes-skills plugin (rhope-ops/archimedes_plugins) also ships. A project whose lock says
+# "skills_mode": "plugin" gets these from the plugin, so the sync leaves them out; every other kit skill (deliver,
+# app-ui, round, verify and the rest) the plugin does not have, so the sync still copies it (P2.4 item 2, 2026-12-14).
+PLUGIN_SKILLS = ("audit", "cleanroom", "data-change", "delegate", "handoff", "instructions")
+
+
+def plugin_skill(rel):
+    """True when rel is a file of a skill that the plugin ships (PLUGIN_SKILLS).
+
+    Args:
+        rel: a kit path, for example ".claude/skills/delegate/SKILL.md".
+    """
+    return any(rel.startswith(f".claude/skills/{name}/") for name in PLUGIN_SKILLS)
+
+
 NO_OWNER_RENAME = {
     "scripts/sync_baseline.py",
     "scripts/first_use_check.py",
@@ -935,7 +950,7 @@ def planned_files(base, root, args):
     except ValueError:
         prev_lock = {}
     if prev_lock.get("skills_mode") == "plugin":
-        copy_files = [f for f in copy_files if not f.startswith(".claude/skills/")]
+        copy_files = [f for f in copy_files if not plugin_skill(f)]
     eff_mode = None if args.mode == "vendored" else (args.mode or prev_lock.get("mode"))
     cached_mode = eff_mode == "cached"
     tracked_scripts = set()

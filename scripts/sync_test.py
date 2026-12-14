@@ -459,6 +459,26 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertNotIn(".pylintrc", lock["files"])
 
 
+class PluginSkills(unittest.TestCase):
+    """skills_mode "plugin" leaves out only the skills that the plugin ships (PLUGIN_SKILLS)."""
+
+    def test_plugin_mode_drops_only_plugin_skills(self):
+        """Prove: delegate and audit sub-files are plugin skills; deliver, app-ui, round and verify are not."""
+        import sync_baseline as sb
+        for rel in (".claude/skills/delegate/SKILL.md", ".claude/skills/audit/full-audit.md",
+                    ".claude/skills/instructions/SKILL.md"):
+            self.assertTrue(sb.plugin_skill(rel), rel)
+        for rel in (".claude/skills/deliver/SKILL.md", ".claude/skills/app-ui/SKILL.md", ".claude/skills/round/SKILL.md",
+                    ".claude/skills/verify/measure.mjs", ".claude/skills/auditx/SKILL.md", "scripts/check.sh"):
+            self.assertFalse(sb.plugin_skill(rel), rel)
+
+    def test_every_plugin_skill_is_a_kit_skill(self):
+        """Prove: each name in PLUGIN_SKILLS is a skill folder of the kit (a typo would copy nothing less)."""
+        import sync_baseline as sb
+        for name in sb.PLUGIN_SKILLS:
+            self.assertTrue((KIT / ".claude/skills" / name / "SKILL.md").is_file(), name)
+
+
 class ApplyOwner(unittest.TestCase):
     """apply_owner follows BASELINE_OWNER (fleet v2 DEC 2): the baseline word is swapped, other words stay."""
 
