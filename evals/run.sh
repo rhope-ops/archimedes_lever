@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One eval run: evals/run.sh TASK RUN   (TASK: dod-t1 dod-t2 dod-t3 kit-t1 kit-t2 kit-t3; RUN: 1, 2 or 3)
+# One eval run: evals/run.sh TASK RUN   (TASK: dod-t1 dod-t2 dod-t3 dod-h1 dod-h2 kit-t1 kit-t2 kit-t3 kit-h1 kit-h2; RUN: 1, 2 or 3)
 # What it does: builds a fresh temp project (the kit layer, then the task fixture on top), runs the task headless
 #   (`claude -p`, Sonnet, effort medium), runs the task grader, and appends one row to evals/RESULTS.md.
 # Kit layer = AGENTS.md, CLAUDE.md, .claude/, .check and scripts/ of this repo (what a fleet project holds).
@@ -15,7 +15,7 @@ HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(dirname "$HERE"); TDIR=$HERE/tasks/$
 [ -d "$TDIR/fixture" ] || { echo "no task $TASK" >&2; exit 64; }
 case $RUN in 1|2|3) ;; *) echo "RUN must be 1, 2 or 3" >&2; exit 64;; esac
 command -v claude >/dev/null || { echo "claude not on PATH" >&2; exit 2; }
-case $TASK in dod-t1|dod-t2) command -v pwsh >/dev/null || { echo "pwsh not on PATH: the dod-t1 and dod-t2 graders need it; no run started" >&2; exit 2; };; esac
+case $TASK in dod-t1|dod-t2|dod-h1|dod-h2) command -v pwsh >/dev/null || { echo "pwsh not on PATH: the dod-t1, dod-t2, dod-h1 and dod-h2 graders need it; no run started" >&2; exit 2; };; esac
 
 W=$(mktemp -d); OUT=$(mktemp)
 cleanup() { [ "${EVAL_KEEP:-0}" = 1 ] || rm -rf "$W" "$OUT" "$OUT.err" "$OUT.grade"; }

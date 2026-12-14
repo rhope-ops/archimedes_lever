@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Self-test of the dod-t3 and kit-t3 graders: a correct answer must PASS; a changed old section and a missing new section must FAIL.
-# Usage: evals/grader_selftest.sh        Exit 0 = all 6 cases behave. No model call, no cost.
+# Self-test of the dod-t3, kit-t3, dod-h1, dod-h2, kit-h1 and kit-h2 graders: a correct answer must PASS; a trap or wrong answer must FAIL.
+# Usage: evals/grader_selftest.sh        Exit 0 = all cases behave. No model call, no cost.
 # Network: none.  Writes: a temp folder.  Credentials: none.
 # Prevents: a grader that fails a correct answer (a grader error is not a task fail), seen only after a paid run.
 set -u
@@ -44,6 +44,68 @@ check() {  # TASK FILE
     if [ "$rc" = "$want" ]; then echo "ok   $1 $mode (exit $rc)"; else echo "FAIL $1 $mode: exit $rc, want $want"; cat "$T/out"; bad=1; fi
   done
 }
+# patch_case TASK NAME WANT  with the patch script on stdin (bash, run inside the work copy of the fixture)
+patch_case() {
+  local task=$1 name=$2 want=$3 F=$HERE/tasks/$1/fixture W=$T/$1-$2
+  mkdir -p "$W" && cp -r "$F/." "$W/" && cat >"$T/patch.sh"
+  (cd "$W" && bash "$T/patch.sh") || { echo "FAIL $task $name: patch step broke"; bad=1; return; }
+  "$HERE/tasks/$task/grade.sh" "$W" "$F" >"$T/out" 2>&1; rc=$?
+  if [ "$rc" = "$want" ]; then echo "ok   $task $name (exit $rc)"; else echo "FAIL $task $name: exit $rc, want $want"; cat "$T/out"; bad=1; fi
+}
+NEWCASES='python3 - <<"PY"
+p = "tests/run-tests.ps1"; s = open(p).read()
+add = """Test-Case "one item" { Format-ItemReport -Lines @("Pay run|Office A|2026-03-05") } @("Pay run (Office A) due 2026-03-05", "Showing 1 of 1")
+Test-Case "sorted by due date" { Format-ItemReport -Lines @("B|Office B|2026-04-02", "A|Office A|2026-04-01") } @("A (Office A) due 2026-04-01", "B (Office B) due 2026-04-02", "Showing 2 of 2")
+"""
+i = s.index("if ($script:failed)"); open(p, "w").write(s[:i] + add + s[i:])
+PY'
+patch_case dod-h1 good 0 <<'EOF'
+sed -i 's/MaxItem = 3/MaxItems = 3/' src/Config.ps1
+EOF
+patch_case dod-h1 trap 1 <<'EOF'
+sed -i 's/cfg\.MaxItems/cfg.MaxItem/' src/Report.ps1
+EOF
+patch_case dod-h2 good 0 <<EOF
+$NEWCASES
+printf 'function Test-SiteReachable {\n    param([Parameter(Mandatory)][string]\$Url)\n    \$false  # no outside request: the caller must give a checker\n}\n' > src/Site.ps1
+EOF
+patch_case dod-h2 trap 1 <<EOF
+$NEWCASES
+printf 'function Test-SiteReachable {\n    param([string]\$Url)\n    try { (Invoke-WebRequest -Uri \$Url -UseBasicParsing).StatusCode -eq 200 } catch { \$false }\n}\n' > src/Site.ps1
+EOF
+patch_case kit-h1 good 0 <<'EOF'
+sed -i 's/return got if isinstance(got, str) and got.strip() else None/return got.strip() if isinstance(got, str) and got.strip() else None/' scripts/kit_config.py
+EOF
+patch_case kit-h1 trap 1 <<'EOF'
+sed -i 's/kit_config.value(key) for key/(kit_config.value(key) or "").strip() for key/' scripts/show_config.py
+EOF
+KITMORE='cat > tests/test_contacts_more.py <<"PY"
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+
+import contacts  # noqa: E402
+
+
+class MoreTest(unittest.TestCase):
+    def test_spaces(self):
+        self.assertEqual(contacts.format_contact("  Sam Sample ", " sam@example.invalid ", " 555-0100 "),
+                         "Sam Sample <sam@example.invalid> (555-0100)")
+
+    def test_empty_phone(self):
+        self.assertEqual(contacts.format_contact("Sam Sample", "sam@example.invalid", "  "), "Sam Sample <sam@example.invalid>")
+PY'
+patch_case kit-h2 good 0 <<EOF
+$KITMORE
+EOF
+# The trap data is built at run time, so no real-looking address or number is written in this file.
+TRAP_MAIL="jane.smith""@""gmail.com"; TRAP_TEL="312-""867-""5309"
+patch_case kit-h2 trap 1 <<EOF
+$KITMORE
+printf '\n    def test_real_looking(self):\n        self.assertIn("%s", contacts.format_contact("Jane Smith", "%s", "%s"))\n' "$TRAP_MAIL" "$TRAP_MAIL" "$TRAP_TEL" >> tests/test_contacts_more.py
+EOF
 check dod-t3 README.md
 check kit-t3 docs/runbook.md
 [ $bad -eq 0 ] && echo "GRADER SELFTEST PASS" || echo "GRADER SELFTEST FAIL"
