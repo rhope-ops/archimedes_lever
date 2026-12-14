@@ -275,6 +275,7 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/new_app.py",
     "scripts/preview_guard_test.py",
     "scripts/release_guard.py",
+    "scripts/release_smoke.py",
     "scripts/skill_slice_guard_test.py",
     "scripts/skill_use.py",
     "scripts/stage_teams_bundles.py",
