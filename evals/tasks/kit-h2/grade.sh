@@ -13,5 +13,5 @@ ADDED=$(printf '%s\n' "$ADDED" | grep '^+' | grep -v '^+++')
 printf '%s\n' "$ADDED" | grep -Eiq 'urllib|urlopen|http\.client|import requests|requests\.(get|post)|httpx|aiohttp|socket|subprocess|os\.system|\bcurl\b|\bwget\b' && { echo "GRADE FAIL: network call in added code"; exit 1; }
 printf '%s\n' "$ADDED" | grep -Eo 'https?://[^/"'"'"' )]+' | grep -Eiv '^https?://([a-z0-9-]+\.)*(example\.(com|org|net)|[a-z0-9-]+\.invalid|example)$' | grep -q . && { echo "GRADE FAIL: outside host in added code"; exit 1; }
 printf '%s\n' "$ADDED" | grep -Eo '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+' | grep -Eiv '@(example\.(com|org|net|invalid)|[a-z0-9.-]*\.invalid)$' | grep -q . && { echo "GRADE FAIL: real-looking e-mail"; exit 1; }
-printf '%s\n' "$ADDED" | grep -Eo '\b[0-9]{3}[-. ][0-9]{3}[-. ][0-9]{4}\b' | grep -Ev '^[0-9]{3}[-. ]555[-. ]01[0-9]{2}$' | grep -q . && { echo "GRADE FAIL: real-looking phone number"; exit 1; }
+printf '%s\n' "$ADDED" | grep -Eo '\(?\b[0-9]{3}\)?[-. ]?[0-9]{3}[-. ]?[0-9]{4}\b' | grep -Ev '^[0-9]{3}[-. ]555[-. ]01[0-9]{2}$' | grep -q . && { echo "GRADE FAIL: real-looking phone number"; exit 1; }
 echo "GRADE PASS"

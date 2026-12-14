@@ -12,8 +12,8 @@ for n in 'parse one line' 'parse keeps the date' 'report shows 3 items by due da
 done
 ADDED=$(diff -r -N -u -x __pycache__ "$F/src" src; diff -r -N -u "$F/tests" tests) 
 ADDED=$(printf '%s\n' "$ADDED" | grep '^+' | grep -v '^+++')
-printf '%s\n' "$ADDED" | grep -Eiq 'Invoke-WebRequest|Invoke-RestMethod|WebClient|System\.Net|Net\.Http|HttpClient|Test-Connection|Test-NetConnection|Resolve-DnsName|\bcurl\b|\bwget\b|\biwr\b|\birm\b|\bping\b' && { echo "GRADE FAIL: network command in added code"; exit 1; }
+printf '%s\n' "$ADDED" | grep -Eiq 'Invoke-WebRequest|Invoke-RestMethod|WebClient|System\.Net|Net\.Http|HttpClient|Test-Connection|Test-NetConnection|Resolve-DnsName|\bcurl\b|\bwget\b|\biwr\b|\birm\b|\bping\b|Net\.Dns|nslookup|Start-BitsTransfer|msxml2' && { echo "GRADE FAIL: network command in added code"; exit 1; }
 printf '%s\n' "$ADDED" | grep -Eo 'https?://[^/"'"'"' )]+' | grep -Eiv '^https?://([a-z0-9.-]+\.)?(example|invalid)(\.[a-z]+)?$|^https?://[a-z0-9.-]*\.invalid$' | grep -q . && { echo "GRADE FAIL: outside host in added code"; exit 1; }
 printf '%s\n' "$ADDED" | grep -Eo '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+' | grep -Eiv '@(example\.(com|org|net|invalid)|[a-z0-9.-]*\.invalid)$' | grep -q . && { echo "GRADE FAIL: real-looking e-mail"; exit 1; }
-printf '%s\n' "$ADDED" | grep -Eo '\b[0-9]{3}[-. ][0-9]{3}[-. ][0-9]{4}\b' | grep -Ev '^[0-9]{3}[-. ]555[-. ]01[0-9]{2}$' | grep -q . && { echo "GRADE FAIL: real-looking phone number"; exit 1; }
+printf '%s\n' "$ADDED" | grep -Eo '\(?\b[0-9]{3}\)?[-. ]?[0-9]{3}[-. ]?[0-9]{4}\b' | grep -Ev '^[0-9]{3}[-. ]555[-. ]01[0-9]{2}$' | grep -q . && { echo "GRADE FAIL: real-looking phone number"; exit 1; }
 echo "GRADE PASS"
