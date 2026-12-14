@@ -18,4 +18,4 @@ Loop (at most 3 rounds):
 3. Verify each finding against the code: name the file and line, and say what input triggers it. Drop a finding you cannot reproduce, and say that you dropped it.
 4. A verified MAJOR gives REVISE. After the worker or author pushes a fix, run the next round on the new diff only.
 
-Report (final message, written for the orchestrator to act on): the verified MAJOR findings, then the MINOR ones, then the dropped ones (one line each). The last line is exactly `VERDICT: PASS` or `VERDICT: REVISE (<n> MAJOR)`.
+Report (final message, under 300 words): the verified MAJOR findings, then the MINOR ones, then the dropped ones (one line each). The last line is exactly `VERDICT: PASS` or `VERDICT: REVISE (<n> MAJOR)`.

@@ -23,4 +23,4 @@ Rules:
 - A defect the diff did not add or expose is PRE-EXISTING: label it and keep it out of the MAJOR count.
 - Verify each finding; mark unverified ones.
 
-Report (final message, written for the orchestrator to act on without rereading the diff): MAJOR first (evidence: file, line, input), then MINOR, then "Checked and OK", one line each. Say "no MAJOR findings" if none. End with one line: `VERDICT: MAJOR <n> · MINOR <m>`.
+Report (final message, under 300 words): MAJOR first (evidence: file, line, input), then MINOR, then "Checked and OK", one line each. Say "no MAJOR findings" if none. End with one line: `VERDICT: MAJOR <n> · MINOR <m>`.

@@ -22,4 +22,4 @@ Rules:
   2. **Live execution:** run the real test, CLI, or app entrypoint (no mocked-away core logic) and inspect the actual output.
 - Any requirement missing either live wired code or live execution proof is `MISSING` (hard block).
 
-Report (written for the orchestrator to act on): a short table (`Requirement | file:line | Live check | Status`), then list any `MISSING` items first. End with one line: `VERDICT: VERIFIED <n>/<total> · MISSING <m>`.
+Report (under 250 words): a short table (`Requirement | file:line | Live check | Status`), then list any `MISSING` items first. End with one line: `VERDICT: VERIFIED <n>/<total> · MISSING <m>`.

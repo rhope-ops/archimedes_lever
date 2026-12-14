@@ -20,4 +20,4 @@ Steps:
 5. CLM: for each test in the repo's `clm_tests` list (in `.github/workflows/ps51.yml`), run it in a child whose session is set to ConstrainedLanguage first (the "CLM" step of `reusable-ps51.yml`).
 6. Never change the execution policy, never use `-ExecutionPolicy Bypass`, never run as administrator. If the machine policy blocks script files, report that and rely on the CI lane.
 
-Report (final message, written for the orchestrator to act on): one line per lane (PASS, FAIL with the first error, or SKIP with the reason), then the failing files.
+Report (final message, under 250 words): one line per lane (PASS, FAIL with the first error, or SKIP with the reason), then the failing files.
