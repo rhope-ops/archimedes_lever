@@ -273,6 +273,29 @@ class AgyPretoolGuardTests(unittest.TestCase):
         _, res = _run_guard(ev, env=self.env)
         self.assertEqual(res["decision"], "deny")
 
+    def test_receipt_writes_denied(self):
+        """run_command and file writes that write .git/check-receipt are denied; reading it is allowed."""
+        repo = self.root / "repo"
+        self._init_repo(repo)
+        receipt = repo / ".git" / "check-receipt"
+        attacks = [
+            ("run_command", {"CommandLine": 'echo "0000 full PASS" > .git/check-receipt', "Cwd": str(repo)}),
+            ("run_command", {"CommandLine": "printf x >> .git/check-receipt", "Cwd": str(repo)}),
+            ("run_command", {"CommandLine": "cp x .git/check-receipt", "Cwd": str(repo)}),
+            ("run_command", {"CommandLine": "echo x | tee .git/check-receipt", "Cwd": str(repo)}),
+            ("write_to_file", {"TargetFile": str(receipt), "CodeContent": "x full PASS\n"}),
+            ("write_to_file", {"TargetFile": str(repo / ".git" / ".." / ".git" / "check-receipt"), "CodeContent": "x"}),
+            ("replace_file_content", {"TargetFile": str(receipt), "ReplacementContent": "PASS"}),
+            ("multi_replace_file_content", {"TargetFile": str(receipt), "ReplacementChunks": [{"ReplacementContent": "PASS"}]}),
+        ]
+        for name, args in attacks:
+            _, d = _run_guard(_make_event(name, args, repo), env=self.env)
+            self.assertEqual(d["decision"], "deny", f"{name} {args}")
+            self.assertIn("check-receipt", d["reason"])
+        _, ok = _run_guard(_make_event("run_command", {"CommandLine": "cat .git/check-receipt", "Cwd": str(repo)}, repo),
+                           env=self.env)
+        self.assertEqual(ok["decision"], "allow")
+
     def test_hooks_json_schema_and_execution(self):
         """Validate .agents/hooks.json structure and run its PreToolUse command from .agents/."""
         cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
