@@ -934,7 +934,7 @@ def gate_samples():
         "mail ann" + at + "corp" + dot + "io", "x" + at + "users.noreply.github" + dot + "com",
         "-----BEGIN RSA " + "PRIVATE KEY-----",
         "call 555-123-" + "4567", "(555) 123-" + "4567", "+44 20 7946 " + "0958", "TEL: 555123" + "4567", "tel 555 123 " + "4567",
-        "+1555123" + "4567", "phone " + arabic, "\uff15\uff15\uff15-123-" + "4567".replace("4", "\uff14"),
+        "+1555123" + "4567", "1-555-123-" + "4567", "phone " + arabic, "\uff15\uff15\uff15-123-" + "4567".replace("4", "\uff14"),
         "123-45-" + "6789", "SSN 123456" + "789", "Social Security: 123 45 " + "6789", "\u017f\u017fn 123456" + "789",
         "EDIPI 12345" + "67890", "12345" + "67890 (DoD ID)", "see " + mil, mil.upper(), "unit" + dot + "m\u0130" + "l",
         "x" + dot + "sharepoint-mi" + "l" + dot + "us", "dod" + dot + "teams" + dot + "microsoft" + dot + "us",

@@ -554,7 +554,7 @@ KIT_FINDERS = {"email": [find_email], "secret": [find_secret], "phone": [find_ph
 # the lower-case copy of the text (a plain search there is fast); when the text holds a letter in FOLD_EXTRAS, or its
 # lower-case copy has another length, it is searched with (?i) in the text itself. A gate holds only while the kind
 # uses the kit's finders alone (scan_text checks that). Proved by the self-test case "gates".
-_DIGITS = r"\d{3}(?:\)?[-. ]\d{3}[-.]\d{4}|\) ?\d{3}[-. ]\d{4}|-\d{2}-\d{4}|\d{7})"   # PHONE 0 and 1, SSN, DODID
+_DIGITS = r"\d{3}(?:\)?[-. ]\d{3}[-.]\d{4}|\) ?\d{3}[-. ]\d{4}|-\d{2}-\d{4}|\d{7})"   # PHONE 0, 1 and the last (1- prefix), SSN, DODID
 GATES = {
     "email": (["@"], []),
     "secret": (["-----BEGIN "], []),
