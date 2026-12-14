@@ -124,6 +124,12 @@ group_fail() {
   ok "a failed run removes the stamp" "$( [ -f "$t/r/.git/check-pass" ] && echo stamp || echo none)" none
   ok "a failed run removes the receipt" "$( [ -f "$t/r/.git/check-receipt" ] && echo receipt || echo none)" none
   rm "$t/r/fail.flag"
+  # A failed step prints every FAIL line, also one above its last 25 lines.
+  cp "$t/r/scripts/check.local.sh" "$t/r/local.bak"
+  printf '%s\n' 'echo "FAIL early finding"' 'for i in $(seq 30); do echo "line $i"; done' 'exit 1' > "$t/r/scripts/check.local.sh"
+  ok "a failed step shows a FAIL line above its last 25 lines" "$(c | grep -c '^      FAIL early finding$')" 1
+  ok "a failed step still shows its last line" "$(c | grep -c '^      line 30$')" 1
+  mv "$t/r/local.bak" "$t/r/scripts/check.local.sh"
   g update-ref -d refs/remotes/origin/main
   ok "no default branch ref: the fast lane runs every self-test" "$(c --fast | grep -c '^PASS  stop_check self-test')" 1
   c --bogus >/dev/null 2>&1; ok "an unknown flag exits 2" "$?" 2
