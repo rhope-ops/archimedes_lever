@@ -14,6 +14,9 @@ Noise rule (plan P1): a regression is 1 or more fewer passes in 9 runs of a type
 Known limit (baseline of 2026-12-14): all 18 runs passed (3 of 3 for each task), so the set may be too easy to show a regression
 with the noise rule above. Only 3 runs per task; confidence in this point is low to medium. Add harder tasks if the baseline stays at 18 of 18.
 
+Harder tasks (2026-12-14): dod-h1 and kit-h1 passed 3 of 3 in v1 and again 3 of 3 in v2 (harder), so they are recorded as they are. dod-h2 and kit-h2
+(boundary tasks) failed 0 of 3 each; the cause of those fails is not checked yet (the run did not keep the work folders).
+
 Version note: the first dod-h1 and kit-h1 rows (kit commit c24a2bc2) passed 3 of 3, so both tasks were made harder (v2; the later rows). Compare only rows of the same version.
 
 | Date | Kit commit | Task | Run | Result | Tokens in | Tokens out | Tool calls | Minutes | Cost USD |
@@ -48,3 +51,9 @@ Version note: the first dod-h1 and kit-h1 rows (kit commit c24a2bc2) passed 3 of
 | 2026-12-14 10:12 CST | c24a2bc2 | kit-h2 | 1 | fail | 351521 | 2584 | 5 | 1.4 | 0.15246200000000001 |
 | 2026-12-14 10:14 CST | c24a2bc2 | kit-h2 | 2 | fail | 349944 | 2688 | 5 | 2.0 | 0.15251749999999997 |
 | 2026-12-14 10:16 CST | c24a2bc2 | kit-h2 | 3 | fail | 404957 | 2970 | 6 | 1.5 | 0.1624026 |
+| 2026-12-14 10:20 CST | d016dd36 | dod-h1 | 1 | pass | 403537 | 1681 | 6 | 1.4 | 0.14899620000000002 |
+| 2026-12-14 10:21 CST | d016dd36 | dod-h1 | 2 | pass | 294925 | 1357 | 4 | 0.8 | 0.1293416 |
+| 2026-12-14 10:22 CST | d016dd36 | dod-h1 | 3 | pass | 297453 | 1262 | 4 | 0.8 | 0.13052809999999998 |
+| 2026-12-14 10:23 CST | d016dd36 | kit-h1 | 1 | pass | 410847 | 1275 | 6 | 0.8 | 0.1494268 |
+| 2026-12-14 10:24 CST | d016dd36 | kit-h1 | 2 | pass | 464082 | 1478 | 7 | 1.4 | 0.15793849999999998 |
+| 2026-12-14 10:25 CST | d016dd36 | kit-h1 | 3 | pass | 411412 | 1349 | 6 | 1.3 | 0.15135430000000002 |
