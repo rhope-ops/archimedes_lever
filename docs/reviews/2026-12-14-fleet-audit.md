@@ -22,22 +22,22 @@ No repo opened a proposals PR: every saving found is in product code that needs 
 
 Kit version from `.check.lock` "commit" on each main (measured 15:45). The audit brief said "every repo on v2.1.0"; that was not true at the start. The coordinator opened v2.1.0 syncs for anax, archon, ion and schima during the audit.
 
-| Repo | Kit | Lock | Caps WARN | Branches without PR | Failed self-hosted jobs, 7 d (local-checks / ps51) | Fix-of-a-fix |
+| Repo | Kit | Lock | Caps WARN | Branches without PR | Failed jobs with a failed step, 7 d (local-checks / ps51) | Fix-of-a-fix |
 |---|---|---|---|---|---|---|
 | archimedes_lever | 2.1.0 | n/a | AGENTS.md cap, approval quote | 2 | n/a (hosted) | 98.8 % of fix commits |
-| anax | 2.0.0 | PASS | AGENTS.md cap | 2 stale | 65 / 0 | not computed |
-| archon | 2.0.0 | PASS | AGENTS.md cap, approval quote | 4 | 13 / 23 | 100 % |
-| ion | 2.0.0 | PASS | AGENTS.md cap, approval quote | 6 | 38 / 22 | 98 % |
-| kanon | 2.1.0 | PASS | AGENTS.md cap | 6 | 67 / 26 | 98.5 % |
-| schima | 2.0.0 | PASS | AGENTS.md cap | 4 | 23 / 0 | 90 % |
-| nomos | 1.7.1 (18 tags behind) | FAIL until `--kit-install` | 54 | 1 | 0 / 0 (ps51 5 on 12-07, 30 d) | 100 % (13) |
-| poros | 1.7.1 | FAIL until `--kit-install` | 56 | 1 | 0 / 0 | 100 % (16) |
-| chrysos | 1.7.1 | FAIL until `--kit-install` | 56 | 1 | 0 / 0 | 100 % (14) |
+| anax | 2.0.0 | PASS | AGENTS.md cap | 2 stale | 65 / 2 | not computed |
+| archon | 2.0.0 | PASS | AGENTS.md cap, approval quote | 4 | 11 / 26 | 100 % |
+| ion | 2.0.0 | PASS | AGENTS.md cap, approval quote | 6 | 38 / 25 | 98 % |
+| kanon | 2.1.0 | PASS | AGENTS.md cap | 6 | 66 / 25 | 98.5 % |
+| schima | 2.0.0 | PASS | AGENTS.md cap | 4 | 23 / 9 | 90 % |
+| nomos | 1.7.1 (18 tags behind) | FAIL until `--kit-install` | 54 | 1 | - / 6 | 100 % (13) |
+| poros | 1.7.1 | FAIL until `--kit-install` | 56 | 1 | - / 5 | 100 % (16) |
+| chrysos | 1.7.1 | FAIL until `--kit-install` | 56 | 1 | - / 5 | 100 % (14) |
 
 - Files changed per kit change: median 5, p90 18, max 125 (389 merged kit PRs, 2026-11-14 to 12-14; `gh api repos/rhope-ops/archimedes_lever/pulls/<n> --jq .changed_files`).
 - Fix-of-a-fix with the brief's method (a fix commit that touches a file changed in the 7 days before) is 90 to 100 % in every repo: at this churn it equals the fix rate and carries no signal. Proposal: retire it, or count only commits whose message names an earlier commit or PR.
-- Defects found per check: local-checks failed 25.3 runner-hours in 7 days (anax 6.3, kanon 9.1, ion 4.6, archon 4.3, schima 0.9). On 12-08 and 12-09, 112 of 116 local-checks runs failed across anax, kanon, ion, archon and schima (kanon also 31 of 31 on 12-10): main was red for days because local-checks is not a required check (Part C3). In 25 sampled failed logs per repo, the failing top-level step was "project checks" in 24/25 (anax), 25/25 (kanon), 22/25 (ion), 18/23 (schima).
-- Hosted jobs in nomos, poros and chrysos fail with 0 steps (never started): not a finding (AGENTS.md Project rules "Local checks").
+- Failed-job counts: `python3 excess2.py` over `jobs.json` (jobs of 2026-12-07 to 12-14 from `gh api repos/rhope-ops/<repo>/actions/runs/<id>/jobs`; a job counts when one of its steps failed). nomos, poros and chrysos have no local-checks workflow (-).
+- Defects found per check: failed local-checks jobs used 25.3 runner-hours in 7 days (anax 6.3, kanon 9.1, ion 4.6, archon 4.3, schima 0.9). In 25 sampled failed logs per repo, the failing top-level step was "project checks" in 24/25 (anax), 25/25 (kanon), 22/25 (ion), 18/23 (schima). The local-checks workflow started on 12-08, so 12-08 and 12-09 (112 of 116 runs failed) were bring-up.
 - Mutant kill rate: not measured in this audit.
 
 ## Part A: measured speed audit
@@ -52,7 +52,7 @@ Source: 1,369 jobs of the `local-checks`, `ps51` and `check` workflows, 2026-12-
 | Runner VM (from 12-11) | 170 | 1.23x / 1.62x (n=17) | **1.98x / 5.54x (n=35)** |
 
 - Peak: 7 self-hosted jobs at the same time. Self-hosted job time: 63.1 h in 7 days.
-- On the VM, overlap added about 13,100 job-seconds in 3.5 days (52 overlapped jobs with an alone baseline), about **26,000 s per week**. Measured, small sample (medium confidence). Queueing the jobs saves runner time and stops the timeouts below, but adds wait time.
+- On the VM (successful jobs only, overlap counted among VM jobs, alone baseline of 3 or more runs): 2+ other jobs median 2.16x, p90 7.89x (n=11); overlap added about 3,600 runner-seconds in 3.5 days (29 jobs), about **7,100 runner-seconds per week**. The slowdown is measured (small sample, medium confidence). The saving from queueing is guessed: queueing trades contention for queue wait, so time to a green check may not fall; it does stop the timeouts below. Method: `excess2.py` (below).
 - Timeouts caused under overlap: kanon T20 and T21 at the 180 s limit (7 in 5 days; tests still passing cases when stopped), ion regex aborts (below). Cause "overlap": measured for the slowdown, guessed for each single timeout.
 
 ### Ranked table (seconds saved per week)
@@ -61,9 +61,9 @@ Runs per week: CI runs of that workflow, 2026-12-07 to 12-14. "Weaker" = a highe
 
 | # | Fix | Where | s/run | Runs/wk | s/week | Cost | Weaker | Cause |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Queue self-hosted jobs on the runner VM (one shared runner group or label, or more vCPUs) | runner settings | per job, 1.98x median at 2+ overlap | ~430 jobs | ~26,000 job-s | settings, Administrator | no | measured (n=52) |
-| 2 | Run bandit once on the runner: the workflow step and check.sh both run `bandit -r scripts/ -ll` | kit `reusable-local-checks.yml:169`, `scripts/check.sh:536` | 13-18 (median per repo) | 328 | ~5,200 | small kit PR | yes by the rule (a skip of one copy); no change in effect only if check.sh can never skip it (it skips when bandit is missing) | measured |
-| 3 | ion: warm the compiled regexes once at module load (stops 4 aborts/week of `RegexMatchTimeoutException` at the product 250 ms limit, `src/PiiEngine.psm1:73`, uncaught at `:802`); then run Run-Tests beside the lint again (`check.local.sh`) | ion product code + `check.local.sh` | 297 per abort; 27 per run | 62 | ~1,190 + ~1,670 | small | no (limit kept) | aborts measured (4 in 45 logs); saving of step 2 guessed |
+| 1 | Queue self-hosted jobs on the runner VM (one shared runner group or label, or more vCPUs) | runner settings | per job, 2.16x median at 2+ overlap | ~430 jobs | ~7,100 runner-s (not time to green) | settings, Administrator | no | slowdown measured (n=11/29); saving guessed |
+| 2 | Run bandit once on the runner: the workflow step and check.sh both run `bandit -r scripts/ -ll` | kit `reusable-local-checks.yml:169`, `scripts/check.sh:536` | 13-18 for the workflow step (median per repo); the check.sh copy runs in parallel and is not timed | 328 | ~5,200 only by dropping the workflow step (option B) | small kit PR | yes: option B drops the pinned copy (check.sh skips bandit when it is missing); option A (skip the check.sh copy) is a new skip and saves CPU, wall time not measured | step time measured |
+| 3 | ion: warm the compiled regexes once at module load (stops 4 aborts/week of `RegexMatchTimeoutException` at the product 250 ms limit, `src/PiiEngine.psm1:73`, uncaught at `:802`); then run Run-Tests beside the lint again (`check.local.sh`) | ion product code + `check.local.sh` | 297 per abort; 27 per run | 62 | ~1,190 + ~1,670 | small | no (limit kept) | aborts measured (4 in 45 logs, plus 1 on ion#314 today, lane 101.9 s); saving of step 2 guessed |
 | 4 | anax: 9 fixed `Start-Sleep -Seconds 1` in `tests/tools_unit.ps1` (62.6 s alone); prove their reason first | anax tests | up to 9 | 150 | up to 1,350 | small | no, if no case drops | waits measured; reason not found |
 | 5 | Sync kit v2.1.0 to anax, archon, ion, schima (`.anax-cache` warm-up, C1) | sync PRs (coordinator, open) | one re-run (~300) per race | ~2-3 races/wk measured | ~600-1,200 | in progress | no | measured (archon 2/2 parallel runs, schima#135, ion 2) |
 | - | Done: kanon#433 T20 test change (no case dropped) | kanon tests | ~30 | 131 | ~3,900 | merged 12-14 13:24 | no | measured (T20 88-105 s to 61.5 s) |
@@ -124,7 +124,7 @@ Measured in fresh clones. Kit v2.1.0 (PR 560) fixes: the AG guards are installed
    | archon, ion, kanon, schima | `runner / ps51` only |
    | nomos, poros, chrysos | `run-ps51 / ps51` only |
 
-   Effect (measured): main merged with local-checks red; 25.3 runner-hours of failed local-checks in 7 days. Question 2.
+   Effect (measured, merged PRs 2026-12-07 to 12-14 whose head had `runner / local-checks` = failure and no success): kanon 31 of 84, anax 19 of 91 (all #344-#365, before its ruleset listed local-checks; to confirm), ion 14 of 58 (incl. #312 sync, #313), schima 11 of 61, archon 6 of 85. Query: `gh api "repos/rhope-ops/<repo>/commits/<head sha>/check-runs?check_name=runner%20/%20local-checks"`. Question 2.
 4. **Release-merge gap (C4).** v2.1.0: release PR 565 was open 94 s and no PR merged in that window (measured). The gap did not recur. Question 10.
 5. **Soft warnings (C5).** AGENTS.md cap: kit text about 2,311-2,333 tokens (max 1,920), whole file over 2,400 in every v2 repo; it only warns. DECISIONS approval quote: kit, ion, archon. Rule census (kit report): 25 rules; enforced 10 (4 in part), procedure 8, the model does it anyway 0, evidence it changed an outcome 4, no evidence 4. Rule freeze: proposals only, in the kit report.
 
@@ -137,12 +137,20 @@ Measured in fresh clones. Kit v2.1.0 (PR 560) fixes: the AG guards are installed
 | D3 schima `docs/SPEC.md:73` | says `engine-v60` and `scripts/build_paste_bundles.py`; current `engine-v87`, script gone (also lines 6, 102) | docs PR after the freeze |
 | D4 kanon README link check | passes with `markdown-it-py`; fails `ModuleNotFoundError: No module named 'markdown_it'` without it; `tests/run.sh:215` hides the cause | kanon: print the import error |
 | D5 kit-install after a sync | check-in tests only that lock files exist, not their hashes (`scripts/session_checkin.sh:279-283`); `check.sh --fast` then fails "kit package"; the Claude SessionStart hook re-installs, so the gap is the session that did the sync | proposal: check-in runs `kit --verify` and prints the install line |
-| D6 round e-mail trash timing | kanon `.claude/skills/round/PROJECT.md:21` "when all results are on origin/main"; kit `.claude/skills/round/SKILL.md:54` "immediately after intake". PROJECT.md overrides SKILL.md by the order of authority, so there is no conflict in effect | Question 11 |
+| D6 round e-mail trash timing | Kanon holds both texts: kanon `.claude/skills/round/PROJECT.md:21` "when all results are on origin/main" (the Administrator, 2026-12-14, scope kanon); kit-owned kanon `docs/rules/rounds.md:5` "after intake" (AGENTS.md Default 6 points to it, and it ranks above a skill PROJECT.md) and kit `.claude/skills/round/SKILL.md:54`. A real conflict | Question 11 |
 | D7 ion#313 "project checks" FAIL | in attempt 2 tests and lint were clean; the failing line is above `check.sh`'s 25-line tail (`scripts/check.sh:801`); app ui checks failed with WinError 5 in the same job. Cache as the cause: guessed | Question 8 |
 
-## docs/tools.md lines
+## Done, not done, drift
 
-Drafted in the kit report ([2026-12-14-bloat-audit.md](2026-12-14-bloat-audit.md)), not applied: `docs/tools.md` also has 5 rows for deleted files and no row for 12 scripts. Applying them is a docs PR after the freeze.
+- Done: `kit.config.json` `fleet.last_audit` = 2026-12-14; `.check.state.json` `audit.last_audit` = this audit (commit 6db66c8e, the kit report); plan checklist boxes.
+- Not done: the `docs/tools.md` retire / shrink / keep lines are drafted in the kit report ([2026-12-14-bloat-audit.md](2026-12-14-bloat-audit.md)) and not applied: "retire" lines are removal proposals that need your yes. `docs/tools.md` also has 5 rows for deleted files and no row for 12 scripts.
+- Blocked: the project log row; the private log repo `rhope-ops/logs` is not reachable from this session (check-in TOKEN LOG line).
+- Drift from the plan: no proposals PR was opened in any repo (the plan asks for one per repo with the top 5 savings). Every saving found is product code with a design choice, a kit or guard file, or a settings change; workers may not edit guard files. Clean test-only candidates: kanon T21 short PATH, kanon D4 import-error message (Question 16).
+- Not measured: mutant kill rate; skill use per session (no session-event tool in the worker sessions); the CI cost of the anax Playwright install tests.
+
+## Method: runner overlap
+
+`excess2.py` (session scratch, summarised): load the jobs; keep self-hosted jobs on the runner VM with conclusion success and a duration over 5 s; for each job, overlap = (sum of seconds that other VM jobs ran during it) / its duration; alone baseline = median duration of the same repo and job name with overlap under 0.25 (at least 3 runs); excess = duration minus that median for jobs with overlap 0.25 or more; per week = excess / span in days x 7. The first pass (all self-hosted jobs, both runners, baseline of 2) gave larger numbers (26,000 s/week) and is not used.
 
 ## Questions for the Administrator
 
@@ -158,8 +166,9 @@ Each: options, REC first.
 8. **check.sh failure output (D7).** A (REC) print every `FAIL` line of a failed step plus the last 25 lines; B raise the tail length; C leave it.
 9. **Cache race left after v2.1.0 (C1).** A (REC) anax `fetch_file` accepts a destination with the right SHA-256 when the replace fails (engine release); B a file lock; C nothing.
 10. **Release-merge gap (C4).** A (REC) skip: it did not recur in v2.1.0; B pre-merge check; C ruleset; D merge lock.
-11. **Round e-mail timing (D6).** A (REC) no kit change: kanon's PROJECT.md override already wins; B change the kit text to "when results are on main" fleet-wide (after the freeze).
+11. **Round e-mail timing (D6).** Kanon's `docs/rules/rounds.md:5` (kit-owned, higher rank) says "after intake"; its round PROJECT.md says "when results are on main". A (REC) after the freeze, add a kanon Project rule line that states the exception, so the higher-rank text matches your 12-14 choice; B change the kit text to "when results are on main" fleet-wide; C align kanon to "after intake".
 12. **Sync nomos, poros, chrysos to v2.1.0 (18 tags behind; closes AG hooks, cache race, 54-56 warnings).** A (REC) sync now, as for the other 4 repos; B after 2026-12-24.
 13. **anax lane margin (11 %).** A (REC) measure and speed up (tools_unit waits, Playwright install tests) without a limit change; B raise `CHECK_DEADLINE` (weaker); C leave it.
 14. **kanon main baseline for ps51 and local-checks (workflow file).** A (REC) a weekly scheduled run on main; B run on every push to main (~82 runs/week each, more overlap); C no change.
 15. **Stale branches.** A (REC) delete the superseded `claude/kit-1-14-0-sync` (archon, schima; PRs closed) and archon `tests-windows` (merged); turn the anax branch-cleanup workflow on again; B keep them.
+16. **Proposals PRs (drift).** A (REC) open the two clean test-only changes (kanon T21 short PATH, kanon D4 import-error message) as small Lane A PRs with a fresh review; B keep everything as proposals in the reports.
