@@ -49,7 +49,7 @@ list prints the same fingerprint, whatever its order or separators: compare the 
 Checks:
     email      any address, except *@users.noreply.github.com, noreply@ / no-reply@ addresses, and the
                reserved example domains (example.com/.org/.net, *.example, *.invalid, *.test, *.localhost)
-    phone      US numbers (NNN-NNN-NNNN, (NNN) NNN-NNNN, NNN.NNN.NNNN), +country numbers
+    phone      US numbers (NNN-NNN-NNNN, (NNN) NNN-NNNN, NNN.NNN.NNNN, also after 1-), +country numbers
     id         SSN shape (NNN-NN-NNNN), or 9 digits next to SSN / social security
     secret     private-key PEM headers (provider tokens are covered by gitleaks in security.yml / check.sh)
     name       words of the name denylist
