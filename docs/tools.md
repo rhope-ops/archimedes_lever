@@ -48,7 +48,7 @@ Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's basel
 | `scripts/check_content.py` | The content check of scripts/check.sh: blocks personal data, secrets and the Administrator's own blocked content  | 282 | check.sh,hooks,CI,settings +15 scripts | yes | 11 | 338 | 16 | gitleaks (custom rules), detect-secrets, trufflehog |
 | `scripts/check_content_scan.py` | The scanner of check_content.py: the patterns, the readers of the word lists (names, terms) and of the setting | 378 | check.sh +11 scripts | yes | 11 | 1170 | 20 | gitleaks (custom rules), detect-secrets, trufflehog |
 | `scripts/check_content_test.py` | Self-test of scripts/check_content.py (run by `python3 scripts/check_content.py --test`; kept in its own file  | 266 | check.sh +7 scripts | yes | 6 | 1022 | 12 | gitleaks (custom rules), detect-secrets, trufflehog |
-| `scripts/deliver_gate.py` | Called by the content check hook: blocks a commit, push or merge until the session loaded the deliver skill, and a push in the background | 150 | check.sh,check_content | yes | 1 | 150 | 0 | Claude Code permission deny rules (cannot see the session record), a line in the deliver skill only (no enforcement: the skill was not loaded) |
+| `scripts/deliver_gate.py` | Called by the content check hook (Claude and Antigravity): blocks a commit, push or merge until the session loaded the deliver skill, a push in the background, a pull-request text with no acceptance criteria, and CI polling with sleep | 217 | check.sh,check_content | yes | 1 | 150 | 0 | Claude Code permission deny rules (cannot see the session record), a line in the deliver skill only (no enforcement: the skill was not loaded) |
 
 ## Instructions check
 

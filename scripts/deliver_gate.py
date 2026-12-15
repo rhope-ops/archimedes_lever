@@ -25,6 +25,7 @@ Credentials: none.
 import json
 import os
 import re
+import shlex
 import sys
 import tempfile
 
@@ -35,9 +36,16 @@ DELIVER_PY = re.compile(r"\bscripts/deliver\.py\s+(commit|merge)\b")
 MERGE_API = re.compile(r"\bgh\s+api\b[^;&|\n]*\bpulls/\d+/merge\b|\bgh\s+pr\s+merge\b")
 LOADED = re.compile(r'"name"\s*:\s*"Skill"\s*,\s*"input"\s*:\s*\{\s*"skill"\s*:\s*"(?:[\w.-]+:)?deliver"'
                     r'|"name"\s*:\s*"Read"\s*,\s*"input"\s*:\s*\{\s*"file_path"\s*:\s*"[^"]*skills/deliver/SKILL\.md"')
+PR_API = re.compile(r"\bgh\s+api\b[^;&|\n]*\brepos/[\w.-]+/[\w.-]+/pulls(?:/\d+)?(?![\w/])")
+POLL = re.compile(r"\bsleep\s+\d")
+CI_WORDS = re.compile(r"check-runs|check-suites|/statuses\b|/status\b|actions/runs|\bgh\s+(?:run|pr)\s+(?:watch|checks|view)\b|/pulls/\d+")
 BOUNDARY = '"subtype":"compact_boundary"'
 LOAD = ('blocked: load the deliver skill first (Skill tool, skill "deliver"; a scoped name such as "anax:deliver" '
         'counts), then run this again. It holds the review tier, the one-push rule and the merge lane.')
+POLLING = ('blocked: do not poll CI with sleep. Subscribe to the pull request (subscribe_pr_activity) and end the '
+           'turn: a CI result wakes you. Without that tool, check once and report the state.')
+NO_ACCEPT = ('blocked: the pull-request text needs a "## Acceptance criteria" section with at least one filled-in '
+             'line (.github/pull_request_template.md; pr-guard PR-ACCEPT). Read the template and mirror its headings.')
 BACKGROUND = ('blocked: run git push in the foreground and read its last lines; on "blocked" or "error", fix it '
               'before the next step (deliver step 2). A background push hides a pre-push block.')
 
@@ -69,13 +77,51 @@ def loaded(path):
     return last_load > last_cut
 
 
+def pr_body(cmd, cwd):
+    """The pull-request text a `gh api .../pulls[/<n>]` call sends (body=@file or body=text), or None."""
+    if not PR_API.search(cmd):
+        return None
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        return None
+    for i, w in enumerate(words[:-1]):
+        if w in ("-f", "-F", "--field", "--raw-field") and words[i + 1].startswith("body="):
+            value = words[i + 1][5:]
+            if w in ("-F", "--field") and value.startswith("@"):
+                path = os.path.join(cwd or ".", os.path.expanduser(value[1:]))
+                try:
+                    with open(path, encoding="utf-8", errors="replace") as fh:
+                        return fh.read()
+                except OSError:
+                    return None
+            return value
+    return None
+
+
+def accepted(body):
+    """True when pr_guard's PR-ACCEPT passes on the text; True also when pr_guard.py is not next to this file."""
+    try:
+        import pr_guard
+    except ImportError:
+        return True
+    return bool(pr_guard.acceptance_section(body))
+
+
 def why(event):
     """Block reason for one PreToolUse event (a dict), or "" to allow."""
     if not isinstance(event, dict) or event.get("tool_name") != "Bash":
         return ""
     tool_input = event.get("tool_input")
     cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
-    kind = gated(cmd) if isinstance(cmd, str) else ""
+    if not isinstance(cmd, str):
+        return ""
+    if POLL.search(cmd) and CI_WORDS.search(cmd):
+        return POLLING
+    body = pr_body(cmd, event.get("cwd"))
+    if body is not None and not accepted(body):
+        return NO_ACCEPT
+    kind = gated(cmd)
     if not kind:
         return ""
     if kind == "push" and tool_input.get("run_in_background") is True:
@@ -102,6 +148,7 @@ def _test():
     with tempfile.TemporaryDirectory() as tmp:
         none, ok, ok2, ok3 = _record(tmp, other), _record(tmp, skill), _record(tmp, scoped), _record(tmp, read)
         stale, fresh, fake = _record(tmp, skill, cut), _record(tmp, cut, skill), _record(tmp, quoted)
+        bad_body, good_body = _record(tmp, "## Summary", "x"), _record(tmp, "## Acceptance criteria", "- [x] it works")
 
         def ev(cmd, rec, bg=None):
             ti = {"command": cmd} if bg is None else {"command": cmd, "run_in_background": bg}
@@ -133,6 +180,15 @@ def _test():
             (ev("grep -n 'git push' docs/x.md", none), ""),
             (ev("gh api repos/o/r/pulls/3 --jq .merged", none), ""),
             (ev("python3 scripts/deliver.py status", none), ""),
+            (ev("for i in 1 2 3; do gh api repos/o/r/commits/x/check-runs; sleep 50; done", ok), POLLING),
+            (ev("sleep 60 && gh api repos/o/r/pulls/3 --jq .mergeable_state", None), POLLING),
+            (ev("sleep 5; ls", none), ""),
+            (ev("gh api repos/o/r/pulls -f title=t -f body='## Summary\nx'", None), NO_ACCEPT),
+            (ev("gh api repos/o/r/pulls -f title=t -f body='## Acceptance criteria\n- [x] tests pass'", None), ""),
+            (ev(f"gh api repos/o/r/pulls -f title=t -F body=@{bad_body}", None), NO_ACCEPT),
+            (ev(f"gh api -X PATCH repos/o/r/pulls/7 -F body=@{good_body}", None), ""),
+            (ev("gh api -X PATCH repos/o/r/pulls/7 -F body=@/no/such/file", None), ""),
+            (ev("gh api repos/o/r/pulls/7/comments -f body=hi", None), ""),
             ({"tool_name": "Write", "tool_input": {"command": "git push"}, "transcript_path": none}, ""),
             ({"tool_name": "Bash", "tool_input": "git push", "transcript_path": none}, ""),
         ]
