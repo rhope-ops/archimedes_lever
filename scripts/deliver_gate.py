@@ -38,7 +38,7 @@ LOADED = re.compile(r'"name"\s*:\s*"Skill"\s*,\s*"input"\s*:\s*\{\s*"skill"\s*:\
                     r'|"name"\s*:\s*"Read"\s*,\s*"input"\s*:\s*\{\s*"file_path"\s*:\s*"[^"]*skills/deliver/SKILL\.md"')
 PR_API = re.compile(r"\bgh\s+api\b[^;&|\n]*\brepos/[\w.-]+/[\w.-]+/pulls(?:/\d+)?(?![\w/])")
 POLL = re.compile(r"\bsleep\s+\d")
-CI_WORDS = re.compile(r"check-runs|check-suites|/statuses\b|/status\b|actions/runs|\bgh\s+(?:run|pr)\s+(?:watch|checks|view)\b|/pulls/\d+")
+CI_WORDS = re.compile(r"check-runs|check-suites|/statuses\b|/commits/\S*/status\b|actions/runs|\bgh\s+(?:run|pr)\s+(?:watch|checks|view)\b|/pulls/\d+")
 BOUNDARY = '"subtype":"compact_boundary"'
 LOAD = ('blocked: load the deliver skill first (Skill tool, skill "deliver"; a scoped name such as "anax:deliver" '
         'counts), then run this again. It holds the review tier, the one-push rule and the merge lane.')
@@ -78,25 +78,39 @@ def loaded(path):
 
 
 def pr_body(cmd, cwd):
-    """The pull-request text a `gh api .../pulls[/<n>]` call sends (body=@file or body=text), or None."""
-    if not PR_API.search(cmd):
+    """The pull-request text a `gh api .../pulls[/<n>]` call sends (the last body=@file or body=text, as gh keeps),
+    "" for a new pull request with no body field, or None (not such a call, or the text cannot be read)."""
+    m = PR_API.search(cmd)
+    if not m:
         return None
     try:
         words = shlex.split(cmd)
     except ValueError:
         return None
-    for i, w in enumerate(words[:-1]):
-        if w in ("-f", "-F", "--field", "--raw-field") and words[i + 1].startswith("body="):
-            value = words[i + 1][5:]
-            if w in ("-F", "--field") and value.startswith("@"):
-                path = os.path.join(cwd or ".", os.path.expanduser(value[1:]))
-                try:
-                    with open(path, encoding="utf-8", errors="replace") as fh:
-                        return fh.read()
-                except OSError:
-                    return None
-            return value
-    return None
+    found = None
+    for i, w in enumerate(words):
+        flag, value = w, None
+        if w in ("-f", "-F", "--field", "--raw-field") and i + 1 < len(words):
+            value = words[i + 1]
+        elif w.startswith(("--field=", "--raw-field=")):
+            flag, value = w.split("=", 1)
+        elif w.startswith(("-f", "-F")) and len(w) > 2:
+            flag, value = w[:2], w[2:]
+        if value is None or not value.startswith("body="):
+            continue
+        value = value[5:]
+        if flag in ("-F", "--field") and value.startswith("@"):
+            try:
+                with open(os.path.join(cwd or ".", os.path.expanduser(value[1:])), encoding="utf-8",
+                          errors="replace") as fh:
+                    value = fh.read()
+            except OSError:
+                value = None
+        found = (value,)
+    if found is not None:
+        return found[0]
+    new_pr = m.group(0).rstrip().endswith("/pulls") and "--input" not in words
+    return "" if new_pr and any(x.startswith("title=") or x.startswith(("-ftitle=", "-Ftitle=")) for x in words) else None
 
 
 def accepted(body):
@@ -189,6 +203,13 @@ def _test():
             (ev(f"gh api -X PATCH repos/o/r/pulls/7 -F body=@{good_body}", None), ""),
             (ev("gh api -X PATCH repos/o/r/pulls/7 -F body=@/no/such/file", None), ""),
             (ev("gh api repos/o/r/pulls/7/comments -f body=hi", None), ""),
+            (ev("gh api repos/o/r/pulls -f title=t --field=body='## Summary'", None), NO_ACCEPT),
+            (ev("gh api repos/o/r/pulls -fbody='## Summary'", None), NO_ACCEPT),
+            (ev(f"gh api repos/o/r/pulls -F body=@{good_body} -f body='## Summary'", None), NO_ACCEPT),
+            (ev("gh api repos/o/r/pulls -f title=t -f head=b -f base=main", None), NO_ACCEPT),
+            (ev("gh api repos/o/r/pulls --jq '.[].number'", None), ""),
+            (ev("sleep 2; cat docs/status.md", None), ""),
+            (ev("sleep 9; gh api repos/o/r/commits/abc/status", None), POLLING),
             ({"tool_name": "Write", "tool_input": {"command": "git push"}, "transcript_path": none}, ""),
             ({"tool_name": "Bash", "tool_input": "git push", "transcript_path": none}, ""),
         ]
