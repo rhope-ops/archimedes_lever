@@ -1,0 +1,2 @@
+PATCH
+New guard `scripts/deliver_gate.py`, called by the content check hook (`scripts/check.sh --hook`): a `git commit`, `git push`, `scripts/deliver.py commit|merge` or `gh api .../pulls/<n>/merge` call is blocked until the session record shows a load of the deliver skill after its last compaction, and a `git push` with `run_in_background` is blocked (a pre-push block went unread). No settings change. A project needs nothing: the sync copies the script; without it the hook works as before.

@@ -299,6 +299,15 @@ def hook(stdin_text):
             signal.alarm(0)
 
 
+def deliver_gate(event):
+    """Block reason of scripts/deliver_gate.py for this event, or "" (also when that file is not next to this one)."""
+    try:
+        import deliver_gate as gate
+    except ImportError:
+        return ""
+    return gate.why(event)
+
+
 def _hook_root(project, cwd):
     """Resolve the repository root for hook settings (project dir first so a cwd outside cannot drop the tier).
 
@@ -341,7 +350,7 @@ def _hook(stdin_text):
     cwd = event.get("cwd") or project or "."  # relative paths in the call resolve here
     if not isinstance(cwd, str):
         raise TypeError("cwd is not text")  # bad input blocks (hook() turns any error into exit 2)
-    why = receipt_write(str(event.get("tool_name", "")), tool_input, cwd)
+    why = receipt_write(str(event.get("tool_name", "")), tool_input, cwd) or deliver_gate(event)
     if why:
         print("check hook: " + why, file=sys.stderr)
         return 2
