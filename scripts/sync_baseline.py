@@ -171,6 +171,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/nipr_guard.py",
     "scripts/pr_guard.py",
     "scripts/preview_guard.py",
+    "scripts/deliver_gate.py",
     "scripts/readme_script_check.py",
     "scripts/schima_stub.py",
     "scripts/checkin_clones.sh",
