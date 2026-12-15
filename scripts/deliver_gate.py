@@ -28,10 +28,11 @@ import re
 import sys
 import tempfile
 
-_SEP = r"(?:^|[;&|(\n]|\$\()\s*(?:[A-Za-z_]\w*=\S*\s+)*"   # start of a command (env assignments allowed)
+_SEP = (r"(?:^|[;&|(\n]|\$\(|\b(?:ba)?sh\s+-c\s+[\"'])\s*(?:[A-Za-z_]\w*=\S*\s+|(?:env|timeout\s+\S+|nohup|command)\s+)*"
+        r"(?:\S*/)?")   # start of a command: env assignments, wrappers and a path before git allowed
 GIT = re.compile(_SEP + r"git(?:\s+-[cC]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(commit|push)\b")
 DELIVER_PY = re.compile(r"\bscripts/deliver\.py\s+(commit|merge)\b")
-MERGE_API = re.compile(r"\bgh\s+api\b[^;&|\n]*\bpulls/\d+/merge\b")
+MERGE_API = re.compile(r"\bgh\s+api\b[^;&|\n]*\bpulls/\d+/merge\b|\bgh\s+pr\s+merge\b")
 LOADED = re.compile(r'"name"\s*:\s*"Skill"\s*,\s*"input"\s*:\s*\{\s*"skill"\s*:\s*"(?:[\w.-]+:)?deliver"'
                     r'|"name"\s*:\s*"Read"\s*,\s*"input"\s*:\s*\{\s*"file_path"\s*:\s*"[^"]*skills/deliver/SKILL\.md"')
 BOUNDARY = '"subtype":"compact_boundary"'
@@ -112,6 +113,11 @@ def _test():
             (ev("GIT_AUTHOR_NAME=x git commit -m t", none), LOAD),
             (ev("python3 scripts/deliver.py merge 12", none), LOAD),
             (ev("gh api -X PUT repos/o/r/pulls/3/merge -f merge_method=merge", none), LOAD),
+            (ev("timeout 300 git push origin b", none), LOAD),
+            (ev("/usr/bin/git push origin b", none), LOAD),
+            (ev("env git push origin b", none), LOAD),
+            (ev("bash -c \"git push origin b\"", none), LOAD),
+            (ev("gh pr merge 5 --auto --merge", none), LOAD),
             (ev("git push origin b", stale), LOAD),
             (ev("git push origin b", fake), LOAD),
             (ev("git push origin b", ok), ""),
