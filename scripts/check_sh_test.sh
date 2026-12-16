@@ -325,7 +325,15 @@ group_docs() {
   out="$(c)"; rc=$?
   ok "docs/brand/*.md exits docs-only fast path and runs self-tests" \
     "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  log_check self-test')" "0:0:1"
-  rm -rf "$t/r/docs/note.md" "$t/r/.agents" "$t/r/docs/brand"
+  rm -rf "$t/r/docs/brand"
+  for g in templates rules; do
+    mkdir -p "$t/r/docs/$g" && printf '# Guard doc\n' > "$t/r/docs/$g/x.md"
+    out="$(c)"; rc=$?
+    ok "docs/$g/*.md exits docs-only fast path and runs self-tests" \
+      "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  log_check self-test')" "0:0:1"
+    rm -rf "$t/r/docs/$g"
+  done
+  rm -rf "$t/r/docs/note.md" "$t/r/.agents"
   # "@kit-tree" self-tests (here a fake drift) run for a doc that a project keeps, not for a kit_doc; --record needs them all.
   printf '%s\n' 'print("fake drift self-test")' > "$t/r/scripts/drift.py"
   g add -A && g commit -qm "drift" && g update-ref refs/remotes/origin/main HEAD

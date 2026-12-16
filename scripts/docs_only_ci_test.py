@@ -155,6 +155,13 @@ def main():
         ok = len(parts) == len(SKIPPED[path]) and all(any(n.startswith(x) for n in SKIPPED[path]) for x in parts)
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: SKIP line names the skip list ({len(parts)} names)")
+    # check.sh's docs-only rule excludes the same folders as the workflow step (plan 2026-12-17, PR 1).
+    with open(os.path.join(ROOT, "scripts/check.sh"), encoding="utf-8") as fh:
+        sh = fh.read()
+    want = "^docs/(brand|account-skills|templates|rules)/"
+    ok = want in sh and all(want in b for b in blocks)
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} check.sh and both workflows exclude the same docs folders")
     with tempfile.TemporaryDirectory() as tmp:
         for path, block in zip(WORKFLOWS, blocks, strict=True):
             for name, files, kw, want in CASES:
