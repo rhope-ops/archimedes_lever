@@ -524,24 +524,26 @@ class ApplyOwner(unittest.TestCase):
                 self.assertTrue(got.startswith(f"{cap} decides. Ask {owner}'s OK."), (base, owner, got))
                 self.assertIn(f"The {word}ship", got)
 
-    def test_no_owner_rename_preserves_ui_guards(self):
-        """Prove: app-ui-standard.md stays in NO_OWNER_RENAME during sync with custom owners."""
+    def test_no_owner_rename_preserves_first_use(self):
+        """Prove: docs/FIRST_USE.md stays in NO_OWNER_RENAME during sync with custom owners."""
         sys.path.insert(0, str(KIT / "scripts"))
         import sync_baseline as sb
-        self.assertIn("docs/standards/app-ui-standard.md", sb.NO_OWNER_RENAME)
+        self.assertIn("docs/FIRST_USE.md", sb.NO_OWNER_RENAME)
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp)
             new_repo(proj)
             p = py("sync_baseline.py", "--baseline", str(KIT), "--name", "Demo", "--repo", "org/demo", "--purpose", "A demo.",
                    "--timezone", "UTC", "--owner", "the administrator", "--tier", "full", "--apply", cwd=proj)
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-            self.assertIn("the Administrator", (proj / "docs/standards/app-ui-standard.md").read_text(encoding="utf-8"))
+            self.assertIn("the Administrator", (proj / "docs/FIRST_USE.md").read_text(encoding="utf-8"))
 
     def test_marks_stay_and_shell_leftovers_named(self):
-        """Prove (kit 2c): a sync leaves the app's marks where the Anax page assembler reads them (app/src/marks/<mark>/,
-        assets/logo/), copies no app shell, assembler or UI check, and names an old copy of each for deletion by hand."""
+        """Prove (kit 2c + Option 3): a sync leaves the app's marks where the Anax page assembler reads them
+        (app/src/marks/<mark>/, assets/logo/), copies no app shell, assembler, UI check or UI standards, and names
+        an old copy of each for deletion by hand."""
         marks = ("app/src/marks/core/core-usaf-light.svg", "app/src/marks/core/core-usaf.svg", "assets/logo/core-app-blue.svg")
-        old = ("scripts/build_app_html.py", "scripts/check_app_ui.py", "docs/templates/app-shell/shell-runtime.js")
+        old = ("scripts/build_app_html.py", "scripts/check_app_ui.py", "docs/templates/app-shell/shell-runtime.js",
+               "docs/standards/app-ui-standard.md", "docs/standards/app-layout-rules.md")
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp)
             new_repo(proj)
@@ -560,6 +562,9 @@ class ApplyOwner(unittest.TestCase):
             for rel in ("scripts/check_app_layout.py", "scripts/check_app_playwright.py", "scripts/ui_shots.py",
                         "docs/templates/app-shell/palette.css"):
                 self.assertFalse((proj / rel).exists(), rel)
+            lock = json.loads((proj / ".check.lock").read_text(encoding="utf-8"))
+            self.assertNotIn("docs/standards/app-ui-standard.md", lock["files"])
+            self.assertNotIn("docs/standards/app-layout-rules.md", lock["files"])
 
 
 class SyncMergeCli(unittest.TestCase):

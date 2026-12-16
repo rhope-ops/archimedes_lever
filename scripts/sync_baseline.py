@@ -139,8 +139,6 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/brand/usaf.json",
     "docs/code-standard.md",
     "docs/rules/rounds.md",
-    "docs/standards/app-layout-rules.md",
-    "docs/standards/app-ui-standard.md",
     "docs/standards/fleet-modules.md",
     "docs/standards/ui-before-after.md",
     "docs/templates/TEAMS_CARD.md",
@@ -232,7 +230,10 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "docs/brand/shell-v2-spec.html",
     "docs/brand/shell-v2.css",
     # Kit 2c (plan 2026-12-10 Phase 2c): the app shell, the page assembler and the UI checks moved to Anax (engine-v86);
-    # an app runs them through scripts/anax_stub.py html and ui.
+    # an app runs them through scripts/anax_stub.py html and ui. The UI standards moved to Anax too (Option 3, 2026-12-16):
+    # apps read them from Anax (anax.lock.json) and delete their old kit-synced copies by hand; Anax keeps its canonical copies.
+    "docs/standards/app-layout-rules.md",
+    "docs/standards/app-ui-standard.md",
     *(f"docs/templates/app-shell/{n}" for n in ("palette.css", "shell-chrome.html", "shell-option-c.css", "shell-runtime.js",
                                                  "zip-store.js")),
     *(f"scripts/{n}" for n in ("build_app_html.py", "check_app_layout.py", "check_app_layout_probe.js", "check_app_playwright.py",
@@ -305,8 +306,6 @@ NO_OWNER_RENAME = {
     "scripts/sync_baseline.py",
     "scripts/first_use_check.py",
     "docs/FIRST_USE.md",
-    "docs/standards/app-layout-rules.md",
-    "docs/standards/app-ui-standard.md",
 }
 OWNER_RE = r"[A-Za-z0-9 ._,()-]+"  # safe inside Python strings, JSON and Markdown
 

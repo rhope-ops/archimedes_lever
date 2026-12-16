@@ -14,10 +14,11 @@ Synced from `rhope-ops/archimedes_lever` (`COPY_FILES`). Every DoD365 repository
 
 | Area | Canonical owner & path | Downstream interface | What apps must not duplicate |
 |---|---|---|---|
-| Desktop WebUI chrome & CSS | `anax` `docs/templates/app-shell/{palette.css,shell-option-c.css,shell-chrome.html,shell-runtime.js}` (engine lock) | `app/src/<slug>.manifest.json` + `<slug>.{css,body.html,js}` | Top band, rail, close `X`, Sun/Moon toggle, tutorial modal, Tab trap, the layout system classes (page head, fields, row actions, chips, stats, split panel, folding sections, undo bar; `app-ui-standard.md` section 10) |
+| Desktop WebUI chrome & CSS | `anax` `docs/templates/app-shell/{palette.css,shell-option-c.css,shell-chrome.html,shell-runtime.js}` (engine lock) | `app/src/<slug>.manifest.json` + `<slug>.{css,body.html,js}` | Top band, rail, close `X`, Sun/Moon toggle, tutorial modal, Tab trap, the layout system classes (page head, fields, row actions, chips, stats, split panel, folding sections, undo bar; Anax `app-ui-standard.md` section 10) |
+| App UI & layout standards | `anax` `docs/standards/{app-ui-standard.md,app-layout-rules.md}` (engine lock) | Locked into `.anax-cache/<commit>/docs/standards/` via `anax.lock.json` | App-local UI rule forks or outdated kit copies |
 | Offline ZIP store (JS) | `anax` `docs/templates/app-shell/zip-store.js` (engine lock) | Included automatically when manifest sets `includeZip: true` | Custom `CRC-32` tables or raw `PK\x03\x04` local header builders |
 | Offline HTML assembler | `anax` `engine/app_html.py` (engine lock) | `python3 scripts/anax_stub.py html --check` | Hand-edited `app/*.html` or `engine/admin/*.html` |
-| Static UI & round gate | `anax` `tools/check_app_ui.py` (engine lock) | `python3 scripts/anax_stub.py ui` (`UI-1`..`UI-27`) | Custom regex HTML/link validators |
+| Static UI & round gate | `anax` `tools/check_app_ui.py` (engine lock) | `python3 scripts/anax_stub.py ui` (`UI-1`..`UI-29`) | Custom regex HTML/link validators |
 | Browser matrix & stress gate | `anax` `tools/check_app_playwright.py` (+ `_probe.js`, engine lock) | `python3 scripts/anax_stub.py ui` (`1440/720px` Light/Dark + air-gap + long text) | Per-repo Playwright harnesses |
 | Screen layout gate | `anax` `tools/check_app_layout.py` (+ `_probe.js`, engine lock) | `python3 scripts/anax_stub.py ui` (every view at `1440/720px` light, dark, forced colors; `layout-snapshot.json`) | Per-repo layout measurement scripts |
 | Reuse enforcer | `archimedes_lever` `scripts/check_fleet_reuse.py` | Synced `COPY_FILES` (`FR-1`..`FR-6`) | Local exemptions or duplicated gates |
