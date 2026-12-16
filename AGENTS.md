@@ -47,7 +47,7 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 4. **Text people read.** ASD-STE100 + office tone (`instructions` skill, `check_instructions.py`).
 5. **Versions.** Releases are MINOR/PATCH; ask before MAJOR.
 6. **Round cleanup.** See `docs/rules/rounds.md` (26-12-04).
-7. **Save in repo.** Plan first: before code that changes permissions, data shape or storage, adds a flow, process or install, or fixes a MAJOR that repeats in one area, write a plan in `docs/plans/` (≤40 lines: problem; 2–3 designs, simplest first; choice; risks; test); a fresh review clears it before code. Briefs to other agents include this step. Reviews in `docs/reviews/`, handoff in `docs/NEXT_PROMPT.md` (≤40 lines).
+7. **Save in repo.** Plan first: before code that changes permissions, a list or file schema or storage, adds a flow, OS process or install, or fixes a MAJOR that repeats in one area, write a plan in `docs/plans/` (≤40 lines: problem; 2–3 designs, simplest first; choice; risks; test); a fresh review clears it before code. Briefs to other agents include this step. Reviews in `docs/reviews/`, handoff in `docs/NEXT_PROMPT.md` (≤40 lines).
 8. **Claim first.** Check open PRs and `claude/*` / `antigravity/*` branches first; skip covered topics.
    - **One writer per repo.** Run `scripts/writer_check.sh` first. Claim with a draft PR before writing, push within 15 min, never hold work only in a VM.
 9. **Role titles.** Never use "the Administrator" in external READMEs, Teams cards, or UI (say "you", "site owner", or "maintainers").
