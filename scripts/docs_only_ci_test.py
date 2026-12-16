@@ -27,6 +27,32 @@ def step_block(path):
     raise AssertionError(f"{path}: no step with id: docs")
 
 
+SKIPPED = {
+    ".github/workflows/reusable-ps51.yml": {
+        "Scan paste bundles with Windows Defender and PS 5.1 parser",
+        "Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0",
+        "Verify FIPS-banned *Managed classes throw (NIPR-FIPS)",
+        "Fill the Anax engine cache",
+        "Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests",
+        "Run tests in ConstrainedLanguage mode (clm_tests)",
+        "Fail the job when the Anax cache step failed",
+    },
+    ".github/workflows/reusable-local-checks.yml": {
+        "Playwright for the repo tests (only a repo with tests/playwright.lock)",
+        "Playwright WebUI matrix and stress gate (only a repo that has the gate)",
+        "Bandit (medium severity and higher)",
+    },
+}
+
+
+def gated_steps(path):
+    """Names of the steps whose if: reads the docs-only flag (only the plan's skip list may)."""
+    with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
+        doc = yaml.safe_load(fh)
+    return {s.get("name", "") for job in doc["jobs"].values() for s in job["steps"]
+            if "steps.docs.outputs.docs_only" in str(s.get("if", ""))}
+
+
 def git(repo, *args):
     env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True, env=env).stdout.strip()
@@ -89,6 +115,12 @@ def main():
     if same[0] != same[1]:
         print("FAIL the two workflows hold different 'Docs only?' blocks")
         fails += 1
+    for path in WORKFLOWS:
+        got = gated_steps(path)
+        ok = got == SKIPPED[path]
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: docs flag on exactly the skip list"
+              + ("" if ok else f" (extra {sorted(got - SKIPPED[path])}, missing {sorted(SKIPPED[path] - got)})"))
     with tempfile.TemporaryDirectory() as tmp:
         for path, block in zip(WORKFLOWS, blocks):
             for name, files, kw, want in CASES:
