@@ -68,7 +68,6 @@ SKIPPED = {
         "Fail the job when the Anax cache step failed",
     },
     ".github/workflows/reusable-local-checks.yml": {
-        "Playwright for the repo tests (only a repo with tests/playwright.lock)",
         "Playwright WebUI matrix and stress gate (only a repo that has the gate)",
         "Bandit (medium severity and higher)",
     },

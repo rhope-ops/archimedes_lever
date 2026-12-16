@@ -127,7 +127,7 @@ jobs:
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
           printf '  %s\n' $files
-          if [ "$flag" = true ]; then echo "SKIP: docs-only change: Playwright for the repo tests; Playwright WebUI matrix and stress gate; Bandit (medium severity and higher)"; fi
+          if [ "$flag" = true ]; then echo "SKIP: docs-only change: Playwright WebUI matrix and stress gate; Bandit (medium severity and higher)"; fi
       - name: Kit package (package mode only; else it prints "not used")
         shell: bash
         run: bash scripts/check.sh --kit-install
@@ -135,7 +135,6 @@ jobs:
       # It is installed with its chromium before "Repo checks", so those tests run there instead of skipping. Browsers stay in
       # the runner's tool cache. A repo without the file installs nothing.
       - name: Playwright for the repo tests (only a repo with tests/playwright.lock)
-        if: ${{ steps.docs.outputs.docs_only != 'true' }}
         shell: bash
         run: |
           set -euo pipefail

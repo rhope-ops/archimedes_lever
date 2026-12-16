@@ -11,10 +11,10 @@ Designs (simplest first):
 
 With the flag set, these steps still run:
 - ps51: "Content check of files and commits" (with --require-denylist and --range).
-- local-checks: "Repo checks" (the full check.sh; it already has a docs-only mode, so the kit-tree sync self-tests stay), "Gitleaks (working tree)", "PR guard".
+- local-checks: "Playwright for the repo tests" (Repo checks runs project tests that need it, e.g. anax), "Repo checks" (the full check.sh; it already has a docs-only mode, so the kit-tree sync self-tests stay), "Gitleaks (working tree)", "PR guard".
 These steps are skipped, and each prints "SKIP: docs-only change":
 - ps51: "Scan paste bundles with Windows Defender and PS 5.1 parser", "Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0", "Verify FIPS-banned *Managed classes throw", "Fill the Anax engine cache", "Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests", "Run tests in ConstrainedLanguage mode", "Fail the job when the Anax cache step failed".
-- local-checks: "Playwright for the repo tests", "Playwright WebUI matrix and stress gate", "Bandit".
+- local-checks: "Playwright WebUI matrix and stress gate", "Bandit".
 
 Fail safe: not a pull_request event, an empty base sha, a diff error or an empty list = the flag stays false (full run).
 
