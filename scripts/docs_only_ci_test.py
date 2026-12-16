@@ -11,19 +11,49 @@ import subprocess
 import sys
 import tempfile
 
-import yaml
-
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOWS = [".github/workflows/reusable-ps51.yml", ".github/workflows/reusable-local-checks.yml"]
 
 
-def step_block(path):
+def steps(path):
+    """The steps of a workflow file as dicts (name, id, if, run), read as text (no YAML module on the CI runner)."""
     with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
-        doc = yaml.safe_load(fh)
-    for job in doc["jobs"].values():
-        for step in job["steps"]:
-            if step.get("id") == "docs":
-                return step["run"]
+        lines = fh.read().splitlines()
+    out, cur, run = [], None, None
+    for ln in lines:
+        if ln.startswith("      - ") or (ln and not ln.startswith("      ")):
+            if run is not None:
+                cur["run"] = "\n".join(run).rstrip("\n") + "\n"
+            if not ln.startswith("      - "):
+                cur, run = None, None
+                continue
+            cur = {}
+            out.append(cur)
+            run = None
+            ln = "        " + ln[8:]
+        if cur is None:
+            continue
+        if run is not None:
+            if ln.startswith("          ") or not ln.strip():
+                run.append(ln[10:])
+                continue
+            cur["run"] = "\n".join(run).rstrip("\n") + "\n"
+            run = None
+        if ln.startswith("        ") and not ln.startswith("         "):
+            key, _, val = ln.strip().partition(":")
+            if key == "run" and val.strip() == "|":
+                run = []
+            elif key in ("name", "id", "if"):
+                cur[key] = val.strip()
+    if run is not None:
+        cur["run"] = "\n".join(run).rstrip("\n") + "\n"
+    return out
+
+
+def step_block(path):
+    for step in steps(path):
+        if step.get("id") == "docs":
+            return step["run"]
     raise AssertionError(f"{path}: no step with id: docs")
 
 
@@ -47,10 +77,7 @@ SKIPPED = {
 
 def gated_steps(path):
     """Names of the steps whose if: reads the docs-only flag (only the plan's skip list may)."""
-    with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
-        doc = yaml.safe_load(fh)
-    return {s.get("name", "") for job in doc["jobs"].values() for s in job["steps"]
-            if "steps.docs.outputs.docs_only" in str(s.get("if", ""))}
+    return {s.get("name", "") for s in steps(path) if "steps.docs.outputs.docs_only" in s.get("if", "")}
 
 
 def git(repo, *args):
@@ -122,7 +149,7 @@ def main():
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: docs flag on exactly the skip list"
               + ("" if ok else f" (extra {sorted(got - SKIPPED[path])}, missing {sorted(SKIPPED[path] - got)})"))
     with tempfile.TemporaryDirectory() as tmp:
-        for path, block in zip(WORKFLOWS, blocks):
+        for path, block in zip(WORKFLOWS, blocks, strict=True):
             for name, files, kw, want in CASES:
                 got = run_case(block, tmp, files, **kw)
                 ok = got == want
