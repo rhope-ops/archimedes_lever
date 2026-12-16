@@ -16,6 +16,7 @@ As of 2026-12-12 (America/Chicago), kit `main` at 8d80c08. "Blocks" counts the l
 | 8 | Content scan: one file at most 2 MB (`content-max-bytes` raises it); a tool call's named files at most 8 MB | `scripts/check_content_scan.py:40`; `scripts/check_content.py:154` | block (fail closed) | A scan that runs past the hook timeout and lets text out unscanned | The content-check hook | Not measured [4] | None numeric; fail-closed design from hard rule 3 | Keep |
 | 9 | Agent final reports: 250-300 words (cross-lab-reviewer, nipr-auditor, ps51-tester, reviewer, verifier) | `.claude/agents/`: cross-lab-reviewer.md:21, nipr-auditor.md:27, ps51-tester.md:23, reviewer.md:26, verifier.md:25 | rule text only | None recorded | The orchestrator | Not measured | None. Instruction audit 2026-12-12 K5: a word cap cuts evidence the orchestrator needs | Keep (the Administrator, 2026-12-12) |
 | 10 | Resume prompt at most 100 words | `.claude/skills/handoff/SKILL.md` step 6 | rule text only | A resume prompt that restates the handoff file | The next session | Not measured | None. Audit K5 | Keep (the Administrator, 2026-12-12) |
+| 11 | Plan before code at most 40 lines | AGENTS.md Default 7 | rule text only (no check) | A plan too long for a fresh review before code | The fresh reviewer; the Administrator | Not measured | None | Keep; same size as the handoff cap |
 
 Notes:
 1. `gh api -X GET search/issues -f q='repo:rhope-ops/<repo> is:pr label:large-change created:>=2026-11-12'`, 2026-12-12. The label shows a PR passed the cap, not that the cap was wrong.
