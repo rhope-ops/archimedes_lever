@@ -14,7 +14,7 @@ The values were locked on 2026-11-30 (docs/reviews/2026-11-30-theme-impeccable.m
 engine keeps its own copy of the names in engine/ui-tokens.json; this file is the kit's copy for pages.
 Standard library only; the contrast maths is the one in scripts/fulcrum_palette.py (WCAG 2.x).
 Prevents: the app colours drift: a theme misses a name, a value is not a colour, a pair fails its contrast minimum, the
-CSS is stale against the JSON, or an app CSS/HTML file uses fulcrum tokens (docs/standards/app-ui-standard.md)
+CSS is stale against the JSON, or an app CSS/HTML file uses fulcrum tokens (<anax>/docs/standards/app-ui-standard.md)
 Network: none.
 Writes: docs/brand/usaf.css with --write only (the self-test: temporary files).
 Credentials: none.
@@ -122,7 +122,7 @@ _EXCLUDE_PREFIXES = ("docs/brand/fulcrum", "docs/previews/")
 
 
 def app_fulcrum_findings(root):
-    """Return findings for app CSS/HTML files that import or reference fulcrum tokens (docs/standards/app-ui-standard.md §1).
+    """Return findings for app CSS/HTML files that import or reference fulcrum tokens (<anax>/docs/standards/app-ui-standard.md §1).
 
     Args:
         root: the repo root (a Path).
@@ -146,7 +146,7 @@ def app_fulcrum_findings(root):
             for i, line in enumerate(text.splitlines(), 1):
                 if _FULCRUM_RE.search(line):
                     out.append("%s:%d: fulcrum reference in app file (use USAF 1.3.0 tokens; "
-                               "docs/standards/app-ui-standard.md): %s" % (rel, i, line.strip()[:80]))
+                               "<anax>/docs/standards/app-ui-standard.md): %s" % (rel, i, line.strip()[:80]))
                     break
     return out
 
