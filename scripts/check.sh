@@ -367,6 +367,8 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 [ -f scripts/agy_stop_guard_test.py ] && selftest agy_stop_guard scripts/agy_stop_guard.py scripts/agy_stop_guard_test.py \
   .agents/hooks.json .claude/settings.json scripts/check_content.py -- python3 scripts/agy_stop_guard_test.py
 [ -f scripts/deliver_gate.py ] && selftest deliver_gate scripts/deliver_gate.py scripts/check_content.py scripts/pr_guard.py -- python3 scripts/deliver_gate.py --test
+[ -f scripts/docs_only_ci_test.py ] && [ -f .github/workflows/reusable-ps51.yml ] && selftest docs_only_ci scripts/docs_only_ci_test.py .github/workflows/reusable-ps51.yml \
+  .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \
@@ -601,6 +603,9 @@ pkg_mode && run "kit package" kit_package
 # hard: a stale page, a UI finding, a fetch error and a lock that does not list the files all fail. A repo with app pages
 # and no way to run them fails too. Locally the page checks print SKIP when Playwright or Chromium is missing
 # (--allow-missing); the CI Playwright step runs them without it.
+# A machine with a pre-installed Chromium for Playwright (/opt/pw-browsers, as in a Claude cloud session) runs the browser
+# checks with it, instead of a SKIP or a failed browser start (plan docs/plans/2026-12-16-docs-only-ci.md, fix 5).
+if [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ] && [ -d /opt/pw-browsers ]; then export PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers; fi
 if [ -f engine/app_html.py ] && [ -f tools/check_app_ui.py ]; then  # the engine repo: its own assembler and checks, no lock
   app_html_check() { python3 engine/app_html.py --check; }
   app_ui_checks() {

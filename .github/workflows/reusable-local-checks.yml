@@ -105,6 +105,30 @@ jobs:
             set -- $t
             if command -v "$1" >/dev/null 2>&1; then echo "TOOL $($t 2>&1 | head -n 1)"; else echo "SKIP tool missing: $1"; fi
           done
+      # Docs only (plan docs/plans/2026-12-16-docs-only-ci.md): when every changed file is a .md under docs/ or .agents/rules/
+      # (not docs/brand, docs/account-skills, docs/templates or docs/rules), the heavy steps below are skipped. The content
+      # check, the Playwright install for repo tests, Repo checks (check.sh docs-only mode), Gitleaks and the PR guard still run.
+      # Fail safe: not a pull request, no base, a git error or no files = full run.
+      - name: Docs only?
+        id: docs
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -uo pipefail
+          flag=false
+          files=""
+          if [ "$EVENT" = pull_request ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ] \
+             && files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")" && [ -n "$files" ]; then
+            if ! grep -Evq '^(docs/|\.agents/rules/).*\.md$' <<<"$files" \
+               && ! grep -Eq '^docs/(brand|account-skills|templates|rules)/' <<<"$files"; then flag=true; fi
+          fi
+          echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
+          echo "docs only: $flag"
+          printf '  %s\n' $files
+          if [ "$flag" = true ]; then echo "SKIP: docs-only change: Playwright WebUI matrix and stress gate; Bandit (medium severity and higher)"; fi
       - name: Kit package (package mode only; else it prints "not used")
         shell: bash
         run: bash scripts/check.sh --kit-install
@@ -151,7 +175,7 @@ jobs:
           fi
           bash scripts/check.sh < /dev/null
       - name: Playwright WebUI matrix and stress gate (only a repo that has the gate)
-        if: ${{ !cancelled() }}
+        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -173,7 +197,7 @@ jobs:
           fi
       # bandit in its own venv: hash-pinned requirements.txt, and `pip check` must not see the linters.
       - name: Bandit (medium severity and higher)
-        if: ${{ !cancelled() }}
+        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
