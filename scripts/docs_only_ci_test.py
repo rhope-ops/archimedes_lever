@@ -147,6 +147,14 @@ def main():
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: docs flag on exactly the skip list"
               + ("" if ok else f" (extra {sorted(got - SKIPPED[path])}, missing {sorted(SKIPPED[path] - got)})"))
+    for path, block in zip(WORKFLOWS, blocks, strict=True):
+        # The SKIP line names each gated step (its name up to " (" may be cut there), no more and no fewer.
+        line = next((ln for ln in block.splitlines() if "SKIP: docs-only change:" in ln), "")
+        named = line.split("SKIP: docs-only change:", 1)[-1].split('"', 1)[0].strip()
+        parts = [x.strip() for x in named.split(";") if x.strip()]
+        ok = len(parts) == len(SKIPPED[path]) and all(any(n.startswith(x) for n in SKIPPED[path]) for x in parts)
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: SKIP line names the skip list ({len(parts)} names)")
     with tempfile.TemporaryDirectory() as tmp:
         for path, block in zip(WORKFLOWS, blocks, strict=True):
             for name, files, kw, want in CASES:

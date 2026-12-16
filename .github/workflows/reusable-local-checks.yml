@@ -107,7 +107,8 @@ jobs:
           done
       # Docs only (plan docs/plans/2026-12-16-docs-only-ci.md): when every changed file is a .md under docs/ or .agents/rules/
       # (not docs/brand, docs/account-skills, docs/templates or docs/rules), the heavy steps below are skipped. The content
-      # check with Repo checks (check.sh docs-only mode), Gitleaks and the PR guard still run. Fail safe: not a pull request, no base, a git error or no files = full run.
+      # check, the Playwright install for repo tests, Repo checks (check.sh docs-only mode), Gitleaks and the PR guard still run.
+      # Fail safe: not a pull request, no base, a git error or no files = full run.
       - name: Docs only?
         id: docs
         shell: bash
