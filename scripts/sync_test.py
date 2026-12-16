@@ -589,6 +589,7 @@ class ApplyOwner(unittest.TestCase):
                 self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
                 line = next((ln for ln in p.stdout.splitlines() if ln.startswith("These files moved")), "")
                 self.assertIn(stale, line, repo)
+                self.assertEqual("Do not delete before you relock" in p.stdout, bool(named), repo)
                 for rel in engine:
                     self.assertEqual(rel in line, rel in named, (repo, rel))
 

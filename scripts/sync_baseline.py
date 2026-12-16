@@ -491,6 +491,9 @@ def report_leftovers(root, tier, advanced, moved, kit_only=(), repo=None):
     old = [f for f in moved if (root / f).exists() and not (repo == ENGINE_REPO and f in ENGINE_MOVED_FILES)]
     if old:
         print(f"These files moved or were renamed in the kit; delete the old copies by hand: {', '.join(old)}")
+        if any(f in ENGINE_MOVED_FILES for f in old):
+            print("Do not delete before you relock: first lock the Anax engine tag that holds the UI standards "
+                  "('python3 scripts/anax_stub.py lock <tag>'), then delete the old copies of the Anax files above.")
     old = [f for f in kit_only if (root / f).exists()]
     if old:
         print(f"These files are kit-only (they need the sync tools); delete them by hand: {', '.join(old)}")
