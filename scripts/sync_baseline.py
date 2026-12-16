@@ -211,6 +211,15 @@ ADVANCED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # and ui-verify merged into verify, and port renamed kit-update, on 2026-11-18; efficiency merged into audit in
 # kit 6.0.0; D4 removals in kit-v1.0.0): a project synced before then still
 # has the old copies.
+# Moved to Anax and kept by Anax at the same path (Anax scripts/engine_files.py APP_HTML): an old copy is a leftover in an
+# app, but in the Anax repo it is the canonical file, so a sync of ENGINE_REPO does not name it (report_leftovers).
+ENGINE_REPO = "rhope-ops/anax"
+ENGINE_MOVED_FILES = (
+    "docs/standards/app-layout-rules.md",
+    "docs/standards/app-ui-standard.md",
+    *(f"docs/templates/app-shell/{n}" for n in ("palette.css", "shell-chrome.html", "shell-option-c.css", "shell-runtime.js",
+                                                 "zip-store.js")),
+)
 MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
     ".agents/rules/token-log.md",
     ".claude/bloat-audit.md",
@@ -232,10 +241,7 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
     # Kit 2c (plan 2026-12-10 Phase 2c): the app shell, the page assembler and the UI checks moved to Anax (engine-v86);
     # an app runs them through scripts/anax_stub.py html and ui. The UI standards moved to Anax too (Option 3, 2026-12-16):
     # apps read them from Anax (anax.lock.json) and delete their old kit-synced copies by hand; Anax keeps its canonical copies.
-    "docs/standards/app-layout-rules.md",
-    "docs/standards/app-ui-standard.md",
-    *(f"docs/templates/app-shell/{n}" for n in ("palette.css", "shell-chrome.html", "shell-option-c.css", "shell-runtime.js",
-                                                 "zip-store.js")),
+    *ENGINE_MOVED_FILES,
     *(f"scripts/{n}" for n in ("build_app_html.py", "check_app_layout.py", "check_app_layout_probe.js", "check_app_playwright.py",
                                "check_app_playwright_probe.js", "check_app_ui.py", "ui_shots.py")),
     "scripts/bloat_check.py",
@@ -467,7 +473,7 @@ def check_placeholders(root):
             die(f"{rel} still has template placeholders; replace each {{{{...}}}} value by hand first")
 
 
-def report_leftovers(root, tier, advanced, moved, kit_only=()):
+def report_leftovers(root, tier, advanced, moved, kit_only=(), repo=None):
     """List the advanced files a starter project keeps, old copies of moved files and kit-only files, for deletion by hand.
 
     Args:
@@ -476,12 +482,13 @@ def report_leftovers(root, tier, advanced, moved, kit_only=()):
         advanced: the paths of the advanced files (sync_baseline.ADVANCED_FILES).
         moved: the paths that moved or were renamed in the kit (sync_baseline.MOVED_FILES).
         kit_only: the kit-only paths a project must not keep (sync_baseline.KIT_ONLY_FILES).
+        repo: the project's owner/name; for ENGINE_REPO the ENGINE_MOVED_FILES are its own files, not leftovers.
     """
     if tier == "starter":
         extra = [f for f in advanced if (root / f).exists()]
         if extra:
             print(f"Tier starter: these advanced files are not synced; delete them by hand if you want: {', '.join(extra)}")
-    old = [f for f in moved if (root / f).exists()]
+    old = [f for f in moved if (root / f).exists() and not (repo == ENGINE_REPO and f in ENGINE_MOVED_FILES)]
     if old:
         print(f"These files moved or were renamed in the kit; delete the old copies by hand: {', '.join(old)}")
     old = [f for f in kit_only if (root / f).exists()]
@@ -1061,7 +1068,9 @@ def main():
             print(f"Kept {len(kept)} project override(s) unchanged since their relock: {', '.join(sorted(kept))}.")
         stop_on_changed_kit_files(base, root, new, project_owner(root, args), COPY_FILES, copy_state)
         changed = show_diff(root, new)
-        report_leftovers(root, tier, ADVANCED_FILES, MOVED_FILES, KIT_ONLY_FILES)
+        agents = root / "AGENTS.md"
+        repo = args.repo or (header_values(agents.read_text(encoding="utf-8"))[1] if agents.is_file() else None)
+        report_leftovers(root, tier, ADVANCED_FILES, MOVED_FILES, KIT_ONLY_FILES, repo)
         for note in COPY_NOTES:
             print(note)
         for matcher in changed_matchers(REPLACED_HOOKS, base / ".claude/settings.json"):

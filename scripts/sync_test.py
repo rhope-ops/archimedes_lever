@@ -566,6 +566,32 @@ class ApplyOwner(unittest.TestCase):
             self.assertNotIn("docs/standards/app-ui-standard.md", lock["files"])
             self.assertNotIn("docs/standards/app-layout-rules.md", lock["files"])
 
+    def test_engine_repo_keeps_its_moved_files(self):
+        """Prove (Option 3): a sync of rhope-ops/anax does not name the files Anax owns at the same path (the 2 UI
+        standards and the 5 app-shell files) as leftovers, but still names an old scripts/ copy of a UI check; a sync
+        of any other repo names all of them."""
+        sys.path.insert(0, str(KIT / "scripts"))
+        import sync_baseline as sb
+        engine = sb.ENGINE_MOVED_FILES
+        self.assertEqual(len(engine), 7)
+        self.assertTrue(set(engine) <= set(sb.MOVED_FILES))
+        stale = "scripts/check_app_ui.py"
+        for repo, named in (("rhope-ops/anax", ()), ("org/demo", engine)):
+            with tempfile.TemporaryDirectory() as tmp:
+                proj = Path(tmp)
+                new_repo(proj)
+                for rel in (*engine, stale):
+                    (proj / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (proj / rel).write_text("old\n", encoding="utf-8")
+                commit_all(proj)
+                p = py("sync_baseline.py", "--baseline", str(KIT), "--name", "Demo", "--repo", repo, "--purpose", "A demo.",
+                       "--timezone", "UTC", "--owner", "the administrator", "--tier", "full", cwd=proj)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                line = next((ln for ln in p.stdout.splitlines() if ln.startswith("These files moved")), "")
+                self.assertIn(stale, line, repo)
+                for rel in engine:
+                    self.assertEqual(rel in line, rel in named, (repo, rel))
+
 
 class SyncMergeCli(unittest.TestCase):
     @classmethod
