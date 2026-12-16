@@ -77,12 +77,9 @@ foreach ($cls in $bannedClasses) {
         $obj = New-Object -TypeName $cls
         if ($null -ne $obj -and ($obj -is [System.IDisposable])) { $obj.Dispose() }
     } catch {
-        $ex = $_.Exception
-        while ($null -ne $ex.InnerException -and ($ex -is [System.Reflection.TargetInvocationException])) {
-            $ex = $ex.InnerException
-        }
-        $errType = $ex.GetType().FullName
-        if ($ex -is [System.InvalidOperationException]) { $threw = $true }
+        $base = $_.Exception.GetBaseException()
+        $errType = $base.GetType().FullName
+        if ($base -is [System.InvalidOperationException]) { $threw = $true }
     }
     if ($threw) {
         Write-Host ("PASS NIPR-FIPS banned class throws under FIPS: {0}" -f $cls)

@@ -224,15 +224,16 @@ jobs:
           $fail = 0
           foreach ($cls in $banned) {
             $threw = $false
+            $errType = ''
             try {
               $obj = New-Object -TypeName $cls
               if ($null -ne $obj -and ($obj -is [System.IDisposable])) { $obj.Dispose() }
             } catch {
-              $ex = $_.Exception
-              while ($null -ne $ex.InnerException -and ($ex -is [System.Reflection.TargetInvocationException])) { $ex = $ex.InnerException }
-              if ($ex -is [System.InvalidOperationException]) { $threw = $true }
+              $base = $_.Exception.GetBaseException()
+              $errType = $base.GetType().FullName
+              if ($base -is [System.InvalidOperationException]) { $threw = $true }
             }
-            if (-not $threw) { Write-Host "FAIL NIPR-FIPS: $cls did not throw InvalidOperationException under FIPS"; $fail = 1 }
+            if (-not $threw) { Write-Host "FAIL NIPR-FIPS: $cls did not throw InvalidOperationException under FIPS (got: $errType)"; $fail = 1 }
           }
           if ($fail -ne 0) { exit 1 }
           Write-Host "PASS NIPR-FIPS ps51 proof ($($banned.Count) banned *Managed classes threw under FIPS)"
