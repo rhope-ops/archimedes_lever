@@ -1,0 +1,3 @@
+PATCH
+Added NIPR-FIPS to `scripts/nipr_guard.py` banning the 7 explicit FIPS-unsafe .NET `*Managed` crypto classes (`SHA1Managed`, `SHA256Managed`, `SHA384Managed`, `SHA512Managed`, `RIPEMD160Managed`, `AesManaged`, `RijndaelManaged`) in gov-device PowerShell sources and paste bundles (skipping `#` and `<# ... #>` comments; never banning `::Create()` or `Get-FileHash`), plus `tests/ps/Test-NiprFips.ps1` and a FIPS verification step in `reusable-ps51.yml`.
+Projects do not need to change anything unless they use one of those 7 explicit `*Managed` classes (0 hits across all 8 fleet repos as of 2026-12-16); replace any hit with `::Create()` or `*CryptoServiceProvider`.
