@@ -1,0 +1,3 @@
+MINOR
+Move `docs/standards/app-ui-standard.md` and `docs/standards/app-layout-rules.md` ownership from the kit to Anax (completing `docs/plans/2026-12-10-unify-shell-in-anax.md` so UI shell, checks, and UI standards share one release chain). Update `.claude/skills/app-ui/SKILL.md`, `.claude/skills/verify/SKILL.md`, `.agents/rules/ui-and-html.md`, `AGENTS.md` Default 10, `scripts/sync_baseline.py` (`MOVED_FILES`), and `scripts/new_app.py`.
+Projects on next kit sync: delete the old synced copies of `docs/standards/app-ui-standard.md` and `docs/standards/app-layout-rules.md` in app repos (Anax keeps its canonical copies and locks them in `anax.lock.json`).
