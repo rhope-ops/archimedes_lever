@@ -37,7 +37,6 @@ KIT_SYNC_FILES = tuple(dict.fromkeys((
     "docs/brand/tiles.json",
     "docs/brand/usaf.css",
     "docs/brand/usaf.json",
-    "docs/standards/app-ui-standard.md",
     "docs/standards/fleet-modules.md",
     "docs/templates/TEAMS_CARD.md",
     "scripts/anax_stub.py",

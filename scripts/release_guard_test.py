@@ -109,7 +109,7 @@ class TagGuardTest(unittest.TestCase):
 
     def test_rules_templates_and_standards_are_synced_files(self):
         """An edit in docs/rules, docs/templates/app-shell or docs/standards needs a change note like a script."""
-        for rel in ("docs/rules/rounds.md", "docs/templates/app-shell/shell-runtime.js", "docs/standards/app-ui-standard.md"):
+        for rel in ("docs/rules/rounds.md", "docs/templates/app-shell/shell-runtime.js", "docs/standards/fleet-modules.md"):
             self.assertTrue(rel.startswith(rg.SYNCED_PREFIXES), rel)
 
     def test_record_missing_app_refused(self):

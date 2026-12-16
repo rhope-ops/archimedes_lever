@@ -10,7 +10,7 @@ How every kit logo, favicon and tile SVG is stored and shipped (the Administrato
 4. **Only straight lines.** Only paths made of absolute `M`, `L` and `Z` are trimmed. Curves, arcs and relative commands stay as drawn.
 5. **Fixed point.** The trim repeats until the text no longer changes (two passes for every kit mark). A second run changes nothing, so the Anax page assembler (`engine/app_html.py`) only trims a mark that was not saved optimized (a safety net).
 6. **Size budget.** One file may not exceed: full marks (fulcrum, usaf, usaf-light, black, white) 70,000 bytes; `app-element-*` tiles 32,000 bytes; small marks, plain letter tiles and contrast tiles 4,000 bytes. The budgets are in `docs/brand/marks/marks.json` (`size_budget`); `python3 scripts/marks.py --check` fails above them, and fails when a master is not optimized.
-7. **No embedded images.** App HTML uses an inline SVG, never a base64 image. Check `UI-17` fails the build for a base64 data-URI over 20 KB (`docs/standards/app-ui-standard.md`).
+7. **No embedded images.** App HTML uses an inline SVG, never a base64 image. Check `UI-17` fails the build for a base64 data-URI over 20 KB (`<anax>/docs/standards/app-ui-standard.md`).
 8. **Same look.** Before a change to a mark or to this standard is merged, render old and new at 40, 128 and 512 px and attach one before/after preview. Pass: the only differences are one-pixel edge pixels (2026-12-08: at most 0.7 % of the pixels of any mark at 512 px differ by more than 16 levels, none visibly).
 
 ## Result (2026-12-08)

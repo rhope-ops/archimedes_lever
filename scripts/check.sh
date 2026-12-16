@@ -596,7 +596,7 @@ pkg_mode && run "kit package" kit_package
 # The app pages and the UI checks come from the Anax engine (plan 2026-12-10 Phase 2c; engine-v86 locks them): the
 # page assembler checks that each app/*.html and engine/admin/*.html matches its manifest, partials and the shell; the UI
 # checks are check_app_ui.py (App UI Standard v2.0, UI-11 to UI-13 included), check_app_playwright.py (Chromium matrix and
-# long-text stress) and check_app_layout.py (docs/standards/app-layout-rules.md). An app runs the copies its
+# long-text stress) and check_app_layout.py (<anax>/docs/standards/app-layout-rules.md). An app runs the copies its
 # scripts/anax.lock.json names, through scripts/anax_stub.py; the engine repo (Anax) runs its own copies. Both steps are
 # hard: a stale page, a UI finding, a fetch error and a lock that does not list the files all fail. A repo with app pages
 # and no way to run them fails too. Locally the page checks print SKIP when Playwright or Chromium is missing
