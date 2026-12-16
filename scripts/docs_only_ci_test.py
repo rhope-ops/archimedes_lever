@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Self-test of the "Docs only?" step in the reusable ps51 and local-checks workflows.
+
+Runs the step's bash block (taken from each workflow file; the blocks must match except for the SKIP line) in a small temporary git
+repo for each case and reads the docs_only value it writes to GITHUB_OUTPUT.
+Plan: docs/plans/2026-12-16-docs-only-ci.md. Network: none. Writes: temporary folders only. Credentials: none.
+Prevents: a change to the step that skips the heavy CI steps for a pull request that changes code or rule files.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+import yaml
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORKFLOWS = [".github/workflows/reusable-ps51.yml", ".github/workflows/reusable-local-checks.yml"]
+
+
+def step_block(path):
+    with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
+        doc = yaml.safe_load(fh)
+    for job in doc["jobs"].values():
+        for step in job["steps"]:
+            if step.get("id") == "docs":
+                return step["run"]
+    raise AssertionError(f"{path}: no step with id: docs")
+
+
+def git(repo, *args):
+    env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
+    return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True, env=env).stdout.strip()
+
+
+def run_case(block, tmp, files, event="pull_request", base=True, rename=None):
+    """files: paths the PR adds; rename: (old, new) the PR renames. Returns the docs_only value."""
+    repo = tempfile.mkdtemp(dir=tmp)
+    git(repo, "init", "-q")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "base")
+    if rename:
+        with open(os.path.join(repo, rename[0]), "w", encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+        git(repo, "add", "-A")
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "base2")
+    base_sha = git(repo, "rev-parse", "HEAD")
+    for f in files:
+        os.makedirs(os.path.dirname(os.path.join(repo, f)) or repo, exist_ok=True)
+        with open(os.path.join(repo, f), "w", encoding="utf-8") as fh:
+            fh.write("text\n")
+    if rename:
+        os.makedirs(os.path.dirname(os.path.join(repo, rename[1])), exist_ok=True)
+        git(repo, "mv", rename[0], rename[1])
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "head")
+    head_sha = git(repo, "rev-parse", "HEAD")
+    out = os.path.join(repo, ".gh_output")
+    env = dict(os.environ, EVENT=event, BASE_SHA=base_sha if base else "", HEAD_SHA=head_sha, GITHUB_OUTPUT=out,
+               GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
+    subprocess.run(["bash", "-c", block], cwd=repo, env=env, check=True, capture_output=True, text=True)
+    with open(out, encoding="utf-8") as fh:
+        lines = [ln for ln in fh.read().splitlines() if ln.startswith("docs_only=")]
+    assert len(lines) == 1, lines
+    return lines[0].split("=", 1)[1]
+
+
+CASES = [
+    ("docs and agent rule .md files", ["docs/plans/x.md", "docs/a.md", ".agents/rules/r.md"], {}, "true"),
+    ("AGENTS.md", ["AGENTS.md"], {}, "false"),
+    ("docs/rules/*.md", ["docs/rules/x.md"], {}, "false"),
+    ("docs/templates/*.md", ["docs/templates/x.md"], {}, "false"),
+    ("docs/templates/*.yml", ["docs/templates/x.yml"], {}, "false"),
+    ("docs/brand/*.md", ["docs/brand/x.md"], {}, "false"),
+    ("docs/account-skills/*.md", ["docs/account-skills/x.md"], {}, "false"),
+    ("a .ps1 under docs/", ["docs/x.ps1"], {}, "false"),
+    ("a doc and a script", ["docs/a.md", "scripts/x.py"], {}, "false"),
+    ("a .md outside docs/", ["README.md"], {}, "false"),
+    ("a rename of code into docs/", [], {"rename": ("x.py", "docs/x.md")}, "false"),
+    ("no changed files", [], {}, "false"),
+    ("not a pull request event", ["docs/a.md"], {"event": "push"}, "false"),
+    ("no base sha", ["docs/a.md"], {"base": False}, "false"),
+]
+
+
+def main():
+    blocks = [step_block(p) for p in WORKFLOWS]
+    fails = 0
+    # The blocks differ only in the SKIP line that names each workflow's skipped steps.
+    same = [[ln for ln in b.splitlines() if "SKIP: docs-only change" not in ln] for b in blocks]
+    if same[0] != same[1]:
+        print("FAIL the two workflows hold different 'Docs only?' blocks")
+        fails += 1
+    with tempfile.TemporaryDirectory() as tmp:
+        for path, block in zip(WORKFLOWS, blocks):
+            for name, files, kw, want in CASES:
+                got = run_case(block, tmp, files, **kw)
+                ok = got == want
+                fails += not ok
+                print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: {name}: docs_only={got} (want {want})")
+    print("DOCS-ONLY SELF-TEST " + ("PASS" if not fails else "FAIL"))
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

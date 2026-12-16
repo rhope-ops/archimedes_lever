@@ -25,3 +25,4 @@ Risks: a build that reads a .md file under docs/ (none known in the fleet; the s
 Test: a unit test of the docs-only function (a script under scripts/): docs-only list = true; AGENTS.md, docs/rules/x.md, docs/templates/x.yml, docs/x.ps1, a rename into docs/, an empty list, a non-PR event and an empty base = false. Then the kit PR's own run shows the full lane (it changes workflows).
 
 Rollout: kit PR, then the next kit release; each repo gets it with its sync (callers pin the kit tag).
+Also (fix 5): check.sh uses the pre-installed Chromium at /opt/pw-browsers when PLAYWRIGHT_BROWSERS_PATH is not set, so a cloud session runs the browser checks instead of failing to start the browser.
