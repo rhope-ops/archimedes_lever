@@ -47,6 +47,9 @@ may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
   TAMPER (code NIPR-TAMPER): zero AMSI or Defender tampering or posture reads (AmsiUtils, amsiInitFailed,
      AmsiScanBuffer, Set-/Add-/Remove-MpPreference, Get-MpPreference, Get-MpComputerStatus).
   Download cradle (code NIPR-5): zero DownloadString / DownloadData calls (code fetched at run time to run in memory).
+  FIPS (code NIPR-FIPS): zero explicit FIPS-unsafe .NET *Managed crypto classes (SHA1Managed, SHA256Managed,
+     SHA384Managed, SHA512Managed, RIPEMD160Managed, AesManaged, RijndaelManaged) in PowerShell sources and paste
+     bundles outside tests/ (::Create(), *CryptoServiceProvider and Get-FileHash are allowed).
 There is no per-line exemption: a NIPR finding is fixed in the code (AGENTS.md hard rule 8; review of #395, 2026-12-07).
 
 Usage:
@@ -209,8 +212,20 @@ TAMPER_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 # "#Requires -RunAsAdministrator" is a comment to the lexer, so scan_text reads it on the raw line.
 RE_REQUIRES_ADMIN = re.compile(r"(?i)^\s*#requires\s+[^\r\n]*-RunAsAdministrator\b")
-# A download cradle: code fetched at run time to run in memory (WebClient.DownloadString and friends).
+# Download cradle: code fetched at run time to run in memory (WebClient.DownloadString and friends).
 RE_DOWNLOAD_CRADLE = re.compile(r"(?i)\.\s*Download(?:String|Data)(?:Async|TaskAsync)?\s*\(")
+# Explicit FIPS-unsafe .NET Framework *Managed crypto classes (throw InvalidOperationException under Windows FIPS;
+# ::Create(), *CryptoServiceProvider and Get-FileHash pass with FIPS on per VM and NIPR evidence 2026-12-16).
+FIPS_MANAGED_CLASSES: tuple[str, ...] = (
+    "SHA1Managed",
+    "SHA256Managed",
+    "SHA384Managed",
+    "SHA512Managed",
+    "RIPEMD160Managed",
+    "AesManaged",
+    "RijndaelManaged",
+)
+RE_FIPS_MANAGED = re.compile(r"(?i)\b(?:" + "|".join(FIPS_MANAGED_CLASSES) + r")\b")
 RE_LOOPBACK_LISTENER = re.compile(
     r"(?i)\bSockets\.TcpListener\s*\(\s*"
     r"(?:\[(?:System\.)?Net\.IPAddress\]::Loopback|['\"]127\.0\.0\.1['\"])"
@@ -954,6 +969,184 @@ def _check_base64_blocks(rel_path: str, suffix: str, lines: list[str], here_line
     return findings
 
 
+def _scan_herestring_end(text: str, pos: int, quote: str) -> int:
+    """Advance pos past a PowerShell here-string body opened by @' or @\" until line-start '@ or \"@.
+
+    Args:
+        text: full PowerShell source text.
+        pos: index immediately after the opener newline.
+        quote: opening quote character ("'" or '"').
+
+    Returns:
+        Index immediately after the closing delimiter, or len(text) if unclosed.
+    """
+    closer = quote + "@"
+    n = len(text)
+    while pos < n:
+        nl = text.find("\n", pos)
+        if text[pos:pos + 2] == closer:
+            return pos + 2
+        if nl == -1:
+            return n
+        pos = nl + 1
+    return n
+
+
+def _scan_quoted_end(text: str, pos: int, quote: str) -> int:
+    """Advance pos past a PowerShell single- or double-quoted string literal.
+
+    Args:
+        text: full PowerShell source text.
+        pos: index of the opening quote character.
+        quote: opening quote character ("'" or '"').
+
+    Returns:
+        Index immediately after the closing quote, or len(text) if unclosed.
+    """
+    n = len(text)
+    i = pos + 1
+    while i < n:
+        ch = text[i]
+        if quote == '"' and ch == "`" and i + 1 < n:
+            i += 2
+            continue
+        if ch == quote:
+            if i + 1 < n and text[i + 1] == quote:
+                i += 2
+                continue
+            return i + 1
+        i += 1
+    return n
+
+
+def _strip_ps_block_comments(text: str) -> str:
+    """Strip PowerShell <# ... #> block comments outside quoted strings, here-strings, and # comments.
+
+    Preserves exact line numbers by replacing each stripped block comment with its newline count (or a space
+    for a single-line block comment).
+
+    Args:
+        text: raw PowerShell source text.
+
+    Returns:
+        Text with only real PowerShell <# ... #> block comments blanked out.
+    """
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "@" and i + 1 < n and text[i + 1] in {"'", '"'}:
+            q = text[i + 1]
+            j = i + 2
+            while j < n and text[j] in {" ", "\t", "\r"}:
+                j += 1
+            if j < n and text[j] == "\n":
+                end = _scan_herestring_end(text, j + 1, q)
+                out.append(text[i:end])
+                i = end
+                continue
+        if ch in {"'", '"'}:
+            end = _scan_quoted_end(text, i, ch)
+            out.append(text[i:end])
+            i = end
+            continue
+        if ch == "#" and (i == 0 or text[i - 1] in {" ", "\t", "\r", "\n", ";"}):
+            nl = text.find("\n", i)
+            end = n if nl == -1 else nl + 1
+            out.append(text[i:end])
+            i = end
+            continue
+        if ch == "<" and i + 1 < n and text[i + 1] == "#":
+            close = text.find("#>", i + 2)
+            end = n if close == -1 else close + 2
+            newlines = text[i:end].count("\n")
+            out.append("\n" * newlines if newlines else " ")
+            i = end
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _prepare_fips_lines(text: str, suffix: str) -> list[str]:
+    """Strip real <# ... #> block comments while keeping .txt embedded runs isolated from outer lines.
+
+    Args:
+        text: raw file text.
+        suffix: lower-case file extension.
+
+    Returns:
+        List of lines with real PowerShell block comments stripped and original 1:1 line numbering preserved.
+    """
+    if suffix != ".txt":
+        return _strip_ps_block_comments(text).splitlines()
+    raw_lines = text.splitlines()
+    result = [""] * len(raw_lines)
+    i, n = 0, len(raw_lines)
+    while i < n:
+        is_emb = bool(RE_TXT_EMBEDDED_LINE.fullmatch(raw_lines[i].strip()))
+        start, chunk = i, []
+        while i < n:
+            m = RE_TXT_EMBEDDED_LINE.fullmatch(raw_lines[i].strip())
+            if bool(m) != is_emb:
+                break
+            chunk.append(m.group(1).replace("''", "'") if m else raw_lines[i])
+            i += 1
+        cleaned = _strip_ps_block_comments("\n".join(chunk)).splitlines()
+        cleaned.extend([""] * (len(chunk) - len(cleaned)))
+        result[start:i] = cleaned[: i - start]
+    return result
+
+
+def _check_fips(
+    rel_path: str,
+    text: str,
+    here_lines: set[int],
+    here_closers: dict[int, int],
+) -> list[str]:
+    """Flag explicit FIPS-unsafe .NET *Managed crypto classes in PowerShell sources and pastes outside tests/.
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        text: raw file text.
+        here_lines: line indices strictly inside PowerShell here-string bodies.
+        here_closers: map of here-string closing line index to post-delimiter offset.
+
+    Returns:
+        List of NIPR-FIPS finding strings (empty when clean or exempt).
+    """
+    if not _amsi_in_scope(rel_path):
+        return []
+    suffix = pathlib.PurePosixPath(rel_path).suffix.lower()
+    stripped_lines = _prepare_fips_lines(text, suffix)
+    findings: list[str] = []
+    for idx, line in enumerate(stripped_lines):
+        in_here = idx in here_lines
+        if is_comment_line(line, suffix, in_herestring=in_here):
+            continue
+        code = _code_part(line, skip_prefix=0 if suffix == ".txt" else here_closers.get(idx, 0))
+        for match in RE_FIPS_MANAGED.finditer(code):
+            finding = (
+                f"{rel_path}:{idx + 1}: NIPR-FIPS FIPS-unsafe class forbidden "
+                f"({match.group(0)}; use ::Create() or *CryptoServiceProvider)"
+            )
+            if finding not in findings:
+                findings.append(finding)
+    return findings
+
+
+def _extend_unique(target: list[str], items: list[str]) -> None:
+    """Append each item not already in target, preserving order.
+
+    Args:
+        target: finding list to extend in place.
+        items: new findings to append.
+    """
+    for item in items:
+        if item not in target:
+            target.append(item)
+
+
 def scan_text(rel_path: str, text: str) -> list[str]:
     """Scan a file's text against all 7 DEC-NIPR invariants and return findings.
 
@@ -988,17 +1181,11 @@ def scan_text(rel_path: str, text: str) -> list[str]:
         if statement is not None and statement != line and not is_comment_line(statement, suffix, in_herestring=in_here):
             texts.append(statement)
         for stmt in texts:
-            for finding in _scan_statement(rel_path, suffix, idx, stmt, lines, is_test, skip_prefix=skip):
-                if finding not in findings:
-                    findings.append(finding)
-    for finding in _check_amsi(rel_path, lines, here_lines, here_closers):
-        if finding not in findings:
-            findings.append(finding)
+            _extend_unique(findings, _scan_statement(rel_path, suffix, idx, stmt, lines, is_test, skip_prefix=skip))
+    _extend_unique(findings, _check_amsi(rel_path, lines, here_lines, here_closers))
+    _extend_unique(findings, _check_fips(rel_path, text, here_lines, here_closers))
     if not is_test and ps_like:
-        for finding in _check_base64_blocks(rel_path, suffix, lines, here_lines):
-            if finding not in findings:
-                findings.append(finding)
-    if not is_test and ps_like:
+        _extend_unique(findings, _check_base64_blocks(rel_path, suffix, lines, here_lines))
         for idx, line in enumerate(lines):
             if RE_REQUIRES_ADMIN.search(line):
                 findings.append(f"{rel_path}:{idx + 1}: NIPR-ELEV #Requires -RunAsAdministrator forbidden")
@@ -1814,6 +2001,43 @@ def _elevation_tamper_test_cases() -> list[tuple[str, str, str, str]]:
     ]
 
 
+def _fips_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build NIPR-FIPS positive and negative unit test cases for explicit *Managed crypto classes.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples.
+    """
+    app, paste, sha256m = "scripts/gov/App.ps1", "paste/App.txt", "SHA256" + "Managed"
+    banned = [(p + "Managed", p + "Managed") for p in ("SHA1", "SHA256", "SHA384", "SHA512", "RIPEMD160", "Aes", "Rijndael")]
+    cases: list[tuple[str, str, str, str]] = [
+        (f"NIPR-FIPS catches {lbl} in .ps1", app, f"$h = New-Object System.Security.Cryptography.{cls}", "NIPR-FIPS") for lbl, cls in banned
+    ]
+    cases.extend([(f"NIPR-FIPS catches {lbl} type literal", app, f"$h = [System.Security.Cryptography.{cls}]::new()", "NIPR-FIPS") for lbl, cls in banned[:2]])
+    cases.extend([
+        ("NIPR-FIPS catches SHA256Managed in .txt paste", paste, f"'  $h = New-Object System.Security.Cryptography.{sha256m}',", "NIPR-FIPS"),
+        ("NIPR-FIPS catches code after inline <# ... #>", app, f"<# skip {sha256m} #> $h = New-Object System.Security.Cryptography.{sha256m}", "NIPR-FIPS"),
+        ("NIPR-FIPS catches quoted '<#' spoof (review #581)", app, f"$s='<#'; New-Object System.Security.Cryptography.{sha256m}\n$e='#>'", "NIPR-FIPS"),
+        ("NIPR-FIPS catches double-quoted '<#' spoof", app, f'$s="<#"; New-Object System.Security.Cryptography.{sha256m}\n$e="#>"', "NIPR-FIPS"),
+        ("NIPR-FIPS catches here-string '<#' spoof", app, f"$s = @'\n<#\n'@\nNew-Object System.Security.Cryptography.{sha256m}\n$e = @'\n#>\n'@", "NIPR-FIPS"),
+        ("NIPR-FIPS catches line-comment '# <#' spoof", app, f"# <#\nNew-Object System.Security.Cryptography.{sha256m}\n# #>", "NIPR-FIPS"),
+        ("NIPR-FIPS catches .txt quoted '<#' spoof", paste, f"'$s=''<#''; New-Object System.Security.Cryptography.{sha256m}',\n'$e=''#>''',", "NIPR-FIPS"),
+        ("NIPR-FIPS catches .txt embedded '<#' before outer code", paste, f"'<#',\nNew-Object System.Security.Cryptography.{sha256m}\n'#>',", "NIPR-FIPS"),
+        ("NIPR-FIPS skips real multi-line <# ... #> in .txt", paste, f"'<#',\n'  do not use {sha256m}',\n'#>',", ""),
+        ("NIPR-FIPS allows SHA256::Create()", app, "$h = [System.Security.Cryptography.SHA256]::Create()", ""),
+        ("NIPR-FIPS allows SHA512::Create()", app, "$h = [System.Security.Cryptography.SHA512]::Create()", ""),
+        ("NIPR-FIPS allows SHA256CryptoServiceProvider", app, "$h = New-Object System.Security.Cryptography.SHA256CryptoServiceProvider", ""),
+        ("NIPR-FIPS allows Get-FileHash -Algorithm SHA256", app, "$h = Get-FileHash -Path $p -Algorithm SHA256", ""),
+        ("NIPR-FIPS skips line comment", app, f"# do not use {sha256m}", ""),
+        ("NIPR-FIPS skips inline # comment", app, f"$x = 1 # avoid {sha256m}", ""),
+        ("NIPR-FIPS skips multi-line <# ... #> block comment", app, f"<#\n  {sha256m}\n  {'Aes' + 'Managed'}\n#>\n$x = 1", ""),
+        ("NIPR-FIPS skips quoted comment in .txt paste", paste, f"'  # avoid {sha256m}',", ""),
+        ("NIPR-FIPS skips inline comment in .txt paste", paste, f"'  $x = 1 # avoid {sha256m}',", ""),
+        ("NIPR-FIPS skips tests/ fixtures", "tests/ps/Test-NiprFips.ps1", f"$h = New-Object System.Security.Cryptography.{sha256m}", ""),
+        ("NIPR-FIPS does not scan .py files", "scripts/tool.py", f"cls = '{sha256m}'", ""),
+    ])
+    return cases
+
+
 def _test_cases() -> list[tuple[str, str, str, str]]:
     """Build unit test cases for all 7 DEC-NIPR invariants.
 
@@ -1849,6 +2073,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
         + _review_test_cases()
         + _amsi_test_cases()
         + _recon_test_cases()
+        + _fips_test_cases()
         + [
         ("NIPR-1 catches Bypass in workflow", ".github/workflows/ci.yml", ep_bad, "NIPR-1"),
         ("NIPR-1 allows defensive env clear", "engine/run.ps1", "Remove-Item Env:PSExecutionPolicyPreference", ""),
