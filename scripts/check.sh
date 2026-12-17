@@ -727,9 +727,21 @@ for f in sorted(pathlib.Path(".github/workflows").glob("*.y*ml")):
             bad.append(f"{f}:{n}: pins @{m.group(1)}, the synced kit is v{ver}: pin @{want}")
     # draft_fast (plan docs/plans/2026-12-17-ci-load.md K5): a draft runs only light checks, so marking it ready must start
     # a full run: the caller lists ready_for_review in its pull_request types.
-    code = [x.split("#")[0] for x in f.read_text(encoding="utf-8").splitlines()]
-    if any(re.match(r"\s*draft_fast:\s*true\b", x) for x in code) and not any("ready_for_review" in x for x in code):
-        bad.append(f"{f}: passes draft_fast: true but its pull_request types lack ready_for_review")
+    text = f.read_text(encoding="utf-8")
+    code = [x.split("#")[0].rstrip() for x in text.splitlines()]
+    on = any(re.search(r"draft_fast\s*:\s*(?![\x27\"]?false[\x27\"]?\s*[,}]?\s*$)\S", x, re.I) for x in code)
+    pr, ind, ready = False, 0, False
+    for x in code:
+        m = re.match(r"(\s*)pull_request:\s*$", x)
+        if m:
+            pr, ind = True, len(m.group(1))
+            continue
+        if pr and x.strip() and len(x) - len(x.lstrip()) <= ind:
+            pr = False
+        if pr and re.search(r"(types:.*|^\s*-\s*)\bready_for_review\b", x):
+            ready = True
+    if on and not ready:
+        bad.append(f"{f}: passes draft_fast but its pull_request types lack ready_for_review")
 if bad:
     print("FAIL  kit workflow pins: " + "; ".join(bad))
     sys.exit(1)

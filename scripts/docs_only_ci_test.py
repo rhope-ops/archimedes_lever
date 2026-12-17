@@ -202,6 +202,14 @@ def main():
         ok = len(parts) == len(SKIPPED[path]) and all(any(n.startswith(x) for n in SKIPPED[path]) for x in parts)
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: SKIP line names the skip list ({len(parts)} names)")
+    # Draft fast lane (plan 2026-12-17-ci-load.md K5): the draft gate sits on exactly the docs-only skip list, so the
+    # content check, gitleaks and the PR guard always run.
+    for path in WORKFLOWS:
+        fast = {x.get("name", "") for x in steps(path) if "steps.draft.outputs.fast != 'true'" in x.get("if", "")}
+        ok = fast == SKIPPED[path]
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: draft gate on exactly the docs-only skip list"
+              + ("" if ok else f" (extra {sorted(fast - SKIPPED[path])}, missing {sorted(SKIPPED[path] - fast)})"))
     # check.sh's docs-only rule is the detector's rule (plan 2026-12-17, PRs 1 and 3); the workflows hold no copy.
     with open(os.path.join(ROOT, "scripts/check.sh"), encoding="utf-8") as fh:
         sh = fh.read()

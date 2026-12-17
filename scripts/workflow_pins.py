@@ -152,10 +152,21 @@ def undefined(rel: str, call: tuple, text: str, where: str) -> list[str]:
 
 
 def draft_findings(rel: str, text: str) -> list[str]:
-    """Return PIN-DRAFT findings: draft_fast: true needs ready_for_review in the pull_request types."""
-    code = [x.split("#")[0] for x in text.splitlines()]
-    if any(re.match(r"\s*draft_fast:\s*true\b", x) for x in code) and not any("ready_for_review" in x for x in code):
-        return [f"{rel}:1: PIN-DRAFT passes draft_fast: true but its pull_request types lack ready_for_review"]
+    """Return PIN-DRAFT findings: any draft_fast value but false needs ready_for_review in the pull_request types."""
+    code = [x.split("#")[0].rstrip() for x in text.splitlines()]
+    on = any(re.search(r"draft_fast\s*:\s*(?!['\"]?false['\"]?\s*[,}]?\s*$)\S", x, re.I) for x in code)
+    pr, ind, ready = False, 0, False
+    for x in code:
+        m = re.match(r"(\s*)pull_request:\s*$", x)
+        if m:
+            pr, ind = True, len(m.group(1))
+            continue
+        if pr and x.strip() and len(x) - len(x.lstrip()) <= ind:
+            pr = False
+        if pr and re.search(r"(types:.*|^\s*-\s*)\bready_for_review\b", x):
+            ready = True
+    if on and not ready:
+        return [f"{rel}:1: PIN-DRAFT passes draft_fast but its pull_request types lack ready_for_review"]
     return []
 
 
@@ -274,6 +285,13 @@ def self_test() -> int:
         ("draft_fast with ready_for_review passes", (draft_findings("c.yml", ready), []), "", ""),
         ("ready_for_review only in a comment fails", (draft_findings("c.yml", commented), []), "PIN-DRAFT", ""),
         ("no draft_fast passes", (draft_findings("c.yml", "on: [pull_request]\n"), []), "", ""),
+        ("draft_fast as an expression fails", (draft_findings("c.yml", no_ready.replace("true", "${{ true }}")), []), "PIN-DRAFT", ""),
+        ("draft_fast in a flow mapping fails", (draft_findings("c.yml", "on: [pull_request]\njobs:\n  x:\n    with: { draft_fast: true }\n"), []), "PIN-DRAFT", ""),
+        ("ready_for_review under another event fails",
+         (draft_findings("c.yml", "on:\n  pull_request_target:\n    types: [ready_for_review]\n  pull_request:\n"
+                         + no_ready.split("\n", 1)[1]), []), "PIN-DRAFT", ""),
+        ("draft_fast: false passes", (draft_findings("c.yml", no_ready.replace("true", "false")), []), "", ""),
+        ("types as a list passes", (draft_findings("c.yml", "on:\n  pull_request:\n    types:\n      - opened\n      - ready_for_review\n" + no_ready.split("\n", 1)[1]), []), "", ""),
     ]
     failed = 0
     for label, (findings, notes), want, note in cases:

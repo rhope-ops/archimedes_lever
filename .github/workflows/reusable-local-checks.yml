@@ -159,10 +159,29 @@ jobs:
         shell: bash
         env:
           DRAFT_FAST: ${{ inputs.draft_fast }}
-          IS_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
+          # First attempt only: a re-run keeps the old event, so a re-run of a draft run after "ready" is a full run.
+          IS_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && github.run_attempt == '1' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          WF_REF: ${{ github.workflow_ref }}
+          NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe from the PR checkout
         run: |
+          set -uo pipefail
           fast=false
-          if [ "$DRAFT_FAST" = true ] && [ "$IS_DRAFT" = true ]; then fast=true; fi
+          # The opt-in is read from the caller workflow on the PR base, never from the PR (a PR cannot turn on its own
+          # skip, as for the docs-only detector): the base caller must set draft_fast: true and list ready_for_review
+          # in its pull_request types. Any doubt (no base, a git error, another form) = full run.
+          if [ "$DRAFT_FAST" = true ] && [ "$IS_DRAFT" = true ] && [ -n "${BASE_SHA:-}" ]; then
+            wf="${WF_REF%%@*}"; wf=".github/${wf#*/.github/}"
+            code="$(git show "$BASE_SHA:$wf" 2>/dev/null | tr -d '\r' | sed 's/#.*//')" || code=""
+            prblock="$(awk '/^[[:space:]]*pull_request:[[:space:]]*$/ { i = match($0, /[^ ]/); on = 1; next }
+              on { j = match($0, /[^ ]/); if (j && j <= i) on = 0; else print }' <<<"$code")"
+            if grep -Eq '^[[:space:]]*draft_fast:[[:space:]]*true[[:space:]]*$' <<<"$code" \
+               && grep -Eq '^[[:space:]]*(types:.*[^a-z_]ready_for_review([^a-z_]|$)|-[[:space:]]*ready_for_review[[:space:]]*$)' <<<"$prblock"; then
+              fast=true
+            else
+              echo "draft_fast is not set with ready_for_review in $wf on the PR base: full run"
+            fi
+          fi
           echo "fast=$fast" >> "$GITHUB_OUTPUT"
           echo "draft fast lane: $fast"
           if [ "$fast" = true ]; then echo "SKIP: draft PR: Repo checks full lane (fast lane runs), Playwright WebUI matrix, Bandit (full run when the PR is marked ready for review)"; fi
