@@ -18,8 +18,8 @@ Tag mode (`--tag vX.Y.Z`, run before the tag exists or on the tagged commit; ref
   words and time ("at most one kit release a week", deliver skill release.md "Release"; the Administrator, 2026-12-10).
   Pace exemption, a PATCH release for a CI or guard fix (the Administrator, 2026-12-16; ci_fix_reason): the version is
   X.Y.(Z+1) of the highest lower tag vX.Y.Z, an ancestor; every docs/changes note blob in the trees of base..tag says
-  exactly PATCH on line 1; every changed file is on CI_FIX_PATHS. Git proves it; any git error refuses. The fleet test
-  record is still required.
+  exactly PATCH on line 1; every changed file is a release record, or a file of CI_FIX_FILES or a workflow other than
+  release.yml, changed and not added. Git proves it; any git error refuses. The fleet test record is still required.
   Fleet test record: `docs/releases/<version>-fleet-test.json` must exist at the tagged commit (the tag, else HEAD):
      {"version": "X.Y.Z", "commit_tested": "<sha>", "apps": {"anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
       "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"}}
@@ -259,12 +259,27 @@ def check_fleet_record(root, tag):
 
 
 PACE_DAYS = 7
-# The CI, guard and release files a PATCH release may change and still skip the pace (DEC 2026-12-16 item 3). One path
-# segment per [^/]+, so a file in a subfolder of scripts/ never matches.
-CI_FIX_PATHS = re.compile(
-    r"(?:\.github/workflows/[^/]+|scripts/git-hooks/[^/]+|scripts/check\.sh|scripts/check_sh_test\.sh"
-    r"|scripts/check_content(?:_scan|_test)?\.py|scripts/[^/]+_guard\.py|scripts/[^/]+_guard_test\.py"
-    r"|docs/changes/[^/]+|docs/releases/[^/]+|docs/reviews/.+|docs/CHANGELOG\.md|KIT_VERSION|toolchain\.json)")
+# The CI and guard files a PATCH release may change and still skip the pace (DEC 2026-12-16 item 3): these existing
+# files only, never added (code review, 2026-12-17: a name pattern let new code in). The release guard and release.yml
+# are left out: a fast release never changes the check that lets it be fast.
+CI_FIX_FILES = frozenset(
+    ["scripts/git-hooks/pre-commit", "scripts/git-hooks/pre-push", "scripts/check.sh", "scripts/check_sh_test.sh",
+     "scripts/check_content.py", "scripts/check_content_scan.py", "scripts/check_content_test.py"]
+    + [f"scripts/{n}.py" for n in ("agy_pretool_guard", "agy_stop_guard", "fleet_guard", "nipr_guard", "pr_guard",
+                                   "preview_guard", "skill_slice_guard", "worker_guard")]
+    + [f"scripts/{n}_test.py" for n in ("agy_pretool_guard", "agy_stop_guard", "fleet_guard", "preview_guard",
+                                        "skill_slice_guard")])
+CI_FIX_WORKFLOW = re.compile(r"\.github/workflows/(?!release\.yml$)[^/]+\.yml")   # changed, never added
+# Release records: may be added or deleted.
+CI_FIX_RECORDS = re.compile(r"(?:docs/changes/[^/]+|docs/releases/[^/]+|docs/reviews/.+|docs/CHANGELOG\.md|KIT_VERSION"
+                            r"|toolchain\.json)")
+
+
+def _ci_fix_path_ok(status, rel):
+    """True when one changed file (git diff status letter, path) is allowed in a PATCH CI-fix release."""
+    if CI_FIX_RECORDS.fullmatch(rel):
+        return True
+    return status == "M" and (rel in CI_FIX_FILES or bool(CI_FIX_WORKFLOW.fullmatch(rel)))
 
 
 def _git_rc(root, *args):
@@ -300,13 +315,14 @@ def ci_fix_reason(root, ver, commit):
     if rc or not base or subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", base, commit],
                                         capture_output=True, check=False).returncode:
         return f"{base_tag} is not an ancestor of the tagged commit"
-    rc, out = _git_rc(root, "diff", "--no-renames", "--name-only", "-z", base, commit, "--")
-    files = [f for f in out.split("\0") if f]
-    if rc or not files:
+    rc, out = _git_rc(root, "diff", "--no-renames", "--name-status", "-z", base, commit, "--")
+    parts = out.split("\0")
+    pairs = list(zip(parts[0:-1:2], parts[1::2]))   # -z: "<status>\0<path>\0" for each file
+    if rc or not pairs:
         return "git could not list the changed files"
-    other = [f for f in files if not CI_FIX_PATHS.fullmatch(f)]
+    other = [rel for status, rel in pairs if not _ci_fix_path_ok(status[:1], rel)]
     if other:
-        return f"a file outside the CI and guard paths changed: {other[0]}"
+        return f"a file outside the CI and guard files changed or was added: {other[0]}"
     rc, out = _git_rc(root, "rev-list", f"{base}..{commit}")
     if rc:
         return "git could not list the commits"
@@ -586,13 +602,15 @@ def _ci_fix_selftest():
 
     def base(tmp):
         g(tmp, "init", "-q", "-b", "main")
-        commit(tmp, write=[("AGENTS.md", "a\n"), ("scripts/a_guard.py", "a\n"), ("scripts/new_app.py", "a\n"),
+        commit(tmp, write=[("AGENTS.md", "a\n"), ("scripts/nipr_guard.py", "a\n"), ("scripts/new_app.py", "a\n"),
                            (".claude/x", "a\n"), ("tests/x.py", "a\n"), ("KIT_VERSION", "1.0.0\n"),
+                           ("scripts/release_guard.py", "a\n"), (".github/workflows/check.yml", "a\n"),
+                           (".github/workflows/release.yml", "a\n"),
                            (f"{NOTES}/README.md", "format\n")], date="2026-12-01T00:00:00Z")
         g(tmp, "tag", "v1.0.0")
 
     def release(tmp, note="PATCH\nfix\n", extra=(), delete=()):
-        commit(tmp, write=[(f"{NOTES}/n.md", note), ("scripts/a_guard.py", "b\n"), *extra], delete=delete)
+        commit(tmp, write=[(f"{NOTES}/n.md", note), ("scripts/nipr_guard.py", "b\n"), *extra], delete=delete)
         commit(tmp, write=[("KIT_VERSION", "1.0.1\n"), ("docs/CHANGELOG.md", "| 1.0.1 | fix |\n")], delete=[f"{NOTES}/n.md"])
 
     def edited(tmp):
@@ -617,7 +635,7 @@ def _ci_fix_selftest():
 
     def highest(tmp):
         g(tmp, "tag", "v1.0.1")
-        commit(tmp, write=[("scripts/a_guard.py", "c\n")], date="2026-12-02T00:00:00Z")
+        commit(tmp, write=[("scripts/nipr_guard.py", "c\n")], date="2026-12-02T00:00:00Z")
         g(tmp, "tag", "-d", "v1.0.0")
         g(tmp, "tag", "v1.0.0")
         commit(tmp, write=[(f"{NOTES}/n.md", "PATCH\nfix\n")])
@@ -638,12 +656,17 @@ def _ci_fix_selftest():
         ("ci fix: a product script changed", "1.0.1", lambda t: release(t, extra=[("scripts/new_app.py", "b\n")]), 1),
         ("ci fix: a _guard.py in a subfolder", "1.0.1", lambda t: release(t, extra=[("scripts/sub/x_guard.py", "b\n")]), 1),
         ("ci fix: a rename from .claude/ to a guard name", "1.0.1", renamed, 1),
-        ("ci fix: no note", "1.0.1", lambda t: commit(t, write=[("scripts/a_guard.py", "b\n")]), 1),
+        ("ci fix: no note", "1.0.1", lambda t: commit(t, write=[("scripts/nipr_guard.py", "b\n")]), 1),
         ("ci fix: line 1 is 'PATCH fix'", "1.0.1", lambda t: release(t, note="PATCH fix\n"), 1),
         ("ci fix: a MINOR note from a merge commit", "1.0.1", merged, 1),
         ("ci fix: the base tag is not an ancestor", "1.0.1", no_ancestor, 1),
         ("ci fix: the base is the highest version, not the newest tag", "1.0.2", highest, 0),
         ("ci fix: a MINOR note with a quoted (non-ASCII) name", "1.0.1", quoted, 1),
+        ("ci fix: a new file with a guard name", "1.0.1", lambda t: release(t, extra=[("scripts/report_guard.py", "b\n")]), 1),
+        ("ci fix: the release guard itself", "1.0.1", lambda t: release(t, extra=[("scripts/release_guard.py", "b\n")]), 1),
+        ("ci fix: a new workflow", "1.0.1", lambda t: release(t, extra=[(".github/workflows/new.yml", "b\n")]), 1),
+        ("ci fix: a changed workflow", "1.0.1", lambda t: release(t, extra=[(".github/workflows/check.yml", "c\n")]), 0),
+        ("ci fix: release.yml", "1.0.1", lambda t: release(t, extra=[(".github/workflows/release.yml", "c\n")]), 1),
     ]
     for name, ver, steps, want in cases:
         with tempfile.TemporaryDirectory() as tmp:
@@ -667,7 +690,7 @@ def _ci_fix_git_errors(root):
         bad.append("ci fix: a commit git does not know must refuse")
     real = globals()["_git_rc"]
     try:   # a failed git diff (after the ancestor check) must refuse, not read as "no files"
-        globals()["_git_rc"] = lambda r, *a: (1, "") if a[:1] == ("diff",) else real(r, *a)
+        globals()["_git_rc"] = lambda r, *a: (1, "M\0scripts/nipr_guard.py\0") if a[:1] == ("diff",) else real(r, *a)
         if ci_fix_reason(root, "1.0.1", git(root, "rev-parse", "HEAD")) != "git could not list the changed files":
             bad.append("ci fix: a failed git diff must refuse")
     finally:

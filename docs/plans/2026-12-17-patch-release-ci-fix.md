@@ -20,12 +20,10 @@ fails closed (the pace rule applies as today):
 - Notes: every blob of `docs/changes/*.md` (not README.md) in the tree of any commit in base..tagged commit (merge
   commits included; the release deleted the notes, so they are read from history). At least one; line 1 of every blob,
   every version, is exactly `PATCH` (a note that was ever MINOR fails).
-- Paths: `git diff --no-renames --name-only base tagged` (return code checked, non-empty) holds only CI, guard and
-  release paths, an exact list: `.github/workflows/`, `scripts/git-hooks/`, `scripts/check.sh`,
-  `scripts/check_sh_test.sh`, `scripts/check_content.py`, `scripts/check_content_scan.py`, `scripts/check_content_test.py`,
-  `scripts/*_guard.py`, `scripts/*_guard_test.py`, `docs/changes/`, `docs/releases/`, `docs/reviews/`,
-  `docs/CHANGELOG.md`, `KIT_VERSION`, `toolchain.json`. Any other path (rule text, skills, product scripts, `tests/`)
-  refuses.
+- Paths: `git diff --no-renames --name-status -z base tagged` (return code checked, non-empty). Each file is a release
+  record (`docs/changes/`, `docs/releases/`, `docs/reviews/`, `docs/CHANGELOG.md`, `KIT_VERSION`, `toolchain.json`), or
+  an existing file of `CI_FIX_FILES` (hooks, check.sh, the content check, named guards and their tests) or a workflow
+  other than `release.yml`, changed (status M), never added. The release guard and `release.yml` are never exempt.
 The fleet test record stays required for every tag (`check_fleet_record` unchanged). MINOR and MAJOR keep the pace.
 Text: release.md step 1 and the release_guard docstring ("no exemptions").
 
