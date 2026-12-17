@@ -317,7 +317,7 @@ def ci_fix_reason(root, ver, commit):
         return f"{base_tag} is not an ancestor of the tagged commit"
     rc, out = _git_rc(root, "diff", "--no-renames", "--name-status", "-z", base, commit, "--")
     parts = out.split("\0")
-    pairs = list(zip(parts[0:-1:2], parts[1::2]))   # -z: "<status>\0<path>\0" for each file
+    pairs = list(zip(parts[0:-1:2], parts[1::2], strict=False))   # -z: "<status>\0<path>\0" for each file
     if rc or not pairs:
         return "git could not list the changed files"
     other = [rel for status, rel in pairs if not _ci_fix_path_ok(status[:1], rel)]
