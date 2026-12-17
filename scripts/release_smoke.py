@@ -56,6 +56,7 @@ DENYLIST_WORD = "Zorbaxquillinvented"  # an invented name for the temporary deny
 PATH_TOKEN = re.compile(r"^(?:\.\./)*[\w.-]+(?:/[\w.-]+)+\.(?:py|sh)$")  # a script path in a hook command
 RULE_PATH = re.compile(r"(?<![\w<>/.~-])((?:scripts|docs|\.claude|\.agents)/[\w./-]*\w)")  # not <kit>/scripts/...
 AG_RUN = re.compile(r"\b(?:python3|bash|sh)\s+(scripts/[\w./-]*\w)")  # a script ag_setup.sh runs
+REDIRECT = re.compile(r"^\d*>&\d+$")  # a redirect word such as 2>&1, not a background "&"
 GUARD_ERRORS = ("agy_pretool_guard error", "agy_pretool_guard: timeout", "invalid hook payload")
 # A deny of the PII write must come from scripts/check_content.py, whose block text names "personal data".
 CHECK_TIMEOUT_S = 900  # one check.sh run; the CI job has its own limit (release.yml "smoke")
@@ -117,22 +118,29 @@ def command_paths(command, agents_dir):
         agents_dir: the folder AG runs the hook in (.agents).
 
     Returns:
-        A list of absolute Paths. A path P is left out only in "[ ! -f P ] || <clause>": the guard operand itself, and P
-        in the clause right after the "||" (up to the next ";", "&&", "||" or "cd"). When P is missing, bash skips that
-        clause and the list exits 0, so the hook does not fail open. Every other place that names P still counts.
+        A list of absolute Paths. A path P is left out only in "[ ! -f P ] || <clause>": the guard operand, and P in the
+        clause right after the "||". The clause ends at a word that ends with ";" or at the end of the command. When P
+        is missing, bash skips that clause and the list exits 0, so the hook does not fail open. Fail closed: when the
+        command has a newline, or the clause has a word with "&" (other than a redirect such as 2>&1), a ";" inside it,
+        "|" other than a plain pipe word, or "cd", the guard does not count. Every other place that names P counts.
     """
     base, paths, skip = Path(agents_dir), [], set()
-    tokens = shlex.split(command)
+    tokens = shlex.split(command) if "\n" not in command else []
     for i, tok in enumerate(tokens):
         if tok == "[" and tokens[i + 1:i + 3] == ["!", "-f"] and tokens[i + 4:i + 6] == ["]", "||"]:
-            skip.add(i + 3)
+            hits = {i + 3}
             for j in range(i + 6, len(tokens)):
-                if tokens[j] in ("&&", "||", "cd"):
+                word = tokens[j]
+                if (word == "cd" or ";" in word.rstrip(";") or ("&" in word and not REDIRECT.match(word))
+                        or ("|" in word and word != "|")):
+                    hits = set()
                     break
-                if tokens[j].rstrip(";") == tokens[i + 3]:
-                    skip.add(j)
-                if tokens[j].endswith(";"):
+                if word.rstrip(";") == tokens[i + 3]:
+                    hits.add(j)
+                if word.endswith(";"):
                     break
+            skip |= hits
+    tokens = shlex.split(command)
     for i, tok in enumerate(tokens):
         if tok == "cd" and i + 1 < len(tokens):
             base = base / tokens[i + 1]
@@ -486,14 +494,21 @@ def self_test():
         ok("../ resolves from .agents", command_paths("python3 ../scripts/b.py", agents) == [Path(os.path.normpath(root / "scripts/b.py"))])
         ok("no path in a plain command", command_paths("true", agents) == [])
         ok("[ ! -f P ] || guards P", command_paths("[ ! -f scripts/c.sh ] || bash scripts/c.sh x | grep W; true", root) == [])
+        ok("2>&1 stays in the clause", command_paths("[ ! -f scripts/c.sh ] || bash scripts/c.sh 2>&1 | grep W; true", root) == [])
         ok("guard of P does not skip another path", command_paths("[ ! -f scripts/c.sh ] || bash scripts/d.sh", root)
            == [Path(os.path.normpath(root / "scripts/d.sh"))])
-        for name, cmd, n in (("[ -f P ] && is not a guard", "[ -f scripts/c.sh ] && bash scripts/c.sh", 2),
-                             ("guard in another statement", "[ ! -f scripts/c.sh ] || true; bash scripts/c.sh", 1),
-                             ("call after && runs", "[ ! -f scripts/c.sh ] || bash scripts/q.sh && bash scripts/c.sh", 1),
-                             ("call after a second || runs", "[ ! -f scripts/c.sh ] || true || bash scripts/c.sh", 1),
-                             ("call before the guard", "bash scripts/c.sh x; [ ! -f scripts/c.sh ] || true", 1)):
-            ok(name, [p for p in command_paths(cmd, root) if p == Path(os.path.normpath(root / "scripts/c.sh"))] == [Path(os.path.normpath(root / "scripts/c.sh"))] * n)
+        for name, cmd in (("[ -f P ] && is not a guard", "[ -f scripts/c.sh ] && bash scripts/c.sh"),
+                          ("guard in another statement", "[ ! -f scripts/c.sh ] || true; bash scripts/c.sh"),
+                          ("call after && runs", "[ ! -f scripts/c.sh ] || bash scripts/q.sh && bash scripts/c.sh"),
+                          ("call after a second || runs", "[ ! -f scripts/c.sh ] || true || bash scripts/c.sh"),
+                          ("call before the guard", "bash scripts/c.sh x; [ ! -f scripts/c.sh ] || true"),
+                          ("newline ends the clause", "[ ! -f scripts/c.sh ] || true\nbash scripts/c.sh"),
+                          ("background & ends the clause", "[ ! -f scripts/c.sh ] || true & bash scripts/c.sh"),
+                          ("; inside a word", "[ ! -f scripts/c.sh ] || true;bash scripts/c.sh"),
+                          ("&& inside a word", "[ ! -f scripts/c.sh ] || true&&bash scripts/c.sh"),
+                          ("|| inside a word", "[ ! -f scripts/c.sh ] || true||bash scripts/c.sh"),
+                          ("|& pipe", "[ ! -f scripts/c.sh ] || true |& bash scripts/c.sh")):
+            ok(name, Path(os.path.normpath(root / "scripts/c.sh")) in command_paths(cmd, root))  # P still named
         (agents / "rules").mkdir(parents=True)
         (root / "scripts").mkdir()
         (agents / "hooks.json").write_text(json.dumps({"g": {
