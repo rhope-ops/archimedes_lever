@@ -8,8 +8,8 @@ Load call) in the file itself or in a file it imports or dot-sources (one level)
 own Add-Type lines count. A test file `*.Tests.ps1` also counts the Add-Type lines of the `Run-Tests.ps1` in its folder
 or a parent folder, and of the files that runner names (not other test files). Numbered parts (`NN-*.ps1`) in engine/ps/ (the
 Anax parts that the build joins into one paste; BUNDLE_DIRS) are one bundle, as their built paste is: an Add-Type in any
-part counts for every part. An import resolves as written; else by name only when the file's path ends with the folders
-written in the import (never for a drive path).
+part counts for every part. An import resolves as written; else a bare name only in src/, src/app/ or tests/ (as in
+Ion), and a name with folders only where the file's path ends with those folders (never for a drive path).
 Limits (heuristic, as in Ion): order is not checked (an Add-Type later in the file or bundle counts); an Add-Type whose
 assembly name is in a variable or a splat is not seen (a false FAIL names the line: write the names as literals).
 Moved from Ion `scripts/check_ps51_types.py` (added after the 2026-12-15 ps51 failure) into the kit so every fleet repo
@@ -174,8 +174,13 @@ class Repo:
             return cand
         if re.match(r"^(?:[A-Za-z]:)?/", ref):
             return None  # a drive or absolute path outside the repo: never matched by name
-        # Else the one file of that name whose path ends with the folders written in the import (".", ".." ignored).
         want = [x.lower() for x in ref.split("/") if x not in ("", ".", "..")]
+        if len(want) == 1:  # a bare or ./ name: only Ion's folders, as before (src, src/app, tests)
+            for base in (self.root / "src", self.root / "src" / "app", self.root / "tests"):
+                if (base / name).is_file():
+                    return base / name
+            return None
+        # A name with folders: the one file of that name whose path ends with those folders (".", ".." ignored).
         hits = [h for h in self.by_name.get(name.lower(), [])
                 if [x.lower() for x in h.relative_to(self.root).parts[-len(want):]] == want]
         return hits[0] if len(hits) == 1 else None
@@ -233,7 +238,8 @@ def repo_files(root: pathlib.Path) -> list[str]:
     out = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "ls-files", "--cached", "--others",
                           "--exclude-standard"], capture_output=True, text=True, check=True).stdout.splitlines()
     return sorted({n for n in out if (root / n).is_file() and (n.lower().endswith((".ps1", ".psm1"))
-                   or (n.lower().endswith(".txt") and fleet_guard.matches(n, paste_globs)))})
+                   or (n.lower().endswith(".txt") and (fleet_guard.matches(n, paste_globs)
+                                                       or "paste" in pathlib.PurePosixPath(n).parts[:-1])))})
 
 
 def scan(root: pathlib.Path) -> tuple[list[str], int]:
@@ -292,6 +298,9 @@ def self_test() -> int:
             "a/Uses2.ps1": "Import-Module \"$PSScriptRoot/../lib2/Common.psm1\"\n[System.Web.HttpUtility]::UrlEncode('x')\n",
             "a/Common.psm1": "Add-Type -AssemblyName System.Web\n",
             "lib2/Common.psm1": "# no Add-Type here\n",
+            "paste/sub/P.txt": bad,
+            "src/Bare.ps1": ". .\\Helper3.ps1\n[System.Web.HttpUtility]::UrlEncode('x')\n",
+            "src/Helper3.ps1": "Add-Type -AssemblyName System.Web\n",
             "tests/unit/Run-Tests.ps1": "# a nested runner with no Add-Type\n",
             "scripts/01-setup.ps1": "[System.Windows.Forms.Clipboard]::Clear()\n",
             "scripts/02-other.ps1": "Add-Type -AssemblyName System.Windows.Forms\n",
@@ -307,10 +316,10 @@ def self_test() -> int:
         subprocess.run(["git", "init", "-q", str(root)], check=True)
         found, n = scan(root)
         got = sorted(f.split(":")[0].split(" ")[1] for f in found)
-        want = ["a/Uses2.ps1", "engine/Bad.ps1", "engine/ps/10-x.ps1", "paste/App.txt", "scripts/01-setup.ps1",
-                "src/D.ps1", "src/E.ps1", "tests/unit/B.ps1", "tools/Utf16.ps1"]
+        want = ["a/Uses2.ps1", "engine/Bad.ps1", "engine/ps/10-x.ps1", "paste/App.txt", "paste/sub/P.txt",
+                "scripts/01-setup.ps1", "src/D.ps1", "src/E.ps1", "tests/unit/B.ps1", "tools/Far.ps1", "tools/Utf16.ps1"]
         cases.append((got == want, f"repo scan: engine/ is read; imports as written, by name, the runner and bundle parts count; UTF-16 read; got {got}"))
-        cases.append((n == 23, f"repo scan reads 23 files (not docs/notes.txt); got {n}"))
+        cases.append((n == 26, f"repo scan reads 26 files (not docs/notes.txt); got {n}"))
     failed = [msg for ok, msg in cases if not ok]
     for msg in failed:
         print("FAIL  self-test: " + msg)
