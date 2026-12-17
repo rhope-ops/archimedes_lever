@@ -85,8 +85,9 @@ An unknown `code-` key raises an error: a typo cannot relax a limit.
 ## Keys of the audit
 
 `scripts/check_settings.py` (`audit_settings`) reads these lines, and `audit_config` gives them to a caller. No kit script
-acts on them since `scripts/bloat_check.py` was removed: the full audit (`.claude/skills/audit/full-audit.md`) reads them
-by hand. The defaults are in `scripts/check_settings.py` (`AUDIT_DEFAULTS`).
+acts on them since the bloat check script was removed (kit v1.0.0). The full audit (`.claude/skills/audit/full-audit.md`)
+names `audit-every-*`, `audit-ignore` and `audit-duplicate-ignore`; the other keys have no reader now (kept: the settings
+check still parses them, so a typo still fails). The defaults are in `scripts/check_settings.py` (`AUDIT_DEFAULTS`).
 
 | Key | Values | Default | Read by | Example |
 |---|---|---|---|---|
@@ -94,10 +95,10 @@ by hand. The defaults are in `scripts/check_settings.py` (`AUDIT_DEFAULTS`).
 | `audit-every-commits` | whole number, 1 or more | 300 | the full audit (by hand) | `audit-every-commits: 500` |
 | `audit-ignore` (many) | glob | none | the full audit (by hand) | `audit-ignore: ref/**` |
 | `audit-duplicate-ignore` (many) | glob | none | the full audit (by hand) | `audit-duplicate-ignore: docs/templates/**` |
-| `audit-start-read` (many) | path | none | the full audit (by hand) | `audit-start-read: docs/map.md` |
-| `audit-third-party` (many) | glob of a skill folder or agent file | none | the full audit (by hand) | `audit-third-party: .claude/skills/pack` |
-| `audit-instructions` (many) | glob | none | `scripts/check_instructions.py:123`; `scripts/check.sh:375` | `audit-instructions: README.md` |
-| `audit-budget-<name>` | whole number, 0 or more | see the next table | the full audit (by hand) | `audit-budget-handoff_lines: 30` |
+| `audit-start-read` (many) | path | none | none now | `audit-start-read: docs/map.md` |
+| `audit-third-party` (many) | glob of a skill folder or agent file | none | none now | `audit-third-party: .claude/skills/pack` |
+| `audit-instructions` (many) | glob | none | `scripts/check_instructions.py` (`globs_of`); `scripts/check.sh` (the instructions step) | `audit-instructions: README.md` |
+| `audit-budget-<name>` | whole number, 0 or more | see the next table | none now | `audit-budget-handoff_lines: 30` |
 
 Budget names and defaults (`scripts/check_settings.py`, `AUDIT_DEFAULTS`):
 
@@ -123,9 +124,9 @@ object. The file is written by `save_part` (`scripts/check_settings.py`).
 
 | Part | Shape | Written by | Read by |
 |---|---|---|---|
-| `code_standard` | `{"debt": {<kind>: {<file>: <value>}}}` | `scripts/code_standard.py:477` (`--init`, `--update` and `--adopt`) | `scripts/code_standard.py:471` |
+| `code_standard` | `{"debt": {<kind>: {<file>: <value>}}}` | `scripts/code_standard.py` (`save`; `--init`, `--update` and `--adopt`) | `scripts/code_standard.py` (`settings.load_state`) |
 | `audit` | `{"last_audit": {"date": "YYYY-MM-DD", "commit": "<sha>", "report": "<path>"}}` | The full audit (`.claude/skills/audit/SKILL.md`) | The full audit (by hand) |
-| `timings` | `{"<name>": {"cmd": "<command>", "seconds": <number>, "max_slowdown": <number>, "steps": {...}}}` | No kit script now (`scripts/bloat_check.py --record` was removed); the `audit` skill by hand | The `audit` skill (by hand) |
+| `timings` | `{"<name>": {"cmd": "<command>", "seconds": <number>, "max_slowdown": <number>, "steps": {...}}}` | `scripts/check_settings.py --migrate` (copied from an old `.bloat-audit.json`); no other writer now | No kit script now |
 
 Notes:
 
