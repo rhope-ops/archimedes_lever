@@ -132,8 +132,6 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".github/workflows/check.yml",
     ".github/workflows/reusable-branch-cleanup.yml",   # branch-cleanup.yml calls it by a local path
     "PSScriptAnalyzerSettings.psd1",
-    "docs/brand/fulcrum.css",
-    "docs/brand/fulcrum.json",
     "docs/code-standard.md",
     "docs/rules/rounds.md",
     "docs/standards/fleet-modules.md",
@@ -238,6 +236,10 @@ MOVED_FILES = [  # one path on each line, sorted (see COPY_FILES)
     ".github/workflows/review-record.yml",
     ".pylintrc",
     "GEMINI.md",
+    # Fulcrum retired from the apps and Anax (the Administrator, 2026-12-17): the kit keeps its own copies for its site
+    # (build_site.py), social preview cards (social_preview.py) and fulcrum_palette.py; a project deletes its old copies.
+    "docs/brand/fulcrum.css",
+    "docs/brand/fulcrum.json",
     "docs/brand/shell-v2-spec.html",
     "docs/brand/shell-v2.css",
     # Kit 2c (plan 2026-12-10 Phase 2c): the app shell, the page assembler and the UI checks moved to Anax (engine-v86);
