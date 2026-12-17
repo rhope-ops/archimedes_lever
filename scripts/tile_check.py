@@ -132,8 +132,9 @@ def check(root, tiles=None):
 
     Args:
         root: the repo folder.
-        tiles: the tiles.json to check against (default: root/docs/brand/tiles.json). check.sh passes the copy that the
-            app's Anax lock pins (.anax-cache/<commit>/docs/brand/tiles.json).
+        tiles: the tiles.json to check against (default: root/docs/brand/tiles.json). check.sh runs the app's own
+            synced copy of this script (a kit file, hashed by .check.lock, so root is the app) and passes the tiles.json
+            that the app's Anax lock pins (.anax-cache/<commit>/docs/brand/tiles.json).
 
     Returns:
         The finding lines; an empty list when the repo passes.
@@ -209,7 +210,7 @@ def main():
     ap = argparse.ArgumentParser(description="Check the app tiles of this repo against the kit.")
     ap.add_argument("--write", action="store_true", help="kit only: rebuild docs/brand/tiles.json")
     ap.add_argument("--test", action="store_true", help="run the self-test")
-    ap.add_argument("--tiles", help="the tiles.json to check against (default: docs/brand/tiles.json of this repo)")
+    ap.add_argument("--tiles", help="the tiles.json to check against (default: docs/brand/tiles.json of this repo); this repo is always the one checked")
     args = ap.parse_args()
     if args.test:
         return self_test()
