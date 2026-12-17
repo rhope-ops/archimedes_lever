@@ -566,6 +566,28 @@ class ApplyOwner(unittest.TestCase):
             self.assertNotIn("docs/standards/app-ui-standard.md", lock["files"])
             self.assertNotIn("docs/standards/app-layout-rules.md", lock["files"])
 
+    def test_fulcrum_not_synced_and_named_as_leftover(self):
+        """Prove (Fulcrum retired, 2026-12-17): a sync copies and locks no Fulcrum file, and names an old copy in an
+        app and in Anax for deletion by hand without changing it."""
+        fulcrum = ("docs/brand/fulcrum.css", "docs/brand/fulcrum.json")
+        for repo in ("org/demo", "rhope-ops/anax"):
+            with tempfile.TemporaryDirectory() as tmp:
+                proj = Path(tmp)
+                new_repo(proj)
+                for rel in fulcrum:
+                    (proj / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (proj / rel).write_text("old\n", encoding="utf-8")
+                commit_all(proj)
+                p = py("sync_baseline.py", "--baseline", str(KIT), "--name", "Demo", "--repo", repo, "--purpose", "A demo.",
+                       "--timezone", "UTC", "--owner", "the administrator", "--tier", "full", "--apply", cwd=proj)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                line = next((ln for ln in p.stdout.splitlines() if ln.startswith("These files moved")), "")
+                lock = json.loads((proj / ".check.lock").read_text(encoding="utf-8"))
+                for rel in fulcrum:
+                    self.assertIn(rel, line, (repo, rel))
+                    self.assertEqual((proj / rel).read_text(encoding="utf-8"), "old\n", (repo, rel))
+                    self.assertNotIn(rel, lock["files"], (repo, rel))
+
     def test_engine_repo_keeps_its_moved_files(self):
         """Prove (Option 3): a sync of rhope-ops/anax does not name the files Anax owns at the same path (the 2 UI
         standards, the 5 app-shell files and ui-before-after.md) as leftovers, but still names an old
