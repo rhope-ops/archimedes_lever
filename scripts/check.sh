@@ -378,6 +378,8 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 [ -f scripts/deliver_gate.py ] && selftest deliver_gate scripts/deliver_gate.py scripts/check_content.py scripts/pr_guard.py -- python3 scripts/deliver_gate.py --test
 [ -f scripts/docs_only_ci_test.py ] && [ -f .github/workflows/reusable-ps51.yml ] && selftest docs_only_ci scripts/docs_only_ci_test.py scripts/docs_only.sh .github/workflows/reusable-ps51.yml \
   .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
+# Kit only: the baseline sync of the fleet test (scripts/fleet_test.sh); one case runs the v2.1.0 sync in a temp repo.
+[ -f scripts/fleet_base_sync.py ] && selftest fleet_base_sync scripts/fleet_base_sync.py -- python3 scripts/fleet_base_sync.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \

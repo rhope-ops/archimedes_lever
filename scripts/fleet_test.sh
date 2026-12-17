@@ -2,6 +2,7 @@
 # Kit fleet test: every active app is synced to the baseline kit and to the candidate kit, and each lane runs the
 # full scripts/check.sh. The lanes run in parallel (FLEET_JOBS, default: half the CPUs).
 # An app passes when the candidate fails no check that the baseline passes (a failure on both sides is not the kit's).
+# The baseline sync leaves out a file that the candidate kit lists as moved and the app owns (scripts/fleet_base_sync.py).
 # A candidate lane fails when its sync or kit install failed, it printed no CHECK line, or it failed a check (a FAIL line
 # or a CHECK FAIL line) that the baseline did not fail.
 # Usage: scripts/fleet_test.sh <baseline ref, e.g. v1.13.0> <candidate ref, e.g. HEAD> [new out dir]
@@ -38,7 +39,17 @@ lane() {   # $1 app, $2 side
   local app=$1 side=$2 d="$OUT/$1-$2" k="$OUT/kit-$2"
   rm -rf "$d"; git clone -q "https://github.com/$OWNER/$app" "$d" || { echo "CLONE FAIL" > "$d.check.txt"; return 0; }
   ( cd "$d"
-    python3 "$k/scripts/sync_baseline.py" --apply --baseline "$k" > "$d.sync.txt" 2>&1; echo "rc=$?" >> "$d.sync.txt"
+    if [ "$side" = base ]; then
+      # The baseline sync leaves out each file that the candidate kit lists as moved and that the app owns (not in its
+      # kit lock): the old kit would stop on it (anax owns the UI standards since #407). The candidate's MOVED_FILES are
+      # read in their own process; the wrapper runs only the baseline kit's modules (plan 2026-12-17-fleet-test-moved-baseline.md).
+      { python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import sync_baseline as s; print("\n".join(s.MOVED_FILES))' \
+          "$OUT/kit-cand/scripts" > "$d.moved.txt" \
+        && python3 -I "$OUT/kit-cand/scripts/fleet_base_sync.py" --base-scripts "$k/scripts" --moved-file "$d.moved.txt" \
+          -- --apply --baseline "$k"; } > "$d.sync.txt" 2>&1; echo "rc=$?" >> "$d.sync.txt"
+    else
+      python3 "$k/scripts/sync_baseline.py" --apply --baseline "$k" > "$d.sync.txt" 2>&1; echo "rc=$?" >> "$d.sync.txt"
+    fi
     # The sync PR also moves the caller pins to the synced minor tag (@vX.Y): the candidate lane does the same, so it tests
     # the app as the sync PR leaves it (fleet test of v1.14.0, 2026-12-10). The baseline is the kit the app already pins.
     [ "$side" = cand ] && { python3 "$k/scripts/move_kit_pins.py" . >> "$d.sync.txt" 2>&1 || echo "rc=1" >> "$d.sync.txt"; }
