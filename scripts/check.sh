@@ -849,8 +849,9 @@ text = callers[0].read_text(encoding="utf-8")
 code = "\n".join(x.split("#")[0] for x in text.splitlines())
 # The caller must run on every pull request: a pull_request trigger, no paths or branches filter, no job "if:".
 if not re.search(r"^on:.*\bpull_request\b(?!_)|^\s+pull_request:", code, re.M) \
-        or re.search(r"^\s+(paths|paths-ignore|branches|branches-ignore|if):", code, re.M):
-    raise SystemExit(0)
+        or re.search(r"^\s+(paths|paths-ignore|branches|branches-ignore|if):", code, re.M) \
+        or (re.search(r"^\s+types:", code, re.M) and not all(re.search(r"\b" + t + r"\b", code) for t in ("opened", "synchronize"))):
+    raise SystemExit(0)  # a "types:" list must keep opened and synchronize (K5 adds ready_for_review)
 def val(key):
     m = re.search(r"^\s+" + key + r":\s*([^#\n]*)", text, re.M)
     return m.group(1).strip().strip("\x27\"") if m else ""
