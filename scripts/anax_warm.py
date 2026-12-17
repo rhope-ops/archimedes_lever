@@ -8,7 +8,9 @@ Writes: .anax-cache/<commit>/ in the app folder (git-ignored): tools/anax_app.py
 Credentials: optional GH_TOKEN or GITHUB_TOKEN (as the stub).
 Prevents: parallel check.sh steps (app html build, app ui checks, project checks) downloading into one cache at once; on
   Windows os.replace then fails with WinError 5 (a file the other step has open).
-Usage: python3 scripts/anax_warm.py [--app-root DIR]   (or --test). Exit 0 when every locked file is cached and matches
+Usage: python3 scripts/anax_warm.py [--app-root DIR]   (or --test);
+  python3 scripts/anax_warm.py [--app-root DIR] --path REL... (print the checked cached paths; never fetches).
+  Exit 0 when every locked file is cached and matches
   (or SKIP: ANAX_DIR or RADE_DIR set, or a tool too old to warm), else a FAIL line and exit 1.
 """
 import hashlib
@@ -96,6 +98,52 @@ def fetch_locked(lock, cache_root, opener=open_url):   # the steps of anax_app.p
 '''
 
 
+def locked_paths(rels, app_root=None):
+    """Return the checked local paths of locked Anax files, for a check.sh step to run; never fetch, never skip.
+
+    The steps run in parallel after the warm-up, so this only reads the cache. ANAX_DIR or RADE_DIR, when set, is read
+    as the stub and the tool read it (no hash: a WARNING line on stderr). Plan: docs/plans/2026-12-17-ui-move-locked-checks.md.
+
+    Args:
+        rels: the repo-relative paths a step needs (for example scripts/usaf_palette.py and its data files).
+        app_root: the app folder that holds scripts/anax.lock.json (default: the folder above scripts/).
+
+    Returns:
+        The list of Paths, in the order of rels. Raises ValueError with the FAIL reason when any is not usable.
+    """
+    root = Path(app_root or anax_stub.APP).resolve()
+    for var in ('ANAX_DIR', 'RADE_DIR'):
+        if os.environ.get(var):
+            base = Path(os.environ[var])
+            missing = [r for r in rels if not (base / r).is_file()]
+            if missing:
+                raise ValueError(f'{var} is set but has no {", ".join(missing)}')
+            print(f'WARNING {var} is set: running {", ".join(rels)} from {base} without a SHA-256 check', file=sys.stderr)
+            return [base / r for r in rels]
+    lock_file = root / 'scripts' / 'anax.lock.json'
+    try:
+        lock = json.loads(lock_file.read_text(encoding='utf-8'))
+        commit, files = lock['commit'], {f['path']: f['sha256'] for f in lock['files']}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f'scripts/anax.lock.json is not a valid Anax lock ({exc.__class__.__name__})') from None
+    if not (isinstance(commit, str) and len(commit) == 40 and all(c in '0123456789abcdef' for c in commit)):
+        raise ValueError('scripts/anax.lock.json: commit is not a 40-character SHA')
+    unlisted = [r for r in rels if r not in files]
+    if unlisted:
+        raise ValueError(f'scripts/anax.lock.json does not list {", ".join(unlisted)}: relock to engine-v88 or later '
+                         '(python3 scripts/anax_stub.py lock <tag>)')
+    out = []
+    for rel in rels:
+        path = root / '.anax-cache' / commit / rel
+        if not path.is_file():
+            raise ValueError(f'no cached {rel} for the locked Anax commit {commit[:12]}: run python3 scripts/anax_warm.py')
+        if hashlib.sha256(path.read_bytes()).hexdigest() != files[rel]:
+            raise ValueError(f'the cached {rel} has another SHA-256 than scripts/anax.lock.json: delete .anax-cache '
+                             'and run python3 scripts/anax_warm.py')
+        out.append(path)
+    return out
+
+
 def _two_at_once(fn):
     """Run fn in two threads that start together, as two parallel check.sh steps.
 
@@ -163,6 +211,41 @@ def _case(mode, page=b'<p>engine</p>\n', commit='b' * 40):
             assert errors == [] and cached.read_bytes() == page, 'the steps after the warm-up failed: %r' % errors
 
 
+def _locked_tests():
+    """Prove locked_paths: a good cache, a wrong hash, no cache, a path the lock does not list, ANAX_DIR and RADE_DIR."""
+    def outcome(fn):
+        """Return fn() or the text of the ValueError it raises."""
+        try:
+            return fn()
+        except ValueError as exc:
+            return str(exc)
+    saved = {k: os.environ.pop(k) for k in ('ANAX_DIR', 'RADE_DIR') if k in os.environ}
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root, commit, data = Path(tmpdir), 'c' * 40, b'print(1)\n'
+            (root / 'scripts').mkdir()
+            lock = {'repo': 'o/r', 'commit': commit, 'files': [{'path': 'a/x.py', 'sha256': hashlib.sha256(data).hexdigest()},
+                                                              {'path': 'a/y.json', 'sha256': '0' * 64}]}
+            (root / 'scripts' / 'anax.lock.json').write_text(json.dumps(lock), encoding='utf-8')
+            got = outcome(lambda: locked_paths(['a/x.py'], root))
+            assert 'no cached a/x.py' in got, got
+            (root / '.anax-cache' / commit / 'a').mkdir(parents=True)
+            (root / '.anax-cache' / commit / 'a' / 'x.py').write_bytes(data)
+            (root / '.anax-cache' / commit / 'a' / 'y.json').write_bytes(b'{}')
+            assert locked_paths(['a/x.py'], root) == [root.resolve() / '.anax-cache' / commit / 'a' / 'x.py']
+            assert 'another SHA-256' in outcome(lambda: locked_paths(['a/x.py', 'a/y.json'], root))
+            assert 'does not list a/z.css' in outcome(lambda: locked_paths(['a/x.py', 'a/z.css'], root))
+            (root / 'scripts' / 'anax.lock.json').write_text('{}', encoding='utf-8')
+            assert 'not a valid Anax lock' in outcome(lambda: locked_paths(['a/x.py'], root))
+            for var in ('ANAX_DIR', 'RADE_DIR'):
+                os.environ[var] = str(root / '.anax-cache' / commit)
+                assert locked_paths(['a/x.py'], root) == [root / '.anax-cache' / commit / 'a' / 'x.py'], var
+                assert f'{var} is set but has no a/q.py' in outcome(lambda: locked_paths(['a/q.py'], root)), var
+                os.environ.pop(var)
+    finally:
+        os.environ.update(saved)
+
+
 def _run_tests():
     """Reproduce the race with os.replace refused onto an existing file (as Windows when it is open), then the fix.
 
@@ -188,6 +271,7 @@ def _run_tests():
         os.replace = real_replace
         os.environ.pop('ANAX_DIR', None)
         os.environ.update(saved)
+    _locked_tests()
     print('ANAX WARM TEST PASS')
     return 0
 
@@ -195,6 +279,17 @@ def _run_tests():
 if __name__ == '__main__':
     if sys.argv[1:] == ['--test']:
         raise SystemExit(_run_tests())
+    if '--path' in sys.argv[1:]:   # [--app-root DIR] --path REL...: print each checked locked path (check.sh steps)
+        args = sys.argv[1:]
+        at = args.index('--path')
+        head, rels = args[:at], args[at + 1:]
+        if not rels or head not in ([], ['--app-root', head[-1]]) or (head and not head[-1]):
+            sys.exit('usage: python3 scripts/anax_warm.py [--app-root DIR] --path REL...')
+        try:
+            print('\n'.join(str(p) for p in locked_paths(rels, head[-1] if head else None)))
+        except ValueError as exc:
+            sys.exit(f'FAIL {exc}')
+        raise SystemExit(0)
     if sys.argv[1:] and not (len(sys.argv) == 3 and sys.argv[1] == '--app-root'):
         sys.exit('usage: python3 scripts/anax_warm.py [--app-root DIR]   (or --test)')
     try:
