@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -367,7 +368,20 @@ def _validate_generated_repo(dest: pathlib.Path) -> None:
     lock_lines, lock_bad = sb.check_lock.verify(dest)
     assert not lock_bad, f"check_lock.verify failed: {lock_lines}"
     assert usaf_palette.run(dest, write=False) == 0, "usaf_palette failed"
-    _, fr_findings = check_fleet_reuse.scan_repo(dest)
+    # A seed lock from a sibling anax checkout (_resolve_anax_lock) lists only tools/anax_app.py and has no warm cache:
+    # FR-6 reads the sibling's fleet-api.json through ANAX_DIR, as a developer with that checkout runs it.
+    sibling = KIT_ROOT.parent / "anax"
+    use_sibling = (dest / "scripts/anax.lock.json").is_file() and (sibling / "docs/standards/fleet-api.json").is_file()
+    saved = os.environ.get("ANAX_DIR")
+    if use_sibling:
+        os.environ["ANAX_DIR"] = str(sibling)
+    try:
+        _, fr_findings = check_fleet_reuse.scan_repo(dest)
+    finally:
+        if use_sibling:
+            os.environ.pop("ANAX_DIR", None)
+            if saved is not None:
+                os.environ["ANAX_DIR"] = saved
     assert not fr_findings, f"check_fleet_reuse findings: {fr_findings}"
     _, rs_findings = readme_script_check.check(dest)
     assert not rs_findings, f"readme_script_check findings: {rs_findings}"
