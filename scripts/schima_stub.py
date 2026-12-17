@@ -5,6 +5,7 @@ Purpose:     Zero-dependency cross-repo stub that runs Schima's shared Flow pack
 Inputs:      CLI arguments forwarded to `python3 -m schima` (or `--test`) and `scripts/schima.lock.json`.
 Outputs:     Process exit code and stdout/stderr from `python3 -m schima`.
 How to run:  `python3 scripts/schima_stub.py validate|compile|package-raw|lint [options]` (`SCHIMA_DIR=<dir>` overrides cache).
+             `--fetch` only fills and verifies the cache; it runs no Schima code.
 Network:     https to api.github.com (Contents API) only (https-only redirects), once per locked commit.
 Writes:      `.schima-cache/<commit>/schima/*.py` in the repo root (git-ignored).
 Prevents:    App repos forking Flow XML/ZIP packagers or running unverified packager downloads.
@@ -150,8 +151,44 @@ def _run_tests() -> int:
     redir = handler.redirect_request(req, None, 302, "Found", {}, "https://cdn.example.net/x")
     assert redir is not None and not redir.has_header("Authorization")
     assert API % ("o/r", "a/b.py", "c") == "https://api.github.com/repos/o/r/contents/a/b.py?ref=c"
+    _test_fetch_mode(payload, sha, commit)
     print("SCHIMA STUB TEST PASS")
     return 0
+
+
+def _test_fetch_mode(payload: bytes, sha: str, commit: str) -> None:
+    """Check `--fetch` with a stubbed `_fetch_file`: it fills the cache, rejects a bad hash, runs no subprocess.
+
+    Args:
+        payload: File bytes the stub returns.
+        sha: SHA-256 of `payload`.
+        commit: Locked commit.
+
+    Returns:
+        None.
+    """
+    global _fetch_file, LOCK_FILE, APP
+    saved = (_fetch_file, LOCK_FILE, APP, subprocess.call, os.environ.pop("SCHIMA_DIR", None))
+    calls: list[str] = []
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            LOCK_FILE, APP = Path(tmpdir) / "schima.lock.json", Path(tmpdir)
+            LOCK_FILE.write_text(json.dumps({"repo": "o/r", "commit": commit, "files": [{"path": "schima/__init__.py", "sha256": sha}]}), encoding="utf-8")
+            subprocess.call, _fetch_file = None, lambda url: calls.append(url) or payload  # None: a Schima run would raise
+            cached = APP / ".schima-cache" / commit / "schima/__init__.py"
+            assert main(["--fetch"]) == 0 and cached.read_bytes() == payload and calls == [API % ("o/r", "schima/__init__.py", commit)]
+            assert main(["--fetch"]) == 0 and len(calls) == 1  # a verified cache is not fetched again
+            cached.unlink()
+            _fetch_file = lambda url: b"tampered"  # noqa: E731
+            try:
+                main(["--fetch"])
+                raise AssertionError("expected exit on a bad SHA-256")
+            except SystemExit as exc:
+                assert "another SHA-256" in str(exc.code) and not cached.exists()
+    finally:
+        _fetch_file, LOCK_FILE, APP, subprocess.call, prev_dir = saved
+        if prev_dir is not None:
+            os.environ["SCHIMA_DIR"] = prev_dir
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -170,6 +207,9 @@ def main(argv: list[str] | None = None) -> int:
         root = package_root()
     except ValueError as exc:
         sys.exit(f"FAIL {exc}")
+    if args == ["--fetch"]:
+        print(f"PASS Schima cache filled and verified: {root.name}")
+        return 0
     env = os.environ.copy()
     prev = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{root}{os.pathsep}{prev}" if prev else str(root)

@@ -47,7 +47,7 @@ on:
         description: "Optional blocked terms for the content check"
         required: false
       RHOPE_READ_TOKEN:
-        description: "Read token for the Anax engine releases; fills .anax-cache when the repo has scripts/anax_stub.py"
+        description: "Read token for the Anax engine and the Schima package; fills .anax-cache (scripts/anax_stub.py) and .schima-cache (scripts/schima_stub.py and scripts/schima.lock.json)"
         required: false
 
 permissions:
@@ -285,9 +285,13 @@ jobs:
       # with no scripts/anax_stub.py skips it. Trusted runs only, as for local-checks, which runs the same stub with it.
       # The step goes on to the tests when it fails (a stale bundle must not hide the test results); the last step
       # then fails the job, so the failure stays in the required check (review of #485).
+      # Schima cache (ps51 HTTP 404, 2026-12-17): a repo with scripts/schima_stub.py and scripts/schima.lock.json also
+      # gets .schima-cache, so tests that build Flow ZIPs do not meet HTTP 404. `schima_stub.py --fetch` (the repo's own
+      # stub, as anax_stub.py is) only downloads the locked files from api.github.com and checks their SHA-256; the
+      # Schima package itself does not run while the token is in the environment.
       - name: Fill the Anax engine cache
         id: anax_cache
-        if: ${{ hashFiles('scripts/anax_stub.py') != '' && steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ (hashFiles('scripts/anax_stub.py') != '' || (hashFiles('scripts/schima_stub.py') != '' && hashFiles('scripts/schima.lock.json') != '')) && steps.docs.outputs.docs_only != 'true' }}
         continue-on-error: true
         shell: bash
         env:
@@ -295,13 +299,18 @@ jobs:
           NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run python.exe from the PR checkout
         run: |
           set -euo pipefail
-          if [ -z "${GH_TOKEN:-}" ]; then echo "ERROR: RHOPE_READ_TOKEN is not passed, so the Anax cache cannot be filled" >&2; exit 1; fi
+          if [ -z "${GH_TOKEN:-}" ]; then echo "ERROR: RHOPE_READ_TOKEN is not passed, so the Anax and Schima caches cannot be filled" >&2; exit 1; fi
           py=""
           for c in python3 python py; do
             if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' 2>/dev/null; then py="$c"; break; fi
           done
-          if [ -z "$py" ]; then echo "ERROR: no Python 3 on this runner, so the Anax cache cannot be filled" >&2; exit 1; fi
-          "$py" -B scripts/anax_stub.py build --check
+          if [ -z "$py" ]; then echo "ERROR: no Python 3 on this runner, so the Anax and Schima caches cannot be filled" >&2; exit 1; fi
+          rc=0
+          if [ -f scripts/schima_stub.py ] && [ -f scripts/schima.lock.json ]; then
+            "$py" -B scripts/schima_stub.py --fetch || { echo "ERROR: the Schima cache was not filled (see above)" >&2; rc=1; }
+          fi
+          if [ -f scripts/anax_stub.py ]; then "$py" -B scripts/anax_stub.py build --check || rc=1; fi
+          exit "$rc"
       - name: Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests
         if: ${{ steps.docs.outputs.docs_only != 'true' }}
         env:
@@ -365,5 +374,5 @@ jobs:
         if: ${{ (!cancelled() && steps.anax_cache.outcome == 'failure') && steps.docs.outputs.docs_only != 'true' }}
         shell: powershell
         run: |
-          Write-Host 'FAIL Fill the Anax engine cache (see that step: stale bundles, or no RHOPE_READ_TOKEN)'
+          Write-Host 'FAIL Fill the Anax engine cache (see that step: stale bundles, Schima fetch failed, or no RHOPE_READ_TOKEN)'
           exit 1
