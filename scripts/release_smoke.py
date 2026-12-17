@@ -56,6 +56,13 @@ DENYLIST_WORD = "Zorbaxquillinvented"  # an invented name for the temporary deny
 PATH_TOKEN = re.compile(r"^(?:\.\./)*[\w.-]+(?:/[\w.-]+)+\.(?:py|sh)$")  # a script path in a hook command
 RULE_PATH = re.compile(r"(?<![\w<>/.~-])((?:scripts|docs|\.claude|\.agents)/[\w./-]*\w)")  # not <kit>/scripts/...
 AG_RUN = re.compile(r"\b(?:python3|bash|sh)\s+(scripts/[\w./-]*\w)")  # a script ag_setup.sh runs
+# The 2 SessionStart calls that run only when their script exists ("[ ! -f P ] ||": bash skips them and goes on, so the hook
+# does not fail open). The scan leaves out each one only when it is in the SessionStart command exactly as written here,
+# right after "; ". Any other text, place or hook still counts (fail closed); a change to the hook needs a change here.
+OPTIONAL_CALLS = (
+    "[ ! -f scripts/first_use_check.py ] || printf '%s' \"$in\" | python3 scripts/first_use_check.py;",
+    "[ ! -f scripts/ag_setup.sh ] || bash scripts/ag_setup.sh --skills-only 2>&1 | grep 'WARN';",
+)
 GUARD_ERRORS = ("agy_pretool_guard error", "agy_pretool_guard: timeout", "invalid hook payload")
 # A deny of the PII write must come from scripts/check_content.py, whose block text names "personal data".
 CHECK_TIMEOUT_S = 900  # one check.sh run; the CI job has its own limit (release.yml "smoke")
@@ -109,6 +116,26 @@ def hook_entries(hooks):
     return out
 
 
+def without_optional_calls(event, command):
+    """The command with each exact OPTIONAL_CALLS text removed, for the SessionStart hook only.
+
+    Args:
+        event: the hook event, such as "SessionStart".
+        command: the command text.
+
+    Returns:
+        The command text; a call is removed only when "; " + its exact text is in the command once, and no "\\" is
+        right before that ";" (bash reads "\\;" as a plain word, so the "[" would not start a statement).
+    """
+    if event != "SessionStart":
+        return command
+    for call in OPTIONAL_CALLS:
+        at = command.find("; " + call)
+        if command.count("; " + call) == 1 and (at == 0 or command[at - 1] != "\\"):
+            command = command.replace("; " + call, ";")
+    return command
+
+
 def command_paths(command, agents_dir):
     """The script paths a hook command names, resolved as bash would from agents_dir (a "cd X" moves the base).
 
@@ -142,8 +169,8 @@ def named_paths(root):
     found = {"hooks": set(), "rules": set(), "ag_setup": {"scripts/ag_setup.sh"}}
     hooks_file = root / ".agents/hooks.json"
     if hooks_file.is_file():
-        for _, _, cmd, _ in hook_entries(json.loads(hooks_file.read_text(encoding="utf-8"))):
-            for p in command_paths(cmd, root / ".agents"):
+        for event, _, cmd, _ in hook_entries(json.loads(hooks_file.read_text(encoding="utf-8"))):
+            for p in command_paths(without_optional_calls(event, cmd), root / ".agents"):
                 found["hooks"].add(Path(os.path.relpath(p, root)).as_posix())
     for rule in sorted((root / ".agents/rules").glob("*.md")):
         found["rules"].update(RULE_PATH.findall(rule.read_text(encoding="utf-8")))
@@ -473,6 +500,24 @@ def self_test():
            == [Path(os.path.normpath(root / "scripts/a.sh"))])
         ok("../ resolves from .agents", command_paths("python3 ../scripts/b.py", agents) == [Path(os.path.normpath(root / "scripts/b.py"))])
         ok("no path in a plain command", command_paths("true", agents) == [])
+        fu, ag = OPTIONAL_CALLS
+        rel = {"scripts/first_use_check.py", "scripts/ag_setup.sh"}
+
+        def named(event, cmd):
+            """The script paths of cmd after the optional calls are removed, relative to root."""
+            return {Path(os.path.relpath(p, root)).as_posix() for p in command_paths(without_optional_calls(event, cmd), agents)}
+        exact = f"cd .. && true; {fu} {ag} bash scripts/k.sh x; true"
+        ok("exact optional calls are left out", named("SessionStart", exact) == {"scripts/k.sh"})
+        for name, cmd in (("1-char change", exact.replace("grep 'WARN'", "grep 'WARM'")),
+                          ("1-char change in the guard", exact.replace("[ ! -f scripts/first_use", "[ ! -e scripts/first_use")),
+                          ("no '; ' before the call", f"cd .. && true;{fu} {ag}"),
+                          ("call at the start", f"cd .. && {fu} true; {ag}")):
+            ok(name, named("SessionStart", cmd) & rel)
+        ok("1-char change keeps ag_setup", "scripts/ag_setup.sh" in named("SessionStart", exact.replace("'WARN'", "'WARM'")))
+        ok("no '; ' keeps first_use_check", "scripts/first_use_check.py" in named("SessionStart", f"cd .. && true;{fu}"))
+        ok("another hook keeps both", named("PreToolUse", exact) >= rel)
+        ok("an escaped ';' keeps the path", named("SessionStart", f"cd .. && false \\; {fu}") & rel)
+        ok("a second copy keeps the path", "scripts/ag_setup.sh" in named("SessionStart", f"cd .. && x; {ag} y; {ag}"))
         (agents / "rules").mkdir(parents=True)
         (root / "scripts").mkdir()
         (agents / "hooks.json").write_text(json.dumps({"g": {
