@@ -386,6 +386,7 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
   .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
 # Kit only: the baseline sync of the fleet test (scripts/fleet_test.sh); one case runs the v2.1.0 sync in a temp repo.
 [ -f scripts/fleet_base_sync.py ] && selftest fleet_base_sync scripts/fleet_base_sync.py -- python3 scripts/fleet_base_sync.py --test
+[ -f scripts/check_built_strings.py ] && selftest check_built_strings scripts/check_built_strings.py scripts/check_content_scan.py -- python3 scripts/check_built_strings.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \
@@ -821,6 +822,11 @@ fi
 # The fleet format (docs/reviews/2026-11-19-fleet-contract.md): both lanes, only where .check has the line `fleet: on`.
 if [ -f scripts/fleet_harvest.py ] && grep -Eq '^[[:space:]]*fleet: on[[:space:]]*$' .check 2>/dev/null; then
   run "fleet format" python3 scripts/fleet_harvest.py --check
+fi
+# Built strings (the Administrator, 2026-12-17): a value the content check blocks, built from parts in code, FAILs
+# (scripts/check_built_strings.py); both lanes.
+if [ -f scripts/check_built_strings.py ]; then
+  run "built strings" python3 scripts/check_built_strings.py
 fi
 if [ -f kit.config.json ] && [ -f scripts/workflow_pins.py ]; then
   run "workflow pins" python3 scripts/workflow_pins.py

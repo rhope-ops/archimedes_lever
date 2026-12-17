@@ -2,7 +2,8 @@
 """Built strings: a value that the content check would block, built from parts in code so the check cannot see it.
 
 The content check (scripts/check_content.py) reads each line as text. Code can build the same value from parts on one
-line: 'https://u' + [char]64 + 'host', @('u','host') -join '@', '{0}@{1}' -f 'u','host', chr(64), "u$([char]64)host".
+line, for example a scheme and a user name, then [char]64 (the at sign), then a host, joined with +; a list joined
+with -join and an at sign; a template '{0}@{1}' filled by -f; chr(64); or $([char]64) inside a double-quoted string.
 This check rebuilds such strings and FAILs when the rebuilt value holds a mail address, a URL with user info
 (scheme://user@host), a private-key header, a phone number or a denylisted name, and no single part holds it
 (the Administrator, 2026-12-17: "add it"; real cases: anax tests/shared_config_unit.ps1 and tests/webbridge_contract.ps1).
@@ -12,7 +13,8 @@ What it rebuilds (one line at a time): a run of quoted strings and char codes ([
 String.fromCharCode(N)) joined with +; a list joined with -join, .join( or [string]::Concat(; a template filled by
 -f, .format( or %; and a double-quoted string with $([char]N) inside. It cannot see variables ("$a$b"): that is a limit.
 Files read: tracked code files (.ps1 .psm1 .psd1 .py .js .mjs .ts .sh .bash .cs .vbs .bat .cmd .html .htm, paste .txt),
-less the `skip:` lines of the content check settings (.check).
+less the `skip:` lines of the content check settings (.check) and scripts/check_content_test.py (the content check's
+own self-test). A rebuilt value that is an exact allow line of .check is allowed (invented test data goes there whole).
 Usage:
     python3 scripts/check_built_strings.py           check this repository
     python3 scripts/check_built_strings.py --test    self-test
@@ -32,6 +34,9 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_content_scan as cc  # noqa: E402 - the content check's own finders, allow forms and masking
 
+# The one fixed exclusion (the Administrator, 2026-12-17, option A): the content check's own self-test builds blocked
+# shapes on purpose. An invented test value anywhere else goes whole on an exact allow line of .check.
+EXCLUDED = ("scripts/check_content_test.py",)
 CODE_SUFFIXES = (".ps1", ".psm1", ".psd1", ".py", ".js", ".mjs", ".ts", ".sh", ".bash", ".cs", ".vbs", ".bat", ".cmd",
                  ".html", ".htm")
 STR = r"'(?:[^'\n]|'')*'|\"(?:[^\"\\\n]|\\.)*\""
@@ -154,7 +159,7 @@ def repo_files(root):
                          check=True).stdout.splitlines()
     allow = cc.load_allow(root)
     return [n for n in out if (n.lower().endswith(CODE_SUFFIXES) or (n.lower().endswith(".txt") and "paste" in n.lower()))
-            and not cc.skipped(n, allow) and (root / n).is_file()]
+            and not cc.skipped(n, allow) and n not in EXCLUDED and (root / n).is_file()]
 
 
 def scan(root, words):

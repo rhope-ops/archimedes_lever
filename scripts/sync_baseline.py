@@ -143,6 +143,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/anax_warm.py",
     "scripts/check.sh",
     "scripts/check_blocks.py",
+    "scripts/check_built_strings.py",
     "scripts/check_content.py",
     "scripts/check_content_scan.py",
     "scripts/check_fleet_reuse.py",
