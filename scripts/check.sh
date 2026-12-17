@@ -831,15 +831,39 @@ if [ -f scripts/check_instructions.py ]; then
 fi
 
 # CHECK_PS_BY_PS51=1 (plan docs/plans/2026-12-17-ci-load.md K6; freeze exception, DECISIONS 2026-12-17): the local-checks
-# workflow sets it because the ps51 job of the same pull request runs the PowerShell suites under Windows PowerShell 5.1.
-# A project's check.local.sh may then skip its pwsh 7 copy of exactly the suites that the ps51 job runs (its test_dir
-# Test-*.ps1 and its smoke_script), and must FAIL when a suite it would skip is not in that set. It counts only inside
-# GitHub Actions: a local run keeps both copies.
-if [ "${CHECK_PS_BY_PS51:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
-  export CHECK_PS_BY_PS51=1
-  echo "NOTE  CHECK_PS_BY_PS51=1: check.local.sh may skip pwsh copies of the suites the ps51 job runs"
+# workflow sets it on a pull request when its caller passes ps_by_ps51: true, because the ps51 job of the same pull
+# request runs the PowerShell suites under Windows PowerShell 5.1. It counts only inside GitHub Actions and only when this
+# repo has a ps51 caller (.github/workflows/*.yml that uses reusable-ps51.yml). check.sh then exports CHECK_PS51_SUITES:
+# the suites that job runs, found as reusable-ps51.yml finds them (the caller's test_dir, default tests/ps, Test-*.ps1;
+# its smoke_script, else tests/webbridge_contract.ps1 and tests/webbridge_smoke.ps1). A project's check.local.sh may skip
+# its pwsh 7 copy of exactly those suites, prints one SKIP line naming them, and FAILs when a suite it would skip is not in
+# CHECK_PS51_SUITES. A local run keeps both copies.
+ps51_suites() {
+  python3 -I -c '
+import glob, pathlib, re
+callers = [p for p in sorted(pathlib.Path(".github/workflows").glob("*.y*ml"))
+           if re.search(r"uses:\s*\S*/\.github/workflows/reusable-ps51\.yml@", p.read_text(encoding="utf-8"))]
+if len(callers) != 1:
+    raise SystemExit(0)  # no ps51 caller, or more than one: no skip
+text = callers[0].read_text(encoding="utf-8")
+def val(key):
+    m = re.search(r"^\s+" + key + r":\s*([^#\n]*)", text, re.M)
+    return m.group(1).strip().strip("\x27\"") if m else ""
+test_dir = val("test_dir") or "tests/ps"
+out = sorted(glob.glob(f"{test_dir}/Test-*.ps1"))
+smoke = val("smoke_script")
+out += [smoke] if smoke else [s for s in ("tests/webbridge_contract.ps1", "tests/webbridge_smoke.ps1") if pathlib.Path(s).is_file()]
+if out and not any(" " in s or "$" in s for s in out):
+    print(" ".join(out))
+'
+}
+suites=""
+if [ "${CHECK_PS_BY_PS51:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then suites="$(ps51_suites)" || suites=""; fi
+if [ -n "$suites" ]; then
+  export CHECK_PS_BY_PS51=1 CHECK_PS51_SUITES="$suites"
+  echo "NOTE  CHECK_PS_BY_PS51=1: the ps51 job runs these suites: $suites"
 else
-  unset CHECK_PS_BY_PS51
+  unset CHECK_PS_BY_PS51 CHECK_PS51_SUITES
 fi
 if [ -f scripts/check.local.sh ]; then
   if [ "$lane" = fast ]; then
