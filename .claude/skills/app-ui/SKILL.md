@@ -38,7 +38,7 @@ description: Use when building, updating, auditing, or reviewing a Rhope-Ops app
 4. **Sync clean GitHub README & DoD Teams card.**
    - Keep GitHub `README.md` clear and concise (preserving `[**Open the script**](paste/<AppName>.txt)` + `go.md` when `.check` sets `readme-scripts`), stripping decorative `🔺` emojis, promotional fluff, and stale dev/round chatter (`pre-pilot`, `Phase 0`, `fake data`).
    - Write `docs/TEAMS_CARD.md` for DoD Teams users (`UI-16`): lead with outcome-driven pitch + up to 4 highlights and 2–3 synthetic-data preview screenshots (`docs/assets/previews/*.png`), keep the exact `Data Boundary` text (`DoD365 and GenAI.mil`), and include zero GitHub URLs, `go.md`/internal doc links, engine/kit tags, round/`fake data`/`pre-pilot`/`Phase 0` notes, internal meta-labels (`"external end-user safe"`), `🔺` emojis, or raw HTML/pipe tables.
-   - Remember DoD Teams ops reality: Teams supports only **one Team picture** (no per-channel custom icons); use a Pinned Announcement post (`918 × 120 px` banner + `build_teams_card.py --html` rich paste) or a SharePoint Page tab.
+   - Remember DoD Teams ops reality: Teams supports only **one Team picture** (no per-channel custom icons); use a Pinned Announcement post (`918 × 120 px` banner + `build_teams_card.py --html` rich paste; in an app the locked copy: `python3 scripts/anax_warm.py --path scripts/build_teams_card.py`) or a SharePoint Page tab.
    - When `docs/TEAMS_CARD.md` exists or is in scope, `scripts/check.sh` step "teams card" passes (an app runs the locked copy of `build_teams_card.py --check`).
    - Gate: `scripts/check_instructions.py` passes with 0 findings, `check_app_ui.py` (`python3 scripts/anax_stub.py ui`) passes `UI-15`/`UI-16` with 0 findings, and `TEAMS CARD PASS` prints when `docs/TEAMS_CARD.md` exists.
 5. **Measure in a real browser (`verify`).**
@@ -81,9 +81,9 @@ Audit — report in this order:
 ```text
 Changed files: app/roster.html, scripts/paste_bundles.json, docs/TEAMS_CARD.md
 Automated gates:
-- scripts/usaf_palette.py: USAF PASS (32 colours per theme, 18 contrast pairs)
+- check.sh usaf palette: USAF PASS (32 colours per theme, 18 contrast pairs)
 - check_app_ui.py (anax_stub.py ui): APP UI PASS (1 HTML file, 1 manifest checked, 0 findings)
-- scripts/build_teams_card.py --check: TEAMS CARD PASS (docs/TEAMS_CARD.md is up to date)
+- check.sh teams card: TEAMS CARD PASS (docs/TEAMS_CARD.md is up to date)
 - scripts/check_instructions.py: INSTRUCTIONS PASS (0 findings)
 - Status-to-tone: open/pending -> warn, done -> ok, failed -> bad, skipped -> skip, your-turn -> chip; no ok default
 - Primary buttons: Home 1, Roster 1, Settings 1, Tutorial modal 1

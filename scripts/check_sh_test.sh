@@ -410,7 +410,7 @@ group_softfail() {
 # its Anax lock pins, each checked by SHA-256; a leftover is never run; nothing skips without a line. Offline: a fake
 # locked tools/anax_app.py whose fetch does nothing, and the real kit files as the "Anax" copies.
 group_anaxlock() {
-  local cm=cccccccccccccccccccccccccccccccccccccccc cache out f all
+  local cm=cccccccccccccccccccccccccccccccccccccccc cache out f all good
   cache="$t/r/.anax-cache/$cm"
   for f in anax_warm.py anax_stub.py tile_check.py; do cp "$here/$f" "$t/r/scripts/$f"; done
   for f in scripts/usaf_palette.py docs/brand/usaf.json docs/brand/usaf.css scripts/build_teams_card.py \
@@ -442,7 +442,7 @@ group_anaxlock() {
   mkdir -p "$t/r/app"; printf 'body { color: var(--usaf-ink); }\n' > "$t/r/app/x.css"
   printf '# Demo\n\nA demo app.\n' > "$t/r/README.md"
   python3 "$cache/scripts/build_teams_card.py" --repo-root "$t/r" --output "$t/r/docs/TEAMS_CARD.md" >/dev/null 2>&1
-  g add -A; g commit -q -m lock
+  g add -A; g commit -q -m lock; good="$(g rev-parse HEAD)"
   # st NAME: the PASS, WARN or FAIL word of step NAME in the run output on stdin (none when the step did not run)
   st() { sed -En "s/^(PASS|WARN|FAIL)  $1( .*)?\$/\\1/p" | head -n 1; }
   out="$(c)"
@@ -465,11 +465,20 @@ group_anaxlock() {
   out="$(c)"
   ok "leftover: an edited local copy hides no finding" "$(st 'usaf palette' <<<"$out")" WARN
   ok "leftover: the run names the leftover" "$(grep -c 'scripts/usaf_palette.py is a leftover' <<<"$out")" 1
-  git -C "$t/r" checkout -q HEAD~2 -- app/x.css docs/TEAMS_CARD.md; g rm -q notes.md scripts/usaf_palette.py; g commit -q -m clean
+  cp "$here/build_teams_card.py" "$t/r/scripts/build_teams_card.py"; mkdir -p "$t/r/docs/brand"
+  cp "$here/../docs/brand/tiles.json" "$t/r/docs/brand/tiles.json"; g add -A; g commit -q -m leftovers2
+  out="$(c)"
+  ok "leftover: the card and tiles leftovers are named too" \
+    "$(grep -c 'scripts/build_teams_card.py is a leftover\|docs/brand/tiles.json is a leftover' <<<"$out")" 2
+  g rm -q scripts/build_teams_card.py docs/brand/tiles.json; g commit -q -m rmleft
+  git -C "$t/r" checkout -q "$good" -- app/x.css docs/TEAMS_CARD.md; g rm -q notes.md scripts/usaf_palette.py; g commit -q -m clean
   # (b) a cached data file with another hash; (c) no cached file; (e) a lock that does not list a file
   printf '/* edited */\n' >> "$cache/docs/brand/usaf.css"
   ok "a cached file with another SHA-256 fails" "$(c | grep -c 'usaf.css has another SHA-256')" 1
   cp "$here/../docs/brand/usaf.css" "$cache/docs/brand/usaf.css"
+  printf '# edited\n' >> "$cache/scripts/usaf_palette.py"
+  ok "a cached script with another SHA-256 fails" "$(c | grep -c 'usaf_palette.py has another SHA-256')" 1
+  cp "$here/usaf_palette.py" "$cache/scripts/usaf_palette.py"
   mv "$cache/docs/brand/tiles.json" "$t/tiles.json"
   ok "no cached file fails (the resolver never fetches)" \
     "$(cd "$t/r" && python3 scripts/anax_warm.py --app-root . --path docs/brand/tiles.json 2>&1 | grep -c 'no cached docs/brand/tiles.json')" 1
@@ -477,6 +486,8 @@ group_anaxlock() {
   lock scripts/usaf_palette.py docs/brand/usaf.json scripts/build_teams_card.py docs/templates/TEAMS_CARD.md docs/brand/tiles.json
   g add -A; g commit -q -m partial
   ok "a lock that does not list a file fails (relock)" "$(c | grep -c 'does not list docs/brand/usaf.css: relock')" 1
+  lock; g add -A; g commit -q -m none
+  ok "a lock that lists none of the files fails (relock)" "$(c | grep -c 'does not list scripts/usaf_palette.py, docs/brand/usaf.json')" 1
   # shellcheck disable=SC2086
   lock $all; g add -A; g commit -q -m full
   # (f) ANAX_DIR is read without a hash, with a WARNING; a missing file there fails
@@ -489,6 +500,9 @@ group_anaxlock() {
   ok "no lock, no UI: no usaf or tiles step" "$(st 'usaf palette' <<<"$out")$(st 'app tiles' <<<"$out")" ""
   mkdir -p "$t/r/docs"; printf 'card\n' > "$t/r/docs/TEAMS_CARD.md"; g add -A; g commit -q -m card
   ok "no lock with a Teams card: the step fails" "$(c | grep -c 'no scripts/anax.lock.json: lock Anax engine-v88')" 1
+  g rm -q docs/TEAMS_CARD.md; printf '<p>x</p>\n' > "$t/r/app/x.html"; g add -A; g commit -q -m page
+  ok "no lock with an app page: usaf palette and app tiles fail" \
+    "$(c | grep -c 'FAIL this repo has app pages or a Teams card but no scripts/anax.lock.json')" 2
 }
 
 # ---- Run the groups: at most the core count at once ----

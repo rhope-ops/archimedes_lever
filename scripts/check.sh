@@ -646,13 +646,15 @@ fi
 # Since kit v2.2.0 an app (it has scripts/anax.lock.json; not the kit, not Anax) runs the copies its Anax lock pins (engine-v88
 # or later), each checked by SHA-256 (scripts/anax_warm.py --path; plan docs/plans/2026-12-17-ui-move-locked-checks.md); a
 # local leftover is never run. The kit and Anax run their own files. A repo with app pages and no lock fails the step.
-# locked_run NAME LEFTOVERS -- REL... -- CMD...: run CMD with {1}, {2}, ... replaced by the checked locked paths of REL...
+# locked_run LEFTOVERS -- REL... -- CMD...: run CMD; an argument that is exactly {N} becomes the checked locked path of the
+# Nth REL (no pattern substitution: the same on every bash, whatever the path holds)
 locked_run() {
-  local leftovers="$1" paths p i=0 arg; shift 2
+  local leftovers="$1" paths p arg; shift 2
   local rels=(); while [ "$1" != "--" ]; do rels+=("$1"); shift; done; shift
   paths="$(python3 scripts/anax_warm.py --app-root . --path "${rels[@]}")" || { echo "$paths"; return 1; }
+  local got=(); while IFS= read -r p; do got+=("${p%$'\r'}"); done <<<"$paths"
   local args=(); for arg in "$@"; do
-    i=0; while IFS= read -r p; do i=$((i + 1)); p="${p%$'\r'}"; arg="${arg//\{$i\}/"$p"}"; done <<<"$paths"; args+=("$arg")
+    if [[ "$arg" =~ ^\{([0-9]+)\}$ ]]; then args+=("${got[${BASH_REMATCH[1]}-1]}"); else args+=("$arg"); fi
   done
   for p in $leftovers; do [ -e "$p" ] && echo "WARN  $p is a leftover since kit v2.2.0 (the locked Anax copy runs): delete it"; done
   "${args[@]}"
