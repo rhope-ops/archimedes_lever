@@ -80,7 +80,7 @@ report() {
     # A PR stacked below this branch (its head is an ancestor of HEAD) is this work, not another writer.
     git merge-base --is-ancestor "origin/$head" HEAD 2>/dev/null && continue
     if ! files=$(ghr "repos/$repo/pulls/$num/files?per_page=100" --paginate --jq '.[].filename'); then
-      echo "WARN  cannot read the files of PR #$num ($head): overlap not checked. Push again when GitHub answers."
+      echo "WARN  cannot read the files of PR #$num ($head): overlap not checked."
       rc=1; continue
     fi
     overlap=$(comm -12 <(printf '%s\n' "$mine") <(printf '%s\n' "$files" | sort -u) | head -n 5 | paste -sd, -)

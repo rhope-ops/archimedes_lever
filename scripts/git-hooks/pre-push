@@ -135,7 +135,7 @@ default_branches() {
 writer_warn() {
   [ "$1" = 1 ] || return 0
   printf '%s\n' "$2" | grep -E '^WARN' || true
-  echo "pre-push: WARN: another open PR changes the same files (above). The push goes on. Merge the older PR first, then merge main into this branch; tell its session."
+  echo "pre-push: WARN: an open PR may change the same files (above). The push goes on. Merge the older PR first, then merge main into this branch; tell its session."
   return 0
 }
 
@@ -157,6 +157,7 @@ if [ "${1:-}" = "--test" ]; then
   # The host's git config (forced signing, init.defaultBranch, "git -c ..." on the push) must not change the cases.
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+  self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"  # this file, read below before the cd
   t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
   git -C "$t" init -q -b main && cd "$t"
   # cm MESSAGE: an empty commit with a fixed author and no signing
@@ -292,6 +293,9 @@ refs/heads/y $c refs/heads/y $zero"
   eq "writer overlap: the WARN line names the other PR" "$(printf '%s\n' "$wl" | grep -c '^WARN  PR #7 ')" 1
   eq "writer overlap: one pre-push WARN line, no block" "$(printf '%s\n' "$wl" | grep -c '^pre-push: WARN: ')/$(printf '%s\n' "$wl" | grep -c 'blocked')" "1/0"
   eq "writer check exit 0: no line" "$(writer_warn 0 "$wo")" ""
+  wb=$(sed -n '/^# One writer per repo/,/^fi$/p' "$self")
+  # shellcheck disable=SC2016  # the literal text $wrc is searched on purpose
+  eq "main path: the writer block calls writer_warn and has no exit" "$(printf '%s\n' "$wb" | grep -c 'writer_warn "$wrc"')/$(printf '%s\n' "$wb" | grep -v '^ *#' | grep -c 'exit')" "1/0"
   seen=$(printf '%s\n' 'PASS  a' '      WARN  rule lint: x' 'TIME  full' 'WARN  slower' 'CHECK PASS' '      rules: y' 'PASS  x WARN y' | shown | tr '\n' '|')
   eq "a push shows TIME, WARN and CHECK lines, also an indented WARN" "$seen" "      WARN  rule lint: x|TIME  full|WARN  slower|CHECK PASS|"
   # Git for Windows prints the top folder as C:/dir, bash pwd as /c/dir: compare the same form (cygpath -m exists only there).
