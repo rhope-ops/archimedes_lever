@@ -17,6 +17,8 @@ A small change has at most 20 added plus deleted lines outside test files (`git 
 4. Fix all findings of one review in one commit and one push. The next review reads only that diff and the findings (AGENTS.md "Fresh review").
 5. Steps 4-8 as below; merge by lane A/B rules.
 
+Docs-only change (the Administrator, 2026-12-16): every changed file is a `.md` file under `docs/` or `.agents/rules/`, and none is under `docs/brand/`, `docs/account-skills/`, `docs/templates/` or `docs/rules/` (the rule of the docs-only CI detector). It needs no fresh review: when CI is green, merge it by its lane, with `Review: none (docs-only), 0 findings (0 fixed)`. The guards of the pre-push hook and of CI still run. A change to `AGENTS.md`, `CLAUDE.md` or a skill is rule text and never docs-only. A plan in `docs/plans/` still gets its fresh review before code (AGENTS.md Defaults 7).
+
 ## Steps
 
 Kit pilot (audit wave 5, until the "after" measure of `docs/plans/2026-12-04-deliver-script-pilot.md`): where `scripts/deliver.py` exists, run step 0 as `python3 scripts/deliver.py status`, the commit of step 1 as `python3 scripts/deliver.py commit --message-file <file> <paths>`, and the merge and check of steps 5-6 as `python3 scripts/deliver.py merge <number>`. Each choice of those steps stays yours.
@@ -42,7 +44,7 @@ Take the highest lane that any file or effect of the pull request falls in.
 
 | Lane | What | Merge |
 |---|---|---|
-| A | Docs, code, scripts, checks, and tests (code gets 1 fresh review; security/privacy fixes and guard fixes or tightenings that weaken no guard and widen no access) | Agent merges when green and reviewed (0 unfixed MAJOR) |
+| A | Docs, code, scripts, checks, and tests (code gets 1 fresh review; security/privacy fixes and guard fixes or tightenings that weaken no guard and widen no access) | Agent merges when green and reviewed (0 unfixed MAJOR); a docs-only change ("Small change") when green, with no review |
 | B | Hard-rule text; a weaker guard or wider access (AGENTS.md rule 8 says what counts); an edit to the lane or review rules; unapproved UI; live/irreversible data write; self-review or unfixed MAJOR | Administrator merges; ask with PR link, checks, and Review: result |
 
 - A pull request that changes hard-rule text or the lane or review rules (lane B) shows each changed rule in full in its text; the Administrator's merge approves the exact text.
