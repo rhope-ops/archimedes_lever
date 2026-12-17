@@ -488,6 +488,9 @@ def report_leftovers(root, tier, advanced, moved, kit_only=(), repo=None):
         kit_only: the kit-only paths a project must not keep (sync_baseline.KIT_ONLY_FILES).
         repo: the project's owner/name; for ENGINE_REPO the ENGINE_MOVED_FILES are its own files, not leftovers.
     """
+    unused = sorted(f for f in unused_here(root) if (root / f).exists())
+    if unused:
+        print(f"This repo cannot use these kit files, so the sync no longer copies them; delete them by hand: {', '.join(unused)}")
     if tier == "starter":
         extra = [f for f in advanced if (root / f).exists()]
         if extra:
@@ -681,9 +684,35 @@ def stop_on_changed_kit_files(base, root, new, owner, kit_files, copy_state):
         sys.exit(2)
 
 
-def tier_files(tier):
-    """Files the kit copies for this tier."""
+def unused_here(root):
+    """Synced files this repo cannot use (plan docs/plans/2026-12-17-sync-skip-unused.md; never a guard or a hook).
+
+    Args:
+        root: the project folder.
+
+    Returns:
+        The set of paths the sync neither copies nor locks for this repo.
+    """
+    root = Path(root)
+    out = set()
+    if (root / "engine/app_html.py").is_file():  # the Anax engine repo runs its own copies
+        out |= {"scripts/anax_stub.py", "scripts/anax_warm.py"}
+    if not (root / "scripts/schima.lock.json").is_file():  # no Schima lock: nothing to fetch
+        out.add("scripts/schima_stub.py")
+    try:
+        check = (root / ".check").read_text(encoding="utf-8")
+    except OSError:
+        check = ""
+    if not re.search(r"(?m)^[ \t]*readme-scripts[ \t]*:", check):  # check.sh runs the step only with this line
+        out.add("scripts/readme_script_check.py")
+    return out
+
+
+def tier_files(tier, root=None):
+    """Files the kit copies for this tier; with root, less the files that repo cannot use (unused_here)."""
     skip = set(ADVANCED_FILES) if tier == "starter" else set()
+    if root is not None:
+        skip |= unused_here(root)
     return [f for f in COPY_FILES if f not in skip], [f for f in COPY_IF_MISSING if f not in skip]
 
 
@@ -960,7 +989,7 @@ def planned_files(base, root, args):
     proj_text = proj_agents.read_text(encoding="utf-8") if proj_agents.exists() else None
     owner = project_owner(root, args)
     tier = args.tier or header_tier(proj_text or "")
-    copy_files, copy_if_missing = tier_files(tier)
+    copy_files, copy_if_missing = tier_files(tier, root)
     try:
         prev_lock = check_lock.load(root) or {}
     except ValueError:
@@ -1086,13 +1115,13 @@ def main():
         if not changed:
             print("No changes: the project already matches the baseline.")
             if args.apply:
-                write_lock(base, root, new, tier_files(tier)[0], mode=args.mode)
+                write_lock(base, root, new, tier_files(tier, root)[0], mode=args.mode)
             return
         print(f"\n{len(changed)} file(s) to change: {', '.join(changed)}")
         if not args.apply:
             print("Dry run: nothing written. Run again with --apply to write.")
             return
-        write_files(base, root, new, changed, tier_files(tier)[0], mode=args.mode)
+        write_files(base, root, new, changed, tier_files(tier, root)[0], mode=args.mode)
 
 
 if __name__ == "__main__":

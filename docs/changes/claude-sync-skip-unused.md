@@ -1,0 +1,3 @@
+MINOR
+The sync no longer copies or locks 3 kinds of kit files that a repo cannot use (plan `docs/plans/2026-12-17-sync-skip-unused.md`; coordinator option (b), 2026-12-17): `scripts/anax_stub.py` and `scripts/anax_warm.py` in the Anax engine repo (`engine/app_html.py` exists); `scripts/schima_stub.py` where there is no `scripts/schima.lock.json`; `scripts/readme_script_check.py` where `.check` has no `readme-scripts:` line. A repo that adds the lock or the line gets the file at its next sync. Guards and hooks are never skipped. `drift.py` expects the same list.
+What a project must do: after the sync, delete the files the sync names in "This repo cannot use these kit files" (today: anax 4 files, schima `scripts/schima_stub.py`).
