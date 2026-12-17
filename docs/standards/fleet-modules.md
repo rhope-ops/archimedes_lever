@@ -17,7 +17,7 @@ The Anax rows (app shell, UI standards and UI checks, ZIP store, HTML assembler,
 | Area | Canonical owner & path | Downstream interface | What apps must not duplicate |
 |---|---|---|---|
 | Reuse enforcer | `archimedes_lever` `scripts/check_fleet_reuse.py` | Synced `COPY_FILES` (`FR-1`..`FR-6`) | Local exemptions or duplicated gates |
-| Teams welcome card | `archimedes_lever` `scripts/build_teams_card.py` + `docs/templates/TEAMS_CARD.md` | `docs/TEAMS_CARD.md` checked by `--check` | Hand-maintained Teams welcome posts |
+| Teams welcome card | `archimedes_lever` `scripts/build_teams_card.py` + `docs/templates/TEAMS_CARD.md` (the source); apps run the copies their Anax lock pins (engine-v88 or later) | `docs/TEAMS_CARD.md` checked by `--check` (`scripts/check.sh` "teams card") | Hand-maintained Teams welcome posts |
 | Anax paste bootstrapper | `archimedes_lever` `scripts/anax_stub.py` | `paste_bundles.json` + `anax.lock.json` | Local `scripts/build_paste_bundles.py` forks |
 | Schima Flow stub | `archimedes_lever` `scripts/schima_stub.py` | `schima.lock.json` + domain `*-FlowSpec.ps1` | Local `scripts/build_flow_package.py` or Logic Apps JSON envelopes |
 | PS 5.1 analyzer & CI | `archimedes_lever` `PSScriptAnalyzerSettings.psd1`, `.github/workflows/reusable-ps51.yml` | Thin `.github/workflows/ps51.yml` caller + `tests/webbridge_smoke.ps1` | Custom inline analyzer settings or duplicate PS workflows |
