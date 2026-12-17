@@ -373,7 +373,7 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 [ -f scripts/agy_stop_guard_test.py ] && selftest agy_stop_guard scripts/agy_stop_guard.py scripts/agy_stop_guard_test.py \
   .agents/hooks.json .claude/settings.json scripts/check_content.py -- python3 scripts/agy_stop_guard_test.py
 [ -f scripts/deliver_gate.py ] && selftest deliver_gate scripts/deliver_gate.py scripts/check_content.py scripts/pr_guard.py -- python3 scripts/deliver_gate.py --test
-[ -f scripts/docs_only_ci_test.py ] && [ -f .github/workflows/reusable-ps51.yml ] && selftest docs_only_ci scripts/docs_only_ci_test.py .github/workflows/reusable-ps51.yml \
+[ -f scripts/docs_only_ci_test.py ] && [ -f .github/workflows/reusable-ps51.yml ] && selftest docs_only_ci scripts/docs_only_ci_test.py scripts/docs_only.sh .github/workflows/reusable-ps51.yml \
   .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
