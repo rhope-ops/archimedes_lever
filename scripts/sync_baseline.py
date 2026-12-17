@@ -103,6 +103,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".agents/rules/git-and-prs.md",
     ".agents/rules/powershell-dod365.md",
     ".agents/rules/security-and-pii.md",
+    ".agents/rules/ui-and-html.md",
     ".agents/rules/usage-log.md",
     ".claude/agents/cross-lab-reviewer.md",
     ".claude/agents/nipr-auditor.md",
@@ -213,7 +214,6 @@ ADVANCED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # app, but in the Anax repo it is the canonical file, so a sync of ENGINE_REPO does not name it (report_leftovers).
 ENGINE_REPO = "rhope-ops/anax"
 ENGINE_MOVED_FILES = (
-    ".agents/rules/ui-and-html.md",  # kit v2.2.0 (UI move): Anax keeps the only copy
     "docs/standards/app-layout-rules.md",
     "docs/standards/app-ui-standard.md",
     "docs/standards/ui-before-after.md",  # kit v2.2.0 (UI move)

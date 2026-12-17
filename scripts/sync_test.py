@@ -568,12 +568,12 @@ class ApplyOwner(unittest.TestCase):
 
     def test_engine_repo_keeps_its_moved_files(self):
         """Prove (Option 3): a sync of rhope-ops/anax does not name the files Anax owns at the same path (the 2 UI
-        standards, the 5 app-shell files, ui-before-after.md and ui-and-html.md) as leftovers, but still names an old
+        standards, the 5 app-shell files and ui-before-after.md) as leftovers, but still names an old
         scripts/ copy of a UI check; a sync of any other repo names all of them."""
         sys.path.insert(0, str(KIT / "scripts"))
         import sync_baseline as sb
         engine = sb.ENGINE_MOVED_FILES
-        self.assertEqual(len(engine), 9)
+        self.assertEqual(len(engine), 8)
         self.assertTrue(set(engine) <= set(sb.MOVED_FILES))
         stale = "scripts/check_app_ui.py"
         for repo, named in (("rhope-ops/anax", ()), ("org/demo", engine)):

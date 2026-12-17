@@ -6,7 +6,7 @@ Every file in archimedes_lever, the Administrator's fleet repo, and what it does
 |---|---|
 | AGENTS.md | Rules for every agent in two tiers, "Hard rules" (nothing relaxes them) and "Defaults" (including fleet-first reuse; project rules go at the end, at most 15). `scripts/check.sh` checks the dual token/line cap. |
 | CLAUDE.md | One line that imports AGENTS.md, because Claude Code reads CLAUDE.md. |
-| .agents/rules/ | Flat Antigravity on-demand rules (`git-and-prs.md`, `security-and-pii.md`, `powershell-dod365.md`; `ui-and-html.md` lives in Anax since kit v2.2.0) using YAML frontmatter triggers (`model_decision` and `glob`) so Antigravity operates natively and stays under its always-on rules budget. Replaces the retired `GEMINI.md` adapter. |
+| .agents/rules/ | Flat Antigravity on-demand rules (`git-and-prs.md`, `security-and-pii.md`, `powershell-dod365.md`, `ui-and-html.md`) using YAML frontmatter triggers (`model_decision` and `glob`) so Antigravity operates natively and stays under its always-on rules budget. Replaces the retired `GEMINI.md` adapter. |
 | docs/NEXT_PROMPT.md | Short handoff: where things stand, open work, and what needs the Administrator. |
 | docs/DECISIONS.md | The administrator's own decisions. Public. A record that agents read on demand, not at start, and not a rule set: a decision that must bind every session is a line in AGENTS.md "Project rules". |
 | docs/standards/logo-optimization.md | How logo, favicon and tile SVGs are stored: vertex tolerance, decimals, size budget per file, no embedded images. |
