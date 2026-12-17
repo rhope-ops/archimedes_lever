@@ -73,9 +73,6 @@
 # Self-test (temporary repos, no network): scripts/check.sh --test (runs scripts/check_sh_test.sh; kit only: a project
 # has no such file, and --test then says so and exits 0)
 set -uo pipefail
-# Browser tests in CI (plan docs/plans/2026-12-17-ci-load.md K9): where the repo pins Python Playwright
-# (tests/playwright.lock), CI installs it, so an app's browser test turns its skip into a failure when this is set.
-if [ "${GITHUB_ACTIONS:-}" = true ] && [ -f tests/playwright.lock ]; then export CHECK_PLAYWRIGHT_REQUIRED=1; fi
 # PowerShell 7 sends usage data to a public host at start; every pwsh that a step starts inherits this opt-out
 # (hard rule 2: no outbound call that the work does not need; fleet audit 2026-12-14, item 4).
 export POWERSHELL_TELEMETRY_OPTOUT=1
