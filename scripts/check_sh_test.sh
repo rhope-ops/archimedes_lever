@@ -207,7 +207,10 @@ group_lint() {
   ok "CHECK_PS_BY_PS51=1 with no ps51 caller: no skip" \
     "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
   mkdir -p "$t/r/.github/workflows" "$t/r/tests/ps"
-  printf 'jobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n    with:\n      smoke_script: "tests/smoke.ps1"\n' \
+  printf 'on: [push]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n' > "$t/r/.github/workflows/ps51-test.yml"
+  ok "CHECK_PS_BY_PS51=1 with a ps51 caller that does not run on pull requests: no skip" \
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
+  printf 'on: [pull_request]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n    with:\n      smoke_script: "tests/smoke.ps1"\n' \
     > "$t/r/.github/workflows/ps51-test.yml"
   : > "$t/r/tests/ps/Test-A.ps1"
   ok "CHECK_PS_BY_PS51=1 in Actions with a ps51 caller: the NOTE names test_dir Test-*.ps1 and the smoke_script" \

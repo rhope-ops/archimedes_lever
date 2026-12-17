@@ -846,6 +846,11 @@ callers = [p for p in sorted(pathlib.Path(".github/workflows").glob("*.y*ml"))
 if len(callers) != 1:
     raise SystemExit(0)  # no ps51 caller, or more than one: no skip
 text = callers[0].read_text(encoding="utf-8")
+code = "\n".join(x.split("#")[0] for x in text.splitlines())
+# The caller must run on every pull request: a pull_request trigger, no paths or branches filter, no job "if:".
+if not re.search(r"^on:.*\bpull_request\b(?!_)|^\s+pull_request:", code, re.M) \
+        or re.search(r"^\s+(paths|paths-ignore|branches|branches-ignore|if):", code, re.M):
+    raise SystemExit(0)
 def val(key):
     m = re.search(r"^\s+" + key + r":\s*([^#\n]*)", text, re.M)
     return m.group(1).strip().strip("\x27\"") if m else ""
