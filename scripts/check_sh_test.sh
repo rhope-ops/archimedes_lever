@@ -96,9 +96,11 @@ group_lanes() {
   out="$(c)"; ok "full lane passes" "$?" 0
   ok "full lane runs the self-test of an unchanged script" "$(printf '%s\n' "$out" | grep -c '^PASS  stop_check self-test')" 1
   ok "full lane: check.local.sh gets no argument" "$(cat "$t/r/.git/local-arg")" "arg=none"
-  ok "a code change: check.local.sh gets CHECK_DOCS_ONLY=0" "$(cat "$t/r/.git/local-docs")" 0
+  ok "no change: check.local.sh gets CHECK_DOCS_ONLY=0" "$(cat "$t/r/.git/local-docs")" 0
+  echo '# code change' >> "$t/r/scripts/log_check.py"; rm -f "$t/r/.git/local-docs"
   CHECK_DOCS_ONLY=1 c >/dev/null
   ok "CHECK_DOCS_ONLY=1 from the environment on a code change: check.local.sh gets 0" "$(cat "$t/r/.git/local-docs")" 0
+  g checkout -q -- scripts/log_check.py
   ok "a pass on a clean tree writes the full stamp" "$(cut -d' ' -f1 "$t/r/.git/check-pass")" full
   ok "a pass writes the receipt: tree sha, lane, PASS" "$(cat "$t/r/.git/check-receipt")" "$(g rev-parse 'HEAD^{tree}') full PASS"
   ok "a TIME line names the lane" "$(printf '%s\n' "$out" | grep -c '^TIME  full lane ')" 1
@@ -319,7 +321,7 @@ group_docs() {
   ok "docs-only full lane skips unchanged self-tests and still runs repo checks" \
     "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  decisions approval quote')" "0:1:1"
   ok "docs-only full lane: check.local.sh gets CHECK_DOCS_ONLY=1" "$(cat "$t/r/.git/local-docs")" 1
-  CHECK_ALL=1 c >/dev/null
+  rm -f "$t/r/.git/local-docs"; CHECK_ALL=1 c >/dev/null
   ok "docs-only change with CHECK_ALL=1: check.local.sh gets CHECK_DOCS_ONLY=0" "$(cat "$t/r/.git/local-docs")" 0
   out="$(CHECK_ALL=1 c)"; rc=$?
   ok "CHECK_ALL=1 overrides docs-only skip and runs self-tests" \
