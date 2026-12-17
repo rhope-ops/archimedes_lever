@@ -406,8 +406,83 @@ group_softfail() {
   ok "soft_fail: another fleet guard warning is soft" "$(sf 'fleet guard' "$d/fo")" SOFT
 }
 
+# Test the locked UI checks of kit v2.2.0 (plan docs/plans/2026-12-17-ui-move-locked-checks.md): an app runs the copies
+# its Anax lock pins, each checked by SHA-256; a leftover is never run; nothing skips without a line. Offline: a fake
+# locked tools/anax_app.py whose fetch does nothing, and the real kit files as the "Anax" copies.
+group_anaxlock() {
+  local cm=cccccccccccccccccccccccccccccccccccccccc cache out f all
+  cache="$t/r/.anax-cache/$cm"
+  for f in anax_warm.py anax_stub.py tile_check.py; do cp "$here/$f" "$t/r/scripts/$f"; done
+  for f in scripts/usaf_palette.py docs/brand/usaf.json docs/brand/usaf.css scripts/build_teams_card.py \
+           docs/templates/TEAMS_CARD.md docs/brand/tiles.json; do
+    mkdir -p "$(dirname "$cache/$f")"; cp "$here/../$f" "$cache/$f"
+  done
+  mkdir -p "$cache/tools"
+  printf '%s\n' "CACHE_DIR, DEFAULT_MANIFEST = '.anax-cache', 'scripts/paste_bundles.json'" 'def parser(): pass' \
+    'def open_url(url, timeout=60): raise OSError("offline")' \
+    'import json' 'def read_lock(d): return json.loads((d / "anax.lock.json").read_text()), d / "anax.lock.json"' \
+    'def fetch_locked(lock, cache_root, opener=None): return cache_root' > "$cache/tools/anax_app.py"
+  # lock ARGS: write scripts/anax.lock.json listing tools/anax_app.py and the given cached paths
+  lock() {
+    local rel rows="" sep=""
+    for rel in tools/anax_app.py "$@"; do
+      rows+="$sep{\"path\": \"$rel\", \"sha256\": \"$(sha256sum "$cache/$rel" | cut -d' ' -f1)\"}"; sep=", "
+    done
+    printf '{"repo": "rhope-ops/anax", "commit": "%s", "files": [%s]}\n' "$cm" "$rows" > "$t/r/scripts/anax.lock.json"
+  }
+  all="scripts/usaf_palette.py docs/brand/usaf.json docs/brand/usaf.css scripts/build_teams_card.py docs/templates/TEAMS_CARD.md docs/brand/tiles.json"
+  # shellcheck disable=SC2086
+  lock $all
+  printf '.anax-cache/\n' > "$t/r/.gitignore"
+  mkdir -p "$t/r/app"; printf 'body { color: var(--usaf-ink); }\n' > "$t/r/app/x.css"
+  printf '# Demo\n\nA demo app.\n' > "$t/r/README.md"
+  python3 "$cache/scripts/build_teams_card.py" --repo-root "$t/r" --output "$t/r/docs/TEAMS_CARD.md" >/dev/null 2>&1
+  g add -A; g commit -q -m lock
+  # st NAME: the PASS, WARN or FAIL word of step NAME in the run output on stdin (none when the step did not run)
+  st() { sed -En "s/^(PASS|WARN|FAIL)  $1( .*)?\$/\\1/p" | head -n 1; }
+  out="$(c)"
+  ok "locked: usaf palette runs the locked copy and passes" "$(st 'usaf palette' <<<"$out")" PASS
+  ok "locked: teams card runs the locked copy and passes" "$(st 'teams card' <<<"$out")" PASS
+  ok "locked: app tiles checks against the locked tiles.json and passes" "$(st 'app tiles' <<<"$out")" PASS
+  printf 'body { color: var(--fulcrum-primary); }\n' > "$t/r/app/x.css"
+  printf 'old\n' >> "$t/r/docs/TEAMS_CARD.md"
+  printf 'see alpha-app-%s.svg\n' cream > "$t/r/notes.md"; g add -A; g commit -q -m bad  # built here: no retired name in this file
+  out="$(c)"
+  ok "locked: a fulcrum reference in the app is found" "$(st 'usaf palette' <<<"$out")" WARN
+  ok "locked: a stale Teams card is found" "$(st 'teams card' <<<"$out")" WARN
+  ok "locked: a retired tile name is found" "$(st 'app tiles' <<<"$out")" WARN
+  # (d) a local leftover that always passes is never run, and is named
+  printf 'import sys\nsys.exit(0)\n' > "$t/r/scripts/usaf_palette.py"; g add -A; g commit -q -m leftover
+  out="$(c)"
+  ok "leftover: an edited local copy hides no finding" "$(st 'usaf palette' <<<"$out")" WARN
+  ok "leftover: the run names the leftover" "$(grep -c 'scripts/usaf_palette.py is a leftover' <<<"$out")" 1
+  git -C "$t/r" checkout -q HEAD~2 -- app/x.css docs/TEAMS_CARD.md; g rm -q notes.md scripts/usaf_palette.py; g commit -q -m clean
+  # (b) a cached data file with another hash; (c) no cached file; (e) a lock that does not list a file
+  printf '/* edited */\n' >> "$cache/docs/brand/usaf.css"
+  ok "a cached file with another SHA-256 fails" "$(c | grep -c 'usaf.css has another SHA-256')" 1
+  cp "$here/../docs/brand/usaf.css" "$cache/docs/brand/usaf.css"
+  mv "$cache/docs/brand/tiles.json" "$t/tiles.json"
+  ok "no cached file fails" "$(c | grep -c 'no cached docs/brand/tiles.json')" 1
+  mv "$t/tiles.json" "$cache/docs/brand/tiles.json"
+  lock scripts/usaf_palette.py docs/brand/usaf.json scripts/build_teams_card.py docs/templates/TEAMS_CARD.md docs/brand/tiles.json
+  g add -A; g commit -q -m partial
+  ok "a lock that does not list a file fails (relock)" "$(c | grep -c 'does not list docs/brand/usaf.css: relock')" 1
+  # shellcheck disable=SC2086
+  lock $all; g add -A; g commit -q -m full
+  # (f) ANAX_DIR is read without a hash, with a WARNING; a missing file there fails
+  out="$(cd "$t/r" && ANAX_DIR="$cache" bash scripts/check.sh 2>&1)"
+  ok "ANAX_DIR: the step reads there and passes" "$(st 'usaf palette' <<<"$out")" PASS
+  ok "ANAX_DIR: a missing file there fails" "$(cd "$t/r" && ANAX_DIR="$t/none" bash scripts/check.sh 2>&1 | grep -c 'ANAX_DIR is set but has no scripts/usaf_palette.py')" 1
+  # (g) no lock: no UI and no card: no step; a Teams card: the step fails
+  g rm -q scripts/anax.lock.json docs/TEAMS_CARD.md; g commit -q -m nolock
+  out="$(c)"
+  ok "no lock, no UI: no usaf or tiles step" "$(st 'usaf palette' <<<"$out")$(st 'app tiles' <<<"$out")" ""
+  mkdir -p "$t/r/docs"; printf 'card\n' > "$t/r/docs/TEAMS_CARD.md"; g add -A; g commit -q -m card
+  ok "no lock with a Teams card: the step fails" "$(c | grep -c 'no scripts/anax.lock.json: lock Anax engine-v88')" 1
+}
+
 # ---- Run the groups: at most the core count at once ----
-groups=(lanes fail lint env package docs shard softfail)
+groups=(lanes fail lint env package docs shard softfail anaxlock)
 max="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
 case "$max" in ''|*[!0-9]*) max=2 ;; esac
 (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )) || max=1
@@ -423,6 +498,7 @@ for name in "${groups[@]}"; do
     case "$name" in  # each group by name (a direct call, so shellcheck sees it)
       lanes) group_lanes ;; fail) group_fail ;; lint) group_lint ;; env) group_env ;;
       package) group_package ;; docs) group_docs ;; shard) group_shard ;; softfail) group_softfail ;;
+      anaxlock) group_anaxlock ;;
       *) echo "FAIL unknown group $name"; fails=1 ;;
     esac
     echo "$fails" >"$t.rc"
