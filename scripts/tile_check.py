@@ -127,16 +127,18 @@ def text_findings(root, data, paths):
     return out
 
 
-def check(root):
+def check(root, tiles=None):
     """Run every check on the repo.
 
     Args:
         root: the repo folder.
+        tiles: the tiles.json to check against (default: root/docs/brand/tiles.json). check.sh passes the copy that the
+            app's Anax lock pins (.anax-cache/<commit>/docs/brand/tiles.json).
 
     Returns:
         The finding lines; an empty list when the repo passes.
     """
-    tiles = root / TILES
+    tiles = pathlib.Path(tiles) if tiles else root / TILES
     if not tiles.is_file():
         return ["%s is missing: take the kit sync (.claude/skills/kit-update/SKILL.md)" % TILES]
     data = json.loads(tiles.read_text(encoding="utf-8"))
@@ -185,6 +187,15 @@ def self_test():
         (root / "a.html").unlink()
         (root / MARKS / "t" / "t-app-element-blue.svg").write_text("<svg>new</svg>", encoding="utf-8")
         checks.append(any("stale" in f for f in run()))
+        moved = root.parent / (root.name + "-tiles.json")  # --tiles: a tiles.json outside the repo (the Anax cache)
+        moved.write_text((root / TILES).read_text(encoding="utf-8"), encoding="utf-8")
+        (root / TILES).unlink()
+        (root / "c.html").write_text("t-app-cream.svg", encoding="utf-8")
+        subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+        found = check(root, moved)
+        checks += [any("c.html: names a retired tile" in f for f in found), not any("is missing" in f for f in found),
+                   any("is missing" in f for f in check(root))]
+        moved.unlink()
     print("TILES TEST %s" % ("PASS" if all(checks) else "FAIL %s" % checks))
     return 0 if all(checks) else 1
 
@@ -198,6 +209,7 @@ def main():
     ap = argparse.ArgumentParser(description="Check the app tiles of this repo against the kit.")
     ap.add_argument("--write", action="store_true", help="kit only: rebuild docs/brand/tiles.json")
     ap.add_argument("--test", action="store_true", help="run the self-test")
+    ap.add_argument("--tiles", help="the tiles.json to check against (default: docs/brand/tiles.json of this repo)")
     args = ap.parse_args()
     if args.test:
         return self_test()
@@ -205,7 +217,7 @@ def main():
         (ROOT / TILES).write_text(build(ROOT), encoding="utf-8")
         print("TILES wrote %s" % TILES)
         return 0
-    found = check(ROOT)
+    found = check(ROOT, args.tiles)
     print("\n".join(found + ["TILES %s" % ("PASS" if not found else "FAIL: %d finding(s)" % len(found))]))
     return 1 if found else 0
 

@@ -151,12 +151,14 @@ def app_fulcrum_findings(root):
     return out
 
 
-def run(root, write):
+def run(root, write, app_root=None):
     """Check the token file (and rebuild the CSS first with write); also check app files for fulcrum references; return the exit code.
 
     Args:
         root: the repo root that holds docs/brand/.
         write: True to rebuild the CSS before the check.
+        app_root: the app to scan for fulcrum references (default: root). check.sh passes the app when it runs the
+            copy that the app's Anax lock pins (.anax-cache/<commit>/scripts/usaf_palette.py; its tokens sit next to it).
 
     Returns:
         0 when every check passes, else 1.
@@ -168,7 +170,7 @@ def run(root, write):
         css.write_text(render_css(tokens), encoding="utf-8")
     if not problems and (not css.is_file() or css.read_text(encoding="utf-8") != render_css(tokens)):
         problems.append("%s is stale: run python3 scripts/usaf_palette.py --write" % OUTPUT)
-    problems.extend(app_fulcrum_findings(root))
+    problems.extend(app_fulcrum_findings(pathlib.Path(app_root) if app_root else root))
     for line in problems:
         print("USAF FAIL " + line)
     if not problems:
@@ -233,6 +235,13 @@ def self_test():
         (d / "engine/admin/anax-admin.html").write_text("<link rel='stylesheet' href='fulcrum.css'>\n", encoding="utf-8")
         checks.append(("fulcrum in engine/admin html is caught", len(app_fulcrum_findings(d)) > 0))
         (d / "engine/admin/anax-admin.html").unlink()
+        app = d / "other_app"  # --app-root: the tokens stay at d, the scan reads the app
+        run(d, write=True)  # a current css at d, so only the app scan decides
+        (app / "app").mkdir(parents=True)
+        (app / "app/x.css").write_text("body { color: var(--fulcrum-primary); }\n", encoding="utf-8")
+        checks.append(("--app-root scans the app", run(d, write=False, app_root=app) == 1))
+        (app / "app/x.css").write_text("body { color: var(--usaf-ink); }\n", encoding="utf-8")
+        checks.append(("--app-root clean app passes", run(d, write=False, app_root=app) == 0))
     failed = [name for name, ok in checks if not ok]
     print("USAF TEST %s" % ("PASS" if not failed else "FAIL: " + ", ".join(failed)))
     return 0 if not failed else 1
@@ -247,10 +256,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true", help="rebuild docs/brand/usaf.css, then check")
     parser.add_argument("--test", action="store_true", help="self-test")
+    parser.add_argument("--app-root", help="scan this app for fulcrum references (default: this repo)")
     args = parser.parse_args()
     if args.test:
         return self_test()
-    return run(ROOT, args.write)
+    return run(ROOT, args.write, args.app_root)
 
 
 if __name__ == "__main__":
