@@ -1,0 +1,3 @@
+MINOR
+No second pwsh run of the PS 5.1 suites in CI (plan `docs/plans/2026-12-17-ci-load.md` K6; freeze exception, DECISIONS 2026-12-17; audit anax #462 row 7). The local-checks workflow sets `CHECK_PS_BY_PS51=1` for "Repo checks"; `scripts/check.sh` passes it to `scripts/check.local.sh` only inside GitHub Actions (a local run keeps both copies).
+What a project must do: in `check.local.sh`, when `CHECK_PS_BY_PS51` is 1, skip the pwsh 7 copy of exactly the suites that the ps51 job runs (its `test_dir` Test-*.ps1 and its `smoke_script`), print one SKIP line naming them, and FAIL when a suite it would skip is not in that set. Anax first runs its 5 pwsh-only suites on 5.1 (audit row 1).

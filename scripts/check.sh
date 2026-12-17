@@ -830,6 +830,17 @@ if [ -f scripts/check_instructions.py ]; then
   fi
 fi
 
+# CHECK_PS_BY_PS51=1 (plan docs/plans/2026-12-17-ci-load.md K6; freeze exception, DECISIONS 2026-12-17): the local-checks
+# workflow sets it because the ps51 job of the same pull request runs the PowerShell suites under Windows PowerShell 5.1.
+# A project's check.local.sh may then skip its pwsh 7 copy of exactly the suites that the ps51 job runs (its test_dir
+# Test-*.ps1 and its smoke_script), and must FAIL when a suite it would skip is not in that set. It counts only inside
+# GitHub Actions: a local run keeps both copies.
+if [ "${CHECK_PS_BY_PS51:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+  export CHECK_PS_BY_PS51=1
+  echo "NOTE  CHECK_PS_BY_PS51=1: check.local.sh may skip pwsh copies of the suites the ps51 job runs"
+else
+  unset CHECK_PS_BY_PS51
+fi
 if [ -f scripts/check.local.sh ]; then
   if [ "$lane" = fast ]; then
     run "project checks (check.local.sh --fast)" bash scripts/check.local.sh --fast

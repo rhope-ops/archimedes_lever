@@ -178,6 +178,9 @@ jobs:
           CHECK_DEADLINE: "1080"
           # The "Bandit" step below runs bandit (hash-pinned, own venv, runs when this step fails too): check.sh skips its copy.
           CHECK_BANDIT_BY_WORKFLOW: "1"
+          # The ps51 job of the same pull request runs the PowerShell suites under Windows PowerShell 5.1: check.local.sh
+          # may skip its pwsh 7 copy of exactly those suites (scripts/check.sh "CHECK_PS_BY_PS51"; plan K6).
+          CHECK_PS_BY_PS51: "1"
         # The credential helper list is emptied (no Git Credential Manager) and one helper answers a sign-in request with the
         # read token from this process's environment (nothing on disk). Git asks only on HTTP 401, so a script that sends its
         # own Authorization header is not changed. The helper answers for https://github.com only. A git call signs in or fails at once.
