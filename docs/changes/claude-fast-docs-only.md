@@ -1,0 +1,3 @@
+MINOR
+Docs-only PR, no reviewer step (DEC 2026-12-16, the Administrator): AGENTS.md Defaults 11 and the deliver skill ("Small change", "Merge lanes"). A PR whose changed files are all `.md` files under `docs/` or `.agents/rules/`, none under `docs/brand/`, `docs/account-skills/`, `docs/templates/` or `docs/rules/`, needs no fresh review when it is lane A. It merges when CI is green; the guards still run. Rule text (`AGENTS.md`, `CLAUDE.md`, a skill, `.agents/rules/`), `docs/DECISIONS.md`, `docs/NEXT_PROMPT.md`, `docs/KIT_HANDOFF.md`, `docs/standards/` and a plan in `docs/plans/` keep their fresh review. A lane B change always gets one.
+Projects: no action. The kit sync updates AGENTS.md and the skill.

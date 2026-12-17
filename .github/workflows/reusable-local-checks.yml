@@ -105,7 +105,8 @@ jobs:
             set -- $t
             if command -v "$1" >/dev/null 2>&1; then echo "TOOL $($t 2>&1 | head -n 1)"; else echo "SKIP tool missing: $1"; fi
           done
-      # Docs only (plan docs/plans/2026-12-16-docs-only-ci.md): when every changed file is a .md under docs/ or .agents/rules/
+      # Docs only (plans docs/plans/2026-12-16-docs-only-ci.md and 2026-12-17-simple-fleet-checks.md PR 3; the one detector is
+      # scripts/docs_only.sh): when every changed file is a .md under docs/ or .agents/rules/
       # (not docs/brand, docs/account-skills, docs/templates or docs/rules), the heavy steps below are skipped. The content
       # check, the Playwright install for repo tests, Repo checks (check.sh docs-only mode), Gitleaks and the PR guard still run.
       # Fail safe: not a pull request, no base, a git error or no files = full run.
@@ -119,15 +120,30 @@ jobs:
         run: |
           set -uo pipefail
           flag=false
-          files=""
-          if [ "$EVENT" = pull_request ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ] \
-             && files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")" && [ -n "$files" ]; then
-            if ! grep -Evq '^(docs/|\.agents/rules/).*\.md$' <<<"$files" \
-               && ! grep -Eq '^docs/(brand|account-skills|templates|rules)/' <<<"$files"; then flag=true; fi
+          # The detector comes from the PR base, never from the PR (a PR cannot change its own skip): the kit commit that
+          # the base .check.lock names, else scripts/docs_only.sh of the base commit (the kit itself). Fail safe: no
+          # detector there, a fetch error, or any output that is not exactly "true" = full run.
+          if [ "$EVENT" = pull_request ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+            det="$RUNNER_TEMP/trusted-docs-only/docs_only.sh"
+            rm -rf "$RUNNER_TEMP/trusted-docs-only" && mkdir -p "$RUNNER_TEMP/trusted-docs-only"
+            if git cat-file -e "$BASE_SHA:.check.lock" 2>/dev/null; then
+              commit="$(git show "$BASE_SHA:.check.lock" | tr -d '\r' | grep -Eo '"commit"[[:space:]]*:[[:space:]]*"[0-9a-f]{40}"' | grep -Eo '[0-9a-f]{40}' | head -n 1)" || commit=""
+              kitdir="$RUNNER_TEMP/trusted-docs-only/kit"
+              if [ -n "$commit" ] && git init -q "$kitdir" \
+                 && git -C "$kitdir" fetch -q --depth 1 "https://github.com/rhope-ops/archimedes_lever.git" "$commit" \
+                 && git -C "$kitdir" show "FETCH_HEAD:scripts/docs_only.sh" >"$det" 2>/dev/null; then :; else rm -f "$det"; fi
+            else
+              git show "$BASE_SHA:scripts/docs_only.sh" >"$det" 2>/dev/null || rm -f "$det"
+            fi
+            if [ -s "$det" ]; then
+              out="$(bash "$det" "$BASE_SHA" "$HEAD_SHA")" || out=""
+              [ "$out" = true ] && flag=true
+            else
+              echo "no scripts/docs_only.sh on the PR base kit: full run"
+            fi
           fi
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
-          printf '  %s\n' $files
           if [ "$flag" = true ]; then echo "SKIP: docs-only change: Playwright WebUI matrix and stress gate; Bandit (medium severity and higher)"; fi
       - name: Kit package (package mode only; else it prints "not used")
         shell: bash

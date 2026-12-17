@@ -321,6 +321,15 @@ group_docs() {
   ok "docs-only full lane skips unchanged self-tests and still runs repo checks" \
     "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  decisions approval quote')" "0:1:1"
   ok "docs-only full lane: check.local.sh gets CHECK_DOCS_ONLY=1" "$(cat "$t/r/.git/local-docs")" 1
+  # A docs-only run must not read as a full test run: its stamp and receipt name the "docs" lane (the note is committed
+  # for a clean tree), and a full --cached run does not accept that stamp.
+  g add -A && g commit -qm "docs note"
+  rm -f "$t/r/.git/check-pass"; c >/dev/null
+  ok "docs-only full lane: the stamp names the docs lane" "$(cut -d' ' -f1 "$t/r/.git/check-pass")" docs
+  ok "docs-only full lane: the receipt names the docs lane" "$(cut -d' ' -f2- "$t/r/.git/check-receipt")" "docs PASS"
+  ok "a full --cached run does not accept a docs stamp" "$(c --cached | grep -c 'cached')" 0
+  rm -f "$t/r/.git/check-pass"; CHECK_ALL=1 c >/dev/null
+  ok "docs-only change with CHECK_ALL=1: the stamp names the full lane" "$(cut -d' ' -f1 "$t/r/.git/check-pass")" full
   rm -f "$t/r/.git/local-docs"; CHECK_ALL=1 c >/dev/null
   ok "docs-only change with CHECK_ALL=1: check.local.sh gets CHECK_DOCS_ONLY=0" "$(cat "$t/r/.git/local-docs")" 0
   out="$(CHECK_ALL=1 c)"; rc=$?

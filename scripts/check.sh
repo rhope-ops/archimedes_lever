@@ -48,7 +48,7 @@
 #      .claude/skills/deliver/SKILL.md then guards main). It gets CHECK_DOCS_ONLY=1 on a docs-only full run (only pure
 #      docs markdown changed against origin/main, CHECK_ALL not 1), else 0; check.sh sets it and ignores a value from
 #      the environment. check.local.sh run alone must treat a missing value as 0. No app skips a test on 1 yet: that
-#      waits for plan docs/plans/2026-12-17-simple-fleet-checks.md PR 5 (the stamp and receipt still say "full").
+#      waits for plan docs/plans/2026-12-17-simple-fleet-checks.md PR 5 (a docs-only run's stamp and receipt say "docs").
 # The checks run in parallel: each one works on its own temporary files. CHECK_SERIAL=1 runs them one at a time.
 # At most CHECK_JOBS steps run at once (default: the core count). CHECK_SHARD=i/n runs only shard i of n of the steps
 # (the CI matrix of .github/workflows/check.yml; the n shards together run each step once; a shard writes no stamp).
@@ -65,6 +65,9 @@
 # same commit and a clean tree passes at once (the full stamp covers both lanes). Never write the stamp by hand.
 # Receipt: the same pass also writes "<tree sha of HEAD> <lane> PASS" to .git/check-receipt; scripts/deliver.py merge
 # refuses a pull request whose head tree is not the receipt's tree (a changed tree needs a new check run).
+# A docs-only full run (CHECK_DOCS_ONLY=1, below) names its lane "docs" in the stamp and the receipt, never "full": it
+# skipped self-tests (and an app's check.local.sh may skip tests), so it must not read as a full test run. A full
+# --cached run does not accept a "docs" stamp; scripts/deliver.py merge prints a WARN line for a receipt that is not "full".
 # Self-test (temporary repos, no network): scripts/check.sh --test (runs scripts/check_sh_test.sh; kit only: a project
 # has no such file, and --test then says so and exits 0)
 set -uo pipefail
@@ -373,7 +376,7 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 [ -f scripts/agy_stop_guard_test.py ] && selftest agy_stop_guard scripts/agy_stop_guard.py scripts/agy_stop_guard_test.py \
   .agents/hooks.json .claude/settings.json scripts/check_content.py -- python3 scripts/agy_stop_guard_test.py
 [ -f scripts/deliver_gate.py ] && selftest deliver_gate scripts/deliver_gate.py scripts/check_content.py scripts/pr_guard.py -- python3 scripts/deliver_gate.py --test
-[ -f scripts/docs_only_ci_test.py ] && [ -f .github/workflows/reusable-ps51.yml ] && selftest docs_only_ci scripts/docs_only_ci_test.py .github/workflows/reusable-ps51.yml \
+[ -f scripts/docs_only_ci_test.py ] && [ -f .github/workflows/reusable-ps51.yml ] && selftest docs_only_ci scripts/docs_only_ci_test.py scripts/docs_only.sh .github/workflows/reusable-ps51.yml \
   .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
@@ -861,9 +864,10 @@ if [ "$fail" -eq 0 ]; then
   # The stamp says "every check of this lane passed here": not written when the caller scans personal data itself,
   # nor by a shard (it ran only its share of the steps).
   if [ "$pii" = 1 ] && [ "$shard_n" = 0 ] && [ "$head" = "$(git rev-parse HEAD 2>/dev/null)" ] && clean; then
-    echo "$lane $head" >"$stamp"
+    s_name="$lane"; [ "$docs_only" = 1 ] && s_name=docs  # a docs-only run is not a full test run
+    echo "$s_name $head" >"$stamp"
     # The receipt names the tree, not the commit: scripts/deliver.py merge refuses a pull request whose head tree differs.
-    echo "$(git rev-parse 'HEAD^{tree}' 2>/dev/null) $lane PASS" >"$gitdir/check-receipt"
+    echo "$(git rev-parse 'HEAD^{tree}' 2>/dev/null) $s_name PASS" >"$gitdir/check-receipt"
   fi
   echo "CHECK PASS: $pass passed, $skip skipped, of $total"
 else
