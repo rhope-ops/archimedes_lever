@@ -179,7 +179,7 @@ RADE is now anax, 90-161.Z is now kanon, 33-332.Z is now ion, and ICF-Source lef
 | token log (`token_log*.py`) | keep (decided, plan decision 5) | kit only, 1,566 lines with tests; OpenTelemetry needs a collector (W-C) |
 | site and brand (`build_site*.py`, `fulcrum_palette.py`, `timeline.py`) | keep (timeline.py decided; the others measured in P2) | real use; 33-332.Z `site_page.py` imports `fulcrum_palette.contrast` after its PR 77 |
 | stop, worker guard, first use, check-in (`stop_check.py`, `worker_guard*.py`, `first_use_check.py`, `session_checkin.sh`) | keep | hooks; no standard tool covers the stop and worker rules |
-| check.sh, pre-push (`scripts/check.sh`, `scripts/git-hooks/pre-push`) | keep | the one front door of the checks; the hook runs the fast lane on each push |
+| check.sh, pre-push (`scripts/check.sh`, `scripts/git-hooks/pre-push`) | keep | the one front door of the checks; the hook runs the guards on a branch push and the full lane on a push to the default branch |
 | CI content step (`.github/workflows/`) | keep; fix for Dependabot | 6 of 6 Dependabot runs failed with no denylist secret (a setup error, not a defect) |
 | settings reader (`check_settings*.py`), kit addresses (`kit_config.py`) | keep | the one reader of `.check` and of kit.config.json (one home) |
 | skill use (`skill_use.py`) | keep until 2026-12-08 | the skill-use audit of P2 (j) reads it; decide at that audit |
