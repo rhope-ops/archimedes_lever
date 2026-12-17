@@ -25,15 +25,18 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+REFUSED = ("tuned", "unknown")  # the copy_state values on which the baseline sync stops for an unlocked kit file
 
 
-def left_out(moved, copy_files, root):
-    """The paths of copy_files that the baseline sync must not write: moved in the candidate kit and owned by the app.
+def left_out(moved, copy_files, root, state):
+    """The paths of copy_files that the baseline sync must not write: moved in the candidate kit, owned by the app, and
+    refused by the baseline sync (the same test as its unlocked_kit_files: the copy differs and is no earlier kit copy).
 
     Args:
         moved: the candidate kit's MOVED_FILES (iterable of paths).
         copy_files: the baseline kit's COPY_FILES.
         root: the app folder (pathlib.Path).
+        state: a function of a path that gives the baseline sync's copy_state ("same", "older", "tuned", "unknown", ...).
     Returns:
         A sorted list of paths; empty when the lock is missing or broken (the baseline sync then decides, as before).
     """
@@ -45,7 +48,8 @@ def left_out(moved, copy_files, root):
     except (OSError, ValueError, KeyError, TypeError):
         return []
     moved = set(moved)
-    return sorted(f for f in copy_files if f in moved and (root / f).is_file() and f not in locked)
+    return sorted(f for f in copy_files if f in moved and (root / f).is_file() and f not in locked
+                  and state(f) in REFUSED)
 
 
 def run(base_scripts, moved_file, sync_args):
@@ -62,14 +66,18 @@ def run(base_scripts, moved_file, sync_args):
     base_scripts = os.path.abspath(base_scripts)
     sys.path[:] = [base_scripts] + [p for p in sys.path if p not in ("", HERE, os.getcwd())]
     import sync_baseline as sb  # noqa: E402 - the baseline kit's copy, by the path set above
-    drop = left_out(moved, sb.COPY_FILES, pathlib.Path.cwd())
+    sys.argv = [os.path.join(base_scripts, "sync_baseline.py"), *sync_args]
+    root = pathlib.Path.cwd()
+    args = sb.parse_args()
+    owner = sb.project_owner(root, args)
+    base = pathlib.Path(args.baseline)  # a local kit folder (fleet_test.sh passes its baseline worktree)
+    drop = left_out(moved, sb.COPY_FILES, root, lambda rel: sb.copy_state(base, root, rel, owner)[0])
     sb.COPY_FILES[:] = [f for f in sb.COPY_FILES if f not in drop]
     print("NOTE baseline leaves out (moved, app-owned): " + (", ".join(drop) if drop else "none"))
     for name in ("sync_baseline", "check_lock", "sync_merge", "kit_config"):
         mod = sys.modules.get(name)
         if mod is not None:
             print(f"NOTE baseline module {name}: {mod.__file__}")
-    sys.argv = [os.path.join(base_scripts, "sync_baseline.py"), *sync_args]
     try:
         sb.main()
     except SystemExit as e:
@@ -129,22 +137,29 @@ def _unit_cases(ok):
         (root / kit).write_text("app change\n")
         lock = root / ".check.lock"
         lock.write_text(json.dumps({"commit": "0" * 40, "files": {"AGENTS.md": "h"}}))
-        ok("a moved file the app owns is left out", left_out([moved], [moved, kit], root), [moved])
-        ok("a changed kit file that is not moved is not left out", left_out([], [moved, kit], root), [])
+        tuned = lambda rel: "tuned"  # noqa: E731 - the baseline sync would stop on this copy
+        ok("a moved file the app owns is left out", left_out([moved], [moved, kit], root, tuned), [moved])
+        ok("an unknown copy (no kit history) is left out", left_out([moved], [moved], root, lambda rel: "unknown"), [moved])
+        ok("a copy equal to the kit's is not left out", left_out([moved], [moved], root, lambda rel: "same"), [])
+        ok("an earlier kit copy is not left out (the sync replaces it)", left_out([moved], [moved], root, lambda rel: "older"), [])
+        ok("a changed kit file that is not moved is not left out", left_out([], [moved, kit], root, tuned), [])
         lock.write_text(json.dumps({"commit": "0" * 40, "files": {moved: "h"}}))
-        ok("a moved file the app locks is not left out", left_out([moved], [moved, kit], root), [])
+        ok("a moved file the app locks is not left out", left_out([moved], [moved, kit], root, tuned), [])
         lock.write_text(json.dumps({"commit": "0" * 40, "files": {}}))
-        ok("a moved file the app does not have is not left out", left_out(["docs/gone.md"], ["docs/gone.md"], root), [])
-        ok("a moved file the baseline does not copy is not left out", left_out([moved], [kit], root), [])
+        ok("a moved file the app does not have is not left out", left_out(["docs/gone.md"], ["docs/gone.md"], root, tuned), [])
+        ok("a moved file the baseline does not copy is not left out", left_out([moved], [kit], root, tuned), [])
         lock.write_text("{broken")
-        ok("a broken lock: nothing left out", left_out([moved], [moved], root), [])
+        ok("a broken lock: nothing left out", left_out([moved], [moved], root, tuned), [])
         lock.unlink()
-        ok("no lock: nothing left out", left_out([moved], [moved], root), [])
+        ok("no lock: nothing left out", left_out([moved], [moved], root, tuned), [])
         # Isolation: a baseline kit with no sync_merge must not get the candidate's (this folder's) copy.
         base = root / "kit-base" / "scripts"
         base.mkdir(parents=True)
         (base / "sync_baseline.py").write_text(
             "import sys\nCOPY_FILES = ['a.md']\ntry:\n    import sync_merge\nexcept ImportError:\n    sync_merge = None\n"
+            "def parse_args():\n    class A: baseline = '.'\n    return A()\n"
+            "def project_owner(root, args):\n    return 'x'\n"
+            "def copy_state(base, root, rel, owner):\n    return ('tuned', '')\n"
             "def main():\n    print('MERGE', getattr(sync_merge, '__file__', 'none'))\n    sys.exit(0)\n")
         app = root / "app"
         app.mkdir()
@@ -196,6 +211,13 @@ def _end_to_end(ok, kit_root):
         ok("the app keeps its own text", (app / moved).read_text(), "# The app's own standard\n")
         ok("the left-out file is not in the new lock", moved in json.loads((app / ".check.lock").read_text())["files"], False)
         ok("the baseline helpers are v2.1.0's", f"NOTE baseline module check_lock: {base / 'scripts/check_lock.py'}" in out, True)
+        # Every other stop still fails the lane: a changed locked kit file stops the wrapper sync with the sync's own code.
+        _git(app, "add", "-A")
+        _git(app, "commit", "-q", "--allow-empty", "-m", "synced again")
+        with open(app / "scripts/check.sh", "a", encoding="utf-8") as fh:
+            fh.write("# a project change to a kit file\n")
+        rc, out = _self(app, "--base-scripts", str(base / "scripts"), "--moved-file", str(root / "moved.txt"), "--", *args)
+        ok("a changed locked kit file still stops the wrapper sync (rc 2)", (rc, "Sync stopped" in out), (2, True))
 
 
 def self_test():

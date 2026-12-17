@@ -42,10 +42,10 @@ lane() {   # $1 app, $2 side
     if [ "$side" = base ]; then
       # The baseline sync leaves out each file that the candidate kit lists as moved and that the app owns (not in its
       # kit lock): the old kit would stop on it (anax owns the UI standards since #407). The candidate's MOVED_FILES are
-      # read in their own process; the wrapper runs only the baseline kit's modules (plan 2026-12-17-fleet-test-moved-baseline.md).
+      # read in their own process; the wrapper (this kit's copy, so an older candidate works too) runs only the baseline kit's modules (plan 2026-12-17-fleet-test-moved-baseline.md).
       { python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import sync_baseline as s; print("\n".join(s.MOVED_FILES))' \
           "$OUT/kit-cand/scripts" > "$d.moved.txt" \
-        && python3 -I "$OUT/kit-cand/scripts/fleet_base_sync.py" --base-scripts "$k/scripts" --moved-file "$d.moved.txt" \
+        && python3 -I "$KIT/scripts/fleet_base_sync.py" --base-scripts "$k/scripts" --moved-file "$d.moved.txt" \
           -- --apply --baseline "$k"; } > "$d.sync.txt" 2>&1; echo "rc=$?" >> "$d.sync.txt"
     else
       python3 "$k/scripts/sync_baseline.py" --apply --baseline "$k" > "$d.sync.txt" 2>&1; echo "rc=$?" >> "$d.sync.txt"
@@ -57,7 +57,7 @@ lane() {   # $1 app, $2 side
     timeout 2400 bash scripts/check.sh < /dev/null > "$d.check.txt" 2>&1; echo "rc=$?" >> "$d.check.txt" ) || true
   echo "$(date -u +%H:%M) $app $side: $(grep -E '^CHECK (PASS|FAIL)' "$d.check.txt" | tail -1)"
 }
-export -f lane; export OUT OWNER
+export -f lane; export OUT OWNER KIT
 for app in $APPS; do printf '%s base\n%s cand\n' "$app" "$app"; done | xargs -P "$JOBS" -L 1 bash -c 'lane "$0" "$1"'
 fi
 
