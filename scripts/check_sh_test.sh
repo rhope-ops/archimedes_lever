@@ -75,7 +75,8 @@ PY
   cp "$t/r/scripts/log_check.py" "$t/r/scripts/timeline.py"
   # the fake check.local.sh expands its own $1 when it runs
   # shellcheck disable=SC2016
-  printf '%s\n' 'echo "arg=${1:-none}" > "$(git rev-parse --git-dir)/local-arg"' '[ ! -f fail.flag ]' > "$t/r/scripts/check.local.sh"
+  printf '%s\n' 'echo "arg=${1:-none}" > "$(git rev-parse --git-dir)/local-arg"' \
+    'echo "${CHECK_DOCS_ONLY-unset}" > "$(git rev-parse --git-dir)/local-docs"' '[ ! -f fail.flag ]' > "$t/r/scripts/check.local.sh"
   g add -A; g commit -q -m a; g update-ref refs/remotes/origin/main HEAD
 }
 fails=0
@@ -95,6 +96,11 @@ group_lanes() {
   out="$(c)"; ok "full lane passes" "$?" 0
   ok "full lane runs the self-test of an unchanged script" "$(printf '%s\n' "$out" | grep -c '^PASS  stop_check self-test')" 1
   ok "full lane: check.local.sh gets no argument" "$(cat "$t/r/.git/local-arg")" "arg=none"
+  ok "no change: check.local.sh gets CHECK_DOCS_ONLY=0" "$(cat "$t/r/.git/local-docs")" 0
+  echo '# code change' >> "$t/r/scripts/log_check.py"; rm -f "$t/r/.git/local-docs"
+  CHECK_DOCS_ONLY=1 c >/dev/null
+  ok "CHECK_DOCS_ONLY=1 from the environment on a code change: check.local.sh gets 0" "$(cat "$t/r/.git/local-docs")" 0
+  g checkout -q -- scripts/log_check.py
   ok "a pass on a clean tree writes the full stamp" "$(cut -d' ' -f1 "$t/r/.git/check-pass")" full
   ok "a pass writes the receipt: tree sha, lane, PASS" "$(cat "$t/r/.git/check-receipt")" "$(g rev-parse 'HEAD^{tree}') full PASS"
   ok "a TIME line names the lane" "$(printf '%s\n' "$out" | grep -c '^TIME  full lane ')" 1
@@ -314,6 +320,9 @@ group_docs() {
   out="$(c)"; rc=$?
   ok "docs-only full lane skips unchanged self-tests and still runs repo checks" \
     "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  decisions approval quote')" "0:1:1"
+  ok "docs-only full lane: check.local.sh gets CHECK_DOCS_ONLY=1" "$(cat "$t/r/.git/local-docs")" 1
+  rm -f "$t/r/.git/local-docs"; CHECK_ALL=1 c >/dev/null
+  ok "docs-only change with CHECK_ALL=1: check.local.sh gets CHECK_DOCS_ONLY=0" "$(cat "$t/r/.git/local-docs")" 0
   out="$(CHECK_ALL=1 c)"; rc=$?
   ok "CHECK_ALL=1 overrides docs-only skip and runs self-tests" \
     "$rc:$(printf '%s\n' "$out" | grep -c '^SKIP .*docs-only change'):$(printf '%s\n' "$out" | grep -c '^PASS  log_check self-test')" "0:0:1"
