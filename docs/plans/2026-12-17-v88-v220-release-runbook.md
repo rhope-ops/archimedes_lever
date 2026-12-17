@@ -16,8 +16,8 @@ Source: read-only checks on kit `21197c6`, app mains of 2026-12-16 (ion `91357dc
    FAIL on base and candidate. schima: tool says fail; cause: both lanes ran at once ("Another copy of Schima is already
    running"); alone: CHECK PASS. For the release record, run with `FLEET_JOBS=1`, or run schima again alone.
 3. Release pace: v2.1.0 tag `e2df2f1` was cut 2026-12-14 09:03 CT. A MINOR release needs 7 days: v2.2.0 not before 2026-12-21 09:03 CT,
-   unless the Administrator writes the `extra_release` words in their own message (`release.md` step 1). The release session copies
-   those exact words and their time from that message into the record.
+   unless the Administrator writes the `extra_release` words in their own message (`release.md` step 1). Given in this session:
+   "I APPROVE THE EARLY-RELEASE" (2026-12-16 21:36 CST, 2026-12-17T03:36Z). The release session copies these words and time.
 
 ## Apps
 
@@ -46,7 +46,7 @@ every `KIT_ONLY_FILES` path. Run the search again on the day: a sync PR can add 
 | 3 | Check v88 locks the 6 #599 paths: `python3 scripts/engine_files.py --lock` in anax at the v88 commit | kit session | No |
 | 4 | Merge kit #599 (UI move 3b) | kit session | Yes (Lane B) |
 | 5 | Relock ion, schima, archon, kanon to engine-v88 (one PR each, Lane A) | app sessions | No |
-| 6 | Kit v2.2.0 release PR, fleet test on its head, merge; `release.yml` tags | kit session | Yes if before 2026-12-21 09:03 CT (`extra_release`) |
+| 6 | Kit v2.2.0 release PR, fleet test on its head, merge; `release.yml` tags | kit session | `extra_release` given 2026-12-16 21:36 CST |
 | 7 | `scripts/sync_fleet.sh v2.2.0` (auto-merge sync PRs, Lane A) | kit session | No |
 | 8 | Delete leftover files (table above), one PR per app, Lane A | app sessions | No |
 | 9 | Master AG prompt | coordinator | No |
