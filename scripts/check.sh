@@ -45,7 +45,10 @@
 #   5f. only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), both lanes, when docs/changes/
 #      exists (the kit),
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in
-#      .claude/skills/deliver/SKILL.md then guards main).
+#      .claude/skills/deliver/SKILL.md then guards main). It gets CHECK_DOCS_ONLY=1 on a docs-only full run (only pure
+#      docs markdown changed against origin/main, CHECK_ALL not 1), else 0; check.sh sets it and ignores a value from
+#      the environment. check.local.sh run alone must treat a missing value as 0. With 1 it may skip its tests that
+#      read no docs; it must still run its guards and its tests that read docs.
 # The checks run in parallel: each one works on its own temporary files. CHECK_SERIAL=1 runs them one at a time.
 # At most CHECK_JOBS steps run at once (default: the core count). CHECK_SHARD=i/n runs only shard i of n of the steps
 # (the CI matrix of .github/workflows/check.yml; the n shards together run each step once; a shard writes no stamp).
@@ -220,6 +223,9 @@ elif [ "${CHECK_ALL:-}" != 1 ]; then
     while IFS= read -r f; do kit_doc "$f" || kittree=1; done <<<"$out"
   fi
 fi
+# CHECK_DOCS_ONLY for scripts/check.local.sh: 1 on a docs-only full run (above), else 0. check.sh always sets it and
+# overrides a value from the environment, so a caller cannot turn on the docs-only skip of an app's tests.
+export CHECK_DOCS_ONLY="$docs_only"
 # true when the lane is full, the base is unknown, or one of the named files (or this script) changed
 # (a bash pattern match on the newline-framed list: no process per file)
 nl=$'\n'
