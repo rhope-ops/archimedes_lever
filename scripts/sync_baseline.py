@@ -132,8 +132,6 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".github/workflows/check.yml",
     ".github/workflows/reusable-branch-cleanup.yml",   # branch-cleanup.yml calls it by a local path
     "PSScriptAnalyzerSettings.psd1",
-    "docs/brand/fulcrum.css",
-    "docs/brand/fulcrum.json",
     "docs/brand/tiles.json",
     "docs/brand/usaf.css",
     "docs/brand/usaf.json",
@@ -214,6 +212,8 @@ ADVANCED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # app, but in the Anax repo it is the canonical file, so a sync of ENGINE_REPO does not name it (report_leftovers).
 ENGINE_REPO = "rhope-ops/anax"
 ENGINE_MOVED_FILES = (
+    "docs/brand/fulcrum.css",  # kit v2.2.0 (UI move); the kit keeps its own copy for its kit-only tools
+    "docs/brand/fulcrum.json",  # kit v2.2.0 (UI move)
     "docs/standards/app-layout-rules.md",
     "docs/standards/app-ui-standard.md",
     "docs/standards/ui-before-after.md",  # kit v2.2.0 (UI move)

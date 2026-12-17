@@ -1,0 +1,3 @@
+MINOR
+UI move to Anax (kit v2.2.0 with engine-v88), part 2: the kit stops syncing docs/brand/fulcrum.css and docs/brand/fulcrum.json. Anax holds the same files at the same paths (ENGINE_MOVED_FILES: a sync of rhope-ops/anax keeps them; a sync of any other repo names them as leftovers). The kit keeps its own copies for its kit-only tools (fulcrum_palette.py, build_site.py, social_preview.py). No synced app tool reads them (usaf_palette.py only skips them in its fulcrum scan).
+What a project must do: 1. Relock to engine-v88 first (python3 scripts/anax_stub.py lock engine-v88). 2. Then sync the kit. 3. Delete the leftovers the sync names: docs/brand/fulcrum.css and docs/brand/fulcrum.json. Anax: nothing.
