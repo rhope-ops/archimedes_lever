@@ -300,8 +300,8 @@ def ci_fix_reason(root, ver, commit):
     if rc or not base or subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", base, commit],
                                         capture_output=True, check=False).returncode:
         return f"{base_tag} is not an ancestor of the tagged commit"
-    rc, out = _git_rc(root, "diff", "--no-renames", "--name-only", base, commit, "--")
-    files = out.splitlines()
+    rc, out = _git_rc(root, "diff", "--no-renames", "--name-only", "-z", base, commit, "--")
+    files = [f for f in out.split("\0") if f]
     if rc or not files:
         return "git could not list the changed files"
     other = [f for f in files if not CI_FIX_PATHS.fullmatch(f)]
@@ -312,10 +312,10 @@ def ci_fix_reason(root, ver, commit):
         return "git could not list the commits"
     blobs = set()
     for c in out.split():
-        rc, tree = _git_rc(root, "ls-tree", "-r", c, "--", f"{NOTES}/")
+        rc, tree = _git_rc(root, "ls-tree", "-r", "-z", c, "--", f"{NOTES}/")
         if rc:
             return "git could not read a tree"
-        for line in tree.splitlines():
+        for line in tree.split("\0"):   # -z: a path with non-ASCII text or a quote is not quoted
             meta, _, rel = line.partition("\t")
             if is_note(rel):
                 blobs.add(meta.split()[2])
@@ -599,16 +599,21 @@ def _ci_fix_selftest():
         commit(tmp, write=[(f"{NOTES}/n.md", "MINOR\nx\n")])
         release(tmp)
 
-    def merged(tmp):
+    def merged(tmp):   # MINOR only on the side branch; PATCH before the merge
         g(tmp, "checkout", "-q", "-b", "side")
         commit(tmp, write=[(f"{NOTES}/m.md", "MINOR\nx\n")])
+        commit(tmp, write=[(f"{NOTES}/m.md", "PATCH\nx\n")])
         g(tmp, "checkout", "-q", "main")
         g(tmp, "merge", "-q", "--no-ff", "-m", "merge", "side")
         release(tmp, delete=[f"{NOTES}/m.md"])
 
-    def no_ancestor(tmp):
+    def no_ancestor(tmp):   # a valid PATCH release, but on a history without the base tag
         g(tmp, "checkout", "-q", "--orphan", "other")
-        commit(tmp, write=[("scripts/a_guard.py", "z\n")])
+        release(tmp)
+
+    def quoted(tmp):   # a note name git quotes (non-ASCII), MINOR
+        commit(tmp, write=[(f"{NOTES}/\u00e9.md", "MINOR\nx\n")])
+        release(tmp, delete=[f"{NOTES}/\u00e9.md"])
 
     def highest(tmp):
         g(tmp, "tag", "v1.0.1")
@@ -638,6 +643,7 @@ def _ci_fix_selftest():
         ("ci fix: a MINOR note from a merge commit", "1.0.1", merged, 1),
         ("ci fix: the base tag is not an ancestor", "1.0.1", no_ancestor, 1),
         ("ci fix: the base is the highest version, not the newest tag", "1.0.2", highest, 0),
+        ("ci fix: a MINOR note with a quoted (non-ASCII) name", "1.0.1", quoted, 1),
     ]
     for name, ver, steps, want in cases:
         with tempfile.TemporaryDirectory() as tmp:
@@ -650,8 +656,22 @@ def _ci_fix_selftest():
     with tempfile.TemporaryDirectory() as tmp:
         base(tmp)
         release(tmp)
-        if ci_fix_reason(pathlib.Path(tmp), "1.0.1", "0" * 40) is None:
-            bad.append("ci fix: a commit git does not know must refuse")
+        bad += _ci_fix_git_errors(pathlib.Path(tmp))
+    return bad
+
+
+def _ci_fix_git_errors(root):
+    """Check that git errors refuse the CI-fix exemption, in a repo with a valid 1.0.1 release; return failure strings."""
+    bad = []
+    if ci_fix_reason(root, "1.0.1", "0" * 40) is None:
+        bad.append("ci fix: a commit git does not know must refuse")
+    real = globals()["_git_rc"]
+    try:   # a failed git diff (after the ancestor check) must refuse, not read as "no files"
+        globals()["_git_rc"] = lambda r, *a: (1, "") if a[:1] == ("diff",) else real(r, *a)
+        if ci_fix_reason(root, "1.0.1", git(root, "rev-parse", "HEAD")) != "git could not list the changed files":
+            bad.append("ci fix: a failed git diff must refuse")
+    finally:
+        globals()["_git_rc"] = real
     return bad
 
 
