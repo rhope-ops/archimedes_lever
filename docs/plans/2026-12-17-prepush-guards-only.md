@@ -20,9 +20,11 @@ in check.yml, private repos in reusable-local-checks.yml (`bash scripts/check.sh
   gitleaks missing: the hook prints `SKIP  gitleaks: not installed` and goes on (today the fast lane does not run it).
 - `nipr_guard.py` and `fleet_guard.py` on the whole tree (0.3 s each), behind a copy of check.sh `nipr_on` (an unreadable
   or misspelt `.check` runs the guard); elsewhere `fleet_guard.py --only lessons` when docs/LESSONS_LEARNED.md exists.
-- Guard self-tests: when the pushed range changes a guard, its self-test runs and a FAIL blocks: `check_content.py`
-  (`--test`), `nipr_guard.py` (`--test`), `fleet_guard.py` or `fleet_guard_test.py` (`fleet_guard_test.py`), the hook
-  itself (`--test`). A broken guard cannot pass its own payload.
+- Guard self-tests: when the push changes a file of a guard's set (the same sets as check.sh `selftest` lines), its
+  self-test runs and a FAIL blocks: content check (`check_content.py`, `check_content_scan.py`, `check_content_test.py`:
+  `check_content.py --test`); NIPR guard (`nipr_guard.py`: `--test`); fleet guard (`fleet_guard.py`,
+  `fleet_guard_test.py`, `nipr_guard.py`: `fleet_guard_test.py`); the hook (`scripts/git-hooks/pre-push`: `--test`).
+  Changed files: the commits of the push (as check_identity lists them) plus the work tree against HEAD.
 - Push to main, master or a default branch: unchanged (`check.sh` full lane). Token-log push: unchanged.
 - Receipt: the Stop guard (`agy_stop_guard.py --claude`) wants a passing check.sh receipt. The hook no longer writes one
   on a branch push; the agent runs `scripts/check.sh --fast` before the turn ends (deliver step 2 says so).
@@ -32,6 +34,7 @@ Text: deliver step 2 and "Check lanes". Follow-up for the check.sh owner: header
 - A broken non-guard self-test shows in CI, not at push. Accepted by the DEC; the full lane stays the merge gate.
 - An app's `scripts/check.local.sh --fast` no longer runs at push. CI runs it (full lane). An app that puts a secret or
   recon check only there loses it at push: none known; listed in the change note.
+- `check_settings.py` (it turns the NIPR scan on or off) has no self-test at push; CI runs it. An exception there runs the guard.
 - PRE-EXISTING: the guards scan the work tree, not the pushed commit (as today).
 
 ## Test
