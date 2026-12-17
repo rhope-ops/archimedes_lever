@@ -117,16 +117,21 @@ def command_paths(command, agents_dir):
         agents_dir: the folder AG runs the hook in (.agents).
 
     Returns:
-        A list of absolute Paths.
+        A list of absolute Paths. A path is left out only when the same command guards it with "[ ! -f P ] ||" or
+        "[ -f P ] &&" for that same path: bash then skips the call when the file is missing, so the hook does not fail open.
     """
-    base, paths = Path(agents_dir), []
+    base, paths, guarded = Path(agents_dir), [], set()
     tokens = shlex.split(command)
     for i, tok in enumerate(tokens):
         if tok == "cd" and i + 1 < len(tokens):
             base = base / tokens[i + 1]
+        elif tok == "[" and tokens[i + 1:i + 3] == ["!", "-f"] and tokens[i + 4:i + 6] == ["]", "||"]:
+            guarded.add(Path(os.path.normpath(base / tokens[i + 3])))
+        elif tok == "[" and tokens[i + 1:i + 2] == ["-f"] and tokens[i + 3:i + 5] == ["]", "&&"]:
+            guarded.add(Path(os.path.normpath(base / tokens[i + 2])))
         elif PATH_TOKEN.match(tok):
             paths.append(Path(os.path.normpath(base / tok)))
-    return paths
+    return [p for p in paths if p not in guarded]
 
 
 def named_paths(root):
@@ -473,6 +478,12 @@ def self_test():
            == [Path(os.path.normpath(root / "scripts/a.sh"))])
         ok("../ resolves from .agents", command_paths("python3 ../scripts/b.py", agents) == [Path(os.path.normpath(root / "scripts/b.py"))])
         ok("no path in a plain command", command_paths("true", agents) == [])
+        ok("[ ! -f P ] || guards P", command_paths("[ ! -f scripts/c.sh ] || bash scripts/c.sh", root) == [])
+        ok("[ -f P ] && guards P", command_paths("[ -f scripts/c.sh ] && bash scripts/c.sh", root) == [])
+        ok("unguarded path still named", command_paths("[ ! -f scripts/c.sh ] || bash scripts/d.sh", root)
+           == [Path(os.path.normpath(root / "scripts/d.sh"))])
+        ok("guard of another form does not skip", command_paths("[ -f scripts/c.sh ] || bash scripts/c.sh", root)
+           == [Path(os.path.normpath(root / "scripts/c.sh"))] * 2)
         (agents / "rules").mkdir(parents=True)
         (root / "scripts").mkdir()
         (agents / "hooks.json").write_text(json.dumps({"g": {
