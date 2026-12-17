@@ -1,0 +1,2 @@
+PATCH
+The PR size check (reusable-local-checks.yml and reusable-pr-guard.yml) reads the pull request's current labels from the API. A re-run of a check now sees a large-change label that was added after the first run. When the API call fails, the check uses the labels from the event payload and writes a warning. Who may add the large-change label does not change. Projects: nothing to do; the change comes with the kit sync.

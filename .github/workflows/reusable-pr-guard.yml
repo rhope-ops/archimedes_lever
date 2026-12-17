@@ -88,6 +88,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Read the pull request's labels now: a re-run reuses the first event, so a label added later is not in the payload.
+          # Who may add the large-change label is checked below as before. The payload labels are only the fallback.
+          if command -v gh >/dev/null 2>&1 \
+            && live="$(gh api "repos/$REPO/issues/$PR_NUMBER/labels?per_page=100" --jq '[.[].name] | join(",")')"; then
+            LABELS="$live"
+          else
+            echo "::warning::could not read the current labels from the API: the size check uses the labels from the event payload"
+          fi
           # The large-change label counts only when an approver added it last: else drop it from the labels.
           if [[ ",$LABELS," == *",large-change,"* ]]; then
             by="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/events" \
