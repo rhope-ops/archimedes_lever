@@ -84,21 +84,22 @@ An unknown `code-` key raises an error: a typo cannot relax a limit.
 
 ## Keys of the audit
 
-`scripts/check_settings.py:293` (`audit_settings`) reads these lines. The reader of the settings is
-`scripts/bloat_check.py:104` (`audit_config`). The defaults are in `scripts/check_settings.py:69` (`AUDIT_DEFAULTS`).
+`scripts/check_settings.py` (`audit_settings`) reads these lines, and `audit_config` gives them to a caller. No kit script
+acts on them since `scripts/bloat_check.py` was removed: the full audit (`.claude/skills/audit/full-audit.md`) reads them
+by hand. The defaults are in `scripts/check_settings.py` (`AUDIT_DEFAULTS`).
 
 | Key | Values | Default | Read by | Example |
 |---|---|---|---|---|
-| `audit-every-days` | whole number, 1 or more | 14 | `scripts/bloat_check.py:211` | `audit-every-days: 30` |
-| `audit-every-commits` | whole number, 1 or more | 300 | `scripts/bloat_check.py:211` | `audit-every-commits: 500` |
-| `audit-ignore` (many) | glob | none | `scripts/bloat_check.py:107` (`ignored`) | `audit-ignore: ref/**` |
-| `audit-duplicate-ignore` (many) | glob | none | `scripts/bloat_check.py:120` | `audit-duplicate-ignore: docs/templates/**` |
-| `audit-start-read` (many) | path | none | `scripts/bloat_check.py` (`start_read`) | `audit-start-read: docs/map.md` |
-| `audit-third-party` (many) | glob of a skill folder or agent file | none | `scripts/bloat_check.py` (third-party census) | `audit-third-party: .claude/skills/pack` |
+| `audit-every-days` | whole number, 1 or more | 14 | the full audit (by hand) | `audit-every-days: 30` |
+| `audit-every-commits` | whole number, 1 or more | 300 | the full audit (by hand) | `audit-every-commits: 500` |
+| `audit-ignore` (many) | glob | none | the full audit (by hand) | `audit-ignore: ref/**` |
+| `audit-duplicate-ignore` (many) | glob | none | the full audit (by hand) | `audit-duplicate-ignore: docs/templates/**` |
+| `audit-start-read` (many) | path | none | the full audit (by hand) | `audit-start-read: docs/map.md` |
+| `audit-third-party` (many) | glob of a skill folder or agent file | none | the full audit (by hand) | `audit-third-party: .claude/skills/pack` |
 | `audit-instructions` (many) | glob | none | `scripts/check_instructions.py:123`; `scripts/check.sh:375` | `audit-instructions: README.md` |
-| `audit-budget-<name>` | whole number, 0 or more | see the next table | `scripts/bloat_check.py` (budgets) | `audit-budget-handoff_lines: 30` |
+| `audit-budget-<name>` | whole number, 0 or more | see the next table | the full audit (by hand) | `audit-budget-handoff_lines: 30` |
 
-Budget names and defaults (`scripts/check_settings.py:69`):
+Budget names and defaults (`scripts/check_settings.py`, `AUDIT_DEFAULTS`):
 
 | Name | Default | Kit cap (a project can lower it, never raise it) |
 |---|---|---|
@@ -112,22 +113,21 @@ Budget names and defaults (`scripts/check_settings.py:69`):
 | `rules` | 28 | no |
 | `project_rules` | 15 | no |
 
-The kit caps are in `scripts/check_settings.py:76` (`KIT_CAPS`). A value above a kit cap raises an error
-(`scripts/check_settings.py:309`).
+The kit caps are in `scripts/check_settings.py` (`KIT_CAPS`). A value above a kit cap raises an error
+(`audit_settings`).
 
 ## Parts of `.check.state.json`
 
-The parts are `code_standard`, `audit` and `timings` (`scripts/check_settings.py:87`). Each part must be a JSON
-object. The file is written by `save_part` (`scripts/check_settings.py:385`).
+The parts are `code_standard`, `audit` and `timings` (`scripts/check_settings.py`, `STATE_PARTS`). Each part must be a JSON
+object. The file is written by `save_part` (`scripts/check_settings.py`).
 
 | Part | Shape | Written by | Read by |
 |---|---|---|---|
 | `code_standard` | `{"debt": {<kind>: {<file>: <value>}}}` | `scripts/code_standard.py:477` (`--init`, `--update` and `--adopt`) | `scripts/code_standard.py:471` |
-| `audit` | `{"last_audit": {"date": "YYYY-MM-DD", "commit": "<sha>", "report": "<path>"}}` | The full audit (`.claude/skills/audit/SKILL.md`) | `scripts/bloat_check.py:198` |
-| `timings` | `{"<name>": {"cmd": "<command>", "seconds": <number>, "max_slowdown": <number>, "steps": {...}}}` | `scripts/bloat_check.py:319` (`--record`) | `scripts/bloat_check.py:237` |
+| `audit` | `{"last_audit": {"date": "YYYY-MM-DD", "commit": "<sha>", "report": "<path>"}}` | The full audit (`.claude/skills/audit/SKILL.md`) | The full audit (by hand) |
+| `timings` | `{"<name>": {"cmd": "<command>", "seconds": <number>, "max_slowdown": <number>, "steps": {...}}}` | No kit script now (`scripts/bloat_check.py --record` was removed); the `audit` skill by hand | The `audit` skill (by hand) |
 
 Notes:
 
 - A part that is not in the file means "not set". A repo with no `code_standard` part has not adopted the code standard.
-- `max_slowdown` defaults to 0.25 (`scripts/bloat_check.py:244`).
 - `scripts/check_settings.py --migrate` moves the old files `.code-standard.json`, `.bloat-audit.json` and `.pii-guard` into this layout.

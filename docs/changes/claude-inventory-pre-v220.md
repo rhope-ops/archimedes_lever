@@ -1,0 +1,2 @@
+PATCH
+Inventory before kit v2.2.0 (docs/reviews/2026-12-17-kit-anax-inventory.md, PR #607, rows K1, K2, S3, S4, S5): cut .jscpd.json and docs/previews/2026-12-08-dropdown-chevron-preview.html (no reader in the kit, Anax or 8 apps); docs/tools.md drops the rows of 4 removed scripts; docs/check-config-schema.md and docs/threat-model.md no longer name the removed scripts/bloat_check.py. Not here: the docs/FILES.md rows (open PR #599 changes that file). ENGINE_MOVED_FILES needs no change: rhope-ops/anax#453 adds ui-before-after.md to the Anax lock. No sync change. Lane A.

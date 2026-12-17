@@ -32,7 +32,7 @@ How measured (re-run to update):
 | Log, fleet, usage | 5 | 1,264 | 39 | 2,422 | 44 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest | none (keep candidate) |
 | **Total** | **66** | **17,361** | **674** | **32,874** | **654** | | |
 
-Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's baseline: 65 scripts, 17,096 lines). This total is the T2 ratchet baseline candidate. Added after this measurement and later removed: `scripts/log_check_plan.py` (the T6 and T7 checks; the file is gone, and `scripts/log_check.py` runs those checks).
+Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's baseline: 65 scripts, 17,096 lines). This total is the T2 ratchet baseline candidate. Removed after this measurement (their rows are gone; inventory 2026-12-17): scripts/rule_ablation.py, scripts/bloat_check.py, scripts/bloat_check_test.py and scripts/check_review_record.py. Added after this measurement and later removed: `scripts/log_check_plan.py` (the T6 and T7 checks; the file is gone, and `scripts/log_check.py` runs those checks).
 
 ## Code standard
 
@@ -85,7 +85,6 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 | `scripts/token_log_test.py` | Self-test of scripts/token_log.py (run by `python3 scripts/token_log.py --test`; kept in its own file so each  | 455 | check.sh +4 scripts | yes | 15 | 876 | 0 | Claude Code OpenTelemetry metrics, `/cost`, Anthropic usage API |
 | `scripts/skill_slice_guard.py` | Claude Code PreToolUse hook (Bash): block a shell slice (grep, sed, head, tail, cat, awk) of a skills/<name>/SKILL.md | 133 | settings.json | yes | 1 | 133 | 0 | hookify plugin rule (per user, not shipped with the repo), Claude Code permission deny rules (match a command prefix, not a path inside it), scripts/worker_guard.py (subagents only) |
 | `scripts/skill_slice_guard_test.py` | Self-test of scripts/skill_slice_guard.py | 96 | check.sh | yes | 1 | 96 | 0 | hookify plugin rule, Claude Code permission deny rules, scripts/worker_guard.py |
-| `scripts/rule_ablation.py` | Rule subtraction test: claude -p sessions with one rule line removed, graded by a judge model (cases: scripts/rule_ablation_cases.json) | 319 | none (run by hand or a scheduled task) | yes | 1 | 319 | 0 | promptfoo (claude-agent-sdk provider), the skill-creator benchmark mode, inspect_ai |
 | `scripts/preview_guard.py` | Claude Code PreToolUse hook (SendUserFile): block a .txt, .md or .log file that is a UI preview (name has preview or mockup, or 3+ lines of box-drawing characters) | 90 | settings.json | yes | 1 | 90 | 0 | hookify plugin rule (per user, not shipped with the repo), a line in the delegate skill only (no enforcement: the defect happened with that text), scripts/worker_guard.py (subagents only) |
 | `scripts/preview_guard_test.py` | Self-test of scripts/preview_guard.py | 82 | check.sh | yes | 1 | 82 | 0 | hookify plugin rule, a line in the delegate skill only, Claude Code permission deny rules (match a tool call, not a file) |
 | `scripts/merge_rows.py` | Git merge driver for docs/DECISIONS.md: line-level 3-way merge of a newest-first table, so two top-row additions do not conflict | 208 | .gitattributes, session_checkin.sh | yes | 1 | 208 | 0 | git `union` merge (brings back edited rows), git `merge-file --union`, none known (search: git merge driver table rows) |
@@ -96,8 +95,6 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 
 | File | Job | Lines | Callers | Self-test | Commits 30 d | Lines changed | Sync churn | Candidates |
 |---|---|---|---|---|---|---|---|---|
-| `scripts/bloat_check.py` | Cheap bloat and drift metrics for a project repo, and the audit due date. Report only, unless --record. | 396 | check.sh,hooks,settings +10 scripts | yes | 40 | 2128 | 53 | markdownlint (line caps), wc-based CI step, none known for rule census |
-| `scripts/bloat_check_test.py` | Self-test of scripts/bloat_check.py (run by `python3 scripts/bloat_check.py --test`; kept in its own file so t | 323 | check.sh +4 scripts | yes | 20 | 1069 | 27 | markdownlint (line caps), wc-based CI step, none known for rule census |
 
 ## Guards and hooks
 
@@ -109,7 +106,6 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 | `scripts/writer_check.sh` | One writer per repo (2026-12-07): lists open PRs and branches by agent prefix (`claude/`, `antigravity/`, `gemini/`) per repo and warns when another agent's open PR touches the files this branch changes; `--fleet` reads `kit.config.json` `fleet_repos`. | 83 | by hand at session start, worker agent | no | 0 | 0 | 0 | GitHub CODEOWNERS, branch protection, gh pr list |
 | `scripts/git-hooks/pre-commit` | Runs `scripts/fleet_guard.py --staged` before each commit; fails closed with no Python. | 42 | git | no | 0 | 0 | 0 | pre-commit framework |
 | `scripts/workflow_pins.py` | Kit only (2026-12-07): each caller template in `docs/templates/workflows/` pins kit.config.json `kit_tag` and passes only inputs and secrets that the reusable workflow defines, in the work tree and at the pinned ref. | 259 | check.sh | yes | 0 | 0 | 0 | actionlint (checks inputs of local reusable workflows only) |
-| `scripts/check_review_record.py` | The review record: the pull-request Action fails a pull request whose text has no filled-in `Review:` line (2026-11-30). | 81 | review-record.yml, check.sh | yes | 0 | 0 | 0 | Danger JS, GitHub required pull-request reviews (needs a second account), pr-lint style Actions |
 | `scripts/ag_setup.sh` | Antigravity session setup: skill copy, missing check tools, name-list presence (2026-11-30). | 64 | by hand at session start (README.md); the Antigravity SessionStart hook runs `--skills-only` (.agents/hooks.json); named by the pre-push hook and the personal-data skill | yes | 0 | 0 | 0 | Antigravity workspace setup scripts (none known that link Claude skills), devcontainer postCreateCommand, mise |
 | `scripts/fleet_base_sync.py` | The baseline sync of the kit fleet test (2026-12-17): runs the baseline kit's own sync, leaving out each file that the candidate kit lists as moved and the app owns (not in its kit lock). | 267 | fleet_test.sh, check.sh | yes | 0 | 0 | 0 | none (fleet-test glue) |
 | `scripts/docs_only.sh` | The one docs-only detector of the pull-request workflows (2026-12-17): `true` when only docs markdown changed; the workflows run the PR base copy. Self-test: `scripts/docs_only_ci_test.py`. | 15 | reusable-ps51.yml, reusable-local-checks.yml, check.sh | yes | 0 | 0 | 0 | dorny/paths-filter, tj-actions/changed-files |
