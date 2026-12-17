@@ -70,7 +70,7 @@ Then ion: `python3 scripts/flow_unpacked.py && python3 scripts/anax_stub.py buil
 Schima, archon, kanon: `python3 scripts/anax_stub.py build`. Kanon also: rebuild the round bundles that name the old engine,
 `python3 scripts/build_readme.py`, and update `tests/test_kanon_webbridge_routes.py` (`tutorialDone`) and the `RADE_DIR`
 cases (v88 has no `RADE_DIR`) (G4). Archon: `.check` `content-max-bytes: 4500000`; Schima: add `content-max-bytes: 2500000`
-(G1, Lane B: in the relock PRs only; the Administrator merges each after a yes for its head commit). Then in each app:
+(G1, Lane B: in the relock PRs only; the session merges after the Administrator's yes for its head commit. Ask also whether the rule freeze to 26-12-24 covers an app `.check` limit). Then in each app:
 ```
 python3 scripts/anax_stub.py verify
 python3 scripts/anax_stub.py html --check && python3 scripts/anax_stub.py build --check
