@@ -22,6 +22,8 @@
 #       a SKIP line when one is missing),
 #   1e. the kit package (scripts/kit_package.py --verify), when .check.lock sets "mode": "cached"
 #       (scripts/check.sh --kit-install installs it at the lock commit),
+#   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
+#       needs its Add-Type in the file, an imported file or the bundle (both lanes),
 #   2. AGENTS.md cap: kit rules text (below the project header) <=2,000 tokens, whole file <=120 lines and <=2,400 tokens,
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
@@ -386,6 +388,7 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
   .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
 # Kit only: the baseline sync of the fleet test (scripts/fleet_test.sh); one case runs the v2.1.0 sync in a temp repo.
 [ -f scripts/fleet_base_sync.py ] && selftest fleet_base_sync scripts/fleet_base_sync.py -- python3 scripts/fleet_base_sync.py --test
+[ -f scripts/check_ps51_types.py ] && selftest check_ps51_types scripts/check_ps51_types.py -- python3 scripts/check_ps51_types.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \
@@ -816,6 +819,11 @@ fi
 # The fleet format (docs/reviews/2026-11-19-fleet-contract.md): both lanes, only where .check has the line `fleet: on`.
 if [ -f scripts/fleet_harvest.py ] && grep -Eq '^[[:space:]]*fleet: on[[:space:]]*$' .check 2>/dev/null; then
   run "fleet format" python3 scripts/fleet_harvest.py --check
+fi
+# PS 5.1 types (plan docs/plans/2026-12-17-ci-load.md K8): both lanes; every .ps1/.psm1 and paste .txt that uses a type
+# Windows PowerShell 5.1 does not load by itself has the Add-Type for it (scripts/check_ps51_types.py).
+if [ -f scripts/check_ps51_types.py ]; then
+  run "ps51 types" python3 scripts/check_ps51_types.py
 fi
 if [ -f kit.config.json ] && [ -f scripts/workflow_pins.py ]; then
   run "workflow pins" python3 scripts/workflow_pins.py
