@@ -2,17 +2,19 @@
 # Git pre-push hook for Claude, any git client, and people.
 # Install once per clone: git config core.hooksPath <the folder of this file> (scripts/session_checkin.sh or a
 # SessionStart hook does it).
-# Also runs scripts/check.sh (when present): the full lane for a push to main, master or the default branch (the
-# remote's HEAD, init.defaultBranch, or each name in the git config key check.fullLaneBranch), the fast lane for any other
-# branch (.claude/skills/deliver/SKILL.md), and the content check (scripts/check_content.py) on the tracked files and the
+# Also runs scripts/check.sh (when present), full lane, for a push to main, master or the default branch (the remote's
+# HEAD, init.defaultBranch, or each name in the git config key check.fullLaneBranch); for any other branch, the guards
+# only (push_guards: gitleaks, the self-test of a changed guard, nipr_guard and fleet_guard; tests run in CI; the
+# Administrator, 2026-12-16); and the content check (scripts/check_content.py) on the tracked files and the
 # pushed commits (when the repo root has the settings file .check, or .pii-guard, its old name). A push of only the
-# token log branch (log_only) skips check.sh, and its content check scans only the pushed commits.
+# token log branch (log_only) skips check.sh and the guards, and its content check scans only the pushed commits.
 # Blocks: a push that git runs outside the repo's own work tree (own_tree), a push that is not a fast-forward (every force-push form, including --force-with-lease),
 # deleting main or master on the remote, pushing a remote commit this clone has not fetched, and a push that adds a commit
 # whose author or committer e-mail is not a GitHub noreply address (check_identity; it prints the length, never the address).
 # A person who truly needs to override runs the push with --no-verify; agents never do (AGENTS.md "Hard rules").
 # Self-test: bash scripts/git-hooks/pre-push --test
-# Network: none itself (git opens the connection of the push; a project's scripts/check.local.sh may use the network).
+# Network: none itself (git opens the connection of the push; a project's scripts/check.local.sh may use the network on a
+# push to the default branch).
 # Writes: none itself; scripts/check.sh writes its stamp in .git; the self-test: temporary repos.
 # Credentials: none; the content check reads the word lists from an environment variable or a file.
 set -u
@@ -130,6 +132,120 @@ default_branches() {
   printf '%s' "${out# }"
 }
 
+# writer_warn RC OUTPUT: for an exit 1 of scripts/writer_check.sh, print its WARN lines (each names the other PR) and one
+# pre-push WARN line; always returns 0, so the push goes on (the Administrator, 2026-12-16: a same-file overlap warns).
+writer_warn() {
+  [ "$1" = 1 ] || return 0
+  printf '%s\n' "$2" | grep -E '^WARN' || true
+  echo "pre-push: WARN: an open PR may change the same files (above). The push goes on. Merge the older PR first, then merge main into this branch; tell its session."
+  return 0
+}
+
+# push_files [REMOTE]: reads the push lines; prints the files that the commits of this push change (the commits
+# check_identity checks) and the files the work tree changes against HEAD, one per line. A git error prints *all*.
+push_files() {
+  local remote="${1:-origin}" lsha rref rsha
+  local refs="--remotes"; git remote get-url "$remote" >/dev/null 2>&1 && refs="--remotes=$remote"
+  { while read -r _ lsha rref rsha; do
+      [ -z "${rref:-}" ] && continue
+      is_zero "$lsha" && continue
+      local not=("$refs")
+      is_zero "${rsha:-0}" || ! git cat-file -e "$rsha^{commit}" 2>/dev/null || not+=("$rsha")
+      git log --format= --name-only --no-renames -m "$lsha" --not "${not[@]}" 2>/dev/null || echo '*all*'
+    done
+    git diff --name-only --no-renames HEAD 2>/dev/null || echo '*all*'
+  } | sed '/^$/d' | sort -u
+}
+
+# nipr_scan_on TOP: true where scripts/check.sh runs the NIPR and fleet guards (the same test as its nipr_on): .check
+# turns on nipr-safe or dod-security; a misspelt preset or setting, or a check_settings error, runs them too.
+nipr_scan_on() {
+  [ -f "$1/.check" ] || return 1
+  (cd "$1" && python3 - <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+try:
+    from check_settings import dod_security, nipr_safe
+    on = nipr_safe(".") or dod_security(".")
+except Exception:  # a misspelt preset or setting: run the guard
+    on = True
+sys.exit(0 if on else 1)
+PY
+  )
+}
+
+# gitleaks_push [REMOTE]: reads the push lines; scans the commits of each pushed ref with gitleaks (the commits
+# check_identity checks): "gitleaks git", or "gitleaks detect" where the installed gitleaks is older than 8.19 and has
+# no "git" command. Any exit other than 0 (a leak, or an error) blocks; so does a pushed object that is not a commit
+# (gitleaks reports "no leaks" when git cannot read it). No gitleaks: a SKIP line, no block (the content check still
+# scans the push). Returns 1 on a block.
+gitleaks_push() {
+  local remote="${1:-origin}" lsha rref rsha out rc blocked=0 opts mode=git
+  command -v gitleaks >/dev/null || { echo "SKIP  gitleaks: not installed (the content check still scans the push)"; return 0; }
+  gitleaks git --help >/dev/null 2>&1 || mode=detect
+  local refs="--remotes"; git remote get-url "$remote" >/dev/null 2>&1 && refs="--remotes=$remote"
+  while read -r _ lsha rref rsha; do
+    [ -z "${rref:-}" ] && continue
+    is_zero "$lsha" && continue
+    if ! git cat-file -e "$lsha^{commit}" 2>/dev/null; then echo "FAIL  gitleaks: $rref: the pushed object is not a commit"; blocked=1; continue; fi
+    opts="$lsha --not $refs"
+    is_zero "${rsha:-0}" || ! git cat-file -e "$rsha^{commit}" 2>/dev/null || opts="$opts $rsha"
+    if [ "$mode" = git ]; then out=$(gitleaks git --no-banner --redact --log-opts="$opts" . 2>&1); rc=$?
+    else out=$(gitleaks detect --no-banner --redact --log-opts="$opts" --source . 2>&1); rc=$?; fi
+    if [ "$rc" -ne 0 ]; then printf '%s\n' "$out" | tail -n 20; echo "FAIL  gitleaks (exit $rc) on $rref"; blocked=1; fi
+  done
+  [ $blocked = 0 ] && echo "PASS  gitleaks"
+  return $blocked
+}
+
+# push_guards TOP REMOTE INPUT: the guards of a push of a non-default branch (the Administrator, 2026-12-16): gitleaks
+# on the pushed commits; the self-test of a guard whose files the push changes (content check, nipr_guard, fleet_guard,
+# check_settings, worker_guard, agy_pretool_guard, this hook; the file sets of the check.sh selftest lines); the NIPR
+# and fleet guards where check.sh runs them. The content check runs after this, as before. Tests run in
+# CI. Prints PASS, SKIP and FAIL lines; returns 1 when a guard fails.
+push_guards() {
+  local top=$1 remote=$2 input=$3 blocked=0 files
+  printf '%s\n' "$input" | gitleaks_push "$remote" || blocked=1
+  files=$(printf '%s\n' "$input" | push_files "$remote")
+  changed() { local f; for f in "$@"; do grep -qxF -- "$f" <<<"$files" && return 0; done; grep -qxF -- '*all*' <<<"$files"; }
+  guard() {  # guard NAME FILE CMD...: run CMD in TOP when FILE exists; a failure prints its last lines and returns 1
+    local name=$1 file=$2 o; shift 2
+    [ -f "$top/$file" ] || return 0
+    if o=$(cd "$top" && "$@" 2>&1); then echo "PASS  $name"; return 0; fi
+    printf '%s\n' "$o" | tail -n 20; echo "FAIL  $name"; return 1
+  }
+  if changed scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py; then
+    guard "content check self-test" scripts/check_content.py python3 scripts/check_content.py --test || blocked=1
+  fi
+  if changed scripts/nipr_guard.py; then
+    guard "nipr guard self-test" scripts/nipr_guard.py python3 scripts/nipr_guard.py --test || blocked=1
+  fi
+  if changed scripts/fleet_guard.py scripts/fleet_guard_test.py scripts/nipr_guard.py; then
+    guard "fleet guard self-test" scripts/fleet_guard_test.py python3 scripts/fleet_guard_test.py || blocked=1
+  fi
+  if changed scripts/check_settings.py scripts/check_settings_test.py scripts/check_content_scan.py; then
+    guard "check_settings self-test" scripts/check_settings_test.py python3 scripts/check_settings.py --test || blocked=1
+  fi
+  if changed scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/guard_bypass_corpus.json \
+      scripts/check_content_scan.py; then
+    guard "worker_guard self-test" scripts/worker_guard_scan_samples.json python3 scripts/worker_guard.py --test || blocked=1
+  fi
+  if changed scripts/agy_pretool_guard.py scripts/agy_pretool_guard_test.py scripts/check_content.py scripts/worker_guard.py \
+      .agents/hooks.json; then
+    guard "agy_pretool_guard self-test" scripts/agy_pretool_guard_test.py python3 scripts/agy_pretool_guard_test.py || blocked=1
+  fi
+  if changed scripts/git-hooks/pre-push; then
+    guard "pre-push self-test" scripts/git-hooks/pre-push bash scripts/git-hooks/pre-push --test || blocked=1
+  fi
+  if nipr_scan_on "$top"; then
+    guard "nipr guard" scripts/nipr_guard.py python3 scripts/nipr_guard.py || blocked=1
+    guard "fleet guard" scripts/fleet_guard.py python3 scripts/fleet_guard.py || blocked=1
+  elif [ -f "$top/docs/LESSONS_LEARNED.md" ]; then
+    guard "lessons checks" scripts/fleet_guard.py python3 scripts/fleet_guard.py --only lessons || blocked=1
+  fi
+  return $blocked
+}
+
 # the lines of a passing check.sh run that a push shows (WARN lines of a passing check are indented)
 shown() { grep -E '^ *(TIME|WARN|CHECK) '; }
 
@@ -148,6 +264,7 @@ if [ "${1:-}" = "--test" ]; then
   # The host's git config (forced signing, init.defaultBranch, "git -c ..." on the push) must not change the cases.
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+  self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"  # this file, read below before the cd
   t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
   git -C "$t" init -q -b main && cd "$t"
   # cm MESSAGE: an empty commit with a fixed author and no signing
@@ -277,6 +394,15 @@ refs/heads/y $c refs/heads/y $zero"
   git checkout -q -b idn2 "$c"; old=$zero; cmi "$nr" "$nr";        ident "identity: a new branch: commits the remote has are not checked" 0 up
   cmi "$bad" "$nr";                  ident "identity: a new branch: a new commit with another address is refused" 1 up
   old=; git remote remove up; git checkout -q side; git branch -q -D idn idn2
+  wo='WARN  PR #7 (claude, claude/other) touches files this branch changes: a.py. Coordinate before you write: wait for it to merge, then merge main.'
+  wl=$(writer_warn 1 "$(printf '%s\n' '== o/r' "$wo")"); wrc=$?
+  eq "writer overlap: the push goes on (exit 0)" "$wrc" 0
+  eq "writer overlap: the WARN line names the other PR" "$(printf '%s\n' "$wl" | grep -c '^WARN  PR #7 ')" 1
+  eq "writer overlap: one pre-push WARN line, no block" "$(printf '%s\n' "$wl" | grep -c '^pre-push: WARN: ')/$(printf '%s\n' "$wl" | grep -c 'blocked')" "1/0"
+  eq "writer check exit 0: no line" "$(writer_warn 0 "$wo")" ""
+  wb=$(sed -n '/^# One writer per repo/,/^fi$/p' "$self")
+  # shellcheck disable=SC2016  # the literal text $wrc is searched on purpose
+  eq "main path: the writer block calls writer_warn and has no exit" "$(printf '%s\n' "$wb" | grep -c 'writer_warn "$wrc"')/$(printf '%s\n' "$wb" | grep -v '^ *#' | grep -c 'exit')" "1/0"
   seen=$(printf '%s\n' 'PASS  a' '      WARN  rule lint: x' 'TIME  full' 'WARN  slower' 'CHECK PASS' '      rules: y' 'PASS  x WARN y' | shown | tr '\n' '|')
   eq "a push shows TIME, WARN and CHECK lines, also an indented WARN" "$seen" "      WARN  rule lint: x|TIME  full|WARN  slower|CHECK PASS|"
   # Git for Windows prints the top folder as C:/dir, bash pwd as /c/dir: compare the same form (cygpath -m exists only there).
@@ -290,6 +416,72 @@ refs/heads/y $c refs/heads/y $zero"
   git worktree add -q -b wtb "$o/wt" "$a"
   eq "a linked worktree: its own top folder" "$(cd "$o/wt" && GIT_DIR="$t/.git/worktrees/wt" own_tree)" "$(cd "$o/wt" && tree_path)"
   rm -rf "$o"
+  # Guards only (push_guards): stub guards in a temporary repo. Each stub exits with the number in $rc/<name>[.test]
+  # (0 when absent); the gitleaks stub writes its arguments to $rc/gl.args. Nothing here holds a real secret.
+  g=$(mktemp -d); rc=$(mktemp -d); mkdir -p "$g/scripts/git-hooks" "$g/bin"
+  for s in nipr_guard fleet_guard fleet_guard_test check_content check_content_scan; do
+    printf '%s\n' 'import os, sys' "n = '$s' + ('.test' if '--test' in sys.argv else '')" \
+      'p = os.path.join(os.environ["STUB_RC"], n)' 'sys.exit(int(open(p).read()) if os.path.exists(p) else 0)' > "$g/scripts/$s.py"
+  done
+  printf '%s\n' 'import os' 'def nipr_safe(r):' '    m = open(os.path.join(os.environ["STUB_RC"], "nipr")).read().strip()' \
+    '    if m == "raise": raise ValueError(m)' '    return m == "on"' 'def dod_security(r): return False' > "$g/scripts/check_settings.py"
+  # shellcheck disable=SC2016  # the stub's own text, expanded when the stub runs
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" > "$STUB_RC/gl.args"; exit "$(cat "$STUB_RC/gl" 2>/dev/null || echo 0)"' > "$g/bin/gitleaks"
+  chmod +x "$g/bin/gitleaks"
+  git -C "$g" init -q -b main; git -C "$g" add -A
+  git -C "$g" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q -m base; g0=$(git -C "$g" rev-parse HEAD)
+  git -C "$g" remote add origin https://example.invalid/g.git; git -C "$g" update-ref refs/remotes/origin/main "$g0"
+  echo x > "$g/docs.md"; git -C "$g" add docs.md
+  git -C "$g" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q -m doc; g1=$(git -C "$g" rev-parse HEAD)
+  # pg [REMOTE]: push_guards on a push of $g1 (a new branch) in $g with the stubs; prints "<exit>|<output>"
+  pg() { local o r; o=$(cd "$g" && STUB_RC=$rc PATH="$g/bin:$PATH" push_guards "$g" "${1:-origin}" "refs/heads/x $g1 refs/heads/x $zero" 2>&1); r=$?
+         printf '%s|%s' "$r" "$(printf '%s' "$o" | tr '\n' ';')"; }
+  case "$(pg)" in 0\|*"PASS  gitleaks"*) echo "ok   guards: all pass, gitleaks ran";; *) echo "FAIL guards: all pass ($(pg))"; fails=1;; esac
+  eq "guards: gitleaks reads only the pushed commits (named remote)" "$(cat "$rc/gl.args")" "git --no-banner --redact --log-opts=$g1 --not --remotes=origin ."
+  pg https://example.invalid/g.git >/dev/null
+  eq "guards: a URL remote: gitleaks uses --remotes" "$(cat "$rc/gl.args")" "git --no-banner --redact --log-opts=$g1 --not --remotes ."
+  echo 1 > "$rc/gl"; eq "guards: gitleaks finds a leak (exit 1): block" "$(pg | cut -d'|' -f1)" 1
+  echo 2 > "$rc/gl"; eq "guards: gitleaks error (exit 2): block" "$(pg | cut -d'|' -f1)" 1; rm -f "$rc/gl"
+  # shellcheck disable=SC2317  # the command override runs inside push_guards
+  nogl=$(cd "$g" && command() { [ "$1 ${2:-}" = "-v gitleaks" ] && return 1; builtin command "$@"; }
+         STUB_RC=$rc push_guards "$g" origin "refs/heads/x $g1 refs/heads/x $zero" 2>&1; echo "rc=$?")
+  eq "guards: no gitleaks: a SKIP line, no block" "$(printf '%s\n' "$nogl" | grep -c '^SKIP  gitleaks')/$(printf '%s\n' "$nogl" | tail -n 1)" "1/rc=0"
+  echo 1 > "$rc/nipr_guard"; touch "$g/.check"
+  echo on > "$rc/nipr"; eq "guards: NIPR scan on, nipr_guard fails: block" "$(pg | cut -d'|' -f1)" 1
+  echo off > "$rc/nipr"; eq "guards: NIPR scan off: nipr_guard does not run" "$(pg | cut -d'|' -f1)" 0
+  echo raise > "$rc/nipr"; eq "guards: check_settings error: nipr_guard runs and blocks" "$(pg | cut -d'|' -f1)" 1
+  rm -f "$g/.check" "$rc/nipr_guard"; echo 1 > "$rc/fleet_guard"; mkdir -p "$g/docs"; touch "$g/docs/LESSONS_LEARNED.md"
+  eq "guards: no .check, lessons file: fleet_guard --only lessons runs and blocks" "$(pg | cut -d'|' -f1)" 1
+  rm -f "$g/docs/LESSONS_LEARNED.md" "$rc/fleet_guard"
+  echo 1 > "$rc/nipr_guard.test"; eq "guards: nipr_guard not changed: its self-test does not run" "$(pg | cut -d'|' -f1)" 0
+  echo "# x" >> "$g/scripts/nipr_guard.py"
+  eq "guards: nipr_guard changed, self-test fails: block" "$(pg | cut -d'|' -f1)" 1
+  case "$(pg)" in *"FAIL  nipr guard self-test"*"fleet guard self-test"*) echo "ok   guards: a nipr_guard change runs the fleet guard self-test too";;
+    *) echo "FAIL guards: fleet guard self-test on a nipr_guard change ($(pg))"; fails=1;; esac
+  git -C "$g" show HEAD:scripts/nipr_guard.py > "$g/scripts/nipr_guard.py"
+  rm -f "$rc/nipr_guard.test"; echo 1 > "$rc/check_content.test"; echo "# x" >> "$g/scripts/check_content_scan.py"
+  eq "guards: check_content_scan changed, content self-test fails: block" "$(pg | cut -d'|' -f1)" 1
+  git -C "$g" show HEAD:scripts/check_content_scan.py > "$g/scripts/check_content_scan.py"; rm -f "$rc/check_content.test"
+  echo "# y" >> "$g/scripts/nipr_guard.py"; git -C "$g" add scripts/nipr_guard.py
+  git -C "$g" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q -m guard; g1=$(git -C "$g" rev-parse HEAD)
+  echo 1 > "$rc/nipr_guard.test"
+  eq "guards: a committed nipr_guard change (clean tree), self-test fails: block" "$(pg | cut -d'|' -f1)" 1
+  eq "guards: push_files lists the files of the pushed commits" "$(cd "$g" && printf '%s\n' "refs/heads/x $g1 refs/heads/x $zero" | push_files origin | tr '\n' ' ')" "docs.md scripts/nipr_guard.py "
+  eq "guards: push_files: a git error lists *all*" "$(cd "$g" && printf '%s\n' "refs/heads/x 1234567890123456789012345678901234567890 refs/heads/x $zero" | push_files origin | head -n 1)" '*all*'
+  bad=$(cd "$g" && STUB_RC=$rc PATH="$g/bin:$PATH" push_guards "$g" origin "refs/heads/x 1234567890123456789012345678901234567890 refs/heads/x $zero" 2>&1; echo "rc=$?")
+  eq "guards: a pushed object that is not a commit: gitleaks blocks; *all* runs every self-test" \
+    "$(printf '%s\n' "$bad" | grep -c 'FAIL  gitleaks: .*not a commit')/$(printf '%s\n' "$bad" | grep -c 'FAIL  nipr guard self-test')/$(printf '%s\n' "$bad" | tail -n 1)" "1/1/rc=1"
+  rm -f "$rc/nipr_guard.test"
+  # shellcheck disable=SC2016  # the stub's own text, expanded when the stub runs
+  printf '%s\n' '#!/usr/bin/env bash' '[ "$1" = git ] && exit 3' 'echo "$*" > "$STUB_RC/gl.args"; exit 0' > "$g/bin/gitleaks"
+  pg >/dev/null
+  eq "guards: gitleaks older than 8.19 (no git command): gitleaks detect" "$(cat "$rc/gl.args")" "detect --no-banner --redact --log-opts=$g1 --not --remotes=origin --source ."
+  rm -rf "$g" "$rc"
+  # the main path: a branch push calls push_guards and not check.sh; check.sh runs only on the default-branch path
+  # shellcheck disable=SC2016  # a sed pattern with literal $ names
+  mb=$(sed -n '/^if \[ "$carries" = 1 \] && \[ "$logs" = 0 \] && \[ "$lane" = fast \]; then$/,/^elif /p' "$self")
+  # shellcheck disable=SC2016  # the literal text is searched on purpose
+  eq "main path: a branch push runs push_guards, not check.sh" "$(printf '%s\n' "$mb" | grep -c 'push_guards "$top"')/$(printf '%s\n' "$mb" | grep -v '^elif ' | grep -c 'check\.sh"')" "1/0"
   [ $fails = 0 ] && echo "PRE-PUSH TEST PASS" || { echo "PRE-PUSH TEST FAIL"; exit 1; }
   exit 0
 fi
@@ -309,20 +501,29 @@ cd "$top" || exit 1
 # Commit identity: every commit this push adds needs noreply author and committer e-mails (AGENTS.md "Hard rules").
 idout=$(printf '%s\n' "$input" | check_identity "${1:-origin}") || { echo "$idout" >&2; exit 1; }
 
-# Repo checks: a push that carries commits runs scripts/check.sh on this checkout and is blocked when it fails,
-# so an agent cannot sign off its own work (AGENTS.md "Hard rules"). A push that only deletes branches skips it.
-# Lane: full for main, master or a default branch (default_branches), so nothing reaches it on a fast-lane pass; fast for other branches.
+# Repo checks. A push of a non-default branch runs the guards only (push_guards; the Administrator, 2026-12-16): tests
+# run in CI, and the agent runs scripts/check.sh --fast before its turn ends (the Stop guard wants that receipt).
+# A push to main, master or a default branch (default_branches) runs scripts/check.sh, full lane, and is blocked when it
+# fails, so nothing reaches it unchecked (AGENTS.md "Hard rules"). A push that only deletes branches skips both.
 # --cached: a lane that already passed on this commit with a clean tree is not run again.
 # --no-content: with the content check on, the guard step below scans the tracked files and the pushed commits in one run.
-# A push of only the token log branch (log_only) skips check.sh: its commits hold no work-tree files, so the checks
+# A push of only the token log branch (log_only) skips both: its commits hold no work-tree files, so the checks
 # would test files it does not carry. The content check still scans its pushed commits (the Administrator, 2026-11-25).
 carries=0 logs=0
 printf '%s\n' "$input" | awk 'NF>=4 && $2 !~ /^0+$/ {f=1} END {exit !f}' && carries=1
 printf '%s\n' "$input" | log_only && logs=1
-if [ -f "$top/scripts/check.sh" ] && [ "$carries" = 1 ] && [ "$logs" = 0 ]; then
+# shellcheck disable=SC2046  # the branch names are split on purpose
+lane=$(printf '%s\n' "$input" | lane_of $(default_branches "${1:-origin}"))
+if [ "$carries" = 1 ] && [ "$logs" = 0 ] && [ "$lane" = fast ]; then
+  gout=$(push_guards "$top" "${1:-origin}" "$input"); grc=$?
+  printf '%s\n' "$gout" >&2
+  if [ "$grc" -ne 0 ]; then
+    echo "pre-push: blocked: a guard failed (above). Fix the cause, then push again." >&2
+    exit 1
+  fi
+  echo "pre-push: guards only; tests run in CI. Before the turn ends, run scripts/check.sh --fast (the Stop guard wants its receipt)." >&2
+elif [ -f "$top/scripts/check.sh" ] && [ "$carries" = 1 ] && [ "$logs" = 0 ]; then
   args=(--cached)
-  # shellcheck disable=SC2046  # the branch names are split on purpose
-  [ "$(printf '%s\n' "$input" | lane_of $(default_branches "${1:-origin}"))" = fast ] && args+=(--fast)
   { [ -f "$top/.check" ] || [ -f "$top/.pii-guard" ]; } && args+=(--no-content)
   cout=$(bash "$top/scripts/check.sh" "${args[@]}" 2>&1); crc=$?
   if [ "$crc" -ne 0 ]; then
@@ -356,17 +557,13 @@ if [ -f "$top/.check" ] || [ -f "$top/.pii-guard" ]; then
   fi
 fi
 
-# One writer per repo (AGENTS.md Defaults 8): a push of a non-default branch is blocked when another open PR of this repo
-# touches a file it changes (scripts/writer_check.sh exit 1). No gh or no access: the check passes (it cannot prove an overlap).
+# One writer per repo (AGENTS.md Defaults 8): a push of a non-default branch warns when another open PR of this repo
+# touches a file it changes (scripts/writer_check.sh exit 1); the push goes on (the Administrator, 2026-12-16).
+# No gh or no access: no warning (the check cannot prove an overlap).
 if [ "$carries" = 1 ] && [ "$logs" = 0 ] && [ -f "$top/scripts/writer_check.sh" ] && command -v gh >/dev/null; then
-  # shellcheck disable=SC2046  # the branch names are split on purpose
-  if [ "$(printf '%s\n' "$input" | lane_of $(default_branches "${1:-origin}"))" = fast ]; then
+  if [ "$lane" = fast ]; then
     wout=$(bash "$top/scripts/writer_check.sh" 2>&1); wrc=$?
-    if [ "$wrc" -eq 1 ]; then
-      printf '%s\n' "$wout" | grep -E '^WARN' >&2
-      echo "pre-push: blocked: another open PR changes the same files (above). Wait for it to merge and merge main, or ask its session to." >&2
-      exit 1
-    fi
+    writer_warn "$wrc" "$wout" >&2
   fi
 fi
 

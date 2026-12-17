@@ -10,7 +10,7 @@
 #   bash scripts/writer_check.sh OWNER/REPO ...  the named repos
 # Exit: 1 when an older open PR (or any open PR, when this branch has none yet) touches a file this branch changes (a WARN line names each overlap), else 0. A file with a
 # merge driver in .gitattributes (merge=rows) never counts. It exits 0 when it cannot list the open PRs; it exits 1 (a WARN line) when it cannot read the files of one PR.
-# The pre-push hook runs it on a push of a non-default branch and blocks on exit 1 (the Administrator, 2026-12-10).
+# The pre-push hook runs it on a push of a non-default branch and warns on exit 1; the push goes on (the Administrator, 2026-12-16).
 # Prevents: two agents write the same repo or the same files at once, and one overwrites or conflicts with the other
 # Network: api.github.com through the gh CLI, REST only (read-only: pull requests, files, branches). REST, because
 # Claude cloud sessions refuse GraphQL (gh pr list, gh repo view), so the GraphQL version never ran there.
@@ -80,7 +80,7 @@ report() {
     # A PR stacked below this branch (its head is an ancestor of HEAD) is this work, not another writer.
     git merge-base --is-ancestor "origin/$head" HEAD 2>/dev/null && continue
     if ! files=$(ghr "repos/$repo/pulls/$num/files?per_page=100" --paginate --jq '.[].filename'); then
-      echo "WARN  cannot read the files of PR #$num ($head): overlap not checked. Push again when GitHub answers."
+      echo "WARN  cannot read the files of PR #$num ($head): overlap not checked."
       rc=1; continue
     fi
     overlap=$(comm -12 <(printf '%s\n' "$mine") <(printf '%s\n' "$files" | sort -u) | head -n 5 | paste -sd, -)
