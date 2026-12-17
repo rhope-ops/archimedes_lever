@@ -211,7 +211,8 @@ group_lint() {
     > "$t/r/.github/workflows/ps51-test.yml"
   : > "$t/r/tests/ps/Test-A.ps1"
   ok "CHECK_PS_BY_PS51=1 in Actions with a ps51 caller: the NOTE names test_dir Test-*.ps1 and the smoke_script" \
-    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c '^NOTE  CHECK_PS_BY_PS51=1: the ps51 job runs these suites: tests/ps/Test-A.ps1 tests/smoke.ps1$')" 1
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 \
+      | grep -c '^NOTE  CHECK_PS_BY_PS51=1: the ps51 job runs these suites: tests/ps/Test-A.ps1 tests/smoke.ps1$')" 1
   ok "CHECK_PS_BY_PS51=1 outside Actions: no skip" \
     "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS= bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
   rm -rf "$t/r/.github/workflows/ps51-test.yml" "$t/r/tests/ps"
