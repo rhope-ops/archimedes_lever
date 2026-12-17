@@ -47,7 +47,7 @@ on:
         description: "Optional blocked terms for the content check"
         required: false
       RHOPE_READ_TOKEN:
-        description: "Read token for the Anax engine releases; fills .anax-cache when the repo has scripts/anax_stub.py"
+        description: "Read token for the Anax engine and the Schima package; fills .anax-cache (scripts/anax_stub.py) and .schima-cache (scripts/schima_stub.py and scripts/schima.lock.json)"
         required: false
 
 permissions:
@@ -285,12 +285,13 @@ jobs:
       # with no scripts/anax_stub.py skips it. Trusted runs only, as for local-checks, which runs the same stub with it.
       # The step goes on to the tests when it fails (a stale bundle must not hide the test results); the last step
       # then fails the job, so the failure stays in the required check (review of #485).
-      # Schima cache (the Administrator, 2026-12-17): a repo with scripts/schima_stub.py and scripts/schima.lock.json also
-      # gets .schima-cache, so tests that build Flow ZIPs do not meet HTTP 404. `--fetch` only downloads and checks the
-      # SHA-256 of the locked files from api.github.com; no Schima code runs while the token is in the environment.
+      # Schima cache (ps51 HTTP 404, 2026-12-17): a repo with scripts/schima_stub.py and scripts/schima.lock.json also
+      # gets .schima-cache, so tests that build Flow ZIPs do not meet HTTP 404. `schima_stub.py --fetch` (the repo's own
+      # stub, as anax_stub.py is) only downloads the locked files from api.github.com and checks their SHA-256; the
+      # Schima package itself does not run while the token is in the environment.
       - name: Fill the Anax engine cache
         id: anax_cache
-        if: ${{ hashFiles('scripts/anax_stub.py', 'scripts/schima.lock.json') != '' && steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ (hashFiles('scripts/anax_stub.py') != '' || (hashFiles('scripts/schima_stub.py') != '' && hashFiles('scripts/schima.lock.json') != '')) && steps.docs.outputs.docs_only != 'true' }}
         continue-on-error: true
         shell: bash
         env:

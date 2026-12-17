@@ -182,7 +182,8 @@ def _test_fetch_mode(payload: bytes, sha: str, commit: str) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
             LOCK_FILE, APP = tmp / "schima.lock.json", tmp
-            LOCK_FILE.write_text(json.dumps({"repo": "rhope-ops/schima", "commit": commit, "files": [{"path": "schima/__init__.py", "sha256": sha}]}), encoding="utf-8")
+            lock = {"repo": "rhope-ops/schima", "commit": commit, "files": [{"path": "schima/__init__.py", "sha256": sha}]}
+            LOCK_FILE.write_text(json.dumps(lock), encoding="utf-8")
             _fetch_file, subprocess.call = fake_fetch, no_subprocess
             assert main(["--fetch"]) == 0
             assert (tmp / ".schima-cache" / commit / "schima/__init__.py").read_bytes() == payload
