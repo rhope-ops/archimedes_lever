@@ -1,0 +1,3 @@
+PATCH
+ps51 PSScriptAnalyzer step (audit anax #462 rows 2 and 3; plan `docs/plans/2026-12-17-ci-load.md` K1, K2): zero lint targets, or a `ps_paths` folder that does not exist, is now a FAIL (it was a SKIP line). PSScriptAnalyzer 1.23.0 is checked against 30 SHA-256 pins (one per code file, inline in the workflow) before it is imported, for a module already on the runner and for a new install; a changed or extra code file is a FAIL.
+What a project must do before it takes this release: set `ps_paths` in its `ps51.yml` caller to every gov code folder (anax: `engine,tools`; ion: `src,scripts/gov`), and check that each folder exists and holds `.ps1`/`.psm1` files. A runner with a changed module copy: delete the folder that the FAIL line names.
