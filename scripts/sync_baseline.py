@@ -159,6 +159,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/kit",
     "scripts/log_check.py",
     "scripts/nipr_guard.py",
+    "scripts/playwright-requirements.txt",
     "scripts/pr_guard.py",
     "scripts/preview_guard.py",
     "scripts/deliver_gate.py",
