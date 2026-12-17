@@ -257,10 +257,12 @@ def _shipped_replaces(path: pathlib.Path) -> tuple[list[tuple[str, str]], list[s
         (List of (fnmatch pattern, Anax function name), findings). A file that is not valid JSON is a finding.
     """
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        entries = [e for e in data.get("functions", []) if isinstance(e, dict)]
-    except (OSError, ValueError, AttributeError, TypeError):
-        return [], [f"[FR-6] {path.name} is not valid JSON with a functions list: {path}"]
+        functions = json.loads(path.read_text(encoding="utf-8"))["functions"]
+        if not isinstance(functions, list) or not functions:
+            raise ValueError("no functions")
+        entries = [e for e in functions if isinstance(e, dict)]
+    except (OSError, ValueError, KeyError, TypeError):
+        return [], [f"[FR-6] {path.name} is not valid JSON with a non-empty functions list: {path}"]
     pairs: list[tuple[str, str]] = []
     for entry in entries:
         if entry.get("status") == "shipped":
@@ -467,6 +469,7 @@ def _assert_fr6_locked(tmp: pathlib.Path, base: dict[str, str], api: str) -> Non
             ("not_listed", good, api, False, None, "does not list docs/standards/fleet-api.json"),
             ("bad_sha", bad, api, True, "1" * 64, "another SHA-256"),
             ("bad_json", good, "{not json", True, hashlib.sha256(b"{not json").hexdigest(), "not valid JSON"),
+            ("no_functions", good, "{}", True, hashlib.sha256(b"{}").hexdigest(), "non-empty functions list"),
         )
         for name, files, cache, listed, sha, want in cases:
             root = tmp / name
