@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -170,8 +171,11 @@ def _resolve_anax_lock(cfg: dict[str, str]) -> dict | None:
     tool = sibling / "tools/anax_app.py"
     if (sibling / ".git").exists() and tool.is_file():
         head = sb.git("rev-parse", "HEAD", cwd=sibling)
-        digest = hashlib.sha256(tool.read_bytes()).hexdigest()
-        return {"repo": "rhope-ops/anax", "commit": head, "files": [{"path": "tools/anax_app.py", "sha256": digest}]}
+        files = [{"path": "tools/anax_app.py", "sha256": hashlib.sha256(tool.read_bytes()).hexdigest()}]
+        api = sibling / check_fleet_reuse.API_PATH  # FR-6 reads the locked copy (engine-v88 or later has it)
+        if api.is_file():
+            files.append({"path": check_fleet_reuse.API_PATH, "sha256": hashlib.sha256(api.read_bytes()).hexdigest()})
+        return {"repo": "rhope-ops/anax", "commit": head, "files": files}
     return None
 
 
@@ -367,7 +371,26 @@ def _validate_generated_repo(dest: pathlib.Path) -> None:
     lock_lines, lock_bad = sb.check_lock.verify(dest)
     assert not lock_bad, f"check_lock.verify failed: {lock_lines}"
     assert usaf_palette.run(dest, write=False) == 0, "usaf_palette failed"
-    _, fr_findings = check_fleet_reuse.scan_repo(dest)
+    # A seed lock (_resolve_anax_lock) has no warm cache: FR-6 reads the sibling anax checkout through ANAX_DIR, as a
+    # developer with that checkout runs it. A sibling older than engine-v88 has no fleet-api.json: then the one FR-6
+    # finding is the seed lock's own "relock" finding, which the scaffold output names (NEXT line).
+    sibling = KIT_ROOT.parent / "anax"
+    has_lock = (dest / "scripts/anax.lock.json").is_file()
+    use_sibling = has_lock and (sibling / check_fleet_reuse.API_PATH).is_file()
+    saved = os.environ.get("ANAX_DIR")
+    if use_sibling:
+        os.environ["ANAX_DIR"] = str(sibling)
+    try:
+        _, fr_findings = check_fleet_reuse.scan_repo(dest)
+    finally:
+        if use_sibling:
+            os.environ.pop("ANAX_DIR", None)
+            if saved is not None:
+                os.environ["ANAX_DIR"] = saved
+    if has_lock and not use_sibling:
+        relock = [f for f in fr_findings if f.startswith("[FR-6] scripts/anax.lock.json does not list")]
+        assert len(relock) == 1, f"seed lock without fleet-api.json: expected 1 relock finding, got {fr_findings}"
+        fr_findings = [f for f in fr_findings if f not in relock]
     assert not fr_findings, f"check_fleet_reuse findings: {fr_findings}"
     _, rs_findings = readme_script_check.check(dest)
     assert not rs_findings, f"readme_script_check findings: {rs_findings}"
@@ -471,7 +494,8 @@ def main(argv: list[str] | None = None) -> int:
     scaffold_app(cfg, args.out)
     if not (args.out / "scripts/anax.lock.json").is_file():
         print("NOTE: scripts/anax.lock.json omitted (unpinned); run anax_stub.py lock after Anax sync.")
-    print("NEXT: python3 scripts/anax_stub.py lock engine-v<N> (an engine release that locks the page assembler), then "
+    print("NEXT: python3 scripts/anax_stub.py lock engine-v<N> (an engine release that locks the page assembler and "
+          "docs/standards/fleet-api.json: engine-v88 or later; until then check.sh 'fleet reuse' fails FR-6), then "
           "python3 scripts/anax_stub.py html and python3 scripts/anax_stub.py ui")
     print(f"SCAFFOLD PASS: {args.out}")
     return 0
