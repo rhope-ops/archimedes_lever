@@ -1,0 +1,3 @@
+MINOR
+Release pace exception (DEC 2026-12-16, the Administrator): `scripts/release_guard.py --tag` lets a PATCH release for a CI or guard fix ship inside the 7 days with no `"extra_release"`. The guard proves it from git: the version is X.Y.(Z+1) of the highest lower tag (an ancestor), line 1 of every change note in the release is exactly `PATCH`, and every changed file is on `CI_FIX_PATHS` (workflows, hooks, check.sh, the content check, `*_guard.py`, release records). Any git error refuses. The fleet test record is still required. MINOR and MAJOR keep the pace. Text: deliver `release.md` step 1. Plan: `docs/plans/2026-12-17-patch-release-ci-fix.md`.
+Projects: no action (kit release rule).

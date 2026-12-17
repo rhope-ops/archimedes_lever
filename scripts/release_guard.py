@@ -12,10 +12,14 @@ KIT_VERSION or docs/CHANGELOG.md; it adds a note in docs/changes/. A release col
 sets KIT_VERSION and deletes the notes.
 Checks: when KIT_VERSION or docs/CHANGELOG.md differs from the merge base, the same diff deletes at least one note
 (docs/changes/*.md other than README.md) and no note is left.
-Tag mode (`--tag vX.Y.Z`, run before the tag exists or on the tagged commit; refuses a release, no exemptions, a revert PATCH too):
+Tag mode (`--tag vX.Y.Z`, run before the tag exists or on the tagged commit; refuses a release; one pace exemption below):
   Two refusals: the fleet test record, and the release pace. Pace: a tag whose commit is less than 7 days after the
   commit of the newest lower patch tag needs a non-empty "extra_release" in the fleet test record: the Administrator's
   words and time ("at most one kit release a week", deliver skill release.md "Release"; the Administrator, 2026-12-10).
+  Pace exemption, a PATCH release for a CI or guard fix (the Administrator, 2026-12-16; ci_fix_reason): the version is
+  X.Y.(Z+1) of the highest lower tag vX.Y.Z, an ancestor; every docs/changes note blob in the trees of base..tag says
+  exactly PATCH on line 1; every changed file is on CI_FIX_PATHS. Git proves it; any git error refuses. The fleet test
+  record is still required.
   Fleet test record: `docs/releases/<version>-fleet-test.json` must exist at the tagged commit (the tag, else HEAD):
      {"version": "X.Y.Z", "commit_tested": "<sha>", "apps": {"anax": "pass", "archon": "pass", "ion": "pass", "kanon": "pass",
       "schima": "pass", "nomos": "pass", "poros": "pass", "chrysos": "pass"}}
@@ -255,6 +259,73 @@ def check_fleet_record(root, tag):
 
 
 PACE_DAYS = 7
+# The CI, guard and release files a PATCH release may change and still skip the pace (DEC 2026-12-16 item 3). One path
+# segment per [^/]+, so a file in a subfolder of scripts/ never matches.
+CI_FIX_PATHS = re.compile(
+    r"(?:\.github/workflows/[^/]+|scripts/git-hooks/[^/]+|scripts/check\.sh|scripts/check_sh_test\.sh"
+    r"|scripts/check_content(?:_scan|_test)?\.py|scripts/[^/]+_guard\.py|scripts/[^/]+_guard_test\.py"
+    r"|docs/changes/[^/]+|docs/releases/[^/]+|docs/reviews/.+|docs/CHANGELOG\.md|KIT_VERSION|toolchain\.json)")
+
+
+def _git_rc(root, *args):
+    """Run git in root and return (exit code, stdout); a caller treats a non-zero code as a refusal."""
+    r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
+    return r.returncode, r.stdout
+
+
+def ci_fix_reason(root, ver, commit):
+    """Return None when the tag is a PATCH release for a CI or guard fix (exempt from the pace), else the reason it is not.
+
+    Args:
+        root: the repo folder.
+        ver: the version being tagged ("X.Y.Z").
+        commit: the full sha of the tagged commit.
+
+    Returns:
+        None, or a short reason string.
+    """
+    want = _semver(ver)
+    if not want or want[2] == 0:
+        return "not a PATCH version"
+    rc, out = _git_rc(root, "for-each-ref", "--format=%(refname:short)", "refs/tags")
+    if rc:
+        return "git could not list the tags"
+    lower = [v for v in (_semver(m.group(1)) for m in (re.fullmatch(r"v(\d+\.\d+\.\d+)", t.strip()) for t in out.splitlines()) if m)
+             if v < want]
+    if not lower or max(lower) != (want[0], want[1], want[2] - 1):
+        return "the version is not the PATCH after the highest lower tag"
+    base_tag = "v%d.%d.%d" % max(lower)
+    rc, base = _git_rc(root, "rev-parse", "--verify", "-q", f"{base_tag}^{{commit}}")
+    base = base.strip()
+    if rc or not base or subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", base, commit],
+                                        capture_output=True, check=False).returncode:
+        return f"{base_tag} is not an ancestor of the tagged commit"
+    rc, out = _git_rc(root, "diff", "--no-renames", "--name-only", base, commit, "--")
+    files = out.splitlines()
+    if rc or not files:
+        return "git could not list the changed files"
+    other = [f for f in files if not CI_FIX_PATHS.fullmatch(f)]
+    if other:
+        return f"a file outside the CI and guard paths changed: {other[0]}"
+    rc, out = _git_rc(root, "rev-list", f"{base}..{commit}")
+    if rc:
+        return "git could not list the commits"
+    blobs = set()
+    for c in out.split():
+        rc, tree = _git_rc(root, "ls-tree", "-r", c, "--", f"{NOTES}/")
+        if rc:
+            return "git could not read a tree"
+        for line in tree.splitlines():
+            meta, _, rel = line.partition("\t")
+            if is_note(rel):
+                blobs.add(meta.split()[2])
+    if not blobs:
+        return "no change note in the release"
+    for b in sorted(blobs):
+        rc, text = _git_rc(root, "cat-file", "-p", b)
+        if rc or text.splitlines()[:1] != ["PATCH"]:
+            return "a change note is not PATCH on line 1"
+    return None
 
 
 def check_pace(root, ver, commit, rec):
@@ -283,8 +354,12 @@ def check_pace(root, ver, commit, rec):
             newest = (line.strip(), int(t))
     now = git(root, "log", "-1", "--format=%ct", commit)
     if newest and now.isdigit() and int(now) - newest[1] < PACE_DAYS * 86400:
+        why = ci_fix_reason(root, ver, commit)
+        if why is None:
+            return []
         return [f"release pace: {newest[0]} is less than {PACE_DAYS} days older than this release. A second release in the "
-                "same week needs \"extra_release\" in the fleet test record: the Administrator's own words and their time"]
+                "same week needs \"extra_release\" in the fleet test record: the Administrator's own words and their time; "
+                f"no PATCH CI-fix exemption ({why})"]
     return []
 
 
@@ -487,6 +562,99 @@ def _pace_selftest():
     return bad
 
 
+def _ci_fix_selftest():
+    """Check the PATCH CI-fix pace exemption (ci_fix_reason) in temporary repos; return a list of failure strings."""
+    import os
+    bad = []
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@users.noreply.github.com",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@users.noreply.github.com", GIT_CONFIG_GLOBAL="/dev/null",
+               GIT_CONFIG_NOSYSTEM="1")
+
+    def g(tmp, *args, date="2026-12-03T00:00:00Z"):
+        subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True,
+                       env=dict(env, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date))
+
+    def commit(tmp, write=(), delete=(), msg="c", date="2026-12-03T00:00:00Z"):
+        for rel, text in write:
+            q = pathlib.Path(tmp) / rel
+            q.parent.mkdir(parents=True, exist_ok=True)
+            q.write_text(text)
+        for rel in delete:
+            (pathlib.Path(tmp) / rel).unlink()
+        g(tmp, "add", "-A", date=date)
+        g(tmp, "commit", "-q", "--allow-empty", "-m", msg, date=date)
+
+    def base(tmp):
+        g(tmp, "init", "-q", "-b", "main")
+        commit(tmp, write=[("AGENTS.md", "a\n"), ("scripts/a_guard.py", "a\n"), ("scripts/new_app.py", "a\n"),
+                           (".claude/x", "a\n"), ("tests/x.py", "a\n"), ("KIT_VERSION", "1.0.0\n"),
+                           (f"{NOTES}/README.md", "format\n")], date="2026-12-01T00:00:00Z")
+        g(tmp, "tag", "v1.0.0")
+
+    def release(tmp, note="PATCH\nfix\n", extra=(), delete=()):
+        commit(tmp, write=[(f"{NOTES}/n.md", note), ("scripts/a_guard.py", "b\n"), *extra], delete=delete)
+        commit(tmp, write=[("KIT_VERSION", "1.0.1\n"), ("docs/CHANGELOG.md", "| 1.0.1 | fix |\n")], delete=[f"{NOTES}/n.md"])
+
+    def edited(tmp):
+        commit(tmp, write=[(f"{NOTES}/n.md", "MINOR\nx\n")])
+        release(tmp)
+
+    def merged(tmp):
+        g(tmp, "checkout", "-q", "-b", "side")
+        commit(tmp, write=[(f"{NOTES}/m.md", "MINOR\nx\n")])
+        g(tmp, "checkout", "-q", "main")
+        g(tmp, "merge", "-q", "--no-ff", "-m", "merge", "side")
+        release(tmp, delete=[f"{NOTES}/m.md"])
+
+    def no_ancestor(tmp):
+        g(tmp, "checkout", "-q", "--orphan", "other")
+        commit(tmp, write=[("scripts/a_guard.py", "z\n")])
+
+    def highest(tmp):
+        g(tmp, "tag", "v1.0.1")
+        commit(tmp, write=[("scripts/a_guard.py", "c\n")], date="2026-12-02T00:00:00Z")
+        g(tmp, "tag", "-d", "v1.0.0")
+        g(tmp, "tag", "v1.0.0")
+        commit(tmp, write=[(f"{NOTES}/n.md", "PATCH\nfix\n")])
+
+    def renamed(tmp):
+        g(tmp, "mv", ".claude/x", "scripts/x_guard.py")
+        release(tmp)
+
+    cases = [
+        ("ci fix: PATCH+1, PATCH note, guard file, 2 days", "1.0.1", release, 0),
+        ("ci fix: a MINOR note", "1.0.1", lambda t: release(t, note="MINOR\nx\n"), 1),
+        ("ci fix: a note MINOR, then edited to PATCH", "1.0.1", edited, 1),
+        ("ci fix: PATCH+2", "1.0.2", release, 1),
+        ("ci fix: a MINOR version", "1.1.0", release, 1),
+        ("ci fix: AGENTS.md changed", "1.0.1", lambda t: release(t, extra=[("AGENTS.md", "b\n")]), 1),
+        ("ci fix: .claude/ changed", "1.0.1", lambda t: release(t, extra=[(".claude/x", "b\n")]), 1),
+        ("ci fix: tests/ changed", "1.0.1", lambda t: release(t, extra=[("tests/x.py", "b\n")]), 1),
+        ("ci fix: a product script changed", "1.0.1", lambda t: release(t, extra=[("scripts/new_app.py", "b\n")]), 1),
+        ("ci fix: a _guard.py in a subfolder", "1.0.1", lambda t: release(t, extra=[("scripts/sub/x_guard.py", "b\n")]), 1),
+        ("ci fix: a rename from .claude/ to a guard name", "1.0.1", renamed, 1),
+        ("ci fix: no note", "1.0.1", lambda t: commit(t, write=[("scripts/a_guard.py", "b\n")]), 1),
+        ("ci fix: line 1 is 'PATCH fix'", "1.0.1", lambda t: release(t, note="PATCH fix\n"), 1),
+        ("ci fix: a MINOR note from a merge commit", "1.0.1", merged, 1),
+        ("ci fix: the base tag is not an ancestor", "1.0.1", no_ancestor, 1),
+        ("ci fix: the base is the highest version, not the newest tag", "1.0.2", highest, 0),
+    ]
+    for name, ver, steps, want in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            base(tmp)
+            steps(tmp)
+            head = git(pathlib.Path(tmp), "rev-parse", "HEAD")
+            got = len(check_pace(pathlib.Path(tmp), ver, head, {}))
+            if got != want:
+                bad.append(f"{name}: want {want} pace findings, got {got} ({ci_fix_reason(pathlib.Path(tmp), ver, head)})")
+    with tempfile.TemporaryDirectory() as tmp:
+        base(tmp)
+        release(tmp)
+        if ci_fix_reason(pathlib.Path(tmp), "1.0.1", "0" * 40) is None:
+            bad.append("ci fix: a commit git does not know must refuse")
+    return bad
+
+
 def selftest():
     """Build a temporary repo for each case and check the result.
 
@@ -531,6 +699,7 @@ def selftest():
     ]
     bad = [f"{name}: want {want} findings, got {got}" for name, steps, want in cases if (got := _test_case(steps)) != want]
     bad += _pace_selftest()
+    bad += _ci_fix_selftest()
     soft = "      - name: x\n        continue-on-error: true\n        run: python3 scripts/release_guard.py --tag \"$T\"\n"
     hard = "      - name: x\n        run: python3 scripts/release_guard.py --tag \"$T\"\n"
     other = "      - name: y\n        continue-on-error: true\n        run: echo hi\n"
