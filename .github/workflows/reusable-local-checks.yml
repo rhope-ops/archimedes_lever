@@ -12,6 +12,10 @@ on:
         description: "JSON runner label(s), for example '[\"self-hosted\",\"ps51\"]'"
         type: string
         default: '["self-hosted","ps51"]'
+      draft_fast:
+        description: "true: on a draft pull request run only the light checks (the heavy steps run when the PR is marked ready for review). The caller must add ready_for_review to its pull_request types"
+        type: boolean
+        default: false
       pr_guard_max_lines:
         description: "Most changed lines (generated paths excluded) without the large-change label"
         type: number
@@ -145,6 +149,23 @@ jobs:
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
           if [ "$flag" = true ]; then echo "SKIP: docs-only change: Playwright WebUI matrix and stress gate; Bandit (medium severity and higher)"; fi
+      # Draft PR (plan docs/plans/2026-12-17-ci-load.md K5; freeze exception 2026-12-17): when the caller passes
+      # draft_fast: true and the pull request is a draft, the heavy steps below are skipped. The checks that guard every
+      # push (the content check, gitleaks, the PR guard and Repo checks in its fast lane) still run. The caller must also list ready_for_review in its pull_request
+      # types, so marking the PR ready starts a full run on the same head (scripts/workflow_pins.py and check.sh "kit
+      # workflow pins" FAIL a caller with draft_fast and no ready_for_review). A draft cannot be merged.
+      - name: Draft PR?
+        id: draft
+        shell: bash
+        env:
+          DRAFT_FAST: ${{ inputs.draft_fast }}
+          IS_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
+        run: |
+          fast=false
+          if [ "$DRAFT_FAST" = true ] && [ "$IS_DRAFT" = true ]; then fast=true; fi
+          echo "fast=$fast" >> "$GITHUB_OUTPUT"
+          echo "draft fast lane: $fast"
+          if [ "$fast" = true ]; then echo "SKIP: draft PR: Repo checks full lane (fast lane runs), Playwright WebUI matrix, Bandit (full run when the PR is marked ready for review)"; fi
       - name: Kit package (package mode only; else it prints "not used")
         shell: bash
         run: bash scripts/check.sh --kit-install
@@ -178,6 +199,8 @@ jobs:
           CHECK_DEADLINE: "1080"
           # The "Bandit" step below runs bandit (hash-pinned, own venv, runs when this step fails too): check.sh skips its copy.
           CHECK_BANDIT_BY_WORKFLOW: "1"
+          # A draft PR with draft_fast runs the fast lane (step "Draft PR?"); the full lane runs when it is marked ready.
+          DRAFT_FAST: ${{ steps.draft.outputs.fast }}
         # The credential helper list is emptied (no Git Credential Manager) and one helper answers a sign-in request with the
         # read token from this process's environment (nothing on disk). Git asks only on HTTP 401, so a script that sends its
         # own Authorization header is not changed. The helper answers for https://github.com only. A git call signs in or fails at once.
@@ -189,9 +212,9 @@ jobs:
             export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1=credential.https://github.com.helper \
               GIT_CONFIG_VALUE_1='!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
           fi
-          bash scripts/check.sh < /dev/null
+          if [ "${DRAFT_FAST:-}" = true ]; then bash scripts/check.sh --fast < /dev/null; else bash scripts/check.sh < /dev/null; fi
       - name: Playwright WebUI matrix and stress gate (only a repo that has the gate)
-        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -213,7 +236,7 @@ jobs:
           fi
       # bandit in its own venv: hash-pinned requirements.txt, and `pip check` must not see the linters.
       - name: Bandit (medium severity and higher)
-        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
