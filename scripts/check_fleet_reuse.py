@@ -7,7 +7,7 @@ Usage:
 
 Prevents: Downstream repos hand-rolling app HTML without app/src manifests, duplicating JS ZIP/CRC32
 code, forking HttpListener/ZipArchive/PII maskers in PowerShell, or keeping legacy bundler forks.
-Network: none.
+Network: none (FR-6 reads the Anax files that scripts/anax_warm.py cached; it fetches nothing).
 Writes: none (self-test creates and cleans temporary directories only).
 Credentials: none.
 """
@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import hashlib
 import json
+import os
 import pathlib
 import re
 import tempfile
@@ -197,27 +199,75 @@ def _check_fr5_catalog(root: pathlib.Path, role: str) -> list[str]:
     return findings
 
 
-def _shipped_replaces(root: pathlib.Path) -> list[tuple[str, str]]:
+API_PATH = "docs/standards/fleet-api.json"
+LOCK_PATH = "scripts/anax.lock.json"
+WARM_CMD = "python3 scripts/anax_warm.py --app-root ."
+
+
+def _api_source(root: pathlib.Path, role: str) -> tuple[pathlib.Path | None, list[str]]:
+    """Find the fleet-api.json that FR-6 reads, and the findings when an app's locked copy is not usable.
+
+    An app with scripts/anax.lock.json reads the locked Anax copy (.anax-cache/<commit>/docs/standards/fleet-api.json,
+    checked by SHA-256 against the lock; ANAX_DIR overrides, as in scripts/anax_stub.py). Any other repo reads its own
+    docs/standards/fleet-api.json (the kit holds one; an app without a lock has none, so FR-6 finds nothing there).
+
+    Args:
+        root: repository root Path.
+        role: repository role returned by detect_role().
+
+    Returns:
+        (Path to read or None, list of FR-6 findings). A finding means the check cannot run: it fails, it does not skip.
+    """
+    lock_file = root / LOCK_PATH
+    if role != "app" or not lock_file.is_file():
+        path = root / API_PATH
+        return (path if path.is_file() else None), []
+    if os.environ.get("ANAX_DIR"):
+        path = pathlib.Path(os.environ["ANAX_DIR"]) / API_PATH
+        if path.is_file():
+            return path, []
+        return None, [f"[FR-6] ANAX_DIR is set but has no {API_PATH}"]
+    try:
+        lock = json.loads(lock_file.read_text(encoding="utf-8"))
+        commit = lock["commit"]
+        want = [f.get("sha256") for f in lock["files"] if f.get("path") == API_PATH]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None, [f"[FR-6] {LOCK_PATH} is not a valid Anax lock (repo, commit, files)"]
+    if not (isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit)):
+        return None, [f"[FR-6] {LOCK_PATH}: commit is not a 40-character SHA"]
+    if len(want) != 1 or not (isinstance(want[0], str) and re.fullmatch(r"[0-9a-f]{64}", want[0])):
+        return None, [f"[FR-6] {LOCK_PATH} does not list {API_PATH} once with a SHA-256: relock to an Anax engine tag "
+                      "that holds it (engine-v88 or later: python3 scripts/anax_stub.py lock <tag>)"]
+    path = root / ".anax-cache" / commit / API_PATH
+    if not path.is_file():
+        return None, [f"[FR-6] no cached {API_PATH} for the locked Anax commit {commit[:12]}: run {WARM_CMD}"]
+    if hashlib.sha256(path.read_bytes()).hexdigest() != want[0]:
+        return None, [f"[FR-6] .anax-cache/{commit[:12]}.../{API_PATH} has another SHA-256 than {LOCK_PATH}: "
+                      f"delete it and run {WARM_CMD}"]
+    return path, []
+
+
+def _shipped_replaces(path: pathlib.Path) -> tuple[list[tuple[str, str]], list[str]]:
     """Read (pattern, anax function) pairs for shipped fleet-api.json entries.
 
     Args:
-        root: repository root Path holding docs/standards/fleet-api.json.
+        path: the fleet-api.json Path to read (from _api_source).
 
     Returns:
-        List of (fnmatch pattern, Anax function name); empty when the file is absent or invalid.
+        (List of (fnmatch pattern, Anax function name), findings). A file that is not valid JSON is a finding.
     """
-    path = root / "docs/standards/fleet-api.json"
-    if not path.is_file():
-        return []
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
-        return []
+        functions = json.loads(path.read_text(encoding="utf-8"))["functions"]
+        if not isinstance(functions, list) or not functions:
+            raise ValueError("no functions")
+        entries = [e for e in functions if isinstance(e, dict)]
+    except (OSError, ValueError, KeyError, TypeError):
+        return [], [f"[FR-6] {path.name} is not valid JSON with a non-empty functions list: {path}"]
     pairs: list[tuple[str, str]] = []
-    for entry in data.get("functions", []):
+    for entry in entries:
         if entry.get("status") == "shipped":
             pairs.extend((pat, entry.get("name", "")) for pat in entry.get("replaces", []))
-    return pairs
+    return pairs, []
 
 
 def _check_fr6_replaced_functions(root: pathlib.Path, role: str) -> list[str]:
@@ -232,8 +282,10 @@ def _check_fr6_replaced_functions(root: pathlib.Path, role: str) -> list[str]:
     """
     if role != "app":
         return []
-    pairs = _shipped_replaces(root)
-    findings: list[str] = []
+    path, findings = _api_source(root, role)
+    if path is None:
+        return findings
+    pairs, findings = _shipped_replaces(path)
     for base_name in ("scripts/gov", "src"):
         base_dir = root / base_name
         if not base_dir.is_dir():
@@ -372,6 +424,78 @@ def _assert_fr6(tmp: pathlib.Path, base: dict[str, str]) -> None:
     _write_tree(ok_fn, {**base, "docs/standards/fleet-api.json": api,
                         "scripts/gov/Demo.ps1": "function Invoke-Demo-Uninstall { }\n# function Start-X-WebBridge\n"})
     _assert_findings(scan_repo(ok_fn)[1], (), "planned entries and comments do not trigger FR-6")
+    _assert_fr6_locked(tmp, base, api)
+
+
+def _locked_app(root: pathlib.Path, base: dict[str, str], api: str, files: dict[str, str], cache: str | None,
+                listed: bool = True, sha: str | None = None) -> None:
+    """Write an app with scripts/anax.lock.json and, when cache is set, its cached fleet-api.json.
+
+    Args:
+        root: the app folder to write.
+        base: baseline files dict containing fleet-modules.md.
+        api: the fleet-api.json text the lock pins.
+        files: the app's own files.
+        cache: the cached fleet-api.json text, or None for no cache.
+        listed: whether the lock lists fleet-api.json.
+        sha: the SHA-256 in the lock (default: the SHA-256 of api).
+    """
+    commit = "c" * 40
+    entries = [{"path": "tools/anax_app.py", "sha256": "0" * 64}]
+    if listed:
+        entries.append({"path": API_PATH, "sha256": sha or hashlib.sha256(api.encode("utf-8")).hexdigest()})
+    tree = {**base, **files, LOCK_PATH: json.dumps({"repo": "rhope-ops/anax", "commit": commit, "files": entries})}
+    if cache is not None:
+        tree[f".anax-cache/{commit}/{API_PATH}"] = cache
+    _write_tree(root, tree)
+
+
+def _assert_fr6_locked(tmp: pathlib.Path, base: dict[str, str], api: str) -> None:
+    """Assert FR-6 reads the locked Anax copy in an app and fails (never skips) when that copy is not usable.
+
+    Args:
+        tmp: temporary directory root.
+        base: baseline files dict containing fleet-modules.md.
+        api: a fleet-api.json text with one shipped entry (Start-AnaxWebBridge replaces *-WebBridge).
+    """
+    bad = {"scripts/gov/Demo-WebBridge.ps1": "function Start-Demo-WebBridge { }\n"}
+    good = {"scripts/gov/Demo.ps1": "function Invoke-Demo { }\n"}
+    saved = os.environ.pop("ANAX_DIR", None)
+    try:
+        cases = (  # (name, app files, cache text, lock lists the file, lock sha, expected finding text or None)
+            ("locked_bad", bad, api, True, None, "use Anax Start-AnaxWebBridge"),
+            ("locked_ok", good, api, True, None, None),
+            ("no_cache", good, None, True, None, "no cached docs/standards/fleet-api.json"),
+            ("not_listed", good, api, False, None, "does not list docs/standards/fleet-api.json"),
+            ("bad_sha", bad, api, True, "1" * 64, "another SHA-256"),
+            ("bad_json", good, "{not json", True, hashlib.sha256(b"{not json").hexdigest(), "not valid JSON"),
+            ("no_functions", good, "{}", True, hashlib.sha256(b"{}").hexdigest(), "non-empty functions list"),
+        )
+        for name, files, cache, listed, sha, want in cases:
+            root = tmp / name
+            _locked_app(root, base, api, files, cache, listed, sha)
+            findings = scan_repo(root)[1]
+            if want is None:
+                _assert_findings(findings, (), name)
+            elif not any(f.startswith("[FR-6]") and want in f for f in findings):
+                raise AssertionError(f"{name}: expected an [FR-6] finding with {want!r}, got {findings}")
+        root = tmp / "root_copy_ignored"  # a stray root copy in a locked app does not replace the locked one
+        _locked_app(root, base, api, {**good, API_PATH: "{}"}, None)
+        if not any("no cached" in f for f in scan_repo(root)[1]):
+            raise AssertionError("root_copy_ignored: a root fleet-api.json must not stand in for the locked copy")
+        anax_dir = tmp / "anax_dir"
+        _write_tree(anax_dir, {API_PATH: api})
+        os.environ["ANAX_DIR"] = str(anax_dir)
+        root = tmp / "anax_dir_app"
+        _locked_app(root, base, api, bad, None)
+        _assert_findings(scan_repo(root)[1], ("[FR-6]",), "ANAX_DIR copy is read")
+        os.environ["ANAX_DIR"] = str(tmp / "missing")
+        if not any("ANAX_DIR is set" in f for f in scan_repo(root)[1]):
+            raise AssertionError("ANAX_DIR without fleet-api.json must fail")
+    finally:
+        os.environ.pop("ANAX_DIR", None)
+        if saved is not None:
+            os.environ["ANAX_DIR"] = saved
 
 
 def _run_self_tests() -> int:

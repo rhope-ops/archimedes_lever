@@ -37,7 +37,7 @@ Synced from `rhope-ops/archimedes_lever` (`COPY_FILES`). Every DoD365 repository
 
 ## Function index
 
-`archimedes_lever` `docs/standards/fleet-api.json` (the kit copy; it is not synced to apps) lists every public function in `anax` `engine/lib/*.ps1` with its purpose, the app-local names it replaces, and its status (`shipped` or `planned`).
+`anax` `docs/standards/fleet-api.json` (engine lock; an app reads it from `.anax-cache/<commit>/docs/standards/fleet-api.json` via `scripts/anax.lock.json`) lists every public function in `anax` `engine/lib/*.ps1` with its purpose, the app-local names it replaces, and its status (`shipped` or `planned`). The kit keeps its own copy for kit checks; it is not synced to apps.
 
 ## Enforced checks (`FR-1`..`FR-6`)
 
@@ -46,4 +46,4 @@ Synced from `rhope-ops/archimedes_lever` (`COPY_FILES`). Every DoD365 repository
 - **FR-3 (No local bundler forks):** Downstream apps must not keep `build_paste_bundles.py` or `build_flow_package.py`; use `scripts/anax_stub.py` and `scripts/schima_stub.py`.
 - **FR-4 (Thin stubs only):** Synced `scripts/anax_stub.py` and `scripts/schima_stub.py` stay thin wrappers without hardcoded Logic Apps Flow schema JSON envelopes inside app Python scripts.
 - **FR-5 (Catalog integrity):** `docs/standards/fleet-modules.md` must exist in synced repos, and the upstream kit must contain every cataloged template and check tool.
-- **FR-6 (Use the Anax function):** An app `.ps1` under `scripts/gov` or `src` must not define a function whose name matches a `replaces` pattern of a `shipped` entry in `docs/standards/fleet-api.json` (a kit file, not synced: in an app repo without it, FR-6 finds nothing); call the Anax function instead.
+- **FR-6 (Use the Anax function):** An app `.ps1` under `scripts/gov` or `src` must not define a function whose name matches a `replaces` pattern of a `shipped` entry in `docs/standards/fleet-api.json`; call the Anax function instead. An app with `scripts/anax.lock.json` reads the locked copy (`.anax-cache/<commit>/`, SHA-256 from the lock; `ANAX_DIR` when set). FR-6 fails when the lock does not list the file (relock to engine-v88 or later), when the cached copy is missing (`python3 scripts/anax_warm.py --app-root .`), or when its SHA-256 or JSON is wrong (or it lists no functions). An app with no `scripts/anax.lock.json` has no Anax list: FR-6 does not check it.
