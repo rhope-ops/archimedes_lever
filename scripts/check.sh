@@ -725,6 +725,11 @@ for f in sorted(pathlib.Path(".github/workflows").glob("*.y*ml")):
         m = re.search(r"uses:\s*[\x27\"]?rhope-ops/archimedes_lever/\.github/workflows/[^\s\x27\"]+@([^\s\x27\"#]+)", line)
         if m and ver and m.group(1) != want:
             bad.append(f"{f}:{n}: pins @{m.group(1)}, the synced kit is v{ver}: pin @{want}")
+    # draft_fast (plan docs/plans/2026-12-17-ci-load.md K5): a draft runs only light checks, so marking it ready must start
+    # a full run: the caller lists ready_for_review in its pull_request types.
+    code = [x.split("#")[0] for x in f.read_text(encoding="utf-8").splitlines()]
+    if any(re.match(r"\s*draft_fast:\s*true\b", x) for x in code) and not any("ready_for_review" in x for x in code):
+        bad.append(f"{f}: passes draft_fast: true but its pull_request types lack ready_for_review")
 if bad:
     print("FAIL  kit workflow pins: " + "; ".join(bad))
     sys.exit(1)
