@@ -6,15 +6,16 @@ assemblies on first use; Windows PowerShell 5.1 (the gov device and the ps51 run
 find type". This check fails a file that uses such a type with no `Add-Type -AssemblyName <assembly>` (or an assembly
 Load call) in the file itself or in a file it imports or dot-sources (one level). A built paste .txt is one file, so its
 own Add-Type lines count. A test file `*.Tests.ps1` also counts the Add-Type lines of the `Run-Tests.ps1` in its folder
-or a parent folder, and of the files that runner names (not other test files). Numbered parts (`NN-*.ps1`, two digits,
-in one folder, such as the Anax engine/ps/ parts that the build joins into one paste) are one bundle, as their built
-paste is: an Add-Type in any part counts for every part.
+or a parent folder, and of the files that runner names (not other test files). Numbered parts (`NN-*.ps1`) in engine/ps/ (the
+Anax parts that the build joins into one paste; BUNDLE_DIRS) are one bundle, as their built paste is: an Add-Type in any
+part counts for every part. An import resolves as written; else by name only when the file's path ends with the folders
+written in the import (never for a drive path).
 Limits (heuristic, as in Ion): order is not checked (an Add-Type later in the file or bundle counts); an Add-Type whose
 assembly name is in a variable or a splat is not seen (a false FAIL names the line: write the names as literals).
 Moved from Ion `scripts/check_ps51_types.py` (added after the 2026-12-15 ps51 failure) into the kit so every fleet repo
 runs it (plan docs/plans/2026-12-17-ci-load.md K8; audit anax #462 row 18).
 Files read: every tracked or new (not ignored) *.ps1 and *.psm1 in the repository, so engine/, src/, tools/, tests/ and
-scripts/ are all in; and the *.txt files under a folder named paste/. There is no setting that narrows this list.
+scripts/ are all in; and the paste *.txt files that fleet_guard's paste_globs name. There is no setting that narrows this list.
 Finding: "PS51-TYPE <file>:<line>: [<type>] needs 'Add-Type -AssemblyName <assembly>' ..."; exit code 1 on a finding.
 Usage:
     python3 scripts/check_ps51_types.py           check this repository
@@ -31,6 +32,9 @@ import pathlib
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import fleet_guard  # noqa: E402 - scripts/fleet_guard.py: the paste list (paste_globs) and its glob matcher
 
 # Type name prefix -> the assembly Windows PowerShell 5.1 needs loaded. Longest prefix wins.
 ASSEMBLIES = {
@@ -63,6 +67,8 @@ IMPORT_LINE_RE = re.compile(r"^.*(?:Import-Module|^\s*\.\s).*$", re.I | re.M)
 NAME_RE = re.compile(r"['\"]?((?:\$PSScriptRoot)?[A-Za-z0-9_.\\/-]+\.psm?1)\b", re.I)
 RUNNER_NAME = "Run-Tests.ps1"
 PART_RE = re.compile(r"^[0-9]{2}-[^/]+\.ps1$", re.I)
+# Folders whose numbered parts a build joins into one paste (Anax engine/anax_build.py ENGINE_PARTS). Only these.
+BUNDLE_DIRS = ("engine/ps",)
 
 
 def full_name(type_name: str) -> str:
@@ -148,8 +154,12 @@ class Repo:
                 self.by_name.setdefault(p.name.lower(), []).append(p)
         self.parts: dict[pathlib.Path, list[pathlib.Path]] = {}
         for p in self.paths:
-            if PART_RE.match(p.name):
+            if self.is_part(p):
                 self.parts.setdefault(p.parent, []).append(p)
+
+    def is_part(self, p: pathlib.Path) -> bool:
+        """A numbered part of a folder that a build joins into one paste (BUNDLE_DIRS only)."""
+        return bool(PART_RE.match(p.name)) and p.parent.relative_to(self.root).as_posix() in BUNDLE_DIRS
 
     def resolve(self, src: pathlib.Path, ref: str) -> pathlib.Path | None:
         """A file from an import line: the path as written (relative to the importer), else the same name next to the
@@ -162,7 +172,12 @@ class Repo:
         cand = src.parent / name
         if cand.is_file():
             return cand
-        hits = self.by_name.get(name.lower(), [])
+        if re.match(r"^(?:[A-Za-z]:)?/", ref):
+            return None  # a drive or absolute path outside the repo: never matched by name
+        # Else the one file of that name whose path ends with the folders written in the import (".", ".." ignored).
+        want = [x.lower() for x in ref.split("/") if x not in ("", ".", "..")]
+        hits = [h for h in self.by_name.get(name.lower(), [])
+                if [x.lower() for x in h.relative_to(self.root).parts[-len(want):]] == want]
         return hits[0] if len(hits) == 1 else None
 
     def imported(self, p: pathlib.Path, text: str, all_names: bool = False) -> set[pathlib.Path]:
@@ -176,24 +191,29 @@ class Repo:
                     deps.add(dep)
         return deps
 
-    def runner_for(self, p: pathlib.Path) -> pathlib.Path | None:
+    def runners_for(self, p: pathlib.Path) -> list[pathlib.Path]:
+        """The nearest Run-Tests.ps1 in the folder or a parent, and tests/Run-Tests.ps1 for a file under tests/."""
+        out: list[pathlib.Path] = []
         for folder in p.parents:
             cand = folder / RUNNER_NAME
             if cand.is_file():
-                return cand
+                out.append(cand)
+                break
             if folder == self.root:
-                return None
-        return None
+                break
+        top = self.root / "tests" / RUNNER_NAME
+        if top.is_file() and (self.root / "tests") in p.parents and top not in out:
+            out.append(top)
+        return out
 
     def check_file(self, p: pathlib.Path) -> list[str]:
         text = read_ps(p)
         extra: set[str] = set()
         if p.suffix.lower() != ".txt":
             extra = loaded_by(self.imported(p, strip_comments(text)))
-            if PART_RE.match(p.name):
+            if self.is_part(p):
                 extra |= loaded_by(self.parts.get(p.parent, []))
-            runner = self.runner_for(p) if p.name.lower().endswith(".tests.ps1") else None
-            if runner:
+            for runner in self.runners_for(p) if p.name.lower().endswith(".tests.ps1") else []:
                 rtext = strip_comments(read_ps(runner))
                 # Other test files do not count: their order and group change, so their Add-Type may run later or elsewhere.
                 ctx = {d for d in self.imported(runner, rtext, all_names=True) if not d.name.lower().endswith(".tests.ps1")}
@@ -209,10 +229,11 @@ def loaded_by(paths) -> set[str]:
 
 
 def repo_files(root: pathlib.Path) -> list[str]:
+    paste_globs = fleet_guard.load_config(root)["paste_globs"]  # the fleet guard's paste list (.fleet-guard.json)
     out = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", "ls-files", "--cached", "--others",
                           "--exclude-standard"], capture_output=True, text=True, check=True).stdout.splitlines()
     return sorted({n for n in out if (root / n).is_file() and (n.lower().endswith((".ps1", ".psm1"))
-                   or (n.lower().endswith(".txt") and "paste" in pathlib.PurePosixPath(n).parts[:-1]))})
+                   or (n.lower().endswith(".txt") and fleet_guard.matches(n, paste_globs)))})
 
 
 def scan(root: pathlib.Path) -> tuple[list[str], int]:
@@ -271,6 +292,13 @@ def self_test() -> int:
             "a/Uses2.ps1": "Import-Module \"$PSScriptRoot/../lib2/Common.psm1\"\n[System.Web.HttpUtility]::UrlEncode('x')\n",
             "a/Common.psm1": "Add-Type -AssemblyName System.Web\n",
             "lib2/Common.psm1": "# no Add-Type here\n",
+            "tests/unit/Run-Tests.ps1": "# a nested runner with no Add-Type\n",
+            "scripts/01-setup.ps1": "[System.Windows.Forms.Clipboard]::Clear()\n",
+            "scripts/02-other.ps1": "Add-Type -AssemblyName System.Windows.Forms\n",
+            "src/D.ps1": ". C:\\Other\\H2.ps1\n[System.Web.HttpUtility]::UrlEncode('x')\n",
+            "tools/dev/H2.ps1": "Add-Type -AssemblyName System.Web\n",
+            "src/E.ps1": ". ./helpers/Setup.ps1\n[System.Web.HttpUtility]::UrlEncode('x')\n",
+            "scripts/dev/Setup.ps1": "Add-Type -AssemblyName System.Web\n",
         }
         for rel, text in files.items():
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -279,9 +307,10 @@ def self_test() -> int:
         subprocess.run(["git", "init", "-q", str(root)], check=True)
         found, n = scan(root)
         got = sorted(f.split(":")[0].split(" ")[1] for f in found)
-        want = ["a/Uses2.ps1", "engine/Bad.ps1", "engine/ps/10-x.ps1", "paste/App.txt", "tests/unit/B.ps1", "tools/Utf16.ps1"]
+        want = ["a/Uses2.ps1", "engine/Bad.ps1", "engine/ps/10-x.ps1", "paste/App.txt", "scripts/01-setup.ps1",
+                "src/D.ps1", "src/E.ps1", "tests/unit/B.ps1", "tools/Utf16.ps1"]
         cases.append((got == want, f"repo scan: engine/ is read; imports as written, by name, the runner and bundle parts count; UTF-16 read; got {got}"))
-        cases.append((n == 16, f"repo scan reads 16 files (not docs/notes.txt); got {n}"))
+        cases.append((n == 23, f"repo scan reads 23 files (not docs/notes.txt); got {n}"))
     failed = [msg for ok, msg in cases if not ok]
     for msg in failed:
         print("FAIL  self-test: " + msg)
