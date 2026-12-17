@@ -163,7 +163,7 @@ def run(root, write, app_root=None):
     Returns:
         0 when every check passes, else 1.
     """
-    if app_root is not None and not pathlib.Path(app_root).is_dir():
+    if app_root is not None and (not str(app_root).strip() or not pathlib.Path(app_root).is_dir()):
         print("USAF FAIL --app-root %s is not a folder: nothing would be scanned" % app_root)
         return 1
     tokens = json.loads((root / SOURCE).read_text(encoding="utf-8"))
@@ -173,7 +173,7 @@ def run(root, write, app_root=None):
         css.write_text(render_css(tokens), encoding="utf-8")
     if not problems and (not css.is_file() or css.read_text(encoding="utf-8") != render_css(tokens)):
         problems.append("%s is stale: run python3 scripts/usaf_palette.py --write" % OUTPUT)
-    problems.extend(app_fulcrum_findings(pathlib.Path(app_root).resolve() if app_root else root))
+    problems.extend(app_fulcrum_findings(pathlib.Path(app_root).resolve() if app_root is not None else root))
     for line in problems:
         print("USAF FAIL " + line)
     if not problems:
@@ -246,6 +246,7 @@ def self_test():
         (app / "app/x.css").write_text("body { color: var(--usaf-ink); }\n", encoding="utf-8")
         checks.append(("--app-root clean app passes", run(d, write=False, app_root=app) == 0))
         checks.append(("--app-root that is not a folder fails", run(d, write=False, app_root=d / "no_such_app") == 1))
+        checks.append(("an empty --app-root fails", run(d, write=False, app_root="") == 1))
     failed = [name for name, ok in checks if not ok]
     print("USAF TEST %s" % ("PASS" if not failed else "FAIL: " + ", ".join(failed)))
     return 0 if not failed else 1

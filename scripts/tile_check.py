@@ -139,7 +139,9 @@ def check(root, tiles=None):
     Returns:
         The finding lines; an empty list when the repo passes.
     """
-    tiles = pathlib.Path(tiles) if tiles else root / TILES
+    if tiles is not None and not str(tiles).strip():
+        return ["--tiles is empty: name the tiles.json to check against"]
+    tiles = pathlib.Path(tiles) if tiles is not None else root / TILES
     if not tiles.is_file():
         return ["%s is missing: take the kit sync (.claude/skills/kit-update/SKILL.md)" % TILES]
     data = json.loads(tiles.read_text(encoding="utf-8"))
@@ -195,7 +197,7 @@ def self_test():
         subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
         found = check(root, moved)
         checks += [any("c.html: names a retired tile" in f for f in found), not any("is missing" in f for f in found),
-                   any("is missing" in f for f in check(root))]
+                   any("is missing" in f for f in check(root)), any("--tiles is empty" in f for f in check(root, ""))]
         moved.unlink()
     print("TILES TEST %s" % ("PASS" if all(checks) else "FAIL %s" % checks))
     return 0 if all(checks) else 1
