@@ -38,7 +38,9 @@ VER = r"([0-9][0-9A-Za-z.]*[0-9A-Za-z])"
 KNOWN_PY = ("ruff", "bandit", "shellcheck-py", "pytest", "pytest-xdist", "playwright")
 GITLEAKS_RES = (re.compile(r"GITLEAKS_VERSION:\s*[\"']?" + VER), re.compile(r"gitleaks/v8@v" + VER))
 PSSA_RES = (re.compile(r"PSScriptAnalyzer\s+" + VER), re.compile(r"pssa-([0-9]+\.[0-9]+\.[0-9]+)"))
-PSSA_VER_RE = re.compile(r"\$ver\s*=\s*'([0-9]+\.[0-9]+\.[0-9]+)'")
+PSSA_VER_RE = re.compile(r"\$ver\s*=\s*[\"']([0-9]+\.[0-9]+\.[0-9]+)[\"']")
+# A fallback dict in a workflow, e.g. {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"} (check.yml, reusable-local-checks.yml).
+PY_DICT_RE = re.compile(r"[\"']([A-Za-z0-9_-]+)[\"']\s*:\s*[\"']" + VER + r"[\"']")
 USES_RE = re.compile(r"uses:\s*['\"]?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(/[^@\s'\"]*)?@([0-9a-f]{40})\b")
 
 
@@ -89,6 +91,9 @@ def scan(root: pathlib.Path) -> tuple[list[str], int]:
                 for m in r.finditer(text):
                     want(rel, i, "PSScriptAnalyzer", m.group(1), tc["pssa"])
             if is_wf:
+                for m in PY_DICT_RE.finditer(text):
+                    if m.group(1) in names:
+                        want(rel, i, m.group(1), m.group(2), tc["python"].get(m.group(1)))
                 for m in PSSA_VER_RE.finditer(text):
                     want(rel, i, "PSScriptAnalyzer", m.group(1), tc["pssa"])
                 for m in USES_RE.finditer(text):
@@ -143,6 +148,8 @@ def self_test() -> int:
         ("playwright lock", {"tests/playwright.lock": "4.0.1\n"}, 1, None),
         ("tool not in toolchain", {"requirements.txt": "bandit==1.9.4 \\\n"}, 1, None),
         ("unknown action ignored", {".github/workflows/b.yml": "- uses: other/act@" + "c" * 40 + "\n"}, 0, None),
+        ("pssa $ver double quotes", {".github/workflows/b.yml": 'run: |\n  $ver = "1.2.4"\n'}, 1, None),
+        ("fallback dict in a workflow", {".github/workflows/b.yml": 'run: t = {"ruff": "0.9.0", "x": "1.0"}\n'}, 1, None),
         ("$ver outside a workflow ignored", {"scripts/check.sh": "$ver = '9.9.9'\n"}, 0, None),
     ]
     bad = 0
