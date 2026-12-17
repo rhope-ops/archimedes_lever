@@ -78,7 +78,8 @@ jobs:
           $bin = Join-Path (Split-Path (Split-Path $git -Parent) -Parent) 'bin'
           if (-not (Test-Path (Join-Path $bin 'bash.exe'))) { throw 'bash.exe not found next to git.exe; the content check needs it' }
           [System.IO.File]::AppendAllText($env:GITHUB_PATH, $bin + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
-      # Docs only (plan docs/plans/2026-12-16-docs-only-ci.md): when every changed file is a .md under docs/ or .agents/rules/
+      # Docs only (plans docs/plans/2026-12-16-docs-only-ci.md and 2026-12-17-simple-fleet-checks.md PR 3; the one detector is
+      # scripts/docs_only.sh): when every changed file is a .md under docs/ or .agents/rules/
       # (not docs/brand, docs/account-skills, docs/templates or docs/rules), the heavy steps below are skipped. The content
       # check (after this step) still runs. Fail safe: not a pull request, no base, a git error or no files = full run.
       - name: Docs only?
@@ -88,18 +89,34 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe from the PR checkout
         run: |
           set -uo pipefail
           flag=false
-          files=""
-          if [ "$EVENT" = pull_request ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ] \
-             && files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")" && [ -n "$files" ]; then
-            if ! grep -Evq '^(docs/|\.agents/rules/).*\.md$' <<<"$files" \
-               && ! grep -Eq '^docs/(brand|account-skills|templates|rules)/' <<<"$files"; then flag=true; fi
+          # The detector comes from the PR base, never from the PR (a PR cannot change its own skip): the kit commit that
+          # the base .check.lock names, else scripts/docs_only.sh of the base commit (the kit itself). Fail safe: no
+          # detector there, a fetch error, or any output that is not exactly "true" = full run.
+          if [ "$EVENT" = pull_request ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+            det="$RUNNER_TEMP/trusted-docs-only/docs_only.sh"
+            rm -rf "$RUNNER_TEMP/trusted-docs-only" && mkdir -p "$RUNNER_TEMP/trusted-docs-only"
+            if git cat-file -e "$BASE_SHA:.check.lock" 2>/dev/null; then
+              commit="$(git show "$BASE_SHA:.check.lock" | tr -d '\r' | grep -Eo '"commit"[[:space:]]*:[[:space:]]*"[0-9a-f]{40}"' | grep -Eo '[0-9a-f]{40}' | head -n 1)" || commit=""
+              kitdir="$RUNNER_TEMP/trusted-docs-only/kit"
+              if [ -n "$commit" ] && git init -q "$kitdir" \
+                 && git -C "$kitdir" fetch -q --depth 1 "https://github.com/rhope-ops/archimedes_lever.git" "$commit" \
+                 && git -C "$kitdir" show "FETCH_HEAD:scripts/docs_only.sh" >"$det" 2>/dev/null; then :; else rm -f "$det"; fi
+            else
+              git show "$BASE_SHA:scripts/docs_only.sh" >"$det" 2>/dev/null || rm -f "$det"
+            fi
+            if [ -s "$det" ]; then
+              out="$(bash "$det" "$BASE_SHA" "$HEAD_SHA")" || out=""
+              [ "$out" = true ] && flag=true
+            else
+              echo "no scripts/docs_only.sh on the PR base kit: full run"
+            fi
           fi
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
-          printf '  %s\n' $files
           if [ "$flag" = true ]; then echo "SKIP: docs-only change: Scan paste bundles with Windows Defender and PS 5.1 parser; Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0; Verify FIPS-banned *Managed classes throw; Fill the Anax engine cache; Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests; Run tests in ConstrainedLanguage mode; Fail the job when the Anax cache step failed"; fi
       # Name check on the runner (the Administrator, 26-12-08, option B): the required check is this job, so the
       # content check runs here and fails when the name denylist is missing (--require-denylist). The scripts come from
