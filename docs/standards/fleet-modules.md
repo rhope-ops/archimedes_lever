@@ -12,26 +12,15 @@ Synced from `rhope-ops/archimedes_lever` (`COPY_FILES`). Every DoD365 repository
 
 ## Shared module catalog
 
+The Anax rows (app shell, UI standards and UI checks, ZIP store, HTML assembler, WebBridge, shared config, PnP, Flow ZIP and updater, prerequisite check, uninstall) live in Anax: `<anax>/docs/standards/anax-modules.md` (kit v2.2.0 with engine-v88). The rows below are the kit and Schima modules.
+
 | Area | Canonical owner & path | Downstream interface | What apps must not duplicate |
 |---|---|---|---|
-| Desktop WebUI chrome & CSS | `anax` `docs/templates/app-shell/{palette.css,shell-option-c.css,shell-chrome.html,shell-runtime.js}` (engine lock) | `app/src/<slug>.manifest.json` + `<slug>.{css,body.html,js}` | Top band, rail, close `X`, Sun/Moon toggle, tutorial modal, Tab trap, the layout system classes (page head, fields, row actions, chips, stats, split panel, folding sections, undo bar; Anax `app-ui-standard.md` section 10) |
-| App UI & layout standards | `anax` `docs/standards/{app-ui-standard.md,app-layout-rules.md}` (engine lock) | Locked into `.anax-cache/<commit>/docs/standards/` via `anax.lock.json` | App-local UI rule forks or outdated kit copies |
-| Offline ZIP store (JS) | `anax` `docs/templates/app-shell/zip-store.js` (engine lock) | Included automatically when manifest sets `includeZip: true` | Custom `CRC-32` tables or raw `PK\x03\x04` local header builders |
-| Offline HTML assembler | `anax` `engine/app_html.py` (engine lock) | `python3 scripts/anax_stub.py html --check` | Hand-edited `app/*.html` or `engine/admin/*.html` |
-| Static UI & round gate | `anax` `tools/check_app_ui.py` (engine lock) | `python3 scripts/anax_stub.py ui` (`UI-1`..`UI-29`) | Custom regex HTML/link validators |
-| Browser matrix & stress gate | `anax` `tools/check_app_playwright.py` (+ `_probe.js`, engine lock) | `python3 scripts/anax_stub.py ui` (`1440/720px` Light/Dark + air-gap + long text) | Per-repo Playwright harnesses |
-| Screen layout gate | `anax` `tools/check_app_layout.py` (+ `_probe.js`, engine lock) | `python3 scripts/anax_stub.py ui` (every view at `1440/720px` light, dark, forced colors; `layout-snapshot.json`) | Per-repo layout measurement scripts |
 | Reuse enforcer | `archimedes_lever` `scripts/check_fleet_reuse.py` | Synced `COPY_FILES` (`FR-1`..`FR-6`) | Local exemptions or duplicated gates |
 | Teams welcome card | `archimedes_lever` `scripts/build_teams_card.py` + `docs/templates/TEAMS_CARD.md` | `docs/TEAMS_CARD.md` checked by `--check` | Hand-maintained Teams welcome posts |
 | Anax paste bootstrapper | `archimedes_lever` `scripts/anax_stub.py` | `paste_bundles.json` + `anax.lock.json` | Local `scripts/build_paste_bundles.py` forks |
 | Schima Flow stub | `archimedes_lever` `scripts/schima_stub.py` | `schima.lock.json` + domain `*-FlowSpec.ps1` | Local `scripts/build_flow_package.py` or Logic Apps JSON envelopes |
 | PS 5.1 analyzer & CI | `archimedes_lever` `PSScriptAnalyzerSettings.psd1`, `.github/workflows/reusable-ps51.yml` | Thin `.github/workflows/ps51.yml` caller + `tests/webbridge_smoke.ps1` | Custom inline analyzer settings or duplicate PS workflows |
-| WebBridge loopback HTTP | `anax` `engine/lib/Anax-WebBridge.ps1` (`Start-AnaxWebBridge`) | App `scripts/gov/<App>-WebBridge.ps1` route handlers only | Raw `System.Net.HttpListener`, custom token headers, custom Edge launch |
-| Shared atomic config & lock | `anax` `engine/ps/19-shared-config.ps1` | `Get-AnaxConfig`, `Set-AnaxConfig`, `Test-AnaxUninstallLock` | Per-app JSON config recovery or custom lock-check parsing |
-| DoD365 PnP auth & masker | `anax` `engine/lib/Anax-PnP.ps1` | `Connect-AnaxSite`, shared PII redactor helpers | Local `Mask-Pii` / `Redact-Pii` regex forks |
-| Flow ZIP & Teams updater | `anax` `engine/lib/Anax-FlowZip.ps1`, `engine/ps/20-updates.ps1` | `Import-AnaxFlowZip`, `tools/Publish-AnaxUpdate.ps1 -ManifestPath` | Local `[ZipArchive]` / `[ZipFile]` writers in app PS scripts |
-| PnP prerequisite check | `anax` `Invoke-AnaxPrereqCheck` in `engine/lib/Anax-PnP.ps1` (still `planned` in the kit `fleet-api.json`) | Call the Anax function; list in `archimedes_lever` `docs/standards/fleet-api.json` | App-local `*-PrereqCheck` functions |
-| App uninstall | `anax` `Invoke-AnaxAppUninstall` in `engine/lib/Anax-AppUninstall.ps1` (still `planned` in the kit `fleet-api.json`) | Call the Anax function; list in `archimedes_lever` `docs/standards/fleet-api.json` | App-local `*-Uninstall` functions |
 | WebBridge smoke test | `archimedes_lever` `.github/workflows/reusable-ps51.yml` runs `tests/webbridge_smoke.ps1` (Anax runs its own contract test) against `Start-AnaxWebBridge`; no Anax function yet | Thin `tests/webbridge_smoke.ps1` caller | Per-app loopback test harnesses |
 | Canonical Flow packager | `schima` `schima/packager.py`, `Studio.ps1` | `python3 scripts/schima_stub.py build` | Hand-built `$schema` Logic Apps workflow envelopes |
 

@@ -137,7 +137,6 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "docs/code-standard.md",
     "docs/rules/rounds.md",
     "docs/standards/fleet-modules.md",
-    "docs/standards/ui-before-after.md",
     "ruff.toml",
     "scripts/ag_setup.sh",
     "scripts/agy_pretool_guard.py",
@@ -219,6 +218,7 @@ ENGINE_MOVED_FILES = (
     "scripts/usaf_palette.py",
     "docs/standards/app-layout-rules.md",
     "docs/standards/app-ui-standard.md",
+    "docs/standards/ui-before-after.md",  # kit v2.2.0 (UI move)
     *(f"docs/templates/app-shell/{n}" for n in ("palette.css", "shell-chrome.html", "shell-option-c.css", "shell-runtime.js",
                                                  "zip-store.js")),
 )
