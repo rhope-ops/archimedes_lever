@@ -6,7 +6,7 @@
 # its private log repo; with scripts/anax.lock.json, one ls-remote of the Anax engine tags (github.com/rhope-ops/anax);
 # none in the self-test.
 # Writes: the git config keys core.hooksPath (the kit's hooks folder) and merge.rows.driver of this clone; the self-test: temporary repos.
-# Credentials: none itself; the fetch uses the credentials git already has for origin.
+# Credentials: none itself; the fetch and the Anax tag read use the credentials git already has for github.com.
 set -uo pipefail
 t0=$(date +%s%N 2>/dev/null)  # nanoseconds where date has %N (GNU); the run's time is compared with its baseline below
 
@@ -85,23 +85,25 @@ if a and b and a != b:
 }
 
 # lock_age_line ROOT: in a repo with scripts/anax.lock.json, how many engine-v* tags of Anax are newer than the locked one
-# (the Administrator, 2026-12-17: "add the lock-age check"). One ls-remote of the Anax tags (no token; ANAX_TAGS_URL
-# overrides the address in the self-test). Offline or a lock with no engine-vNN tag: "lock age: unknown"; never a failure.
+# (the Administrator, 2026-12-17: "add the lock-age check"). One ls-remote of the Anax tags at the fixed address below
+# (Anax is private: git uses the github.com sign-in it already has, as for the origin fetch; no new token). URL is a second
+# argument for the self-test only (a local folder); the main run passes none. Offline, no sign-in, or a lock with no
+# engine-vNN tag: "lock age: unknown"; never a failure.
 lock_age_line() {
-  local lock="$1/scripts/anax.lock.json" have newest n m tmo=""
+  local lock="$1/scripts/anax.lock.json" url="${2:-https://github.com/rhope-ops/anax.git}" have newest n m tmo=""
   [ -f "$lock" ] || return 0
   have=$(python3 -I -c 'import json, re, sys
 try:
     t = json.load(open(sys.argv[1], encoding="utf-8")).get("tag", "")
 except (OSError, ValueError, AttributeError):
     t = ""
-print(t if re.fullmatch(r"engine-v[0-9]+", str(t)) else "")' "$lock" 2>/dev/null)
+print(t if re.fullmatch(r"engine-v[1-9][0-9]*", str(t)) else "")' "$lock" 2>/dev/null)
   if [ -z "$have" ]; then echo "lock age: unknown (scripts/anax.lock.json names no engine-vNN tag)"; return 0; fi
   command -v timeout >/dev/null && tmo="timeout 30"  # macOS has no timeout
-  newest=$(GIT_TERMINAL_PROMPT=0 $tmo git ls-remote --tags --refs "${ANAX_TAGS_URL:-https://github.com/rhope-ops/anax.git}" 'engine-v*' 2>/dev/null \
-    | sed -n 's#.*refs/tags/engine-v\([0-9][0-9]*\)$#\1#p' | sort -n | tail -n 1)
+  newest=$(GIT_TERMINAL_PROMPT=0 $tmo git ls-remote --tags --refs "$url" 'engine-v*' 2>/dev/null \
+    | sed -n 's#.*refs/tags/engine-v\([1-9][0-9]*\)$#\1#p' | sort -n | tail -n 1)
   if [ -z "$newest" ]; then echo "lock age: unknown ($have; the Anax tags cannot be read)"; return 0; fi
-  n=${have#engine-v}; m=$newest
+  n=$((10#${have#engine-v})); m=$((10#$newest))
   echo "lock age: $have, newest engine-v$m, behind $((m > n ? m - n : 0))"
   [ "$m" -gt "$n" ] && echo "WARN  lock age: scripts/anax.lock.json is $((m - n)) engine tag(s) behind engine-v$m; take the new engine in a lock update PR"
   return 0
@@ -230,23 +232,25 @@ if [ "${1:-}" = "--test" ]; then
   eq "TOKEN LOG: no hook installed: no line" "$(token_log_line "$t/none")" ""
   # lock age: a local tags repo stands in for Anax (no network)
   git init -q -b main "$t/anax"; git -C "$t/anax" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q --allow-empty -m a
-  for v in 9 10 87 88; do git -C "$t/anax" tag "engine-v$v"; done
-  git -C "$t/anax" tag other-v99
+  for v in 9 10 87 88 099; do git -C "$t/anax" -c tag.gpgsign=false tag "engine-v$v"; done  # engine-v099: not a version
+  git -C "$t/anax" -c tag.gpgsign=false tag other-v99
   mkdir -p "$t/la/scripts"
-  eq "lock age: no lock: no line" "$(ANAX_TAGS_URL="$t/anax" lock_age_line "$t/none")" ""
+  eq "lock age: no lock: no line" "$(lock_age_line "$t/none" "$t/anax")" ""
   printf '{"tag": "engine-v87"}' > "$t/la/scripts/anax.lock.json"
-  eq "lock age: behind 1 (numeric order, other tags ignored)" "$(ANAX_TAGS_URL="$t/anax" lock_age_line "$t/la" | head -n 1)" \
+  eq "lock age: behind 1 (numeric order, other tags ignored)" "$(lock_age_line "$t/la" "$t/anax" | head -n 1)" \
     "lock age: engine-v87, newest engine-v88, behind 1"
-  eq "lock age: behind 1 gives a WARN line" "$(ANAX_TAGS_URL="$t/anax" lock_age_line "$t/la" | grep -c '^WARN  lock age: ')" "1"
+  eq "lock age: behind 1 gives a WARN line" "$(lock_age_line "$t/la" "$t/anax" | grep -c '^WARN  lock age: ')" "1"
   printf '{"tag": "engine-v88"}' > "$t/la/scripts/anax.lock.json"
-  eq "lock age: current: behind 0, no WARN" "$(ANAX_TAGS_URL="$t/anax" lock_age_line "$t/la")" "lock age: engine-v88, newest engine-v88, behind 0"
-  eq "lock age: offline: unknown, no failure" "$(ANAX_TAGS_URL="$t/no-such-repo" lock_age_line "$t/la"; echo "rc=$?")" \
+  eq "lock age: current: behind 0, no WARN" "$(lock_age_line "$t/la" "$t/anax")" "lock age: engine-v88, newest engine-v88, behind 0"
+  eq "lock age: offline: unknown, no failure" "$(lock_age_line "$t/la" "$t/no-such-repo"; echo "rc=$?")" \
     "lock age: unknown (engine-v88; the Anax tags cannot be read)
 rc=0"
   printf '{"tag": "main"}' > "$t/la/scripts/anax.lock.json"
-  eq "lock age: no engine-vNN tag: unknown" "$(ANAX_TAGS_URL="$t/anax" lock_age_line "$t/la")" "lock age: unknown (scripts/anax.lock.json names no engine-vNN tag)"
+  eq "lock age: no engine-vNN tag: unknown" "$(lock_age_line "$t/la" "$t/anax")" "lock age: unknown (scripts/anax.lock.json names no engine-vNN tag)"
+  printf '{"tag": "engine-v08"}' > "$t/la/scripts/anax.lock.json"
+  eq "lock age: a leading zero is not an engine-vNN tag" "$(lock_age_line "$t/la" "$t/anax")" "lock age: unknown (scripts/anax.lock.json names no engine-vNN tag)"
   printf '[]' > "$t/la/scripts/anax.lock.json"
-  eq "lock age: a lock that is not an object: unknown" "$(ANAX_TAGS_URL="$t/anax" lock_age_line "$t/la")" "lock age: unknown (scripts/anax.lock.json names no engine-vNN tag)"
+  eq "lock age: a lock that is not an object: unknown" "$(lock_age_line "$t/la" "$t/anax")" "lock age: unknown (scripts/anax.lock.json names no engine-vNN tag)"
   # TOKEN LOG DRIFT: the installed hook's repo against this repo's kit.config.json (compared by owner/name)
   mkdir -p "$t/d/hook" "$t/d/kit"; touch "$t/d/hook/token_log.py"
   printf '{"token_log_repo": "https://github.com/acme/old-logs"}' > "$t/d/hook/kit.config.json"
