@@ -5,7 +5,7 @@ Runs the step's bash block (taken from each workflow file; the blocks must match
 repo for each case and reads the docs_only value it writes to GITHUB_OUTPUT. The base commit of a case holds this repo's
 scripts/docs_only.sh (the one detector), so the cases test the detector as the step runs it: the copy of the PR base, never the PR's.
 Plans: docs/plans/2026-12-16-docs-only-ci.md, docs/plans/2026-12-17-simple-fleet-checks.md (PR 3).
-Network: none (no case has a .check.lock with a valid commit). Writes: temporary folders only. Credentials: none.
+Network: none (a lock case fetches from a local kit repo: url.insteadOf). Writes: temporary folders only. Credentials: none.
 Prevents: a change to the step or the detector that skips the heavy CI steps for a pull request that changes code or rule
 files, or that lets a pull request choose its own detector.
 """
@@ -98,10 +98,23 @@ def write(repo, path, text):
 
 
 def run_case(block, tmp, files, event="pull_request", base=True, rename=None, base_detector=REAL_DETECTOR,
-             head_detector=None, lock=None):
+             head_detector=None, lock=None, kit_detector=None):
     """files: paths the PR adds; rename: (old, new) the PR renames; base_detector: the base's scripts/docs_only.sh (None:
-    none); head_detector: the PR's new copy; lock: the base's .check.lock text. Returns the docs_only value."""
+    none); head_detector: the PR's new copy; lock: the base's .check.lock text; kit_detector: a local kit repo holds this
+    detector and the base .check.lock names its commit (git fetches it in place of the kit URL; no network). Returns the
+    docs_only value."""
     repo = tempfile.mkdtemp(dir=tmp)
+    cfg = {}
+    if kit_detector is not None:
+        kit = tempfile.mkdtemp(dir=tmp)
+        git(kit, "init", "-q")
+        write(kit, DETECTOR, kit_detector)
+        git(kit, "add", "-A")
+        git(kit, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "kit")
+        lock = '{\n  "commit": "%s",\n  "files": {}\n}\n' % git(kit, "rev-parse", "HEAD")
+        cfg = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": f"url.file://{kit}.insteadOf",
+               "GIT_CONFIG_VALUE_0": "https://github.com/rhope-ops/archimedes_lever.git",
+               "GIT_CONFIG_KEY_1": "protocol.file.allow", "GIT_CONFIG_VALUE_1": "always"}
     git(repo, "init", "-q")
     if base_detector is not None:
         write(repo, DETECTOR, base_detector)
@@ -127,7 +140,7 @@ def run_case(block, tmp, files, event="pull_request", base=True, rename=None, ba
     out = os.path.join(repo, ".gh_output")
     runner_temp = tempfile.mkdtemp(dir=tmp)
     env = dict(os.environ, EVENT=event, BASE_SHA=base_sha if base else "", HEAD_SHA=head_sha, GITHUB_OUTPUT=out,
-               RUNNER_TEMP=runner_temp, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
+               RUNNER_TEMP=runner_temp, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", **cfg)
     subprocess.run(["bash", "-c", block], cwd=repo, env=env, check=True, capture_output=True, text=True)
     with open(out, encoding="utf-8") as fh:
         lines = [ln for ln in fh.read().splitlines() if ln.startswith("docs_only=")]
@@ -157,6 +170,13 @@ CASES = [
     ("a base detector that prints more than true", ["docs/a.md"], {"base_detector": "echo true; echo true\n"}, "false"),
     ("a base detector that fails", ["docs/a.md"], {"base_detector": "echo true; exit 1\n"}, "false"),
     ("a base .check.lock with no valid commit", ["docs/a.md"], {"lock": '{"commit": "xyz"}\n'}, "false"),
+    # An app: the base .check.lock names a kit commit; the detector comes from that commit only.
+    ("lock: the kit commit's detector, docs only", ["docs/a.md"], {"base_detector": None, "kit_detector": REAL_DETECTOR}, "true"),
+    ("lock: the kit commit's detector, code", ["scripts/x.py"], {"base_detector": None, "kit_detector": REAL_DETECTOR}, "false"),
+    ("lock: the PR's own detector says true", ["scripts/x.py"],
+     {"base_detector": None, "kit_detector": REAL_DETECTOR, "head_detector": "echo true\n"}, "false"),
+    ("lock: the base tree's detector is not used", ["docs/a.md"], {"kit_detector": "echo false\n"}, "false"),
+    ("lock: the kit commit has no detector", ["docs/a.md"], {"kit_detector": ""}, "false"),
 ]
 
 
