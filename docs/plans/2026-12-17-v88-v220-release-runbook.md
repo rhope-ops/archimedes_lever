@@ -10,10 +10,10 @@ Source: read-only checks on kit `21197c6`, app mains of 2026-12-16 (ion `91357dc
    `.agents/hooks.json` names `scripts/ag_setup.sh` and `scripts/first_use_check.py`; a fresh cached clone has neither before install.
    Both calls have a `[ ! -f <file> ] ||` test and run after `check.sh --kit-install` in the same hook, so the hook does not fail open.
    The static path scan in `command_paths()` does not see that test. Came in with `a8af1878` (after v2.1.0). check.sh in the clone: CHECK PASS.
-   Fix before the release PR (`release.yml` job `smoke` must pass): kit PR #601, `command_paths()` skips P only in `[ ! -f P ] || <clause>`.
+   Fix before the release PR (`release.yml` job `smoke` must pass): kit PR #601 leaves out only the 2 exact guarded SessionStart calls.
    With it: RELEASE SMOKE PASS. Lane B (the check passes more inputs, hard rule 8) and a rule-freeze exception (Project rules).
-2. Fleet test `scripts/fleet_test.sh v2.1.0 21197c6f <new dir>` (dry run, current main): 5 of 5 pass. ion, kanon: the same project-check
-   FAIL on base and candidate. schima candidate failed only because both lanes ran at once ("Another copy of Schima is already
+2. Fleet test `scripts/fleet_test.sh v2.1.0 21197c6f <new dir>` (dry run, current main): 4 of 5 pass. ion, kanon: the same project-check
+   FAIL on base and candidate. schima: tool says fail; cause: both lanes ran at once ("Another copy of Schima is already
    running"); alone: CHECK PASS. For the release record, run with `FLEET_JOBS=1`, or run schima again alone.
 3. Release pace: v2.1.0 tag `e2df2f1` was cut 2026-12-14 09:03 CT. A MINOR release needs 7 days: v2.2.0 not before 2026-12-21 09:03 CT,
    unless the Administrator writes the `extra_release` words in their own message (`release.md` step 1). The release session copies
