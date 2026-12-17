@@ -5,10 +5,13 @@ toolchain.json is the one home of the fleet's tool versions (plan docs/plans/202
 row 15: ruff, bandit, gitleaks, PSScriptAnalyzer and Playwright pins were copied by hand into about 20 files each).
 The kit syncs toolchain.json to every project; this check then fails a pin that drifted from it.
 Rules (each finding starts with TC-PIN):
-    Python tools   `<name>==<version>` for each python_tools name (ruff, bandit, pytest ...), and the one line of
-                   tests/playwright.lock for "playwright".
+    Python tools   `<name>==<version>` (any case, extras, spaces around ==) for each python_tools name and the known
+                   fleet tools (ruff, bandit, shellcheck-py, pytest, pytest-xdist, playwright, colorama); in a workflow
+                   also a fallback dict `"<name>": "<version>"` and the cache key `playwright-${{ ... }}-<version>`;
+                   and the one line of tests/playwright.lock for "playwright".
     gitleaks       `GITLEAKS_VERSION: <version>` and `gitleaks/v8@v<version>`.
-    PSSA           `PSScriptAnalyzer <version>`, `pssa-<version>`, and `$ver = '<version>'` in a workflow file.
+    PSSA           `PSScriptAnalyzer <x.y.z>`, `pssa-<x.y.z>`, `-RequiredVersion <x.y.z>` on a line that names
+                   PSScriptAnalyzer, and `$ver = '<x.y.z>'` (either quote) in a workflow file.
     Actions        `uses: <action>@<40-hex sha>` for each github_actions name (github/codeql-action/<sub> counts as
                    github/codeql-action).
 Files read: .github/workflows/*.yml, docs/templates/workflows/*.yml, scripts/check.sh, scripts/check_sh_test.sh,
@@ -34,20 +37,24 @@ import tempfile
 GLOBS = (".github/workflows/*.yml", "docs/templates/workflows/*.yml", "scripts/check.sh", "scripts/check_sh_test.sh",
          "scripts/check.local.sh", "requirements*.txt")
 VER = r"([0-9][0-9A-Za-z.]*[0-9A-Za-z])"
+XYZ = r"([0-9]+\.[0-9]+\.[0-9]+)"
+Q = "[\"']"
 # Python tools the fleet pins: a pin of one of these is checked even when toolchain.json lacks the name (then a FAIL).
-KNOWN_PY = ("ruff", "bandit", "shellcheck-py", "pytest", "pytest-xdist", "playwright")
+KNOWN_PY = ("ruff", "bandit", "shellcheck-py", "pytest", "pytest-xdist", "playwright", "colorama")
 GITLEAKS_RES = (re.compile(r"GITLEAKS_VERSION:\s*[\"']?" + VER), re.compile(r"gitleaks/v8@v" + VER))
-PSSA_RES = (re.compile(r"PSScriptAnalyzer\s+" + VER), re.compile(r"pssa-([0-9]+\.[0-9]+\.[0-9]+)"))
-PSSA_VER_RE = re.compile(r"\$ver\s*=\s*[\"']([0-9]+\.[0-9]+\.[0-9]+)[\"']")
-# A fallback dict in a workflow, e.g. {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"} (check.yml, reusable-local-checks.yml).
-PY_DICT_RE = re.compile(r"[\"']([A-Za-z0-9_-]+)[\"']\s*:\s*[\"']" + VER + r"[\"']")
+PSSA_RES = (re.compile(r"PSScriptAnalyzer\s+" + XYZ), re.compile(r"pssa-" + XYZ))
+PSSA_REQ_RE = re.compile(r"-RequiredVersion\s+[\"']?" + XYZ, re.I)  # counted on a line that names PSScriptAnalyzer
+PSSA_VER_RE = re.compile(r"\$ver\s*=\s*" + Q + XYZ + Q)
+# A fallback dict in a workflow, e.g. {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"} (check.yml, reusable-*.yml).
+PY_DICT_RE = re.compile(Q + r"([A-Za-z0-9_-]+)" + Q + r"\s*:\s*" + Q + VER + Q)
+PW_CACHE_RE = re.compile(r"playwright-\$\{\{[^}]*\}\}-" + VER)
 USES_RE = re.compile(r"uses:\s*['\"]?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(/[^@\s'\"]*)?@([0-9a-f]{40})\b")
 
 
 def load(root: pathlib.Path) -> dict:
     """toolchain.json as {kind: {name: version}}; raises on a missing or malformed file."""
     data = json.loads((root / "toolchain.json").read_text(encoding="utf-8"))
-    py = {k: str(v) for k, v in data.get("python_tools", {}).items()}
+    py = {k.lower(): str(v) for k, v in data.get("python_tools", {}).items()}
     gl = data.get("go_tools", {}).get("gitleaks", {}).get("version")
     pssa = data.get("powershell_tools", {}).get("PSScriptAnalyzer")
     acts = {k: v["sha"] for k, v in data.get("github_actions", {}).items() if isinstance(v, dict) and "sha" in v}
@@ -61,50 +68,51 @@ def files(root: pathlib.Path) -> list[pathlib.Path]:
     return sorted(out)
 
 
+def line_pins(text: str, is_wf: bool, py_re: re.Pattern, names: set[str], tc: dict):
+    """Yield (tool, pinned value, toolchain value or None) for each pin on one line."""
+    for m in py_re.finditer(text):
+        name = m.group(1).lower()
+        yield name, m.group(2), tc["python"].get(name)
+    for r in GITLEAKS_RES:
+        for m in r.finditer(text):
+            yield "gitleaks", m.group(1), tc["gitleaks"]
+    pssa = [m.group(1) for r in PSSA_RES for m in r.finditer(text)]
+    if "psscriptanalyzer" in text.lower():
+        pssa += [m.group(1) for m in PSSA_REQ_RE.finditer(text)]
+    if not is_wf:
+        yield from (("PSScriptAnalyzer", v, tc["pssa"]) for v in pssa)
+        return
+    pssa += [m.group(1) for m in PSSA_VER_RE.finditer(text)]
+    yield from (("PSScriptAnalyzer", v, tc["pssa"]) for v in pssa)
+    for m in PY_DICT_RE.finditer(text):
+        if m.group(1).lower() in names:
+            yield m.group(1).lower(), m.group(2), tc["python"].get(m.group(1).lower())
+    for m in PW_CACHE_RE.finditer(text):
+        yield "playwright", m.group(1), tc["python"].get("playwright")
+    for m in USES_RE.finditer(text):
+        if m.group(1) in tc["actions"]:
+            yield m.group(1), m.group(3), tc["actions"][m.group(1)]
+
+
 def scan(root: pathlib.Path) -> tuple[list[str], int]:
     """Return (findings, count of pins checked)."""
     tc = load(root)
-    names = sorted(set(tc["python"]) | set(KNOWN_PY), key=len, reverse=True)  # pytest-xdist before pytest
-    py_re = re.compile(r"(?<![A-Za-z0-9_-])(" + "|".join(re.escape(n) for n in names) + r")==" + VER) if names else None
-    found: list[str] = []
-    n = 0
-
-    def want(rel: str, line: int, tool: str, got: str, exp: str | None) -> None:
-        nonlocal n
-        n += 1
-        if exp is None:
-            found.append(f"TC-PIN {rel}:{line}: {tool} {got} is pinned here, but toolchain.json has no {tool}")
-        elif got != exp:
-            found.append(f"TC-PIN {rel}:{line}: {tool} {got}, toolchain.json says {exp}")
-
+    names = set(tc["python"]) | set(KNOWN_PY)
+    alt = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))  # pytest-xdist before pytest
+    py_re = re.compile(r"(?<![A-Za-z0-9_-])(" + alt + r")(?:\[[^\]]*\])?\s*==\s*" + VER, re.I)
+    rows: list[tuple[str, int, str, str, str | None]] = []
     for path in files(root):
         rel = path.relative_to(root).as_posix()
-        is_wf = rel.endswith(".yml")
         for i, text in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            if py_re:
-                for m in py_re.finditer(text):
-                    want(rel, i, m.group(1), m.group(2), tc["python"].get(m.group(1)))
-            for r in GITLEAKS_RES:
-                for m in r.finditer(text):
-                    want(rel, i, "gitleaks", m.group(1), tc["gitleaks"])
-            for r in PSSA_RES:
-                for m in r.finditer(text):
-                    want(rel, i, "PSScriptAnalyzer", m.group(1), tc["pssa"])
-            if is_wf:
-                for m in PY_DICT_RE.finditer(text):
-                    if m.group(1) in names:
-                        want(rel, i, m.group(1), m.group(2), tc["python"].get(m.group(1)))
-                for m in PSSA_VER_RE.finditer(text):
-                    want(rel, i, "PSScriptAnalyzer", m.group(1), tc["pssa"])
-                for m in USES_RE.finditer(text):
-                    action = m.group(1)
-                    if action in tc["actions"]:
-                        want(rel, i, action, m.group(3), tc["actions"][action])
+            rows += [(rel, i, *pin) for pin in line_pins(text, rel.endswith(".yml"), py_re, names, tc)]
     lock = root / "tests" / "playwright.lock"
     if lock.is_file():
-        got = lock.read_text(encoding="utf-8").strip()
-        want("tests/playwright.lock", 1, "playwright", got, tc["python"].get("playwright"))
-    return found, n
+        rows.append(("tests/playwright.lock", 1, "playwright", lock.read_text(encoding="utf-8").strip(),
+                     tc["python"].get("playwright")))
+    found = [f"TC-PIN {rel}:{i}: {tool} {got} is pinned here, but toolchain.json has no {tool}" if exp is None
+             else f"TC-PIN {rel}:{i}: {tool} {got}, toolchain.json says {exp}"
+             for rel, i, tool, got, exp in rows if exp is None or got != exp]
+    return found, len(rows)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -149,6 +157,11 @@ def self_test() -> int:
         ("tool not in toolchain", {"requirements.txt": "bandit==1.9.4 \\\n"}, 1, None),
         ("unknown action ignored", {".github/workflows/b.yml": "- uses: other/act@" + "c" * 40 + "\n"}, 0, None),
         ("pssa $ver double quotes", {".github/workflows/b.yml": 'run: |\n  $ver = "1.2.4"\n'}, 1, None),
+        ("pip extras, spaces, case", {"scripts/check.sh": "pip install 'Ruff[x] == 1.0.1'\n"}, 1, None),
+        ("pssa -RequiredVersion", {"scripts/check.local.sh": "Install-Module PSScriptAnalyzer -RequiredVersion 1.2.0\n"}, 1, None),
+        ("-RequiredVersion of another module ignored", {"scripts/check.local.sh": "Import-Module PnP.PowerShell -RequiredVersion 1.12.0\n"}, 0, None),
+        ("pssa prose number ignored", {"scripts/check.sh": "# PSScriptAnalyzer 12 rules\n"}, 0, None),
+        ("playwright cache key", {".github/workflows/b.yml": "key: playwright-${{ runner.os }}-4.0.1\n"}, 1, None),
         ("fallback dict in a workflow", {".github/workflows/b.yml": 'run: t = {"ruff": "0.9.0", "x": "1.0"}\n'}, 1, None),
         ("$ver outside a workflow ignored", {"scripts/check.sh": "$ver = '9.9.9'\n"}, 0, None),
     ]
