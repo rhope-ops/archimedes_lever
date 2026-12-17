@@ -117,21 +117,28 @@ def command_paths(command, agents_dir):
         agents_dir: the folder AG runs the hook in (.agents).
 
     Returns:
-        A list of absolute Paths. A path is left out only when the same command guards it with "[ ! -f P ] ||" or
-        "[ -f P ] &&" for that same path: bash then skips the call when the file is missing, so the hook does not fail open.
+        A list of absolute Paths. A path P is left out only in "[ ! -f P ] || <clause>": the guard operand itself, and P
+        in the clause right after the "||" (up to the next ";", "&&", "||" or "cd"). When P is missing, bash skips that
+        clause and the list exits 0, so the hook does not fail open. Every other place that names P still counts.
     """
-    base, paths, guarded = Path(agents_dir), [], set()
+    base, paths, skip = Path(agents_dir), [], set()
     tokens = shlex.split(command)
+    for i, tok in enumerate(tokens):
+        if tok == "[" and tokens[i + 1:i + 3] == ["!", "-f"] and tokens[i + 4:i + 6] == ["]", "||"]:
+            skip.add(i + 3)
+            for j in range(i + 6, len(tokens)):
+                if tokens[j] in ("&&", "||", "cd"):
+                    break
+                if tokens[j].rstrip(";") == tokens[i + 3]:
+                    skip.add(j)
+                if tokens[j].endswith(";"):
+                    break
     for i, tok in enumerate(tokens):
         if tok == "cd" and i + 1 < len(tokens):
             base = base / tokens[i + 1]
-        elif tok == "[" and tokens[i + 1:i + 3] == ["!", "-f"] and tokens[i + 4:i + 6] == ["]", "||"]:
-            guarded.add(Path(os.path.normpath(base / tokens[i + 3])))
-        elif tok == "[" and tokens[i + 1:i + 2] == ["-f"] and tokens[i + 3:i + 5] == ["]", "&&"]:
-            guarded.add(Path(os.path.normpath(base / tokens[i + 2])))
-        elif PATH_TOKEN.match(tok):
+        elif PATH_TOKEN.match(tok) and i not in skip:
             paths.append(Path(os.path.normpath(base / tok)))
-    return [p for p in paths if p not in guarded]
+    return paths
 
 
 def named_paths(root):
@@ -478,12 +485,15 @@ def self_test():
            == [Path(os.path.normpath(root / "scripts/a.sh"))])
         ok("../ resolves from .agents", command_paths("python3 ../scripts/b.py", agents) == [Path(os.path.normpath(root / "scripts/b.py"))])
         ok("no path in a plain command", command_paths("true", agents) == [])
-        ok("[ ! -f P ] || guards P", command_paths("[ ! -f scripts/c.sh ] || bash scripts/c.sh", root) == [])
-        ok("[ -f P ] && guards P", command_paths("[ -f scripts/c.sh ] && bash scripts/c.sh", root) == [])
-        ok("unguarded path still named", command_paths("[ ! -f scripts/c.sh ] || bash scripts/d.sh", root)
+        ok("[ ! -f P ] || guards P", command_paths("[ ! -f scripts/c.sh ] || bash scripts/c.sh x | grep W; true", root) == [])
+        ok("guard of P does not skip another path", command_paths("[ ! -f scripts/c.sh ] || bash scripts/d.sh", root)
            == [Path(os.path.normpath(root / "scripts/d.sh"))])
-        ok("guard of another form does not skip", command_paths("[ -f scripts/c.sh ] || bash scripts/c.sh", root)
-           == [Path(os.path.normpath(root / "scripts/c.sh"))] * 2)
+        for name, cmd, n in (("[ -f P ] && is not a guard", "[ -f scripts/c.sh ] && bash scripts/c.sh", 2),
+                             ("guard in another statement", "[ ! -f scripts/c.sh ] || true; bash scripts/c.sh", 1),
+                             ("call after && runs", "[ ! -f scripts/c.sh ] || bash scripts/q.sh && bash scripts/c.sh", 1),
+                             ("call after a second || runs", "[ ! -f scripts/c.sh ] || true || bash scripts/c.sh", 1),
+                             ("call before the guard", "bash scripts/c.sh x; [ ! -f scripts/c.sh ] || true", 1)):
+            ok(name, [p for p in command_paths(cmd, root) if p == Path(os.path.normpath(root / "scripts/c.sh"))] == [Path(os.path.normpath(root / "scripts/c.sh"))] * n)
         (agents / "rules").mkdir(parents=True)
         (root / "scripts").mkdir()
         (agents / "hooks.json").write_text(json.dumps({"g": {
