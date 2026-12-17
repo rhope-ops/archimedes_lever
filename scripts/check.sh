@@ -47,8 +47,8 @@
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in
 #      .claude/skills/deliver/SKILL.md then guards main). It gets CHECK_DOCS_ONLY=1 on a docs-only full run (only pure
 #      docs markdown changed against origin/main, CHECK_ALL not 1), else 0; check.sh sets it and ignores a value from
-#      the environment. check.local.sh run alone must treat a missing value as 0. With 1 it may skip its tests that
-#      read no docs; it must still run its guards and its tests that read docs.
+#      the environment. check.local.sh run alone must treat a missing value as 0. No app skips a test on 1 yet: that
+#      waits for plan docs/plans/2026-12-17-simple-fleet-checks.md PR 5 (the stamp and receipt still say "full").
 # The checks run in parallel: each one works on its own temporary files. CHECK_SERIAL=1 runs them one at a time.
 # At most CHECK_JOBS steps run at once (default: the core count). CHECK_SHARD=i/n runs only shard i of n of the steps
 # (the CI matrix of .github/workflows/check.yml; the n shards together run each step once; a shard writes no stamp).
