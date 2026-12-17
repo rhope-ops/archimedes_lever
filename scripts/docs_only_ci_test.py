@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Self-test of the "Docs only?" step in the reusable ps51 and local-checks workflows.
+"""Self-test of the "Docs only?" step in the reusable ps51 and local-checks workflows and of scripts/docs_only.sh.
 
 Runs the step's bash block (taken from each workflow file; the blocks must match except for the SKIP line) in a small temporary git
-repo for each case and reads the docs_only value it writes to GITHUB_OUTPUT.
-Plan: docs/plans/2026-12-16-docs-only-ci.md. Network: none. Writes: temporary folders only. Credentials: none.
-Prevents: a change to the step that skips the heavy CI steps for a pull request that changes code or rule files.
+repo for each case and reads the docs_only value it writes to GITHUB_OUTPUT. The base commit of a case holds this repo's
+scripts/docs_only.sh (the one detector), so the cases test the detector as the step runs it: the copy of the PR base, never the PR's.
+Plans: docs/plans/2026-12-16-docs-only-ci.md, docs/plans/2026-12-17-simple-fleet-checks.md (PR 3).
+Network: none (no case has a .check.lock with a valid commit). Writes: temporary folders only. Credentials: none.
+Prevents: a change to the step or the detector that skips the heavy CI steps for a pull request that changes code or rule
+files, or that lets a pull request choose its own detector.
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOWS = [".github/workflows/reusable-ps51.yml", ".github/workflows/reusable-local-checks.yml"]
+DETECTOR = "scripts/docs_only.sh"
+with open(os.path.join(ROOT, DETECTOR), encoding="utf-8") as _fh:
+    REAL_DETECTOR = _fh.read()
 
 
 def steps(path):
@@ -84,21 +91,33 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True, env=env).stdout.strip()
 
 
-def run_case(block, tmp, files, event="pull_request", base=True, rename=None):
-    """files: paths the PR adds; rename: (old, new) the PR renames. Returns the docs_only value."""
+def write(repo, path, text):
+    os.makedirs(os.path.dirname(os.path.join(repo, path)) or repo, exist_ok=True)
+    with open(os.path.join(repo, path), "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def run_case(block, tmp, files, event="pull_request", base=True, rename=None, base_detector=REAL_DETECTOR,
+             head_detector=None, lock=None):
+    """files: paths the PR adds; rename: (old, new) the PR renames; base_detector: the base's scripts/docs_only.sh (None:
+    none); head_detector: the PR's new copy; lock: the base's .check.lock text. Returns the docs_only value."""
     repo = tempfile.mkdtemp(dir=tmp)
     git(repo, "init", "-q")
+    if base_detector is not None:
+        write(repo, DETECTOR, base_detector)
+    if lock is not None:
+        write(repo, ".check.lock", lock)
+    git(repo, "add", "-A")
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "base")
     if rename:
-        with open(os.path.join(repo, rename[0]), "w", encoding="utf-8") as fh:
-            fh.write("x = 1\n")
+        write(repo, rename[0], "x = 1\n")
         git(repo, "add", "-A")
         git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "base2")
     base_sha = git(repo, "rev-parse", "HEAD")
     for f in files:
-        os.makedirs(os.path.dirname(os.path.join(repo, f)) or repo, exist_ok=True)
-        with open(os.path.join(repo, f), "w", encoding="utf-8") as fh:
-            fh.write("text\n")
+        write(repo, f, "text\n")
+    if head_detector is not None:
+        write(repo, DETECTOR, head_detector)
     if rename:
         os.makedirs(os.path.dirname(os.path.join(repo, rename[1])), exist_ok=True)
         git(repo, "mv", rename[0], rename[1])
@@ -106,8 +125,9 @@ def run_case(block, tmp, files, event="pull_request", base=True, rename=None):
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "head")
     head_sha = git(repo, "rev-parse", "HEAD")
     out = os.path.join(repo, ".gh_output")
+    runner_temp = tempfile.mkdtemp(dir=tmp)
     env = dict(os.environ, EVENT=event, BASE_SHA=base_sha if base else "", HEAD_SHA=head_sha, GITHUB_OUTPUT=out,
-               GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
+               RUNNER_TEMP=runner_temp, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
     subprocess.run(["bash", "-c", block], cwd=repo, env=env, check=True, capture_output=True, text=True)
     with open(out, encoding="utf-8") as fh:
         lines = [ln for ln in fh.read().splitlines() if ln.startswith("docs_only=")]
@@ -130,6 +150,13 @@ CASES = [
     ("no changed files", [], {}, "false"),
     ("not a pull request event", ["docs/a.md"], {"event": "push"}, "false"),
     ("no base sha", ["docs/a.md"], {"base": False}, "false"),
+    # The detector comes from the PR base only (plan 2026-12-17, PR 3); every failure is a full run.
+    ("no detector on the base", ["docs/a.md"], {"base_detector": None}, "false"),
+    ("the PR's own detector says true", ["scripts/x.py"], {"head_detector": "echo true\n"}, "false"),
+    ("the PR adds a detector the base lacks", ["docs/a.md"], {"base_detector": None, "head_detector": "echo true\n"}, "false"),
+    ("a base detector that prints more than true", ["docs/a.md"], {"base_detector": "echo true; echo true\n"}, "false"),
+    ("a base detector that fails", ["docs/a.md"], {"base_detector": "echo true; exit 1\n"}, "false"),
+    ("a base .check.lock with no valid commit", ["docs/a.md"], {"lock": '{"commit": "xyz"}\n'}, "false"),
 ]
 
 
@@ -155,13 +182,19 @@ def main():
         ok = len(parts) == len(SKIPPED[path]) and all(any(n.startswith(x) for n in SKIPPED[path]) for x in parts)
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: SKIP line names the skip list ({len(parts)} names)")
-    # check.sh's docs-only rule excludes the same folders as the workflow step (plan 2026-12-17, PR 1).
+    # check.sh's docs-only rule is the detector's rule (plan 2026-12-17, PRs 1 and 3); the workflows hold no copy.
     with open(os.path.join(ROOT, "scripts/check.sh"), encoding="utf-8") as fh:
         sh = fh.read()
-    want = "^docs/(brand|account-skills|templates|rules)/"
-    ok = want in sh and all(want in b for b in blocks)
+    rules = ["'^(docs/|\\.agents/rules/).*\\.md$'", "'^docs/(brand|account-skills|templates|rules)/'"]
+    ok = all(r in sh and r in REAL_DETECTOR for r in rules) and not any(r in b for r in rules for b in blocks)
     fails += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} check.sh and both workflows exclude the same docs folders")
+    print(f"{'ok  ' if ok else 'FAIL'} check.sh and scripts/docs_only.sh hold the same rule; the workflows hold no copy")
+    # The step runs the trusted copy ("$det"), never the PR's scripts/docs_only.sh.
+    for path, block in zip(WORKFLOWS, blocks, strict=True):
+        runs_pr_copy = re.search(r"(bash|sh|source|\.)\s+[\"']?\.?/?scripts/docs_only\.sh", block)
+        ok = 'bash "$det" "$BASE_SHA" "$HEAD_SHA"' in block and not runs_pr_copy
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: runs the base copy of the detector, not the PR's")
     with tempfile.TemporaryDirectory() as tmp:
         for path, block in zip(WORKFLOWS, blocks, strict=True):
             for name, files, kw, want in CASES:
