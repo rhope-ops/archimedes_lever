@@ -9,6 +9,8 @@ own Add-Type lines count. A test file `*.Tests.ps1` also counts the Add-Type lin
 or a parent folder, and of the files that runner names (not other test files). Numbered parts (`NN-*.ps1`, two digits,
 in one folder, such as the Anax engine/ps/ parts that the build joins into one paste) are one bundle, as their built
 paste is: an Add-Type in any part counts for every part.
+Limits (heuristic, as in Ion): order is not checked (an Add-Type later in the file or bundle counts); an Add-Type whose
+assembly name is in a variable or a splat is not seen (a false FAIL names the line: write the names as literals).
 Moved from Ion `scripts/check_ps51_types.py` (added after the 2026-12-15 ps51 failure) into the kit so every fleet repo
 runs it (plan docs/plans/2026-12-17-ci-load.md K8; audit anax #462 row 18).
 Files read: every tracked or new (not ignored) *.ps1 and *.psm1 in the repository, so engine/, src/, tools/, tests/ and
@@ -48,30 +50,66 @@ ASSEMBLIES = {
 IN_SYSTEM_DLL = {"System.IO.Compression.DeflateStream", "System.IO.Compression.GZipStream",
                  "System.IO.Compression.CompressionMode"}
 
-TYPE_RE = re.compile(r"\[((?:System|Microsoft)\.[A-Za-z0-9_.]+)\]")
-NEW_OBJECT_RE = re.compile(r"New-Object\s+(?:-TypeName\s+)?['\"]?((?:System|Microsoft)\.[A-Za-z0-9_.]+)", re.I)
-ADD_TYPE_RE = re.compile(r"Add-Type\s+-AssemblyName\s+([A-Za-z0-9_., '\"]+)", re.I)
+# Type names: full (System.X, Microsoft.X) or short, as PowerShell adds "System." itself ([IO.Compression.ZipFile],
+# [Windows.Forms.Form], [Drawing.Color]); an array or generic suffix ([System.Drawing.Color[]]) also counts. Any case.
+SHORT_ROOTS = r"(?:IO|Windows|Drawing|Web|Security)"
+TYPE_NAME = r"((?:System\.|Microsoft\.|" + SHORT_ROOTS + r"\.)[A-Za-z0-9_.]*[A-Za-z0-9_])"
+TYPE_RE = re.compile(r"\[" + TYPE_NAME + r"(?:\[[^\]]*\])?\]", re.I)
+NEW_OBJECT_RE = re.compile(r"New-Object\s+(?:-TypeName\s*:?\s*)?['\"]?" + TYPE_NAME, re.I)
+# Add-Type with -AssemblyName (or -AN), any position, with ":" or a space, a list or @(...) of literal names.
+ADD_TYPE_RE = re.compile(r"Add-Type\b[^\n;|]*?-A(?:ssemblyName|N)\b\s*:?\s*(?:@\(\s*)?([A-Za-z0-9_., '\"]+)", re.I)
 LOAD_RE = re.compile(r"(?:Load(?:WithPartialName)?)\(\s*['\"]([A-Za-z0-9_.]+)", re.I)
 IMPORT_LINE_RE = re.compile(r"^.*(?:Import-Module|^\s*\.\s).*$", re.I | re.M)
-NAME_RE = re.compile(r"['\"]?([A-Za-z0-9_.\\/-]+\.psm?1)\b", re.I)
+NAME_RE = re.compile(r"['\"]?((?:\$PSScriptRoot)?[A-Za-z0-9_.\\/-]+\.psm?1)\b", re.I)
 RUNNER_NAME = "Run-Tests.ps1"
 PART_RE = re.compile(r"^[0-9]{2}-[^/]+\.ps1$", re.I)
 
 
+def full_name(type_name: str) -> str:
+    """The type name as PowerShell resolves it: "System." added to a short name, case kept for the message."""
+    low = type_name.lower()
+    return type_name if low.startswith(("system.", "microsoft.")) else "System." + type_name
+
+
 def needed_assembly(type_name: str) -> str | None:
-    if type_name in IN_SYSTEM_DLL:
+    type_name = full_name(type_name).lower()
+    if type_name in {t.lower() for t in IN_SYSTEM_DLL}:
         return None
     best = None
     for prefix, asm in ASSEMBLIES.items():
+        prefix = prefix.lower()
         hit = type_name == prefix or (prefix.endswith(".") and type_name.startswith(prefix))
         if hit and (best is None or len(prefix) > len(best[0])):
             best = (prefix, asm)
     return best[1] if best else None
 
 
+def _cut_line_comment(line: str) -> str:
+    """The line without its # comment; a # inside a quoted string is not a comment."""
+    quote = ""
+    for i, ch in enumerate(line):
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (i == 0 or line[i - 1].isspace() or line[i - 1] == ";"):
+            return line[:i]
+    return line
+
+
 def strip_comments(text: str) -> str:
-    text = re.sub(r"<#.*?#>", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
-    return re.sub(r"(?m)(^|\s)#.*$", r"\1", text)
+    # A <# ... #> block starts only outside a string: at a line start or after a space or ";".
+    text = re.sub(r"(?:(?<=^)|(?<=[\s;]))<#.*?#>", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S | re.M)
+    return "\n".join(_cut_line_comment(line) for line in text.split("\n"))
+
+
+def read_ps(path: pathlib.Path) -> str:
+    """A PowerShell file as text: UTF-16 (BOM; Windows PowerShell 5.1 Out-File) or UTF-8."""
+    data = path.read_bytes()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", errors="replace")
+    return data.decode("utf-8-sig", errors="replace")
 
 
 def loaded_in(text: str) -> set[str]:
@@ -80,19 +118,19 @@ def loaded_in(text: str) -> set[str]:
         for part in re.split(r"[,\s]+", m.group(1)):
             part = part.strip("'\" ")
             if part:
-                names.add(part)
-    names.update(LOAD_RE.findall(text))
+                names.add(part.lower())
+    names.update(n.lower() for n in LOAD_RE.findall(text))
     return names
 
 
 def check_text(name: str, text: str, extra_loaded=()) -> list[str]:
     body = strip_comments(text)
-    loaded = loaded_in(body) | set(extra_loaded)
+    loaded = loaded_in(body) | {e.lower() for e in extra_loaded}
     findings = []
     for lineno, line in enumerate(body.splitlines(), 1):
         for t in TYPE_RE.findall(line) + NEW_OBJECT_RE.findall(line):
             asm = needed_assembly(t)
-            if asm and asm not in loaded:
+            if asm and asm.lower() not in loaded:
                 findings.append(f"PS51-TYPE {name}:{lineno}: [{t}] needs 'Add-Type -AssemblyName {asm}' "
                                 "(Windows PowerShell 5.1 does not load it)")
     return findings
@@ -114,8 +152,13 @@ class Repo:
                 self.parts.setdefault(p.parent, []).append(p)
 
     def resolve(self, src: pathlib.Path, ref: str) -> pathlib.Path | None:
-        """A file name from an import line: next to the importer first, else the one file of that name in the repo."""
-        name = ref.replace("\\", "/").split("/")[-1]
+        """A file from an import line: the path as written (relative to the importer), else the same name next to the
+        importer, else the one file of that name in the repo."""
+        ref = re.sub(r"(?i)\$PSScriptRoot[\\/]?", "", ref.replace("\\", "/"))
+        written = (src.parent / ref).resolve()
+        if written.is_file() and self.root in written.parents:
+            return written
+        name = ref.split("/")[-1]
         cand = src.parent / name
         if cand.is_file():
             return cand
@@ -143,17 +186,17 @@ class Repo:
         return None
 
     def check_file(self, p: pathlib.Path) -> list[str]:
-        text = p.read_text(encoding="utf-8", errors="replace")
+        text = read_ps(p)
         extra: set[str] = set()
         if p.suffix.lower() != ".txt":
             extra = loaded_by(self.imported(p, strip_comments(text)))
             if PART_RE.match(p.name):
                 extra |= loaded_by(self.parts.get(p.parent, []))
-            runner = self.runner_for(p) if p.name.endswith(".Tests.ps1") else None
+            runner = self.runner_for(p) if p.name.lower().endswith(".tests.ps1") else None
             if runner:
-                rtext = strip_comments(runner.read_text(encoding="utf-8", errors="replace"))
+                rtext = strip_comments(read_ps(runner))
                 # Other test files do not count: their order and group change, so their Add-Type may run later or elsewhere.
-                ctx = {d for d in self.imported(runner, rtext, all_names=True) if not d.name.endswith(".Tests.ps1")}
+                ctx = {d for d in self.imported(runner, rtext, all_names=True) if not d.name.lower().endswith(".tests.ps1")}
                 extra |= loaded_in(rtext) | loaded_by(ctx)
         return check_text(p.relative_to(self.root).as_posix(), text, extra)
 
@@ -161,7 +204,7 @@ class Repo:
 def loaded_by(paths) -> set[str]:
     names: set[str] = set()
     for d in paths:
-        names |= loaded_in(strip_comments(d.read_text(encoding="utf-8", errors="replace")))
+        names |= loaded_in(strip_comments(read_ps(d)))
     return names
 
 
@@ -196,6 +239,18 @@ def self_test() -> int:
          "New-Object of a type with no Add-Type is a finding"),
         (check_text("t", "Add-Type -AssemblyName System.IO.Compression\n$a = New-Object -TypeName "
                     "'System.IO.Compression.ZipArchive'\n") == [], "New-Object with Add-Type passes"),
+        (len(check_text("t", "$z = [IO.Compression.ZipFile]::OpenRead($p)\n")) == 1, "a short type name is a finding"),
+        (len(check_text("t", "$c = [System.Drawing.Color[]]@()\n")) == 1, "an array type is a finding"),
+        (len(check_text("t", "$z = [system.io.compression.zipfile]::OpenRead($p)\n")) == 1, "a lower-case type is a finding"),
+        (len(check_text("t", "$f = New-Object Windows.Forms.Form\n")) == 1, "New-Object with a short name is a finding"),
+        (check_text("t", "Add-Type -AssemblyName system.windows.forms\n[System.Windows.Forms.MessageBox]::Show('x')\n") == [],
+         "assembly names in any case count"),
+        (check_text("t", "Add-Type -AssemblyName @('System.Windows.Forms','System.Drawing')\n[System.Drawing.Color]::Red\n") == [],
+         "an @(...) list in Add-Type counts"),
+        (check_text("t", "Add-Type -ErrorAction Stop -AssemblyName:System.Drawing\n[System.Drawing.Color]::Red\n") == [],
+         "-AssemblyName: after another parameter counts"),
+        (len(check_text("t", "Write-Host 'Step #2'; [System.Windows.Forms.MessageBox]::Show('x')\n")) == 1,
+         "a # inside a string does not hide the rest of the line"),
     ]
     with tempfile.TemporaryDirectory() as d:
         root = pathlib.Path(d)
@@ -213,16 +268,20 @@ def self_test() -> int:
             "engine/ps/01-base.ps1": "function F { [System.Drawing.Color]::Red }\n",
             "engine/ps/09-start.ps1": "Add-Type -AssemblyName System.Drawing\n",
             "engine/ps/10-x.ps1": "[System.Windows.Forms.Clipboard]::Clear()\n",
+            "a/Uses2.ps1": "Import-Module \"$PSScriptRoot/../lib2/Common.psm1\"\n[System.Web.HttpUtility]::UrlEncode('x')\n",
+            "a/Common.psm1": "Add-Type -AssemblyName System.Web\n",
+            "lib2/Common.psm1": "# no Add-Type here\n",
         }
         for rel, text in files.items():
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_text(text, encoding="utf-8")
+        (root / "tools/Utf16.ps1").write_bytes("[System.Windows.Forms.Clipboard]::Clear()\n".encode("utf-16"))
         subprocess.run(["git", "init", "-q", str(root)], check=True)
         found, n = scan(root)
         got = sorted(f.split(":")[0].split(" ")[1] for f in found)
-        want = ["engine/Bad.ps1", "engine/ps/10-x.ps1", "paste/App.txt", "tests/unit/B.ps1"]
-        cases.append((got == want, f"repo scan: engine/ is read; imports by name, the runner and bundle parts count; got {got}"))
-        cases.append((n == 12, f"repo scan reads 12 files (not docs/notes.txt); got {n}"))
+        want = ["a/Uses2.ps1", "engine/Bad.ps1", "engine/ps/10-x.ps1", "paste/App.txt", "tests/unit/B.ps1", "tools/Utf16.ps1"]
+        cases.append((got == want, f"repo scan: engine/ is read; imports as written, by name, the runner and bundle parts count; UTF-16 read; got {got}"))
+        cases.append((n == 16, f"repo scan reads 16 files (not docs/notes.txt); got {n}"))
     failed = [msg for ok, msg in cases if not ok]
     for msg in failed:
         print("FAIL  self-test: " + msg)
