@@ -17,7 +17,7 @@ A small change has at most 20 added plus deleted lines outside test files (`git 
 4. Fix all findings of one review in one commit and one push. The next review reads only that diff and the findings (AGENTS.md "Fresh review").
 5. Steps 4-8 as below; merge by lane A/B rules.
 
-Docs-only change (the Administrator, 2026-12-16): every changed file is a `.md` file under `docs/` or `.agents/rules/`, and none is under `docs/brand/`, `docs/account-skills/`, `docs/templates/` or `docs/rules/` (the rule of the docs-only CI detector). It needs no fresh review: when CI is green, merge it by its lane, with `Review: none (docs-only), 0 findings (0 fixed)`. The guards of the pre-push hook and of CI still run. A change to `AGENTS.md`, `CLAUDE.md` or a skill is rule text and never docs-only. A plan in `docs/plans/` still gets its fresh review before code (AGENTS.md Defaults 7).
+Docs-only change (the Administrator, 2026-12-16): every changed file is a `.md` file under `docs/` or `.agents/rules/`. No changed file is under `docs/brand/`, `docs/account-skills/`, `docs/templates/` or `docs/rules/`. This is the rule of the docs-only CI detector. It needs no fresh review: when CI is green, merge it by its lane, with `Review: none (docs-only), 0 findings (0 fixed)`. The guards of the pre-push hook and of CI still run. A change to `AGENTS.md`, `CLAUDE.md` or a skill is rule text and never docs-only. A plan in `docs/plans/` still gets its fresh review before code (AGENTS.md Defaults 7).
 
 ## Steps
 
