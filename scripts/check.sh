@@ -53,7 +53,8 @@
 # The checks run in parallel: each one works on its own temporary files. CHECK_SERIAL=1 runs them one at a time.
 # At most CHECK_JOBS steps run at once (default: the core count). CHECK_SHARD=i/n runs only shard i of n of the steps
 # (the CI matrix of .github/workflows/check.yml; the n shards together run each step once; a shard writes no stamp).
-# Prints one PASS/FAIL/SKIP line per check, the output of each failed check (every FAIL line and the last 25 lines),
+# Prints one PASS/FAIL/SKIP line per check, the output of each failed check (every FAIL line and the last 200 lines;
+# a soft WARN step: the last 25 lines),
 # a TIME line (wall time and the 3 slowest checks), and "CHECK PASS" or "CHECK FAIL" last.
 # Exit 0 only when no check failed. Needs bash, git and python3.
 # Network: none itself, except in an app with HTML pages: scripts/anax_stub.py fetches the locked Anax files from GitHub
@@ -383,6 +384,8 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 [ -f scripts/deliver_gate.py ] && selftest deliver_gate scripts/deliver_gate.py scripts/check_content.py scripts/pr_guard.py -- python3 scripts/deliver_gate.py --test
 [ -f scripts/docs_only_ci_test.py ] && [ -f .github/workflows/reusable-ps51.yml ] && selftest docs_only_ci scripts/docs_only_ci_test.py scripts/docs_only.sh .github/workflows/reusable-ps51.yml \
   .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
+# Kit only: the baseline sync of the fleet test (scripts/fleet_test.sh); one case runs the v2.1.0 sync in a temp repo.
+[ -f scripts/fleet_base_sync.py ] && selftest fleet_base_sync scripts/fleet_base_sync.py -- python3 scripts/fleet_base_sync.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \
@@ -863,15 +866,20 @@ soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
 
 wait_below 1  # all steps done, or the deadline
 wait 2>/dev/null || true
-# fail_output FILE: every FAIL line above the last 25 lines of a failed step, then those 25 lines. A step that prints many
-# lines after its first FAIL no longer hides it (fleet audit 2026-12-14, item 8).
+# fail_output FILE [N]: every FAIL line above the last N lines of a failed step (default 25), then a note of how many
+# lines it left out, then those N lines. A step that prints many lines after its first FAIL no longer hides it
+# (fleet audit 2026-12-14, item 8). A hard FAIL shows its last 200 lines, so the cause of a failure that comes and
+# goes stays in the CI log (anax #425/#426); a soft WARN and a PASS stay short.
 # awk counts a last line with no newline (wc -l does not); -a keeps FAIL lines visible when the output has a NUL byte.
 fail_output() {
-  local lines
+  local lines keep="${2:-25}"
   [ -f "$1" ] || return 0
   lines=$(awk 'END { print NR }' "$1")
-  [ "$lines" -gt 25 ] && head -n $((lines - 25)) "$1" | grep -aE '^[[:space:]]*FAIL'
-  tail -n 25 "$1" | awk 1  # awk 1 ends a last line that has no newline, so the next summary line starts on its own line
+  if [ "$lines" -gt "$keep" ]; then
+    head -n $((lines - keep)) "$1" | grep -aE '^[[:space:]]*FAIL'
+    echo "... $((lines - keep)) earlier lines not shown (FAIL lines above are kept)"
+  fi
+  tail -n "$keep" "$1" | awk 1  # awk 1 ends a last line that has no newline, so the next summary line starts on its own line
 }
 times="" items=()
 for ((i = 1; i <= n; i++)); do
@@ -889,7 +897,7 @@ for ((i = 1; i <= n; i++)); do
     echo "WARN  ${names[i]} (soft: a wording, style, size or paperwork finding; it never fails the lane)"
     fail_output "$tmp/$i.out" | sed 's/^/      /'; pass=$((pass + 1))
   else
-    echo "FAIL  ${names[i]}"; fail_output "$tmp/$i.out" | sed 's/^/      /'; fail=$((fail + 1))
+    echo "FAIL  ${names[i]}"; fail_output "$tmp/$i.out" 200 | sed 's/^/      /'; fail=$((fail + 1))
   fi
   times+="$us ${names[i]}"$'\n'
   items+=("check:${names[i]}=$(secs "$us")")
