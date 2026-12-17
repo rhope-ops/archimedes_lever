@@ -203,6 +203,11 @@ group_lint() {
     "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=1 GITHUB_ACTIONS= PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
   ok "CHECK_BANDIT_BY_WORKFLOW other than 1 does not skip bandit" \
     "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=yes GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
+  # A Schima lock with no stub FAILs (plan 2026-12-17-sync-skip-unused.md): the sync skips the stub only with no lock.
+  : > "$t/r/scripts/schima.lock.json"
+  ok "a Schima lock with no scripts/schima_stub.py: FAIL that names the sync" \
+    "$(cd "$t/r" && bash scripts/check.sh --fast 2>&1 | grep -c 'scripts/schima.lock.json exists but scripts/schima_stub.py is missing: run the kit sync')" 1
+  rm -f "$t/r/scripts/schima.lock.json"
   ok "the fast lane runs no bandit" "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh --fast 2>&1 | grep -c 'bandit')" 0
   ok "a missing gitleaks is a SKIP line that names the install (full lane)" \
     "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1)$')" 1

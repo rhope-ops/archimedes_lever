@@ -589,43 +589,55 @@ class ApplyOwner(unittest.TestCase):
                     self.assertNotIn(rel, lock["files"], (repo, rel))
 
     def test_unused_files_not_synced(self):
-        """Prove (plan 2026-12-17-sync-skip-unused.md): an engine repo with no Schima lock and no readme-scripts line
-        gets no anax_stub.py, anax_warm.py, schima_stub.py or readme_script_check.py (copied or locked), an old copy is
-        named for deletion and kept, and a repo that meets the conditions gets all 4."""
-        four = ("scripts/anax_stub.py", "scripts/anax_warm.py", "scripts/schima_stub.py", "scripts/readme_script_check.py")
+        """Prove (plan 2026-12-17-sync-skip-unused.md): an engine repo (engine/app_html.py and tools/check_app_ui.py)
+        with no Schima lock gets no anax_stub.py, anax_warm.py or schima_stub.py (copied, locked, or expected by drift);
+        a tracked copy stays synced and locked; a repo with a Schima lock and only engine/app_html.py gets all 3."""
+        three = ("scripts/anax_stub.py", "scripts/anax_warm.py", "scripts/schima_stub.py")
+        sync = ("sync_baseline.py", "--baseline", str(KIT), "--name", "Demo", "--repo", "org/demo", "--purpose", "A demo.",
+                "--timezone", "UTC", "--owner", "the administrator", "--tier", "full", "--apply")
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp)
             new_repo(proj)
-            (proj / "engine").mkdir()
-            (proj / "engine/app_html.py").write_text("# engine\n", encoding="utf-8")
-            (proj / "scripts").mkdir(exist_ok=True)
-            (proj / "scripts/schima_stub.py").write_text("old\n", encoding="utf-8")
+            for rel in ("engine/app_html.py", "tools/check_app_ui.py"):
+                (proj / rel).parent.mkdir(parents=True, exist_ok=True)
+                (proj / rel).write_text("# engine\n", encoding="utf-8")
             commit_all(proj)
-            p = py("sync_baseline.py", "--baseline", str(KIT), "--name", "Demo", "--repo", "org/demo", "--purpose", "A demo.",
-                   "--timezone", "UTC", "--owner", "the administrator", "--tier", "full", "--apply", cwd=proj)
+            p = py(*sync, cwd=proj)
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
             lock = json.loads((proj / ".check.lock").read_text(encoding="utf-8"))
-            line = next((ln for ln in p.stdout.splitlines() if ln.startswith("This repo cannot use")), "")
-            for rel in four:
+            for rel in three:
                 self.assertNotIn(rel, lock["files"], rel)
-            for rel in four[:2] + four[3:]:
                 self.assertFalse((proj / rel).exists(), rel)
-            self.assertIn("scripts/schima_stub.py", line)
-            self.assertEqual((proj / "scripts/schima_stub.py").read_text(encoding="utf-8"), "old\n")
             sys.path.insert(0, str(KIT / "scripts"))
             import drift
             rows = {r[1] for r in drift.file_rows(proj, KIT, "full", "the administrator")}
-            self.assertFalse(set(four) & rows, "drift expects no file the repo cannot use")
-        sys.path.insert(0, str(KIT / "scripts"))
+            self.assertFalse(set(three) & rows, "drift expects no file the repo cannot use")
+        with tempfile.TemporaryDirectory() as tmp:  # a tracked copy stays synced and locked
+            proj = Path(tmp)
+            new_repo(proj)
+            for rel in ("engine/app_html.py", "tools/check_app_ui.py"):
+                (proj / rel).parent.mkdir(parents=True, exist_ok=True)
+                (proj / rel).write_text("# engine\n", encoding="utf-8")
+            (proj / "scripts").mkdir(exist_ok=True)
+            shutil.copy(KIT / "scripts/schima_stub.py", proj / "scripts/schima_stub.py")
+            commit_all(proj)
+            p = py(*sync, cwd=proj)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            lock = json.loads((proj / ".check.lock").read_text(encoding="utf-8"))
+            self.assertIn("scripts/schima_stub.py", lock["files"])
+            self.assertNotIn("scripts/anax_stub.py", lock["files"])
+            self.assertNotIn("This repo cannot use", p.stdout)  # a tracked copy is not a leftover
         import sync_baseline as sb
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(proj)], check=True)
+            (proj / "engine").mkdir()
+            (proj / "engine/app_html.py").write_text("# engine\n", encoding="utf-8")
             (proj / "scripts").mkdir()
             (proj / "scripts/schima.lock.json").write_text("{}", encoding="utf-8")
-            (proj / ".check").write_text("readme-scripts: 1\n", encoding="utf-8")
             self.assertEqual(sb.unused_here(proj), set())
-            self.assertTrue(set(four) <= set(sb.tier_files("full", proj)[0]))
-            self.assertTrue(set(four) <= set(sb.tier_files("full")[0]))  # no root: the full list (kit, new_app)
+            self.assertTrue(set(three) <= set(sb.tier_files("full", proj)[0]))
+            self.assertTrue(set(three) <= set(sb.tier_files("full")[0]))  # no root: the full list (kit, new_app)
 
     def test_engine_repo_keeps_its_moved_files(self):
         """Prove (Option 3): a sync of rhope-ops/anax does not name the files Anax owns at the same path (the 2 UI

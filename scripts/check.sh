@@ -438,6 +438,11 @@ own_ui_files && [ -f scripts/build_teams_card_test.py ] && selftest build_teams_
 [ -f scripts/anax_stub.py ] && selftest anax_stub scripts/anax_stub.py -- python3 scripts/anax_stub.py --test
 [ -f scripts/anax_warm.py ] && selftest anax_warm scripts/anax_warm.py scripts/anax_stub.py -- python3 scripts/anax_warm.py --test
 [ -f scripts/schima_stub.py ] && selftest schima_stub scripts/schima_stub.py -- python3 scripts/schima_stub.py --test
+# A Schima lock with no stub: the kit sync skips scripts/schima_stub.py only where no lock exists, so a lock added later
+# needs a sync (plan docs/plans/2026-12-17-sync-skip-unused.md); never a silent skip of the Flow ZIP cache.
+if [ -f scripts/schima.lock.json ] && [ ! -f scripts/schima_stub.py ] && [ ! -f kit.config.json ]; then
+  run "schima stub" bash -c 'echo "FAIL  scripts/schima.lock.json exists but scripts/schima_stub.py is missing: run the kit sync"; exit 1'
+fi
 [ -f scripts/new_app.py ] && selftest new_app scripts/new_app.py -- python3 scripts/new_app.py --test
 [ -f scripts/stage_teams_bundles.py ] && selftest stage_teams_bundles scripts/stage_teams_bundles.py -- python3 scripts/stage_teams_bundles.py --test
 selftest build_site scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/build_site.py --test

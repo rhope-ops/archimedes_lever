@@ -488,9 +488,10 @@ def report_leftovers(root, tier, advanced, moved, kit_only=(), repo=None):
         kit_only: the kit-only paths a project must not keep (sync_baseline.KIT_ONLY_FILES).
         repo: the project's owner/name; for ENGINE_REPO the ENGINE_MOVED_FILES are its own files, not leftovers.
     """
-    unused = sorted(f for f in unused_here(root) if (root / f).exists())
+    unused = sorted(f for f in unused_here(root) if (root / f).exists())  # untracked copies only (unused_here)
     if unused:
-        print(f"This repo cannot use these kit files, so the sync no longer copies them; delete them by hand: {', '.join(unused)}")
+        print("This repo cannot use these kit files, so the sync no longer writes or locks them; delete the untracked "
+              f"copies (an untracked file stops the next sync): {', '.join(unused)}")
     if tier == "starter":
         extra = [f for f in advanced if (root / f).exists()]
         if extra:
@@ -687,6 +688,9 @@ def stop_on_changed_kit_files(base, root, new, owner, kit_files, copy_state):
 def unused_here(root):
     """Synced files this repo cannot use (plan docs/plans/2026-12-17-sync-skip-unused.md; never a guard or a hook).
 
+    Only a file that git does not track is left out (a cached-mode repo: the kit package writes the locked scripts). A
+    tracked copy stays copied and locked, so no kit file is left on disk unlocked.
+
     Args:
         root: the project folder.
 
@@ -695,16 +699,17 @@ def unused_here(root):
     """
     root = Path(root)
     out = set()
-    if (root / "engine/app_html.py").is_file():  # the Anax engine repo runs its own copies
+    # The Anax engine repo runs its own copies: the same test as check.sh's engine branch.
+    if (root / "engine/app_html.py").is_file() and (root / "tools/check_app_ui.py").is_file():
         out |= {"scripts/anax_stub.py", "scripts/anax_warm.py"}
-    if not (root / "scripts/schima.lock.json").is_file():  # no Schima lock: nothing to fetch
+    if not (root / "scripts/schima.lock.json").is_file():  # no Schima lock: nothing to fetch (check.sh FAILs a lock with no stub)
         out.add("scripts/schima_stub.py")
-    try:
-        check = (root / ".check").read_text(encoding="utf-8")
-    except OSError:
-        check = ""
-    if not re.search(r"(?m)^[ \t]*readme-scripts[ \t]*:", check):  # check.sh runs the step only with this line
-        out.add("scripts/readme_script_check.py")
+    if out:
+        try:
+            tracked = set(git("ls-files", "-z", "--", *sorted(out), cwd=root).split("\0"))
+        except (subprocess.CalledProcessError, OSError):
+            return set()  # not a git repo or git failed: skip nothing
+        out -= tracked
     return out
 
 
