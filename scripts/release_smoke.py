@@ -124,12 +124,14 @@ def without_optional_calls(event, command):
         command: the command text.
 
     Returns:
-        The command text; a call is removed only when "; " + its exact text is in the command once.
+        The command text; a call is removed only when "; " + its exact text is in the command once, and no "\\" is
+        right before that ";" (bash reads "\\;" as a plain word, so the "[" would not start a statement).
     """
     if event != "SessionStart":
         return command
     for call in OPTIONAL_CALLS:
-        if command.count("; " + call) == 1:
+        at = command.find("; " + call)
+        if command.count("; " + call) == 1 and (at == 0 or command[at - 1] != "\\"):
             command = command.replace("; " + call, ";")
     return command
 
@@ -514,6 +516,7 @@ def self_test():
         ok("1-char change keeps ag_setup", "scripts/ag_setup.sh" in named("SessionStart", exact.replace("'WARN'", "'WARM'")))
         ok("no '; ' keeps first_use_check", "scripts/first_use_check.py" in named("SessionStart", f"cd .. && true;{fu}"))
         ok("another hook keeps both", named("PreToolUse", exact) >= rel)
+        ok("an escaped ';' keeps the path", named("SessionStart", f"cd .. && false \\; {fu}") & rel)
         ok("a second copy keeps the path", "scripts/ag_setup.sh" in named("SessionStart", f"cd .. && x; {ag} y; {ag}"))
         (agents / "rules").mkdir(parents=True)
         (root / "scripts").mkdir()
