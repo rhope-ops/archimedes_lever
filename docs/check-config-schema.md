@@ -85,8 +85,8 @@ An unknown `code-` key raises an error: a typo cannot relax a limit.
 ## Keys of the audit
 
 `scripts/check_settings.py` (`audit_settings`) reads these lines, and `audit_config` gives them to a caller. No kit script
-acts on them since the bloat check script was removed (kit v1.0.0). The full audit (`.claude/skills/audit/full-audit.md`)
-names `audit-every-*`, `audit-ignore` and `audit-duplicate-ignore`; the other keys have no reader now (kept: the settings
+acts on them since the bloat check script was removed (kit v1.0.0). The `audit` skill
+(`.claude/skills/audit/`) names `audit-every-*`, `audit-ignore` and `audit-duplicate-ignore`; the other keys have no reader now (kept: the settings
 check still parses them, so a typo still fails). The defaults are in `scripts/check_settings.py` (`AUDIT_DEFAULTS`).
 
 | Key | Values | Default | Read by | Example |
@@ -126,7 +126,7 @@ object. The file is written by `save_part` (`scripts/check_settings.py`).
 |---|---|---|---|
 | `code_standard` | `{"debt": {<kind>: {<file>: <value>}}}` | `scripts/code_standard.py` (`save`; `--init`, `--update` and `--adopt`) | `scripts/code_standard.py` (`settings.load_state`) |
 | `audit` | `{"last_audit": {"date": "YYYY-MM-DD", "commit": "<sha>", "report": "<path>"}}` | The full audit (`.claude/skills/audit/SKILL.md`) | The full audit (by hand) |
-| `timings` | `{"<name>": {"cmd": "<command>", "seconds": <number>, "max_slowdown": <number>, "steps": {...}}}` | `scripts/check_settings.py --migrate` (copied from an old `.bloat-audit.json`); no other writer now | No kit script now |
+| `timings` | `{"<name>": {"cmd": "<command>", "seconds": <number>, "max_slowdown": <number>, "steps": {...}}}` | `scripts/check_settings.py --migrate` (from an old `.bloat-audit.json`); the `audit` skill by hand | The `audit` skill (by hand) |
 
 Notes:
 
