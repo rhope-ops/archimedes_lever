@@ -39,32 +39,46 @@ import check_content_scan as cc  # noqa: E402 - the content check's own finders,
 EXCLUDED = ("scripts/check_content_test.py",)
 CODE_SUFFIXES = (".ps1", ".psm1", ".psd1", ".py", ".js", ".mjs", ".ts", ".sh", ".bash", ".cs", ".vbs", ".bat", ".cmd",
                  ".html", ".htm")
-STR = r"'(?:[^'\n]|'')*'|\"(?:[^\"\\\n]|\\.)*\""
+STR = r"'(?:[^'\n]|'')*'|\"(?:[^\"\\\n]|\\.)*\""             # C, Python, JS: a backslash escapes
+STR_PS = r"'(?:[^'\n]|'')*'|\"(?:[^\"`\n]|`.|\"\")*\""             # PowerShell: a backtick escapes, "" is a quote
+PS_SUFFIXES = (".ps1", ".psm1", ".psd1", ".txt")                    # .txt: the paste files are PowerShell
 NUM = r"(0x[0-9A-Fa-f]+|\d+)"
 CHAR = (r"\[char\]\s*\(?\s*" + NUM + r"\s*\)?|\bchr\(\s*" + NUM + r"\s*\)|String\.fromCharCode\(\s*" + NUM + r"\s*\)")
-PART = re.compile(r"(?P<s>" + STR + r")|(?P<c>" + CHAR + r")", re.I)
 PLUS = re.compile(r"\s*\+\s*")
 USERINFO = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/@'\"]+@[^\s/'\"]+")
 SUB_CHAR = re.compile(r"\$\(\s*\[char\]\s*\(?\s*" + NUM + r"\s*\)?\s*\)", re.I)
 JOIN_PS = re.compile(r"-join\b", re.I)
-JOIN_PY = re.compile(r"(" + STR + r")\s*\.join\(", re.I)
-JOIN_JS = re.compile(r"\]\s*\.join\(\s*(" + STR + r")?\s*\)", re.I)
+JOIN_JS_END = re.compile(r"\]\s*\.join\(\s*", re.I)
 CONCAT = re.compile(r"\[string\]::Concat\(|String\.Concat\(", re.I)
-FORMAT = re.compile(r"(" + STR + r")\s*(?:-f\b|\.format\(|%\s*\(?)", re.I)
 HOLE = re.compile(r"\{(\d*)(?::[^}]*)?\}|%[sd]")
+RES = {}
+
+
+def res(ps):
+    """The string-dependent patterns for one quoting rule (ps: PowerShell), compiled once."""
+    if ps not in RES:
+        st = STR_PS if ps else STR
+        RES[ps] = {"part": re.compile(r"(?P<s>" + st + r")|(?P<c>" + CHAR + r")", re.I),
+                   "join_py": re.compile(r"(" + st + r")\s*\.join\(", re.I),
+                   "join_js": re.compile(r"\]\s*\.join\(\s*(" + st + r")?\s*\)", re.I),
+                   "format": re.compile(r"(" + st + r")\s*(?:-f\b|\.format\(|%\s*\(?)", re.I)}
+    return RES[ps]
 
 
 def code_of(num):
-    return chr(int(num, 16) if num.lower().startswith("0x") else int(num))
+    """The character of a char code; a code past the last Unicode character gives no character."""
+    n = int(num, 16) if num.lower().startswith("0x") else int(num)
+    return chr(n) if n <= 0x10FFFF else ""
 
 
 def value(m):
-    """The text of one PART match: a quoted string without its quotes, or the character of a char code."""
+    """The text of one part match: a quoted string without its quotes, or the character of a char code."""
     if m.group("s"):
         s = m.group("s")
         if s[0] == "'":
             return s[1:-1].replace("''", "'")
-        return SUB_CHAR.sub(lambda c: code_of(c.group(1)), s[1:-1])
+        body = SUB_CHAR.sub(lambda c: code_of(c.group(1)), s[1:-1])
+        return re.sub(r"`(.)", r"\1", body.replace('""', '"')) if m.re.pattern.find("`") >= 0 else body
     return code_of(next(g for g in m.groups()[2:] if g))
 
 
@@ -94,64 +108,90 @@ def _plus_runs(line, parts):
             yield value(m), SUB_CHAR.split(m.group("s")[1:-1])[::2]
 
 
-def _joins(line, parts):
-    """Yield (built, parts) for a list joined with -join, .join( or Concat(, and a template filled by -f/.format/%."""
-    def after(pos):
-        return [value(m) for m in parts if m.start() >= pos]
+def _between(parts, lo, hi):
+    return [value(m) for m in parts if m.start() >= lo and m.end() <= hi]
 
-    def before(pos):
-        return [value(m) for m in parts if m.end() <= pos]
-    j = JOIN_PS.search(line)
-    if j:
-        nxt = [m for m in parts if m.start() >= j.end()]
+
+def _ps_joins(line, parts):
+    """Each -join on the line: binary (list -join sep), its list after the one before; unary (-join list)."""
+    hits = list(JOIN_PS.finditer(line))
+    for i, j in enumerate(hits):
+        lo = hits[i - 1].end() if i else 0
+        hi = hits[i + 1].start() if i + 1 < len(hits) else len(line)
+        lst = _between(parts, lo, j.start())
+        if line[lo:j.start()].strip(" \t=;$") == "" or not lst or re.search(r"[=;(]\s*$", line[:j.start()]):
+            yield "".join(_between(parts, j.end(), hi)), _between(parts, j.end(), hi)   # unary: -join (a, b)
+            continue
+        nxt = [m for m in parts if j.end() <= m.start() < hi]
         sep = value(nxt[0]) if nxt and not line[j.end():nxt[0].start()].strip() else ""
-        yield sep.join(before(j.start())), before(j.start())
-    j = JOIN_PY.search(line)
-    if j:
-        yield value(PART.match(j.group(1))).join(after(j.end())), after(j.end())
-    j = JOIN_JS.search(line)
-    if j:
-        sep = value(PART.match(j.group(1))) if j.group(1) else ","
-        yield sep.join(before(j.start())), before(j.start())
-    j = CONCAT.search(line)
-    if j:
-        yield "".join(after(j.end())), after(j.end())
-    f = FORMAT.search(line)
-    if f:
-        template = value(PART.match(f.group(1)))
-        if HOLE.search(template) and after(f.end()):
-            yield fill(template, after(f.end())), [template, *after(f.end())]
+        yield sep.join(lst), lst
 
 
-def builds(line):
+def _joins(line, parts, ps):
+    """Yield (built, parts) for each list joined with -join, .join( or Concat(, and each template filled by
+    -f/.format/%. Each form is read at each place on the line; a list ends where the next one of its form starts."""
+    r = res(ps)
+    yield from _ps_joins(line, parts)
+    for rx, before in ((r["join_py"], False), (r["join_js"], True), (CONCAT, False)):
+        hits = list(rx.finditer(line))
+        for i, j in enumerate(hits):
+            if before:
+                lo = hits[i - 1].end() if i else 0
+                lst = _between(parts, lo, j.start())
+                sep = value(r["part"].match(j.group(1))) if j.group(1) else ","
+            else:
+                hi = hits[i + 1].start() if i + 1 < len(hits) else len(line)
+                lst = _between(parts, j.end(), hi)
+                sep = value(r["part"].match(j.group(1))) if rx is r["join_py"] else ""
+            yield sep.join(lst), lst
+    hits = list(r["format"].finditer(line))
+    for i, f in enumerate(hits):
+        hi = hits[i + 1].start() if i + 1 < len(hits) else len(line)
+        template, args = value(r["part"].match(f.group(1))), _between(parts, f.end(), hi)
+        if HOLE.search(template) and args:
+            yield fill(template, args), [template, *args]
+
+
+def builds(line, ps=False):
     """Yield (built value, [its parts]) for each way the line builds a string from parts."""
-    parts = list(PART.finditer(line))
+    parts = list(res(ps)["part"].finditer(line))
     yield from _plus_runs(line, parts)
-    yield from (b for b in _joins(line, parts) if b[1])
+    yield from (b for b in _joins(line, parts, ps) if b[1])
 
 
 def kinds_in(text, words):
-    """The (kind, matched text) pairs that the content check (and the URL user-info rule) finds in a text."""
+    """The (kind, matched text) pairs that the content check (and the URL user-info rule) finds in a text, one per
+    place (a name found twice gives two pairs)."""
     out = []
     for kind, finder in (("email", cc.find_email), ("secret", cc.find_secret), ("phone", cc.find_phone)):
         out += [(kind, f[2]) for f in finder(text)]
     out += [("userinfo", m.group()) for m in USERINFO.finditer(text)]
-    low = text.lower()
     for w in words:
-        if w and re.search(r"(?<![a-z0-9])" + re.escape(w.lower()) + r"(?![a-z0-9])", low):
-            out.append(("name", w))
+        if w:
+            out += [("name", m.group()) for m in
+                    re.finditer(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", text, re.I)]
     return out
 
 
-def check_line(line, words):
-    """The findings (kind, text) of one line: a built value that holds what no single part holds."""
+def check_line(line, words, ps=False):
+    """The findings (kind, text) of one line: a value in a built string that no single part holds. Each value a part
+    holds covers one value of its kind in the built string that holds it or that it holds (a part "u@h" covers "u@hx")."""
     found = []
-    for built, parts in builds(line):
-        seen = {k for p in parts for k, _ in kinds_in(p, words)}
+    for built, parts in builds(line, ps):
+        have = [hit for p in parts for hit in kinds_in(p, words)]
         for kind, text in kinds_in(built, words):
-            if kind not in seen and (kind, text) not in found:
+            cover = next((h for h in have if h[0] == kind and (h[1] in text or text in h[1])), None)
+            if cover:
+                have.remove(cover)
+            elif (kind, text) not in found:
                 found.append((kind, text))
     return found
+
+
+def may_build(line):
+    """False when the line has no way to build a string (in any case: PowerShell's -F is -f)."""
+    low = line.lower()
+    return any(t in low for t in ("+", "join", "concat", "%", "-f", ".format", "$("))
 
 
 def repo_files(root):
@@ -167,11 +207,11 @@ def scan(root, words):
     findings = []
     for rel in repo_files(root):
         text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        ps = rel.lower().endswith(PS_SUFFIXES)
         for n, line in enumerate(text.splitlines(), 1):
-            if "+" not in line and "join" not in line.lower() and "concat" not in line.lower() \
-                    and "%" not in line and "-f" not in line and ".format" not in line and "$(" not in line:
+            if not may_build(line):
                 continue  # speed: no way to build a string on this line
-            for kind, text_ in check_line(line, words):
+            for kind, text_ in check_line(line, words, ps):
                 if text_ in allow:
                     continue
                 findings.append(f"BUILT {rel}:{n}: a string built from parts gives {kind} ({cc.mask(kind, text_)})")
@@ -193,6 +233,11 @@ def self_test():
         ("$([char]64) inside a string", f'$m = "u$([char]64){host}"'),
         ("Concat", f"$m = [string]::Concat(<q>u<q>, <q>@<q>, <q>{host}<q>)"),
         ("a denylisted name split", "$n = <q>Zork<q> + <q>quux<q>"),
+        ("a second name built after one whole", "$n = <q>Zorkquux, <q> + <q>Zork<q> + <q>quux<q>"),
+        ("PowerShell string that ends in a backslash", f'$p = "C:\\t\\" + "u" + [char]64 + "{host}"', True),
+        ("the second -join of a line", f"$a = @(<q>x<q>) -join <q>,<q>; $m = @(<q>u<q>, <q>{host}<q>) -join <q>@<q>"),
+        ("unary -join", f"$m = -join (<q>u<q>, [char]64, <q>{host}<q>)"),
+        ("the second -f of a line", f"$a = <q>{{0}}<q> -f <q>x<q>; $m = <q>{{0}}@{{1}}<q> -f <q>u<q>, <q>{host}<q>"),
     ]
     green = [  # normal code: no finding
         ("a plain sum", "$total = $a + 1"),
@@ -200,13 +245,14 @@ def self_test():
         ("a path", "$p = <q>C:\\x<q> + <q>\\y.txt<q>"),
         ("an allowed address built", "$m = <q>noreply<q> + [char]64 + <q>example.com<q>"),
         ("a URL with no user info", f"$u = <q>https://<q> + <q>{host}/x<q>"),
-        ("a blocked value in one part is the content check's job", "$m = <q>u@" + host + "<q> + <q>x<q>"),
+        ("a value whole in one part is the content check's job", "$n = <q>Zorkquux<q> + <q>x<q>"),
         ("a format with no holes", "$s = <q>abc<q> -f 1"),
+        ("a char code past Unicode", "$c = <q>a<q> + [char]99999999"),
     ]
     words = ["Zorkquux"]
     bad = 0
-    for name, code in red:
-        got = check_line(code.replace("<q>", q), words)
+    for name, code, *ps in red:
+        got = check_line(code.replace("<q>", q), words, bool(ps))
         ok = bool(got)
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} red: {name}: {[k for k, _ in got]}")
@@ -215,6 +261,9 @@ def self_test():
         ok = not got
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} green: {name}: {[k for k, _ in got]}")
+    ok = may_build("$m = '{0}' -F 'x'")
+    bad += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} red: an uppercase -F is read")
     print("BUILT STRINGS SELF-TEST " + ("FAIL" if bad else "PASS"))
     return 1 if bad else 0
 
