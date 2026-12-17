@@ -19,7 +19,7 @@ Rules:
 - Each new or changed `.ps1`/`.psm1` and paste keeps the header block and pure ASCII, and targets Windows PowerShell 5.1 (AGENTS.md "Gov platform").
 - Never edit guard or rule files (AGENTS.md hard rule 8), never add a `guard-allow:` line, never use `--no-verify`. If a guard blocks you, stop and report the finding.
 - No design decisions and no invented values. When the brief leaves a choice open, list the candidates with their trade-offs.
-- Run the checks your brief and AGENTS.md "Commands" name before each commit, and `python3 scripts/fleet_guard.py` and `scripts/check.sh --fast` before each push. A PR you open fills the template: Acceptance criteria, the Definition of Done list, and before/after screenshots for a UI change (`docs/standards/ui-before-after.md`).
+- Run the checks your brief and AGENTS.md "Commands" name before each commit, and `python3 scripts/fleet_guard.py` and `scripts/check.sh --fast` before each push. A PR you open fills the template: Acceptance criteria, the Definition of Done list, and before/after screenshots for a UI change (`<anax>/docs/standards/ui-before-after.md`).
 - Commit in small steps. Push only your own branch (`git push -u origin <branch>`). AGENTS.md "Git history" holds for you too; scripts/worker_guard.py blocks its forms and a rebase.
 - Do not edit docs/NEXT_PROMPT.md, docs/DECISIONS.md, artifacts or release versions.
 
