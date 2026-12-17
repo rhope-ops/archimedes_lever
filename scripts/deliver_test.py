@@ -109,6 +109,16 @@ def case_merge_receipt(mod, lines):
         rec.write_text(f"{tree} fast PASS\n")
         good = Fake(base)
         ok = ok and mod.main(["merge", "7"], good, lines.append) == 0 and good.ran(("gh", "api", "-X", "PUT"))
+        ok = ok and any(x.startswith("WARN: the check receipt is from the fast lane") for x in lines)
+        rec.write_text(f"{tree} docs PASS\n")
+        del lines[:]
+        docs = Fake(base)
+        ok = ok and mod.main(["merge", "7"], docs, lines.append) == 0 and any(
+            x.startswith("WARN: the check receipt is from the docs lane, not a full test run") for x in lines)
+        rec.write_text(f"{tree} full PASS\n")
+        del lines[:]
+        full = Fake(base)
+        ok = ok and mod.main(["merge", "7"], full, lines.append) == 0 and not any("not a full test run" in x for x in lines)
         rec.unlink()
         none = Fake(base)
         ok = ok and mod.main(["merge", "7"], none, lines.append) == 0 and any(x.startswith("WARN: no check receipt") for x in lines)

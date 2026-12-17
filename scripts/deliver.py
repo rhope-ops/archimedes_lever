@@ -166,6 +166,9 @@ def merge(runner, out, number):
         return 1
     if not receipt.strip():
         out("WARN: no check receipt (.git/check-receipt) here: run scripts/check.sh before a merge")
+    elif len(receipt.split()) == 3 and receipt.split()[1] != "full":
+        out(f"WARN: the check receipt is from the {receipt.split()[1]} lane, not a full test run: "
+            "run scripts/check.sh (CHECK_ALL=1 for a docs-only change) for a full run")
     others = json.loads(runner(["gh", "api", f"repos/{slug}/pulls?state=open&per_page=100"]))
     for other in others:
         if other.get("number") != number:
