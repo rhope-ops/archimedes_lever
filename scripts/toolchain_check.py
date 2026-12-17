@@ -99,7 +99,7 @@ def scan(root: pathlib.Path) -> tuple[list[str], int]:
     tc = load(root)
     names = set(tc["python"]) | set(KNOWN_PY)
     alt = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))  # pytest-xdist before pytest
-    py_re = re.compile(r"(?<![A-Za-z0-9_-])(" + alt + r")(?:\[[^\]]*\])?\s*==\s*" + VER, re.I)
+    py_re = re.compile(r"(?:(?<=\\n)|(?<![A-Za-z0-9_-]))(" + alt + r")(?:\[[^\]]*\])?\s*==\s*" + VER, re.I)
     rows: list[tuple[str, int, str, str, str | None]] = []
     for path in files(root):
         rel = path.relative_to(root).as_posix()
@@ -158,6 +158,7 @@ def self_test() -> int:
         ("unknown action ignored", {".github/workflows/b.yml": "- uses: other/act@" + "c" * 40 + "\n"}, 0, None),
         ("pssa $ver double quotes", {".github/workflows/b.yml": 'run: |\n  $ver = "1.2.4"\n'}, 1, None),
         ("pip extras, spaces, case", {"scripts/check.sh": "pip install 'Ruff[x] == 1.0.1'\n"}, 1, None),
+        ("pin after a printf \\n", {"scripts/check.sh": "printf '\\\\nruff==1.0.1 \\\\\\n'\n"}, 1, None),
         ("pssa -RequiredVersion", {"scripts/check.local.sh": "Install-Module PSScriptAnalyzer -RequiredVersion 1.2.0\n"}, 1, None),
         ("-RequiredVersion of another module ignored", {"scripts/check.local.sh": "Import-Module PnP.PowerShell -RequiredVersion 1.12.0\n"}, 0, None),
         ("pssa prose number ignored", {"scripts/check.sh": "# PSScriptAnalyzer 12 rules\n"}, 0, None),
