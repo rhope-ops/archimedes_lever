@@ -17,13 +17,16 @@ in check.yml, private repos in reusable-local-checks.yml (`bash scripts/check.sh
 - Content check: unchanged (`check_content.py --all --push --require-denylist`).
 - gitleaks on the pushed commits: `gitleaks git --redact --no-banner --log-opts "<lsha> --not <remote refs> [rsha]"`, with
   the same remote-ref fallback as `check_identity` (a URL remote: `--remotes`). Exit 1 (leaks) or any other error blocks.
+  gitleaks older than 8.19 (no `git` command): `gitleaks detect --log-opts`. A pushed object that is not a commit blocks.
   gitleaks missing: the hook prints `SKIP  gitleaks: not installed` and goes on (today the fast lane does not run it).
 - `nipr_guard.py` and `fleet_guard.py` on the whole tree (0.3 s each), behind a copy of check.sh `nipr_on` (an unreadable
   or misspelt `.check` runs the guard); elsewhere `fleet_guard.py --only lessons` when docs/LESSONS_LEARNED.md exists.
 - Guard self-tests: when the push changes a file of a guard's set (the same sets as check.sh `selftest` lines), its
   self-test runs and a FAIL blocks: content check (`check_content.py`, `check_content_scan.py`, `check_content_test.py`:
   `check_content.py --test`); NIPR guard (`nipr_guard.py`: `--test`); fleet guard (`fleet_guard.py`,
-  `fleet_guard_test.py`, `nipr_guard.py`: `fleet_guard_test.py`); the hook (`scripts/git-hooks/pre-push`: `--test`).
+  `fleet_guard_test.py`, `nipr_guard.py`: `fleet_guard_test.py`); the guards of secrets in tool calls and of the NIPR
+  setting (`check_settings`, `worker_guard`, `agy_pretool_guard`: their check.sh sets; code review, 2026-12-17); the
+  hook (`scripts/git-hooks/pre-push`: `--test`).
   Changed files: the commits of the push (as check_identity lists them) plus the work tree against HEAD.
 - Push to main, master or a default branch: unchanged (`check.sh` full lane). Token-log push: unchanged.
 - Receipt: the Stop guard (`agy_stop_guard.py --claude`) wants a passing check.sh receipt. The hook no longer writes one
