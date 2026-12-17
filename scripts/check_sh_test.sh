@@ -131,14 +131,17 @@ group_fail() {
   ok "a failed run removes the stamp" "$( [ -f "$t/r/.git/check-pass" ] && echo stamp || echo none)" none
   ok "a failed run removes the receipt" "$( [ -f "$t/r/.git/check-receipt" ] && echo receipt || echo none)" none
   rm "$t/r/fail.flag"
-  # A failed step prints every FAIL line, also one above its last 25 lines.
+  # A failed step prints every FAIL line, also one above its last 200 lines, and the last 200 lines.
   cp "$t/r/scripts/check.local.sh" "$t/r/local.bak"
   # shellcheck disable=SC2016
-  printf '%s\n' 'echo "FAIL early finding"' 'for i in $(seq 30); do echo "line $i"; done' 'printf "line end"' 'exit 1' > "$t/r/scripts/check.local.sh"
+  printf '%s\n' 'echo "FAIL early finding"' 'for i in $(seq 230); do echo "line $i"; done' 'printf "line end"' 'exit 1' > "$t/r/scripts/check.local.sh"
   out="$(c)"
-  ok "a failed step shows a FAIL line above its last 25 lines" "$(grep -c '^      FAIL early finding$' <<<"$out")" 1
+  ok "a failed step shows a FAIL line above its last 200 lines" "$(grep -c '^      FAIL early finding$' <<<"$out")" 1
   ok "a failed step still shows its last line (no newline at its end)" "$(grep -c '^      line end$' <<<"$out")" 1
-  ok "a failed step shows no line twice" "$(grep -c '^      line 30$' <<<"$out")" 1
+  ok "a failed step shows no line twice" "$(grep -c '^      line 230$' <<<"$out")" 1
+  ok "a failed step shows its last 200 lines, not only 25" "$(grep -c '^      line 100$' <<<"$out")" 1
+  ok "a failed step leaves out the lines above its last 200" "$(grep -c '^      line 20$' <<<"$out")" 0
+  ok "a failed step says how many lines it left out" "$(grep -c '^      \.\.\. 32 earlier lines not shown' <<<"$out")" 1
   mv "$t/r/local.bak" "$t/r/scripts/check.local.sh"
   g update-ref -d refs/remotes/origin/main
   ok "no default branch ref: the fast lane runs every self-test" "$(c --fast | grep -c '^PASS  stop_check self-test')" 1
