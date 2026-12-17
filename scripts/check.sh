@@ -361,6 +361,10 @@ cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; th
   scripts/build_site.py -- cli_tests
 # This script's own self-test (not inside that self-test: it runs this script in temporary repos): scripts/check_sh_test.sh.
 [ -z "${CHECK_IN_TEST:-}" ] && [ -f scripts/check_sh_test.sh ] && selftest check.sh scripts/check.sh scripts/check_sh_test.sh -- bash scripts/check_sh_test.sh
+# The kit and Anax run their own UI-check files; an app runs the copies its Anax lock pins (kit v2.2.0, see "usaf palette").
+own_ui_files() { [ -f kit.config.json ] || [ -f engine/app_html.py ]; }
+# A repo with app pages.
+has_ui() { compgen -G 'app/*.html' || compgen -G 'app/src/*.manifest.json' || compgen -G 'engine/admin/*.html'; } >/dev/null
 selftest stop_check scripts/stop_check.py -- python3 scripts/stop_check.py --test
 [ -f scripts/worker_guard_scan_samples.json ] && selftest worker_guard scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/guard_bypass_corpus.json scripts/check_content_scan.py \
   -- python3 scripts/worker_guard.py --test
@@ -424,10 +428,10 @@ selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scrip
 selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
 [ -f scripts/release_guard.py ] && selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
 [ -f scripts/release_smoke.py ] && selftest release_smoke scripts/release_smoke.py -- python3 scripts/release_smoke.py --test  # kit only
-selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
+own_ui_files && selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
 # The kit's copy of the logo routine (kit only: the mark tools use it).
 [ -f scripts/svg_optimize.py ] && selftest svg_optimize scripts/svg_optimize.py -- python3 scripts/svg_optimize.py --test
-[ -f scripts/build_teams_card_test.py ] && selftest build_teams_card scripts/build_teams_card.py scripts/build_teams_card_test.py docs/templates/TEAMS_CARD.md \
+own_ui_files && [ -f scripts/build_teams_card_test.py ] && selftest build_teams_card scripts/build_teams_card.py scripts/build_teams_card_test.py docs/templates/TEAMS_CARD.md \
   -- python3 scripts/build_teams_card.py --test
 [ -f scripts/check_fleet_reuse.py ] && selftest check_fleet_reuse scripts/check_fleet_reuse.py docs/standards/fleet-modules.md \
   -- python3 scripts/check_fleet_reuse.py --test
@@ -606,8 +610,6 @@ kit_package() {
 pkg_mode && run "kit package" kit_package
 # The site page says what the README says (scripts/build_site.py), when README.md has site sections.
 [ -f scripts/build_site.py ] && grep -qs -- '<!-- site:' README.md && run "site from README" python3 scripts/build_site.py --check
-# USAF 1.3.0 token file + app-fulcrum check: docs/brand/usaf.json tokens are valid and no app CSS/HTML references fulcrum.
-[ -f scripts/usaf_palette.py ] && [ -f docs/brand/usaf.json ] && run "usaf palette" python3 scripts/usaf_palette.py
 # The app pages and the UI checks come from the Anax engine (plan 2026-12-10 Phase 2c; engine-v86 locks them): the
 # page assembler checks that each app/*.html and engine/admin/*.html matches its manifest, partials and the shell; the UI
 # checks are check_app_ui.py (App UI Standard v2.0, UI-11 to UI-13 included), check_app_playwright.py (Chromium matrix and
@@ -638,10 +640,37 @@ fi
 # The steps below and the project checks run in parallel and all read .anax-cache: fill it once first, alone
 # (scripts/anax_warm.py), so no two steps download into it at once (Windows: os.replace fails with WinError 5). Warm,
 # this takes about 0.1 s. Its result is not a verdict: when it fails, each step fetches again and reports the FAIL itself.
-if [ -f scripts/anax_warm.py ] && [ -f scripts/anax.lock.json ] && [ ! -f engine/app_html.py ] && { compgen -G 'app/src/*.manifest.json' \
-  || compgen -G 'engine/admin/src/*.manifest.json' || compgen -G 'app/*.html' || compgen -G 'engine/admin/*.html' \
-  || [ -f scripts/paste_bundles.json ]; } >/dev/null; then
-  python3 scripts/anax_warm.py --app-root . >"$tmp/anax-warm.out" 2>&1 || echo "NOTE  anax warm-up failed, each app step fetches itself: $(tail -n 1 "$tmp/anax-warm.out")"
+# Every app with a lock warms (the locked UI checks and FR-6 read the cache too, kit v2.2.0).
+if [ -f scripts/anax_warm.py ] && [ -f scripts/anax.lock.json ] && [ ! -f engine/app_html.py ]; then
+  python3 scripts/anax_warm.py --app-root . >"$tmp/anax-warm.out" 2>&1 \
+    || echo "NOTE  anax warm-up failed: app steps fetch again; locked UI-check steps (never fetch) fail: $(tail -n 1 "$tmp/anax-warm.out")"
+fi
+# USAF 1.3.0 token file + app-fulcrum check: docs/brand/usaf.json tokens are valid and no app CSS/HTML references fulcrum.
+# Since kit v2.2.0 an app (it has scripts/anax.lock.json; not the kit, not Anax) runs the copies its Anax lock pins (engine-v88
+# or later), each checked by SHA-256 (scripts/anax_warm.py --path; plan docs/plans/2026-12-17-ui-move-locked-checks.md); a
+# local leftover is never run. The kit and Anax run their own files. A repo with app pages and no lock fails the step.
+# locked_run LEFTOVERS -- REL... -- CMD...: run CMD; an argument that is exactly {N} becomes the checked locked path of the
+# Nth REL (no pattern substitution: the same on every bash, whatever the path holds)
+locked_run() {
+  local leftovers="$1" paths p arg; shift 2
+  local rels=(); while [ "$1" != "--" ]; do rels+=("$1"); shift; done; shift
+  paths="$(python3 scripts/anax_warm.py --app-root . --path "${rels[@]}")" || { echo "$paths"; return 1; }
+  local got=(); while IFS= read -r p; do got+=("${p%$'\r'}"); done <<<"$paths"
+  local args=(); for arg in "$@"; do
+    if [[ "$arg" =~ ^\{([0-9]+)\}$ ]]; then args+=("${got[${BASH_REMATCH[1]}-1]}"); else args+=("$arg"); fi
+  done
+  for p in $leftovers; do [ -e "$p" ] && echo "WARN  $p is a leftover since kit v2.2.0 (the locked Anax copy runs): delete it"; done
+  "${args[@]}"
+}
+no_lock_ui() { echo "FAIL this repo has app pages or a Teams card but no scripts/anax.lock.json: lock Anax engine-v88 or later (python3 scripts/anax_stub.py lock <tag>)"; return 1; }
+usaf_files="scripts/usaf_palette.py docs/brand/usaf.json docs/brand/usaf.css"
+if own_ui_files; then
+  [ -f scripts/usaf_palette.py ] && [ -f docs/brand/usaf.json ] && run "usaf palette" python3 scripts/usaf_palette.py
+elif [ -f scripts/anax.lock.json ]; then
+  # shellcheck disable=SC2086  # the file lists are plain words
+  run "usaf palette" locked_run "$usaf_files" -- $usaf_files -- python3 '{1}' --app-root .
+elif has_ui; then
+  run "usaf palette" no_lock_ui
 fi
 if compgen -G 'app/src/*.manifest.json' >/dev/null || compgen -G 'engine/admin/src/*.manifest.json' >/dev/null; then
   run "app html build" app_html_check
@@ -652,11 +681,27 @@ fi
 # Fleet-first module reuse check (AGENTS.md Default 2, FR-1..FR-5).
 [ -f scripts/check_fleet_reuse.py ] && run "fleet reuse" python3 scripts/check_fleet_reuse.py
 # Microsoft Teams Start Here card check (Standard Q4): runs when docs/TEAMS_CARD.md exists.
-if [ -f scripts/build_teams_card.py ] && [ -f docs/TEAMS_CARD.md ]; then
-  run "teams card" python3 scripts/build_teams_card.py --repo-root . --output docs/TEAMS_CARD.md --check
+# Since kit v2.2.0 an app runs the locked copy of the script and its template (see "usaf palette" above).
+card_files="scripts/build_teams_card.py docs/templates/TEAMS_CARD.md"
+if [ -f docs/TEAMS_CARD.md ]; then
+  if own_ui_files; then
+    [ -f scripts/build_teams_card.py ] && run "teams card" python3 scripts/build_teams_card.py --repo-root . --output docs/TEAMS_CARD.md --check
+  elif [ -f scripts/anax.lock.json ]; then
+    # shellcheck disable=SC2086
+    run "teams card" locked_run "$card_files" -- $card_files -- python3 '{1}' --repo-root . --output docs/TEAMS_CARD.md --check
+  else
+    run "teams card" no_lock_ui
+  fi
 fi
-# The app tiles are the kit's current ones (scripts/tile_check.py; docs/brand/tiles.json), when the sync has brought them.
-[ -f scripts/tile_check.py ] && [ -f docs/brand/tiles.json ] && run "app tiles" python3 scripts/tile_check.py
+# The app tiles are the kit's current ones (scripts/tile_check.py; docs/brand/tiles.json). Since kit v2.2.0 an app checks
+# against the tiles.json its Anax lock pins; tile_check.py stays a synced kit file (hashed by .check.lock).
+if own_ui_files; then
+  [ -f scripts/tile_check.py ] && [ -f docs/brand/tiles.json ] && run "app tiles" python3 scripts/tile_check.py
+elif [ -f scripts/anax.lock.json ] && [ -f scripts/tile_check.py ]; then
+  run "app tiles" locked_run docs/brand/tiles.json -- docs/brand/tiles.json -- python3 scripts/tile_check.py --tiles '{1}'
+elif has_ui; then
+  run "app tiles" no_lock_ui
+fi
 # Each generated mark is what scripts/marks.py writes from its master, so the next --write changes nothing (the kit holds the masters).
 [ -f scripts/marks.py ] && [ -f docs/brand/marks/marks.json ] && run "generated marks" python3 scripts/marks.py --check
 # The README links each gov paste script as one raw .txt link (scripts/readme_script_check.py), where .check has `readme-scripts: <N>`.

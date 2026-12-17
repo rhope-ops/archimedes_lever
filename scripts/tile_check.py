@@ -6,7 +6,8 @@ Usage:
     python3 scripts/tile_check.py --write    # kit only: rebuild docs/brand/tiles.json from docs/brand/marks/
     python3 scripts/tile_check.py --test     # self-test; prints TILES TEST PASS
 
-Inputs: docs/brand/tiles.json (a kit file that the sync copies into each project) and the tracked files (git ls-files).
+Inputs: docs/brand/tiles.json (in the kit and Anax; an app passes the copy its Anax lock pins with --tiles, kit v2.2.0) and
+the tracked files (git ls-files).
 In the kit also docs/brand/marks/marks.json (the source of the role map and the retired names) and
 docs/brand/marks/<mark>/<mark>-app-*.svg (scripts/marks.py derives them).
 Checks: (1) each tracked file named <mark>-app-<kind>.svg for a kit mark is the kit's file (line endings aside);
@@ -143,7 +144,7 @@ def check(root, tiles=None):
         return ["--tiles is empty: name the tiles.json to check against"]
     tiles = pathlib.Path(tiles) if tiles is not None else root / TILES
     if not tiles.is_file():
-        return ["%s is missing: take the kit sync (.claude/skills/kit-update/SKILL.md)" % TILES]
+        return ["%s is missing: in an app run scripts/check.sh (step \"app tiles\" passes the locked copy with --tiles)" % tiles]
     data = json.loads(tiles.read_text(encoding="utf-8"))
     out = []
     if (root / MARKS / "marks.json").is_file() and build(root) != tiles.read_text(encoding="utf-8"):

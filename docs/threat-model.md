@@ -4,7 +4,7 @@ A short STRIDE model. It covers the kit (this repo) and the project repos that r
 
 ## Assets
 
-- Scripts that agents and hooks run: `scripts/check.sh`, `scripts/bloat_check.py`, `scripts/check_content.py`, `scripts/worker_guard.py`.
+- Scripts that agents and hooks run: `scripts/check.sh`, `scripts/check_content.py`, `scripts/worker_guard.py`.
 - Kit files that `scripts/sync_baseline.py` copies to project repos, and the lock `.check.lock` (`scripts/check_lock.py`).
 - Settings and state: `.check` and `.check.state.json` (read by `scripts/check_settings.py`).
 - Git hooks: `scripts/git-hooks/pre-push`, and the deny rules in `.claude/settings.json`.

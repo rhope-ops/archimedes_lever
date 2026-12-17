@@ -132,20 +132,15 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".github/workflows/check.yml",
     ".github/workflows/reusable-branch-cleanup.yml",   # branch-cleanup.yml calls it by a local path
     "PSScriptAnalyzerSettings.psd1",
-    "docs/brand/tiles.json",
-    "docs/brand/usaf.css",
-    "docs/brand/usaf.json",
     "docs/code-standard.md",
     "docs/rules/rounds.md",
     "docs/standards/fleet-modules.md",
-    "docs/templates/TEAMS_CARD.md",
     "ruff.toml",
     "scripts/ag_setup.sh",
     "scripts/agy_pretool_guard.py",
     "scripts/agy_stop_guard.py",
     "scripts/anax_stub.py",
     "scripts/anax_warm.py",
-    "scripts/build_teams_card.py",
     "scripts/check.sh",
     "scripts/check_blocks.py",
     "scripts/check_content.py",
@@ -174,7 +169,6 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/skill_slice_guard.py",
     "scripts/stop_check.py",
     "scripts/tile_check.py",
-    "scripts/usaf_palette.py",
     "scripts/worker_guard.py",
     "scripts/writer_check.sh",
 ]
@@ -212,6 +206,14 @@ ADVANCED_FILES = [  # one path on each line, sorted (see COPY_FILES)
 # app, but in the Anax repo it is the canonical file, so a sync of ENGINE_REPO does not name it (report_leftovers).
 ENGINE_REPO = "rhope-ops/anax"
 ENGINE_MOVED_FILES = (
+    # kit v2.2.0 (UI move item 3): Anax engine-v88 locks these; an app's check.sh runs the locked copies. The kit keeps
+    # its own copies for its kit-only tools (new_app.py, drift.py, fulcrum_palette.py) and its own checks.
+    "docs/brand/tiles.json",
+    "docs/brand/usaf.css",
+    "docs/brand/usaf.json",
+    "docs/templates/TEAMS_CARD.md",
+    "scripts/build_teams_card.py",
+    "scripts/usaf_palette.py",
     "docs/standards/app-layout-rules.md",
     "docs/standards/app-ui-standard.md",
     "docs/standards/ui-before-after.md",  # kit v2.2.0 (UI move)

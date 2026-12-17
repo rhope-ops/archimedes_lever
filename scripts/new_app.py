@@ -33,15 +33,13 @@ import readme_script_check  # noqa: E402
 import sync_baseline as sb  # noqa: E402
 import usaf_palette  # noqa: E402
 
+# The UI-check files of kit v2.2.0 (usaf_palette.py, build_teams_card.py, the TEAMS_CARD.md template, usaf.json/css,
+# tiles.json) are not copied: an app runs the copies its Anax lock pins. This script uses the kit's own copies.
+KIT_TEMPLATE = KIT_ROOT / "docs/templates/TEAMS_CARD.md"
 KIT_SYNC_FILES = tuple(dict.fromkeys((
     *sb.COPY_FILES,
-    "docs/brand/tiles.json",
-    "docs/brand/usaf.css",
-    "docs/brand/usaf.json",
     "docs/standards/fleet-modules.md",
-    "docs/templates/TEAMS_CARD.md",
     "scripts/anax_stub.py",
-    "scripts/build_teams_card.py",
     "scripts/check_fleet_reuse.py",
     "scripts/nipr_guard.py",
     "scripts/schima_stub.py",
@@ -333,7 +331,7 @@ def _write_app_src(dest: pathlib.Path, cfg: dict[str, str]) -> None:
     )
     _write_text(dest / f"app/src/{slug}.body.html", body)
     _write_text(dest / f"app/src/{slug}.js", "(function () {\n  'use strict';\n})();\n")
-    card_text = build_teams_card.render_teams_card(dest, template_path=dest / "docs/templates/TEAMS_CARD.md")
+    card_text = build_teams_card.render_teams_card(dest, template_path=KIT_TEMPLATE)
     _write_text(dest / "docs/TEAMS_CARD.md", card_text)
 
 
@@ -370,7 +368,7 @@ def _validate_generated_repo(dest: pathlib.Path) -> None:
     assert (dest / "scripts/check_content_scan.py").is_file(), "check_content_scan.py missing for check.sh"
     lock_lines, lock_bad = sb.check_lock.verify(dest)
     assert not lock_bad, f"check_lock.verify failed: {lock_lines}"
-    assert usaf_palette.run(dest, write=False) == 0, "usaf_palette failed"
+    assert usaf_palette.run(KIT_ROOT, write=False, app_root=dest) == 0, "usaf_palette failed"
     # A seed lock (_resolve_anax_lock) has no warm cache: FR-6 reads the sibling anax checkout through ANAX_DIR, as a
     # developer with that checkout runs it. A sibling older than engine-v88 has no fleet-api.json: then the one FR-6
     # finding is the seed lock's own "relock" finding, which the scaffold output names (NEXT line).
@@ -394,7 +392,7 @@ def _validate_generated_repo(dest: pathlib.Path) -> None:
     assert not fr_findings, f"check_fleet_reuse findings: {fr_findings}"
     _, rs_findings = readme_script_check.check(dest)
     assert not rs_findings, f"readme_script_check findings: {rs_findings}"
-    want_card = build_teams_card.render_teams_card(dest, template_path=dest / "docs/templates/TEAMS_CARD.md")
+    want_card = build_teams_card.render_teams_card(dest, template_path=KIT_TEMPLATE)
     assert (dest / "docs/TEAMS_CARD.md").read_text(encoding="utf-8") == want_card, "TEAMS_CARD mismatch"
     rules = check_instructions.load_rules(check_instructions.load_local(dest))
     for doc in ("README.md", "go.md"):
@@ -427,6 +425,8 @@ def _run_self_tests() -> int:
         for name in ("alpha-usaf-light.svg", "alpha-usaf.svg", "alpha-app-blue.svg"):
             assert (dest / "assets/logo" / name).is_file(), f"assets/logo/{name} missing"
         assert not (dest / "docs/templates/app-shell").exists() and not (dest / "scripts/build_app_html.py").exists()
+        for rel in ("scripts/usaf_palette.py", "scripts/build_teams_card.py", "docs/brand/usaf.json", "docs/brand/tiles.json"):
+            assert not (dest / rel).exists(), f"{rel}: a kit v2.2.0 UI-check file was copied into the new app"
         # The generated callers pin the given tag on every kit workflow (the templates hold kit_tag; re-review of #402).
         for wf in ("check.yml", "ps51.yml"):
             text = (dest / ".github/workflows" / wf).read_text(encoding="utf-8")
