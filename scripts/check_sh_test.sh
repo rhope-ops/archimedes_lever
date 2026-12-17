@@ -421,7 +421,12 @@ group_anaxlock() {
   printf '%s\n' "CACHE_DIR, DEFAULT_MANIFEST = '.anax-cache', 'scripts/paste_bundles.json'" 'def parser(): pass' \
     'def open_url(url, timeout=60): raise OSError("offline")' \
     'import json' 'def read_lock(d): return json.loads((d / "anax.lock.json").read_text()), d / "anax.lock.json"' \
-    'def fetch_locked(lock, cache_root, opener=None): return cache_root' > "$cache/tools/anax_app.py"
+    'import shutil' \
+    "def fetch_locked(lock, cache_root, opener=None):  # the fake fetch: copy a missing file from the kit
+    for f in lock['files']:
+        dest = cache_root / lock['commit'] / f['path']
+        if not dest.is_file(): dest.parent.mkdir(parents=True, exist_ok=True); shutil.copy('$here/../' + f['path'], dest)
+    return cache_root" > "$cache/tools/anax_app.py"
   # lock ARGS: write scripts/anax.lock.json listing tools/anax_app.py and the given cached paths
   lock() {
     local rel rows="" sep=""
@@ -444,6 +449,10 @@ group_anaxlock() {
   ok "locked: usaf palette runs the locked copy and passes" "$(st 'usaf palette' <<<"$out")" PASS
   ok "locked: teams card runs the locked copy and passes" "$(st 'teams card' <<<"$out")" PASS
   ok "locked: app tiles checks against the locked tiles.json and passes" "$(st 'app tiles' <<<"$out")" PASS
+  rm -f "$cache/scripts/usaf_palette.py" "$cache/docs/brand/tiles.json"   # a cold cache: the warm-up runs before the steps
+  out="$(c)"
+  ok "cold cache: the warm-up fills it before usaf palette" "$(st 'usaf palette' <<<"$out")" PASS
+  ok "cold cache: the warm-up fills it before app tiles" "$(st 'app tiles' <<<"$out")" PASS
   printf 'body { color: var(--fulcrum-primary); }\n' > "$t/r/app/x.css"
   printf 'old\n' >> "$t/r/docs/TEAMS_CARD.md"
   printf 'see alpha-app-%s.svg\n' cream > "$t/r/notes.md"; g add -A; g commit -q -m bad  # built here: no retired name in this file
@@ -462,7 +471,8 @@ group_anaxlock() {
   ok "a cached file with another SHA-256 fails" "$(c | grep -c 'usaf.css has another SHA-256')" 1
   cp "$here/../docs/brand/usaf.css" "$cache/docs/brand/usaf.css"
   mv "$cache/docs/brand/tiles.json" "$t/tiles.json"
-  ok "no cached file fails" "$(c | grep -c 'no cached docs/brand/tiles.json')" 1
+  ok "no cached file fails (the resolver never fetches)" \
+    "$(cd "$t/r" && python3 scripts/anax_warm.py --app-root . --path docs/brand/tiles.json 2>&1 | grep -c 'no cached docs/brand/tiles.json')" 1
   mv "$t/tiles.json" "$cache/docs/brand/tiles.json"
   lock scripts/usaf_palette.py docs/brand/usaf.json scripts/build_teams_card.py docs/templates/TEAMS_CARD.md docs/brand/tiles.json
   g add -A; g commit -q -m partial

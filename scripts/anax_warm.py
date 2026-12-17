@@ -283,7 +283,7 @@ if __name__ == '__main__':
         args = sys.argv[1:]
         at = args.index('--path')
         head, rels = args[:at], args[at + 1:]
-        if not rels or head not in ([], ['--app-root', head[-1]]) or (head and not head[-1]):
+        if not rels or not (head == [] or (len(head) == 2 and head[0] == '--app-root' and head[1])):
             sys.exit('usage: python3 scripts/anax_warm.py [--app-root DIR] --path REL...')
         try:
             print('\n'.join(str(p) for p in locked_paths(rels, head[-1] if head else None)))
