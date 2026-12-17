@@ -1,12 +1,12 @@
 # Plan: pre-push runs the guards only (DEC 2026-12-16 item 2)
 
-Lane B (the pre-push hook is a guard file; tests leave the push). Default 7: this plan gets a fresh review before code.
-Rule freeze: the coordinator's brief says the Administrator lifted it for DEC 2026-12-16 items 1-4; the merge confirms it.
+Lane B (the pre-push hook is a guard file; tests leave the push). Fresh plan review before code (Default 7). Rule
+freeze: lifted for DEC 2026-12-16 items 1-4 (docs/DECISIONS.md, 2026-12-16 row).
 
 ## Problem
-A push of a non-default branch runs `scripts/check.sh --fast --cached --no-content` (rule caps, pointers, self-tests of
-changed scripts, lint, release guard, project checks), then the content check. CI runs the full lane again: public repos
-in check.yml, private repos in reusable-local-checks.yml (`bash scripts/check.sh`). Goal: a simple change pushes fast.
+A push of a non-default branch runs `scripts/check.sh --fast` (caps, pointers, changed self-tests, lint, release guard,
+project checks), then the content check. CI runs the full lane again (check.yml; private repos:
+reusable-local-checks.yml). Goal: a simple change pushes fast.
 
 ## Designs (simplest first)
 1. Drop the check.sh call for a non-default branch; call the guards in the hook. One file. Chosen.
@@ -15,34 +15,26 @@ in check.yml, private repos in reusable-local-checks.yml (`bash scripts/check.sh
 
 ## Choice: design 1 (push of a non-default branch)
 - Content check: unchanged (`check_content.py --all --push --require-denylist`).
-- gitleaks on the pushed commits: `gitleaks git --redact --no-banner --log-opts "<lsha> --not <remote refs> [rsha]"`, with
-  the same remote-ref fallback as `check_identity` (a URL remote: `--remotes`). Exit 1 (leaks) or any other error blocks.
-  gitleaks older than 8.19 (no `git` command): `gitleaks detect --log-opts`. A pushed object that is not a commit blocks.
-  gitleaks missing: the hook prints `SKIP  gitleaks: not installed` and goes on (today the fast lane does not run it).
-- `nipr_guard.py` and `fleet_guard.py` on the whole tree (0.3 s each), behind a copy of check.sh `nipr_on` (an unreadable
-  or misspelt `.check` runs the guard); elsewhere `fleet_guard.py --only lessons` when docs/LESSONS_LEARNED.md exists.
-- Guard self-tests: when the push changes a file of a guard's set (the same sets as check.sh `selftest` lines), its
-  self-test runs and a FAIL blocks: content check (`check_content.py`, `check_content_scan.py`, `check_content_test.py`:
-  `check_content.py --test`); NIPR guard (`nipr_guard.py`: `--test`); fleet guard (`fleet_guard.py`,
-  `fleet_guard_test.py`, `nipr_guard.py`: `fleet_guard_test.py`); the guards of secrets in tool calls and of the NIPR
-  setting (`check_settings`, `worker_guard`, `agy_pretool_guard`: their check.sh sets; code review, 2026-12-17); the
-  hook (`scripts/git-hooks/pre-push`: `--test`).
-  Changed files: the commits of the push (as check_identity lists them) plus the work tree against HEAD.
+- gitleaks on the pushed commits (`--log-opts "<lsha> --not <remote refs> [rsha]"`; a URL remote: `--remotes`). Any
+  non-zero exit blocks; so does a pushed object that is not a commit. gitleaks older than 8.19: `gitleaks detect`.
+  Missing: a `SKIP  gitleaks` line, no block (today the fast lane does not run it).
+- `nipr_guard.py` and `fleet_guard.py` on the whole tree, behind a copy of check.sh `nipr_on` (an error runs them);
+  elsewhere `fleet_guard.py --only lessons` when docs/LESSONS_LEARNED.md exists.
+- Guard self-tests, when the push (its commits, plus the work tree against HEAD; a git error: all) changes a file of the
+  guard's check.sh `selftest` set; a FAIL blocks: content check, nipr_guard, fleet_guard, check_settings, worker_guard,
+  agy_pretool_guard, the hook itself.
 - Push to main, master or a default branch: unchanged (`check.sh` full lane). Token-log push: unchanged.
-- Receipt: the Stop guard (`agy_stop_guard.py --claude`) wants a passing check.sh receipt. The hook no longer writes one
-  on a branch push; the agent runs `scripts/check.sh --fast` before the turn ends (deliver step 2 says so).
-Text: deliver step 2 and "Check lanes". Follow-up for the check.sh owner: header line 6 ("each push ... (pre-push)").
+- Receipt: the Stop guard wants a passing check.sh receipt; the agent runs `scripts/check.sh --fast` before the turn
+  ends (deliver "Check lanes"). Text: deliver step 2 and "Check lanes". Follow-up (check.sh owner): its header line 6.
 
 ## Risks
 - A broken non-guard self-test shows in CI, not at push. Accepted by the DEC; the full lane stays the merge gate.
-- An app's `scripts/check.local.sh --fast` no longer runs at push. CI runs it (full lane). An app that puts a secret or
-  recon check only there loses it at push: none known; listed in the change note.
-- `check_settings.py` (it turns the NIPR scan on or off) has no self-test at push; CI runs it. An exception there runs the guard.
+- An app's `scripts/check.local.sh --fast` no longer runs at push; CI runs it. A secret or recon check only there
+  loses its push-time block: none known; the change note says so.
 - PRE-EXISTING: the guards scan the work tree, not the pushed commit (as today).
 
 ## Test
-Hook self-test with stub guards on PATH or in a temp repo: lane routing (fast = guards, default branch = full check.sh);
-gitleaks exit 1 blocks, exit 2 blocks, missing prints SKIP; a URL remote uses `--remotes`; nipr_on true/false/unreadable;
-a changed guard runs its self-test and a failing one blocks. Proof table: each guard's own self-test cases (e-mail,
-phone, private key, recon probe) and the wiring cases. Time before/after on the same commit, no stamp. Stop guard:
-block after a guards-only push, pass after `check.sh --fast`.
+Hook self-test with stub guards in a temp repo: routing (branch = guards, default branch = check.sh); gitleaks exit 1 and
+2 block, missing = SKIP, old version = detect, URL remote = `--remotes`; nipr_on on/off/error; a changed or committed
+guard runs its self-test and a FAIL blocks. Guard detection proof: each guard's own self-test. Time before/after on the
+same commit. Stop guard: block after a guards-only push, pass after `check.sh --fast`.
