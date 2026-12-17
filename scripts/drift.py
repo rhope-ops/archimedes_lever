@@ -140,7 +140,7 @@ def file_rows(project, base, tier, owner):
         older, tuned, differs or missing (sync_baseline.copy_state).
     """
     rows = []
-    copy_files, copy_if_missing = sb.tier_files(tier)
+    copy_files, copy_if_missing = sb.tier_files(tier, project)
     for rel in copy_files:
         src, dst = base / rel, project / rel
         if not src.exists():
