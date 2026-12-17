@@ -22,6 +22,8 @@
 #       a SKIP line when one is missing),
 #   1e. the kit package (scripts/kit_package.py --verify), when .check.lock sets "mode": "cached"
 #       (scripts/check.sh --kit-install installs it at the lock commit),
+#   1f. toolchain pins (scripts/toolchain_check.py): every tool version and action commit in the workflows, check.sh,
+#       requirements*.txt and tests/playwright.lock equals toolchain.json (both lanes, where toolchain.json exists),
 #   2. AGENTS.md cap: kit rules text (below the project header) <=2,000 tokens, whole file <=120 lines and <=2,400 tokens,
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
@@ -386,6 +388,7 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
   .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
 # Kit only: the baseline sync of the fleet test (scripts/fleet_test.sh); one case runs the v2.1.0 sync in a temp repo.
 [ -f scripts/fleet_base_sync.py ] && selftest fleet_base_sync scripts/fleet_base_sync.py -- python3 scripts/fleet_base_sync.py --test
+[ -f scripts/toolchain_check.py ] && selftest toolchain_check scripts/toolchain_check.py -- python3 scripts/toolchain_check.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \
@@ -816,6 +819,10 @@ fi
 # The fleet format (docs/reviews/2026-11-19-fleet-contract.md): both lanes, only where .check has the line `fleet: on`.
 if [ -f scripts/fleet_harvest.py ] && grep -Eq '^[[:space:]]*fleet: on[[:space:]]*$' .check 2>/dev/null; then
   run "fleet format" python3 scripts/fleet_harvest.py --check
+fi
+# Tool versions (plan docs/plans/2026-12-17-ci-load.md K3): both lanes; every pin equals toolchain.json (synced from the kit).
+if [ -f toolchain.json ] && [ -f scripts/toolchain_check.py ]; then
+  run "toolchain pins" python3 scripts/toolchain_check.py
 fi
 if [ -f kit.config.json ] && [ -f scripts/workflow_pins.py ]; then
   run "workflow pins" python3 scripts/workflow_pins.py
