@@ -2,7 +2,7 @@
 # One check command for the repo (AGENTS.md "Commands": Test): the one front door of every check and guard.
 # Prevents: a change that reaches main or a pull request with a check not run, or a check that fails and is not seen.
 # Two lanes (.claude/skills/deliver/SKILL.md):
-#   scripts/check.sh          full lane: everything. Before a merge, on a push to main (pre-push), in the pull-request Action (public repos).
+#   scripts/check.sh          full lane: everything. Before a merge, on a push to the default branch (pre-push), in the pull-request Action (public repos).
 #   scripts/check.sh --fast   fast lane: before a turn ends (its receipt is what the Stop guard wants); a push to another
 #                             branch runs only the guards (pre-push push_guards). Self-tests only of the kit scripts that
 #                             changed against origin/main, and scripts/check.local.sh gets --fast.
