@@ -224,16 +224,22 @@ jobs:
           venv="$RUNNER_TEMP/venv-bandit"
           rm -rf "$venv"
           # Faster (plan docs/plans/2026-12-17-ci-load.md K4): a new venv each run, as before, but without its own pip
-          # (ensurepip is the slow part); the main venv's pip installs into it with --python (pip 22.3 or later).
-          # Hash checks and "pip check" are unchanged. An older pip: the venv gets its own pip, as before.
-          if python3 -I -m pip install --help 2>/dev/null | grep -q -- '--python'; then
-            "$py" -m venv --without-pip "$venv"
+          # (ensurepip is the slow part). It is made by the same base Python as the main venv, and the main venv's pip
+          # installs into it with --python <venv folder> (pip 22.3 or later). The target runs without PYTHONPATH,
+          # PYTHONHOME and PYTHONSTARTUP (as -I did). Hash checks and "pip check" are unchanged. An older pip: the venv
+          # gets its own pip, as before.
+          if python3 -I -m pip install --help 2>/dev/null | grep -qE -- '^ +--python <'; then
+            base="$(python3 -I -c 'import sys; print(sys._base_executable)')"
+            "$base" -m venv --without-pip "$venv"
           else
             "$py" -m venv "$venv"
           fi
           vbin="$venv/Scripts"; [ -d "$vbin" ] || vbin="$venv/bin"
           vpy="$vbin/python"
-          pipv() { if [ -x "$vbin/pip" ] || [ -f "$vbin/pip.exe" ]; then "$vpy" -I -m pip "$@"; else python3 -I -m pip --python "$vpy" "$@"; fi; }
+          pipv() {
+            if [ -x "$vbin/pip" ] || [ -f "$vbin/pip.exe" ]; then "$vpy" -I -m pip "$@"
+            else env -u PYTHONPATH -u PYTHONHOME -u PYTHONSTARTUP python3 -I -m pip --python "$venv" "$@"; fi
+          }
           if [ -f requirements.txt ]; then
             # requirements.txt is made on Linux; bandit needs colorama on Windows (hash checked on PyPI 26-12-08, wheel 0.4.6).
             cp requirements.txt "$RUNNER_TEMP/requirements-win.txt"
