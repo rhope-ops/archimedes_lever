@@ -15,9 +15,9 @@ on:
   workflow_call:
     inputs:
       ps_paths:
-        description: "Comma-separated relative folders holding the gov .ps1/.psm1 source that PSScriptAnalyzer lints (paste/ excluded). Each folder must exist, and the folders together must hold at least one file: else the step FAILs (an empty lint proves nothing). Set it to every gov code folder, for example 'engine,tools' or 'src,scripts/gov'"
+        description: "Comma-separated relative folders holding the gov .ps1/.psm1 source that PSScriptAnalyzer lints (paste/ excluded), for example 'engine,tools' or 'src,scripts/gov'. Each folder named here must exist. Empty: the folders scripts/gov and app, each only when it exists. In both cases zero .ps1/.psm1 files is a FAIL (an empty lint proves nothing)"
         type: string
-        default: "scripts/gov,app"
+        default: ""
       paste_dir:
         description: "Comma-separated directories holding generated *.txt paste bundles for Defender scan"
         type: string
@@ -209,7 +209,8 @@ jobs:
           # SHA-256 of every code file (.dll, .psd1, .psm1, .ps1xml) of PSScriptAnalyzer 1.23.0 from the PowerShell Gallery
           # (Ion scripts/pssa-1.23.0.sha256, enforced in Ion CI since 2026-11-23; audit anax #462 row 3). The pins sit here, in the
           # trusted kit workflow, not in the repository under test. The module is checked BEFORE it is imported: a copy already
-          # on the runner (a cached module) or a fresh install must match every pin, with no extra code file; else the step FAILs.
+          # on the runner (a cached module) or a fresh install must match every pin, with no extra .dll, .psd1, .psm1 or .ps1xml
+          # file (hidden files included); else the step FAILs.
           $pinText = @'
           76577a2ff29055d5797a25328c6dbc3734ba9f019fe27333b01e5cdab3f3acb7  Microsoft.PowerShell.CrossCompatibility.dll
           07f0d3cdb7f8f53e98bbe54b63df3b84f52e4a48ed2571267485cf95a8fbeba1  Microsoft.Windows.PowerShell.ScriptAnalyzer.BuiltinRules.dll
@@ -268,7 +269,7 @@ jobs:
           $module = @(Get-Module -ListAvailable -Name PSScriptAnalyzer | Where-Object { $_.Version -eq [version]$ver }) | Select-Object -First 1
           if (-not $module) { throw "PSScriptAnalyzer $ver is not installed after the install step" }
           $base = $module.ModuleBase
-          $files = @(Get-ChildItem -LiteralPath $base -Recurse -File | Where-Object { $_.Extension -in '.dll', '.psd1', '.psm1', '.ps1xml' })
+          $files = @(Get-ChildItem -LiteralPath $base -Recurse -File -Force | Where-Object { $_.Extension -in '.dll', '.psd1', '.psm1', '.ps1xml' })
           $bad = 0
           foreach ($file in $files) {
             $name = $file.FullName.Substring($base.Length).TrimStart('/', '\').Replace('\', '/')
@@ -281,13 +282,18 @@ jobs:
           Write-Host ("PASS PSSA pin: {0} code files match their SHA-256 pins" -f $files.Count)
           Import-Module -Name (Join-Path $base 'PSScriptAnalyzer.psd1') -Force
           $targets = @()
-          foreach ($rel in ($env:PS_PATHS -split ',')) {
+          $explicit = [bool]("$env:PS_PATHS".Trim())
+          $paths = if ($explicit) { $env:PS_PATHS } else { 'scripts/gov,app' }
+          foreach ($rel in ($paths -split ',')) {
             $trim = $rel.Trim()
             if (-not $trim) { continue }
-            if (-not (Test-Path -LiteralPath $trim -PathType Container)) { throw "FAIL PSSA: ps_paths folder '$trim' does not exist (set the ps_paths input to the gov code folders)" }
+            if (-not (Test-Path -LiteralPath $trim -PathType Container)) {
+              if (-not $explicit) { continue }
+              throw "FAIL PSSA: ps_paths folder '$trim' does not exist (set the ps_paths input to the gov code folders)"
+            }
             $targets += Get-ChildItem -Path $trim -Include '*.ps1', '*.psm1' -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]paste[\\/]' }
           }
-          if (-not $targets.Count) { throw "FAIL PSSA: zero target PS files in ps_paths '$env:PS_PATHS' (an empty lint proves nothing)" }
+          if (-not $targets.Count) { throw "FAIL PSSA: zero target PS files in ps_paths '$paths' (set the ps_paths input to the gov code folders; an empty lint proves nothing)" }
           $fail = 0
           $settings = if (Test-Path -LiteralPath 'PSScriptAnalyzerSettings.psd1') { @{ Settings = 'PSScriptAnalyzerSettings.psd1' } } else { @{ Severity = @('Error', 'Warning') } }
           foreach ($f in $targets) {
