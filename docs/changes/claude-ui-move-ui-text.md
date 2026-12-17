@@ -1,0 +1,3 @@
+MINOR
+UI move to Anax (kit v2.2.0 with engine-v88), part 1: the kit stops syncing docs/standards/ui-before-after.md and .agents/rules/ui-and-html.md; Anax keeps the only copies (ENGINE_MOVED_FILES, so a sync of rhope-ops/anax keeps them and a sync of any other repo names them as leftovers). The kit deletes its own copies. docs/standards/fleet-modules.md (still synced) drops its 13 Anax rows and points to <anax>/docs/standards/anax-modules.md. The app-ui skill stays synced.
+What a project must do: 1. Relock to engine-v88 first (python3 scripts/anax_stub.py lock engine-v88). 2. Then sync the kit. 3. Delete the leftovers the sync names: docs/standards/ui-before-after.md and .agents/rules/ui-and-html.md. Anax: nothing (the sync keeps its copies).
