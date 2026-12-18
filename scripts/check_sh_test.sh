@@ -330,6 +330,17 @@ group_package() {
   ok "in CI (GITHUB_ACTIONS set): no automatic install" \
     "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT && GITHUB_ACTIONS=true ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" \
       bash scripts/check.sh 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
+  ok "the fast lane: no automatic install" \
+    "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" \
+      bash scripts/check.sh --fast 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
+  out="$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" \
+    bash scripts/check.sh 2>&1)"
+  ok "a failed automatic install says so and stamps the lock commit" \
+    "$(printf '%s\n' "$out" | grep -c 'not tried again for this lock commit')$(grep -c -- '-m pip install' "$s/pip.log")" 11
+  ok "after a failed automatic install the next run does not try again" \
+    "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" \
+      bash scripts/check.sh 2>&1 | grep -c 'fresh clone')$(grep -c -- '-m pip install' "$s/pip.log")" 01
+  rm -f "$s/pip.log" "$(git -C "$t/r" rev-parse --absolute-git-dir)/kit-auto-install-failed"
   ok "CHECK_NO_AUTO_KIT set: no automatic install" \
     "$(cd "$t/r" && unset GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" bash scripts/check.sh 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
   # B1 regression: vendored .check.lock (no "mode": "cached") with missing tracked script must NOT trigger kit package or --kit-install.

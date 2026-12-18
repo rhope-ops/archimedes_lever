@@ -400,7 +400,9 @@ jobs:
       # Schima package itself does not run while the token is in the environment.
       - name: Fill the Anax engine cache
         id: anax_cache
-        if: ${{ (hashFiles('scripts/anax_stub.py') != '' || (hashFiles('scripts/schima_stub.py') != '' && hashFiles('scripts/schima.lock.json') != '')) && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
+        # Not after a content finding: this is the one step that runs repo code with a token (as before the content step
+        # got continue-on-error); the PS 5.1 tests below still run.
+        if: ${{ (hashFiles('scripts/anax_stub.py') != '' || (hashFiles('scripts/schima_stub.py') != '' && hashFiles('scripts/schima.lock.json') != '')) && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' && steps.content.outcome != 'failure' }}
         continue-on-error: true
         shell: bash
         env:

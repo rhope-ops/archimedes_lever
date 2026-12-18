@@ -182,8 +182,11 @@ fi
 # A fresh clone in package mode (plan docs/plans/2026-12-18-content-last-and-auto-kit-install.md; the Administrator,
 # 2026-12-18): every untracked kit script the lock lists is missing, so run --kit-install once and say so. A present
 # file (edited or not) is never overwritten: then the "kit package" step FAILs as before. Not in CI (its workflows run
-# --kit-install as a step) and not with CHECK_NO_AUTO_KIT set (the self-test).
-if [ -z "${CHECK_NO_AUTO_KIT:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ] && pkg_mode && python3 -I - <<'PY'
+# --kit-install as a step), not with CHECK_NO_AUTO_KIT set (the self-test), only in a full run without --cached (never
+# from the Stop guard's fast lane), and once per lock commit: a failed try leaves a stamp in .git/ and is not retried.
+autokit_stamp="$gitdir/kit-auto-install-failed"
+if [ -z "${CHECK_NO_AUTO_KIT:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ "$lane" = full ] && [ "$cached" = 0 ] && pkg_mode \
+    && ! { [ -f "$autokit_stamp" ] && [ "$(cat "$autokit_stamp")" = "$(kit_cache_dir 2>/dev/null)" ]; } && python3 -I - <<'PY'
 import json, os, subprocess, sys
 lock = json.load(open(".check.lock", encoding="utf-8"))
 files = lock.get("files") if isinstance(lock.get("files"), dict) else {}
@@ -195,7 +198,10 @@ sys.exit(0 if untracked and not any(os.path.lexists(f) for f in untracked) else 
 PY
 then
   echo "KIT PACKAGE: not installed (fresh clone): running scripts/check.sh --kit-install once"
-  CHECK_NO_AUTO_KIT=1 bash scripts/check.sh --kit-install || echo 'KIT PACKAGE: the install failed (above); the "kit package" step names the fix'
+  if ! CHECK_NO_AUTO_KIT=1 bash scripts/check.sh --kit-install; then
+    kit_cache_dir 2>/dev/null > "$autokit_stamp" || true
+    echo 'KIT PACKAGE: the install failed (above; not tried again for this lock commit); the "kit package" step names the fix'
+  fi
 fi
 if [ "$cached" = 1 ] && [ -f "$stamp" ] && clean && { ! pkg_mode || kit --verify >/dev/null 2>&1; }; then
   read -r s_lane s_head <"$stamp" || true

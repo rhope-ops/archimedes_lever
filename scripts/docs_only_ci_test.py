@@ -233,6 +233,10 @@ def main():
     ok = len(cc) == 1 and cc[0].get("continue-on-error") == "true" and not cc[0].get("if")
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the content step (id: content) has continue-on-error: true and no if:")
+    cache = [x for x in ps if x.get("id") == "anax_cache"]
+    ok = len(cache) == 1 and "steps.content.outcome != 'failure'" in cache[0].get("if", "")
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the token step (anax_cache) does not run after a content finding")
     gate = ps[-1] if ps else {}
     ok = (gate.get("name") == "Fail the job when the content check failed"
           and gate.get("if") == "${{ !cancelled() && steps.content.outcome == 'failure' }}" and "exit 1" in gate.get("run", ""))

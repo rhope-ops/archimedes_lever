@@ -8,10 +8,10 @@ Done = both behaviours shown by a test, full `scripts/check.sh` PASS, fresh revi
 ## (A) designs
 1. `continue-on-error: true` and `id: content` on the content step; a last step "Fail the job when the content check failed" with `if: ${{ !cancelled() && steps.content.outcome == 'failure' }}` that exits 1. Simplest.
 2. Move the content step to the end. Then a failed test step skips it (default `success()`): a content finding is hidden; refused.
-Choice: 1. The gate runs on docs-only and draft runs too (it reads no docs or draft flag). Test: `scripts/docs_only_ci_test.py` asserts the content step has `continue-on-error: true` and `id: content`, and the gate step exists, reads `steps.content.outcome == 'failure'` and `!cancelled()`, and is after every other step.
+Choice: 1. The gate runs on docs-only and draft runs too (it reads no docs or draft flag). Review fix: the one step that runs repo code with a token ("Fill the Anax engine cache") also needs `steps.content.outcome != 'failure'`, as before. Test: `scripts/docs_only_ci_test.py` asserts the content step has `continue-on-error: true` and `id: content`, and the gate step exists, reads `steps.content.outcome == 'failure'` and `!cancelled()`, and is after every other step.
 
 ## (B) designs
-1. Before the steps, when `pkg_mode`, not `--kit-install`, `CHECK_NO_AUTO_KIT` unset, not in CI (`GITHUB_ACTIONS` unset: CI runs `--kit-install` as its own step), and every untracked `scripts/` file the lock lists is missing (a fresh clone; found by inline Python: the lock's `scripts/` keys less `git ls-files`, the logic of `kit_package.package_files`, because the package is not there yet): print one line `KIT PACKAGE: not installed (fresh clone): running scripts/check.sh --kit-install once` and run it. Then the normal steps run; "kit package" still verifies. If the install fails, print its output and go on: "kit package" FAILs as before.
+1. Before the steps, in a full run without `--cached` (never the Stop guard's fast lane), when `pkg_mode`, not `--kit-install`, no failed-try stamp for this lock commit in `.git/kit-auto-install-failed`, `CHECK_NO_AUTO_KIT` unset, not in CI (`GITHUB_ACTIONS` unset: CI runs `--kit-install` as its own step), and every untracked `scripts/` file the lock lists is missing (a fresh clone; found by inline Python: the lock's `scripts/` keys less `git ls-files`, the logic of `kit_package.package_files`, because the package is not there yet): print one line `KIT PACKAGE: not installed (fresh clone): running scripts/check.sh --kit-install once` and run it. Then the normal steps run; "kit package" still verifies. If the install fails, print its output and go on: "kit package" FAILs as before.
 2. Always run `--kit-install` when `kit --verify` fails. Refused: `kit --install` overwrites an edited copy, so a changed kit file would be hidden.
 Choice: 1. A present file (edited or not) keeps today's FAIL; nothing is overwritten. No condition on the per-SHA cache (review: a fresh clone on a machine with the package cached is a fresh clone too; `--kit-install` then skips pip).
 Never from `--hook`, `--status`, `--content` (they exit before this point) and never twice (one call, no loop; the child call is `--kit-install`, which exits).
@@ -19,7 +19,7 @@ Never from `--hook`, `--status`, `--content` (they exit before this point) and n
 ## Risks
 - (A) a later step that fails still fails the job; the gate only adds a failure. Weakens no guard: the job is red on a content finding as before.
 - (B) a network call (pip from the kit URL in `.check.lock`, the same command `--kit-install` runs today) that now starts without a typed command. Only the fixed kit URL from the lock; no new host. Lane B (guard file; a new automatic install).
-- (B) offline: each run on a fresh clone tries the install again (once per run); on failure the FAIL line is the same as today. The pre-push hook (full lane) can now start this pip call too.
+- (B) offline: one try per lock commit (review fix: a failed try writes the stamp); on failure the FAIL line is the same as today. The pre-push hook (full lane) can now start this pip call too.
 - Rule freeze (26-12-10 to 26-12-24): exception by the Administrator's choice of these 2 fixes for kit 2.2.0 (2026-12-18, relayed by the coordinator); DECISIONS row.
 
 ## Test
