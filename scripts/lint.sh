@@ -18,12 +18,16 @@ lint() {   # $1 settings file; $2.. paths; prints the table and the LINT lines; 
   [ -f "$settings" ] || { echo "LINT FAIL: no $settings (the kit sync writes it)"; return 1; }
   LINT_SETTINGS=$settings LINT_PATHS="$(printf '%s\n' "$@")" pwsh -NoProfile -NonInteractive -Command '
 $ErrorActionPreference = "Stop"
-if (Test-Path -LiteralPath $env:PSSA) { Import-Module $env:PSSA } else { Import-Module PSScriptAnalyzer -ErrorAction SilentlyContinue }
+if (Test-Path -LiteralPath $env:PSSA) { Import-Module $env:PSSA } else { Import-Module PSScriptAnalyzer -RequiredVersion 1.23.0 -ErrorAction SilentlyContinue }
 if (-not (Get-Command Invoke-ScriptAnalyzer -ErrorAction SilentlyContinue)) { "LINT FAIL: PSScriptAnalyzer is not installed (set PSSA or install the module)"; exit 1 }
-$files = @(foreach ($p in @($env:LINT_PATHS -split "`n" | Where-Object { $_ })) {
+# One version for the fleet (the ps51 workflow hashes the same 1.23.0 files): another version has other rules.
+$v = (Get-Command Invoke-ScriptAnalyzer).Module.Version
+if ("$v" -ne "1.23.0") { "LINT FAIL: PSScriptAnalyzer $v is loaded; the fleet uses 1.23.0"; exit 1 }
+$paths = @($env:LINT_PATHS -split "`n" | Where-Object { $_ })
+foreach ($p in $paths) { if (-not (Test-Path -LiteralPath $p)) { "LINT FAIL: no such path: $p"; exit 1 } }
+$files = @(foreach ($p in $paths) {
   if (Test-Path -LiteralPath $p -PathType Container) { Get-ChildItem -LiteralPath $p -Recurse -File -Include *.ps1, *.psm1 }
-  elseif (Test-Path -LiteralPath $p -PathType Leaf) { Get-Item -LiteralPath $p }
-  else { "LINT FAIL: no such path: $p"; exit 1 }
+  else { Get-Item -LiteralPath $p }
 })
 if ($files.Count -eq 0) { "LINT FAIL: no .ps1 or .psm1 file to lint"; exit 1 }
 $all = foreach ($f in $files) {
@@ -57,6 +61,7 @@ if [ "${1:-}" = --test ]; then
   check "an Invoke-Expression finding fails" 1 "LINT findings=1" "$t/finding.ps1"
   check "a parse error fails" 1 "LINT findings=1" "$t/parse.ps1"
   check "a folder lints every file below it" 1 "LINT findings=2" "$t"
+  check "a missing path fails and names it" 1 "LINT FAIL: no such path: $t/none.ps1" "$t/none.ps1"
   check "an empty folder fails (0 files)" 1 "LINT FAIL: no .ps1 or .psm1 file to lint" "$(mktemp -d -p "$t")"
   set +e; out=$(lint "$t/none.psd1" "$t/clean.ps1" 2>&1); rc=$?; set -e
   if [ "$rc" -ne 0 ] && [ "$out" = "LINT FAIL: no $t/none.psd1 (the kit sync writes it)" ]; then echo "PASS  a missing settings file fails"
