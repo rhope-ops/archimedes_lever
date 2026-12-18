@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kit fleet test: every active app is synced to the baseline kit and to the candidate kit, and each lane runs the
 # full scripts/check.sh. The lanes run in parallel (FLEET_JOBS, default: half the CPUs), except the lanes of the
-# apps in FLEET_SERIAL_APPS (default: schima): they run after the others, one at a time.
+# apps in FLEET_SERIAL_APPS (default: schima kanon): they run after the others, one at a time.
 # An app passes when the candidate fails no check that the baseline passes (a failure on both sides is not the kit's).
 # The baseline sync leaves out a file that the candidate kit lists as moved and the app owns (scripts/fleet_base_sync.py).
 # A candidate lane fails when its sync or kit install failed, it printed no CHECK line, or it failed a check (a FAIL line
@@ -14,7 +14,9 @@ KIT=$(cd "$(dirname "$0")/.." && pwd)
 APPS=${FLEET_APPS:-"anax archon ion kanon schima"}   # active apps; nomos, poros, chrysos are frozen (26-12-08)
 # Apps whose lanes may not run beside another lane: Schima's tests take a single-instance lock, and 2 lanes at once
 # fail it (alone it passed 43 of 44; 2026-12-17). Set FLEET_SERIAL_APPS="" to run every lane in parallel.
-SERIAL=${FLEET_SERIAL_APPS-schima}
+# Kanon too: its WebBridge route test takes a single-instance lock ("Another copy of KanonRoutesTest is already running"
+# when its base and candidate lanes ran at once; alone both passed, 2026-12-18).
+SERIAL=${FLEET_SERIAL_APPS-schima kanon}
 # Every lane, at any kit ref, inherits the PowerShell 7 telemetry opt-out (a baseline before v2.1.0 does not set it).
 export POWERSHELL_TELEMETRY_OPTOUT=1
 SUMMARY_ONLY=0
