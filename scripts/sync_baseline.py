@@ -169,8 +169,10 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/skill_slice_guard.py",
     "scripts/stop_check.py",
     "scripts/tile_check.py",
+    "scripts/toolchain_check.py",
     "scripts/worker_guard.py",
     "scripts/writer_check.sh",
+    "toolchain.json",
 ]
 # A file a project may tune: added when missing, replaced when the project's copy is an earlier kit version, else kept
 # (copy_state). (The kit's agent files are kit files since 2026-11-18: an old copy can restate a rule; a project adds
