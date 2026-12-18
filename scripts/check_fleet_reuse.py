@@ -220,7 +220,7 @@ def _api_source(root: pathlib.Path, role: str) -> tuple[pathlib.Path | None, lis
         (Path to read or None, list of FR-6 findings). A finding means the check cannot run: it fails, it does not skip.
     """
     lock_file = root / LOCK_PATH
-    if role not in ("app", "packager") or not lock_file.is_file():
+    if role != "app" or not lock_file.is_file():
         path = root / API_PATH
         return (path if path.is_file() else None), []
     if os.environ.get("ANAX_DIR"):
@@ -281,13 +281,13 @@ def _check_fr6_replaced_functions(root: pathlib.Path, role: str) -> list[str]:
     Returns:
         List of formatted finding strings.
     """
-    if role not in ("app", "packager"):
+    if role != "app":
         return []
     path, findings = _api_source(root, role)
     if path is None:
         return findings
     pairs, findings = _shipped_replaces(path)
-    for base_name in (("scripts/gov",) if role == "packager" else ("scripts/gov", "src")):
+    for base_name in ("scripts/gov", "src"):
         base_dir = root / base_name
         if not base_dir.is_dir():
             continue

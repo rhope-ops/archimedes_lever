@@ -152,7 +152,7 @@ jobs:
           fi
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
-          if [ "$flag" = true ]; then echo "SKIP: docs-only change: Playwright for the repo tests; Playwright WebUI matrix and stress gate; Bandit (medium severity and higher)"; fi
+          if [ "$flag" = true ]; then echo "SKIP: docs-only change: Playwright WebUI matrix and stress gate; Bandit (medium severity and higher)"; fi
       # Draft PR (plan docs/plans/2026-12-17-ci-load.md K5; freeze exception 2026-12-17): when the caller passes
       # draft_fast: true and the pull request is a draft, the heavy steps below are skipped. The checks that guard every
       # push (the content check, gitleaks, the PR guard and Repo checks in its fast lane) still run. The caller must also list ready_for_review in its pull_request
@@ -194,7 +194,7 @@ jobs:
           fi
           echo "fast=$fast" >> "$GITHUB_OUTPUT"
           echo "draft fast lane: $fast"
-          if [ "$fast" = true ]; then echo "SKIP: draft PR: Repo checks full lane (fast lane runs), Playwright for the repo tests, Playwright WebUI matrix, Bandit (full run when the PR is marked ready for review)"; fi
+          if [ "$fast" = true ]; then echo "SKIP: draft PR: Repo checks full lane (fast lane runs), Playwright WebUI matrix, Bandit (full run when the PR is marked ready for review)"; fi
       - name: Kit package (package mode only; else it prints "not used")
         shell: bash
         run: bash scripts/check.sh --kit-install
@@ -202,8 +202,6 @@ jobs:
       # It is installed with its chromium before "Repo checks", so those tests run there instead of skipping. Browsers stay in
       # the runner's tool cache. A repo without the file installs nothing.
       - name: Playwright for the repo tests (only a repo with tests/playwright.lock)
-        # Not on a docs-only change or a draft fast run: "Repo checks" then runs no browser test (final review, 2026-12-18).
-        if: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: bash
         run: |
           set -euo pipefail

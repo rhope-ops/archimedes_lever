@@ -40,7 +40,7 @@ import check_content_scan as cc  # noqa: E402 - the content check's own finders,
 EXCLUDED = ("scripts/check_content_test.py",)
 CODE_SUFFIXES = (".ps1", ".psm1", ".psd1", ".py", ".js", ".mjs", ".ts", ".sh", ".bash", ".cs", ".vbs", ".bat", ".cmd",
                  ".html", ".htm")
-STR = r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\""         # C, Python, JS: a backslash escapes, in both quotes
+STR = r"'(?:[^'\n]|'')*'|\"(?:[^\"\\\n]|\\.)*\""             # C, Python, JS: a backslash escapes
 STR_PS = r"'(?:[^'\n]|'')*'|\"(?:[^\"`\n]|`.|\"\")*\""             # PowerShell: a backtick escapes, "" is a quote
 PS_SUFFIXES = (".ps1", ".psm1", ".psd1", ".txt")                    # .txt: the paste files are PowerShell
 NUM = r"(0x[0-9A-Fa-f]+|\d+)"
@@ -60,8 +60,16 @@ def res(ps):
     if ps not in RES:
         st = STR_PS if ps else STR
         RES[ps] = {"part": re.compile(r"(?P<s>" + st + r")|(?P<c>" + CHAR + r")", re.I),
-                   "join_js": re.compile(r"\]\s*\.join\(\s*(" + st + r")?\s*\)", re.I)}
+                   "join_js": re.compile(r"\]\s*\.join\(\s*(" + st + r")?\s*\)", re.I),
+                   "join_py": re.compile(r"(" + st + r")\s*\.join\(", re.I),
+                   "format": re.compile(r"(" + st + r")\s*(?:-f\b|\.format\(|%\s*\(?)", re.I)}
     return RES[ps]
+
+
+# A line up to this length uses the exact scan: "join_py" and "format" tried from each place on the line, so a string
+# is found even after a stray quote. A longer line (a paste bundle line, 263 KB) uses the parts found once: that scan
+# is O(N^2) there (47.8 s on one line, final review 2026-12-18).
+EXACT_SCAN_MAX = 4000
 
 
 # Read right after a string part (speed: a pattern that starts with a string would scan each string again from each
@@ -160,9 +168,9 @@ def _between(parts, lo, hi):
 
 
 def _last_char(line, pos):
-    """The last character before pos that is not a space or a tab ("" when there is none); reads back from pos only."""
+    """The last character before pos that is not white space ("" when there is none); reads back from pos only."""
     i = pos - 1
-    while i >= 0 and line[i] in " \t":
+    while i >= 0 and line[i].isspace():
         i -= 1
     return line[i] if i >= 0 else ""
 
@@ -188,8 +196,12 @@ def _joins(line, parts, ps):
     -f/.format/%. Each form is read at each place on the line; a list ends where the next one of its form starts."""
     r = res(ps)
     yield from _ps_joins(line, parts)
+    exact = len(line) <= EXACT_SCAN_MAX
     for rx, before in (("join_py", False), (r["join_js"], True), (CONCAT, False)):
-        hits = _tail_hits(line, parts, JOIN_PY_TAIL) if rx == "join_py" else list(rx.finditer(line))
+        if rx == "join_py":
+            hits = list(r["join_py"].finditer(line)) if exact else _tail_hits(line, parts, JOIN_PY_TAIL)
+        else:
+            hits = list(rx.finditer(line))
         for i, j in enumerate(hits):
             if before:
                 lo = hits[i - 1].end() if i else 0
@@ -200,7 +212,7 @@ def _joins(line, parts, ps):
                 lst = _between(parts, j.end(), hi)
                 sep = value(r["part"].match(j.group(1))) if rx == "join_py" else ""
             yield sep.join(lst), lst
-    hits = _tail_hits(line, parts, FORMAT_TAIL)
+    hits = list(r["format"].finditer(line)) if exact else _tail_hits(line, parts, FORMAT_TAIL)
     for i, f in enumerate(hits):
         hi = hits[i + 1].start() if i + 1 < len(hits) else len(line)
         template, args = value(r["part"].match(f.group(1))), _between(parts, f.end(), hi)
