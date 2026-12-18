@@ -333,6 +333,9 @@ group_package() {
   ok "the fast lane: no automatic install" \
     "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" \
       bash scripts/check.sh --fast 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
+  ok "a --cached run: no automatic install" \
+    "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" \
+      bash scripts/check.sh --cached 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
   out="$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" \
     bash scripts/check.sh 2>&1)"
   ok "a failed automatic install says so and stamps the lock commit" \
