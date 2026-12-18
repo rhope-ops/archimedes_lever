@@ -1,6 +1,6 @@
 ---
 name: ps51-tester
-description: PS 5.1 tester: runs the Windows PowerShell 5.1 parse, PSScriptAnalyzer, unit and CLM lanes locally. Reports results.
+description: PS 5.1 tester: runs the Windows PowerShell 5.1 parse, PSScriptAnalyzer and unit lanes locally. Reports results.
 model: inherit
 tools: Read, Grep, Glob, Bash
 hooks:
@@ -17,7 +17,6 @@ Steps:
 2. Parse: run `python3 scripts/fleet_guard.py --only parse`.
 3. Lint: run PSScriptAnalyzer 1.23.0 with `PSScriptAnalyzerSettings.psd1` on the changed `.ps1`/`.psm1` files.
 4. Unit: run each `tests/ps/Test-*.ps1` in a child `powershell.exe -NoProfile -NonInteractive -File`.
-5. CLM: for each test in the repo's `clm_tests` list (in `.github/workflows/ps51.yml`), run it in a child whose session is set to ConstrainedLanguage first (the "CLM" step of `reusable-ps51.yml`).
-6. Never change the execution policy, never use `-ExecutionPolicy Bypass`, never run as administrator. If the machine policy blocks script files, report that and rely on the CI lane.
+5. Never change the execution policy, never use `-ExecutionPolicy Bypass`, never run as administrator. If the machine policy blocks script files, report that and rely on the CI lane.
 
 Report (final message, under 250 words): one line per lane (PASS, FAIL with the first error, or SKIP with the reason), then the failing files.

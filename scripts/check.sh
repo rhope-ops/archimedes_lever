@@ -390,6 +390,13 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
   .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
 # Kit only: the baseline sync of the fleet test (scripts/fleet_test.sh); one case runs the v2.1.0 sync in a temp repo.
 [ -f scripts/fleet_base_sync.py ] && selftest fleet_base_sync scripts/fleet_base_sync.py -- python3 scripts/fleet_base_sync.py --test
+# Kit only (fleet_base_sync.py marks the kit): the lint runner (T1) self-test; a SKIP line when pwsh or PSScriptAnalyzer is missing.
+if [ -f scripts/lint.sh ] && [ -f scripts/fleet_base_sync.py ]; then
+  if command -v pwsh > /dev/null && { [ -f "${PSSA:-/opt/psmods/PSScriptAnalyzer/PSScriptAnalyzer.psd1}" ] \
+      || pwsh -NoProfile -NonInteractive -Command 'if (Get-Module -ListAvailable PSScriptAnalyzer) { exit 0 }; exit 1' > /dev/null 2>&1; }; then
+    selftest lint scripts/lint.sh PSScriptAnalyzerSettings.psd1 -- bash scripts/lint.sh --test
+  else skip "lint self-test" "pwsh or PSScriptAnalyzer is missing"; fi
+fi
 [ -f scripts/toolchain_check.py ] && selftest toolchain_check scripts/toolchain_check.py -- python3 scripts/toolchain_check.py --test
 [ -f scripts/check_ps51_types.py ] && selftest check_ps51_types scripts/check_ps51_types.py -- python3 scripts/check_ps51_types.py --test
 [ -f scripts/check_built_strings.py ] && selftest check_built_strings scripts/check_built_strings.py scripts/check_content_scan.py -- python3 scripts/check_built_strings.py --test

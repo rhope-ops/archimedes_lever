@@ -18,5 +18,3 @@ jobs:
       # whose author and actor are not bots (user type Bot, or a login ending in "[bot]"), and a manual run by a
       # non-bot. Every other run gets a GitHub-hosted runner. A public repo may pass '"windows-latest"' for all.
       runs_on: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && !endsWith(github.event.pull_request.user.login, '[bot]'))) && !endsWith(github.actor, '[bot]') && '["self-hosted","ps51"]' || '"windows-latest"' }}
-      # Test scripts to run again in ConstrainedLanguage mode (comma-separated; empty: no CLM pass).
-      clm_tests: ""
