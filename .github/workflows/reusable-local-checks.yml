@@ -16,6 +16,10 @@ on:
         description: "true: on a draft pull request run only the light checks (the heavy steps run when the PR is marked ready for review). The caller must add ready_for_review to its pull_request types"
         type: boolean
         default: false
+      ps_by_ps51:
+        description: "true: the caller's repo also runs the ps51 workflow on each pull request, so check.local.sh may skip the pwsh 7 copy of the suites that job runs (scripts/check.sh CHECK_PS_BY_PS51)"
+        type: boolean
+        default: false
       pr_guard_max_lines:
         description: "Most changed lines (generated paths excluded) without the large-change label"
         type: number
@@ -233,6 +237,10 @@ jobs:
           CHECK_BANDIT_BY_WORKFLOW: "1"
           # A draft PR with draft_fast runs the fast lane (step "Draft PR?"); the full lane runs when it is marked ready.
           DRAFT_FAST: ${{ steps.draft.outputs.fast }}
+          # ps_by_ps51 (caller input) on a pull request: the ps51 job of the same pull request runs the PowerShell suites
+          # under Windows PowerShell 5.1, so check.local.sh may skip its pwsh 7 copy of exactly those suites
+          # (scripts/check.sh "CHECK_PS_BY_PS51" computes the list; plan K6).
+          CHECK_PS_BY_PS51: ${{ (inputs.ps_by_ps51 && github.event_name == 'pull_request') && '1' || '' }}
         # The credential helper list is emptied (no Git Credential Manager) and one helper answers a sign-in request with the
         # read token from this process's environment (nothing on disk). Git asks only on HTTP 401, so a script that sends its
         # own Authorization header is not changed. The helper answers for https://github.com only. A git call signs in or fails at once.
