@@ -17,6 +17,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_IMPLICI
 if ! base="$(mktemp -d)" || [ ! -d "$base" ]; then echo "CHECK SELF-TEST FAIL: no temporary folder"; exit 1; fi
 trap 'rm -rf "$base"' EXIT
 export CHECK_IN_TEST=1
+export CHECK_NO_AUTO_KIT=1  # no automatic --kit-install (no pip call) in the inner runs; the fresh-clone cases unset it
 unset CHECK_ALL CHECK_SHARD CHECK_BANDIT_BY_WORKFLOW CHECK_PS_BY_PS51 CHECK_PS51_SUITES  # a forced full run, a CI shard or the workflow's bandit flag must not
 # change the cases below
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1  # the host's git config (signing, templates) must not matter
@@ -315,6 +316,22 @@ group_package() {
   out="$(cd "$t/r" && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" bash scripts/check.sh --kit-install 2>&1; echo "rc=$?")"
   ok "--kit-install: another pip error fails, shows it and makes no retry" \
     "$(printf '%s\n' "$out" | grep -c -e '^error: no network$' -e '^rc=1$')$(grep -c -- '--break-system-packages' "$s/pip.log")" 20
+  # A fresh clone (every untracked kit script missing): one automatic --kit-install, said in one line; never in CI, and
+  # never when a listed script is present (an edited copy must not be overwritten).
+  rm -rf "$s/pip.log" "$t/kitcache/c0ffee"; rm -f "$t/r/scripts/gone.py"
+  out="$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" bash scripts/check.sh 2>&1)"
+  ok "a fresh clone runs --kit-install once and says so" \
+    "$(printf '%s\n' "$out" | grep -c -e '^KIT PACKAGE: not installed (fresh clone): running scripts/check.sh --kit-install once$' \
+      -e '^KIT PACKAGE PASS: module --install$')$(grep -c -- '-m pip install' "$s/pip.log")" 22
+  rm -rf "$s/pip.log" "$t/kitcache/c0ffee"; printf 'edited\n' > "$t/r/scripts/gone.py"
+  ok "a present untracked kit script: no automatic install" \
+    "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" bash scripts/check.sh 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
+  rm -f "$t/r/scripts/gone.py"
+  ok "in CI (GITHUB_ACTIONS set): no automatic install" \
+    "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT && GITHUB_ACTIONS=true ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" \
+      bash scripts/check.sh 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
+  ok "CHECK_NO_AUTO_KIT set: no automatic install" \
+    "$(cd "$t/r" && unset GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" bash scripts/check.sh 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
   # B1 regression: vendored .check.lock (no "mode": "cached") with missing tracked script must NOT trigger kit package or --kit-install.
   printf '%s\n' '{"commit": "c0ffee", "kit_url": "https://example.invalid/kit", "files": {"scripts/gone.py": "x"}}' > "$t/r/.check.lock"
   ok "vendored lock with missing script does not trigger kit package" "$(c | grep -c 'kit package')" 0

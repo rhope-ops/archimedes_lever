@@ -179,6 +179,24 @@ print(lock["commit"], url)') || exit 1
   kit --install
   exit $?
 fi
+# A fresh clone in package mode (plan docs/plans/2026-12-18-content-last-and-auto-kit-install.md; the Administrator,
+# 2026-12-18): every untracked kit script the lock lists is missing, so run --kit-install once and say so. A present
+# file (edited or not) is never overwritten: then the "kit package" step FAILs as before. Not in CI (its workflows run
+# --kit-install as a step) and not with CHECK_NO_AUTO_KIT set (the self-test).
+if [ -z "${CHECK_NO_AUTO_KIT:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ] && pkg_mode && python3 -I - <<'PY'
+import json, os, subprocess, sys
+lock = json.load(open(".check.lock", encoding="utf-8"))
+files = lock.get("files") if isinstance(lock.get("files"), dict) else {}
+want = sorted(k for k in files if k.startswith("scripts/"))
+out = subprocess.run(["git", "ls-files", "-z", "--", *want], capture_output=True, text=True, check=True).stdout if want else ""
+tracked = set(out.split("\0"))
+untracked = [f for f in want if f not in tracked]
+sys.exit(0 if untracked and not any(os.path.lexists(f) for f in untracked) else 1)
+PY
+then
+  echo "KIT PACKAGE: not installed (fresh clone): running scripts/check.sh --kit-install once"
+  CHECK_NO_AUTO_KIT=1 bash scripts/check.sh --kit-install || echo 'KIT PACKAGE: the install failed (above); the "kit package" step names the fix'
+fi
 if [ "$cached" = 1 ] && [ -f "$stamp" ] && clean && { ! pkg_mode || kit --verify >/dev/null 2>&1; }; then
   read -r s_lane s_head <"$stamp" || true
   if [ "${s_head:-}" = "$head" ] && { [ "${s_lane:-}" = full ] || [ "$lane" = fast ]; }; then

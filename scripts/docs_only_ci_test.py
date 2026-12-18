@@ -50,7 +50,7 @@ def steps(path):
             key, _, val = ln.strip().partition(":")
             if key == "run" and val.strip() == "|":
                 run = []
-            elif key in ("name", "id", "if"):
+            elif key in ("name", "id", "if", "continue-on-error"):
                 cur[key] = val.strip()
     if run is not None:
         cur["run"] = "\n".join(run).rstrip("\n") + "\n"
@@ -227,6 +227,17 @@ def main():
         ok = re.search(r"^      clm_tests:\n        description: [^\n]*\n        type: string\n", fh.read(), re.M) is not None
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml keeps the deprecated clm_tests input (app callers pass it)")
+    # A content finding does not skip the PS 5.1 steps (the Administrator, 2026-12-18), and the job still ends red on it.
+    ps = steps(".github/workflows/reusable-ps51.yml")
+    cc = [x for x in ps if x.get("id") == "content"]
+    ok = len(cc) == 1 and cc[0].get("continue-on-error") == "true" and not cc[0].get("if")
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the content step (id: content) has continue-on-error: true and no if:")
+    gate = ps[-1] if ps else {}
+    ok = (gate.get("name") == "Fail the job when the content check failed"
+          and gate.get("if") == "${{ !cancelled() && steps.content.outcome == 'failure' }}" and "exit 1" in gate.get("run", ""))
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the last step fails the job when the content check failed")
     # The blocks differ only in the SKIP line that names each workflow's skipped steps.
     same = [[ln for ln in b.splitlines() if "SKIP: docs-only change" not in ln] for b in blocks]
     if same[0] != same[1]:

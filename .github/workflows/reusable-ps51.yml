@@ -165,7 +165,11 @@ jobs:
       # Name check on the runner (the Administrator, 26-12-08, option B): the required check is this job, so the
       # content check runs here and fails when the name denylist is missing (--require-denylist). The scripts come from
       # the kit commit that the PR base .check.lock names, never from the pull request (a PR cannot change its own check).
+      # A content finding does not stop the job here (the Administrator, 2026-12-18): the Defender scan, PSScriptAnalyzer
+      # and the PS 5.1 tests still run, and the last step "Fail the job when the content check failed" makes the job red.
       - name: Content check of files and commits (fails when the name denylist is missing)
+        id: content
+        continue-on-error: true
         shell: bash
         env:
           PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
@@ -452,4 +456,10 @@ jobs:
         shell: powershell
         run: |
           Write-Host 'FAIL Fill the Anax engine cache (see that step: stale bundles, Schima fetch failed, or no RHOPE_READ_TOKEN)'
+          exit 1
+      - name: Fail the job when the content check failed
+        if: ${{ !cancelled() && steps.content.outcome == 'failure' }}
+        shell: bash
+        run: |
+          echo 'FAIL Content check of files and commits (see that step: a finding, or the name denylist is missing)'
           exit 1
