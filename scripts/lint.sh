@@ -7,11 +7,13 @@
 #        scripts/lint.sh --test      self-test: a planted finding and a parse error FAIL, a clean file PASSes.
 # Pass = last line "LINT findings=0"; exit 1 on any finding, on 0 files, or when pwsh or PSScriptAnalyzer is missing.
 # Needs: pwsh 7 and PSScriptAnalyzer 1.23.0, in the module path or at $PSSA (default /opt/psmods/PSScriptAnalyzer/PSScriptAnalyzer.psd1).
+# Prevents: a PowerShell file that does not parse, or that breaks a PSScriptAnalyzer rule for Windows PowerShell 5.1, reaching main.
 # Not synced to apps yet: anax and kanon own a scripts/lint.sh (docs/DECISIONS.md, T1 row).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 PSSA="${PSSA:-/opt/psmods/PSScriptAnalyzer/PSScriptAnalyzer.psd1}"; export PSSA
 
+# lint: run the parser pass and PSScriptAnalyzer on the paths.
 lint() {   # $1 settings file; $2.. paths; prints the table and the LINT lines; returns 1 on a finding
   local settings=$1; shift
   command -v pwsh > /dev/null || { echo "LINT FAIL: pwsh is missing"; return 1; }
@@ -50,6 +52,7 @@ if [ "${1:-}" = --test ]; then
   printf 'function Get-Thing {\n    param([string]$Text)\n    Invoke-Expression $Text\n}\n' > "$t/finding.ps1"
   printf 'function Get-Thing {\n    param([string]$Name\n}\n' > "$t/parse.ps1"
   fail=0
+  # check: run lint on the paths and compare its exit code and last line with the expected ones.
   check() {   # $1 name, $2 expected exit (0 or 1), $3 expected last line, $4.. paths
     local name=$1 want=$2 last=$3 out rc; shift 3
     set +e; out=$(lint PSScriptAnalyzerSettings.psd1 "$@" 2>&1); rc=$?; set -e
