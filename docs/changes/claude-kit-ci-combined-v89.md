@@ -1,4 +1,0 @@
-MINOR
-Kit lint runner `scripts/lint.sh` (T1 of the v89 plan): a parser pass and PSScriptAnalyzer with the synced `PSScriptAnalyzerSettings.psd1`, on given files or folders, else on every tracked `.ps1`/`.psm1`; pass = last line `LINT findings=0`. Kit only for now (not synced): anax and kanon keep their own `scripts/lint.sh` until each moves to it in its own PR.
-ConstrainedLanguage mode (CLM) is off (the Administrator, 2026-12-18): the PR template loses its "CLM run" line, the ps51 caller template loses its `clm_tests` input, the `ps51-tester` agent loses its CLM lane, and the `round` skill loses round mode Full/Constrained and the Mode column. `reusable-ps51.yml` drops its CLM step; its `clm_tests` input stays, deprecated and ignored, until every app relocks.
-What a project must do: delete the `clm_tests:` line and its comment from `.github/workflows/ps51.yml` (the sync of the caller template does it where the file is the kit's copy). Nothing else.

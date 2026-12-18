@@ -1,2 +1,0 @@
-PATCH
-Faster Bandit step on the local runner (plan `docs/plans/2026-12-17-ci-load.md` K4; freeze exception, DECISIONS 2026-12-17): the bandit venv is still new on each run and still installs with `--require-hashes` and `pip check`, but it is made without its own pip; the main venv's pip installs into it with `pip --python` (pip 22.3 or later; an older pip makes the venv with pip, as before). No check changes. Projects: nothing to do.
