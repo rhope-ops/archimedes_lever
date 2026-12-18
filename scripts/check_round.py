@@ -3,6 +3,7 @@
 
 Usage:
     python3 scripts/check_round.py [FOLDER]   # check a repo (scripts/check.sh "round"); default: this repo
+    python3 scripts/check_round.py --changed FILE [FOLDER]   # the same, only when the paths in FILE touch the round
     python3 scripts/check_round.py --test     # self-test; prints ROUND TEST PASS
 
 Inputs: go.md of the repo, and the slots of `.claude/skills/round/PROJECT.md` (a Markdown table `| Slot | Value |`):
@@ -49,6 +50,7 @@ SKIP = re.compile(
     re.IGNORECASE,
 )
 FILE_NAME = re.compile(r"\.[A-Za-z0-9]{1,5}$")
+TYPED = re.compile(r"\btype\s*$", re.IGNORECASE)  # "type `X`": the person types X, the app does not show it
 WATCH = re.compile(r"\bwatch(?:ing)? for\b", re.IGNORECASE)
 BAR = re.compile(r"\bprogress[- ]bar", re.IGNORECASE)
 IF_SHOWS = re.compile(r"\bif\b.*\bshows?\b", re.IGNORECASE)
@@ -56,14 +58,21 @@ GOAL = re.compile(r"^\s*(?:\*\*)?Goal(?::\*\*|\*\*:|:)\s*\S")
 CHANGED = re.compile(r"what changed since the last round", re.IGNORECASE)
 SIZE = re.compile(r"^\s*(?:\*\*)?Size(?::\*\*|\*\*:|:)\s*(\d+)\s*minutes?\s*,\s*(\d+)\s*steps?\b", re.IGNORECASE)
 STEP = re.compile(r"^\s*\d+\.\s")
-ANGLE = re.compile(r"<([^<>\n]+)>")
+ANGLE = re.compile(r"<([A-Za-z!/][^<>\n]*)>")
 HTML_TAGS = {"br", "details", "summary", "kbd", "sub", "sup", "b", "i", "em", "strong", "p", "div", "span", "code",
              "pre", "img", "a", "ul", "ol", "li", "table", "tr", "td", "th", "hr"}
 NOT_TESTED = re.compile(r"not tested this round:\s*([^|]*)", re.IGNORECASE)
 
 
 def slots(root):
-    """Return {slot name (lower case): value} from the round PROJECT.md table, or {} when the file is missing."""
+    """Return {slot name (lower case): value} from the round PROJECT.md table, or {} when the file is missing.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        {slot name (lower case): value} from the round PROJECT.md table, or {} when the file is missing.
+    """
     path = root / PROJECT
     if not path.is_file():
         return {}
@@ -76,12 +85,27 @@ def slots(root):
 
 
 def ticks(text):
-    """Return the backtick-quoted parts of text."""
+    """Return the backtick-quoted parts of text.
+
+    Args:
+        text: the text to read.
+
+    Returns:
+        the backtick-quoted parts of text.
+    """
     return QUOTE.findall(text or "")
 
 
 def source_text(root, globs):
-    """Return (text of every file that a glob names, the globs that matched no file)."""
+    """Return (text of every file that a glob names, the globs that matched no file).
+
+    Args:
+        root: the repo folder.
+        globs: repo-relative glob patterns.
+
+    Returns:
+        (text of every file that a glob names, the globs that matched no file).
+    """
     parts, empty = [], []
     for g in globs:
         files = sorted(p for p in root.glob(g) if p.is_file())
@@ -91,15 +115,48 @@ def source_text(root, globs):
     return "\n".join(parts), empty
 
 
-def progress_texts(src, calls):
-    """Return {fixed text: prefix} for the first string of each progress call in src, cut before the first `$` or `{`.
+def progress_calls(src, calls):
+    """Split src into (text without progress calls, [progress call text]); a call ends at a line without a final backtick.
 
-    prefix is True when the text was cut there or ends with `:` (a label such as `Done:`): a quote that starts with it
-    is progress-bar text. Else only an equal quote is (an activity title such as `Scan` is not the prompt `Scan now?`).
+    Args:
+        src: the round source text.
+        calls: the names of the progress calls.
+
+    Returns:
+        (the source text without progress calls, [the text of each progress call]).
+    """
+    keep, bars, lines, i = [], [], src.splitlines(), 0
+    pattern = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(c) for c in calls) + r")\b")
+    while i < len(lines):
+        if not pattern.search(lines[i]):
+            keep.append(lines[i])
+            i += 1
+            continue
+        call = [lines[i]]
+        while call[-1].rstrip().endswith("`") and i + 1 < len(lines):
+            i += 1
+            call.append(lines[i])
+        bars.append("\n".join(call))
+        i += 1
+    return "\n".join(keep), bars
+
+
+def progress_texts(bars):
+    """Return {fixed text: prefix} for each string of each progress call (-Activity, -Status, -CurrentOperation, ...).
+
+    A string is cut before its first `$` or `{`. prefix is True when it was cut there or ends with `:` (a label such as
+    `Done:`): a quote that starts with it is progress-bar text. Else only an equal quote is (an activity title such as
+    `Scan` is not the prompt `Scan now?`).
+
+    Args:
+        bars: the text of each progress call.
+
+    Returns:
+        {fixed text: prefix} for each string of each progress call (-Activity, -Status, -CurrentOperation, ...).
     """
     out = {}
-    for call in calls:
-        for m in re.finditer(re.escape(call) + r"\b[^\n]*?(['\"])(.*?)\1", src):
+    for call in bars:
+        for m in re.finditer(r"(['\"])(.*?)\1", call):
             parts = re.split(r"[${]", m.group(2), maxsplit=1)
             text = parts[0].strip()
             if len(text) >= 3:
@@ -108,9 +165,17 @@ def progress_texts(src, calls):
 
 
 def in_source(quote, src):
-    """True when quote is in src; `...` in the quote matches any text between its parts."""
+    """True when quote is in src; `...` and a `<word>` placeholder in the quote match any text between its parts.
+
+    Args:
+        quote: the quoted go.md text.
+        src: the round source text.
+
+    Returns:
+        True or False.
+    """
     at = 0
-    for part in (p for p in quote.split("...") if p):
+    for part in (p for p in re.split(r"\.\.\.|<[A-Za-z][\w -]*>", quote) if p):
         i = src.find(part, at)
         if i < 0:
             return False
@@ -119,7 +184,14 @@ def in_source(quote, src):
 
 
 def round_lines(text):
-    """Return [(line number, line, kind)] of the current round text; kind is "text", "fence" or "template"."""
+    """Return [(line number, line, kind)] of the current round text; kind is "text", "fence" or "template".
+
+    Args:
+        text: the text to read.
+
+    Returns:
+        [(line number, line, kind)] of the current round text; kind is "text", "fence" or "template".
+    """
     lines = text.splitlines()
     heads = [i for i, line in enumerate(lines) if ROUND_HEAD.match(line)]
     end = heads[1] if len(heads) > 1 else len(lines)
@@ -142,7 +214,11 @@ def round_lines(text):
 
 
 def table_rows(rows):
-    """Yield (line number, cells, pass index) for each body row of the test table(s) in rows [(n, line)]."""
+    """Yield (line number, cells, pass index) for each body row of the test table(s) in rows [(n, line)].
+
+    Args:
+        rows: the (line number, line) pairs of the current round text.
+    """
     i = 0
     while i < len(rows):
         n, line = rows[i]
@@ -159,7 +235,16 @@ def table_rows(rows):
 
 
 def _sources(root, conf, bad):
-    """Return the text of the round source files (the slots), reporting a missing slot or an empty glob."""
+    """Return the text of the round source files (the slots), reporting a missing slot or an empty glob.
+
+    Args:
+        root: the repo folder.
+        conf: the PROJECT.md slots (slots()).
+        bad: the function that adds a finding (line number, text).
+
+    Returns:
+        the text of the round source files (the slots), reporting a missing slot or an empty glob.
+    """
     globs = ticks(conf.get("round sources")) or ticks(conf.get("paste path"))
     if not globs:
         bad(1, f"no source files: set the `Round sources` (or `Paste path`) slot in {PROJECT}")
@@ -171,16 +256,34 @@ def _sources(root, conf, bad):
 
 
 def _skip_quote(q, extra_skip):
-    """True when a quote is not screen text: a key, a typed answer, a build ID, a file name, a path or a URL."""
+    """True when a quote is not screen text: a key, a typed answer, a build ID, a file name, a path or a URL.
+
+    Args:
+        q: the quoted text.
+        extra_skip: the compiled `Quote skip` regex, or None.
+
+    Returns:
+        True or False.
+    """
     if SKIP.match(q) or (extra_skip and extra_skip.search(q)):
         return True
     return "\\" in q or q.startswith(("http://", "https://")) or bool(FILE_NAME.search(q) and " " not in q)
 
 
 def _quote_findings(n, line, src, bar_texts, extra_skip, bad):
-    """(a) and (b): each quote of one line is in the sources and is not progress-bar text."""
-    for q in ticks(line):
-        if _skip_quote(q, extra_skip):
+    """(a) and (b): each quote of one line is in the sources and is not progress-bar text; typed text is skipped.
+
+    Args:
+        n: the go.md line number.
+        line: the go.md line.
+        src: the round source text.
+        bar_texts: the progress-bar texts (progress_texts()).
+        extra_skip: the compiled `Quote skip` regex, or None.
+        bad: the function that adds a finding (line number, text).
+    """
+    for m in QUOTE.finditer(line):
+        q = m.group(1)
+        if _skip_quote(q, extra_skip) or TYPED.search(line[:m.start()]):
             continue
         hit = next((b for b, pre in bar_texts.items() if q.strip() == b or (pre and q.strip().startswith(b))), None)
         if hit:
@@ -190,7 +293,13 @@ def _quote_findings(n, line, src, bar_texts, extra_skip, bad):
 
 
 def _word_findings(n, line, bad):
-    """(b) and (d): no "watch for", no "progress bar", no angle-bracket placeholder outside backtick quotes."""
+    """(b) and (d): no "watch for", no "progress bar", no angle-bracket placeholder outside backtick quotes.
+
+    Args:
+        n: the go.md line number.
+        line: the go.md line.
+        bad: the function that adds a finding (line number, text).
+    """
     if WATCH.search(line):
         bad(n, "\"watch for\": end the wait on a printed line or a clock time")
     if BAR.search(line):
@@ -200,13 +309,19 @@ def _word_findings(n, line, bad):
         if inner.startswith(("http://", "https://", "mailto:", "!--")):
             continue
         tag = re.match(r"/?([A-Za-z]+)(?:\s|/|$)", inner)
-        if tag and tag.group(1).lower() in HTML_TAGS:
+        if (tag and tag.group(1).lower() in HTML_TAGS) or inner == "site":
             continue
-        bad(n, f"placeholder `<{inner}>`: write the real value")
+        bad(n, f"placeholder `<{inner}>`: write a fixed text (a site stays the invented `<site>`, AGENTS.md hard rule 4)")
 
 
 def _table_findings(text, template, bad):
-    """(c): the charter lines, the test table, a pass value in each row and each result key in the results block."""
+    """(c): the charter lines, the test table, a pass value in each row and each result key in the results block.
+
+    Args:
+        text: the text to read.
+        template: the lines of the results template.
+        bad: the function that adds a finding (line number, text).
+    """
     if not any(GOAL.match(line) for _, line in text):
         bad(1, "no `Goal:` line (the charter starts with the goal in 1 sentence)")
     if not any(CHANGED.search(line) for _, line in text):
@@ -238,7 +353,12 @@ def _table_findings(text, template, bad):
 
 
 def _size_findings(text, bad):
-    """(e): the size line, its limits and its step count."""
+    """(e): the size line, its limits and its step count.
+
+    Args:
+        text: the text to read.
+        bad: the function that adds a finding (line number, text).
+    """
     steps = sum(1 for _, line in text if STEP.match(line))
     size = next(((n, m) for n, line in text if (m := SIZE.match(line))), None)
     if size is None:
@@ -255,13 +375,21 @@ def _size_findings(text, bad):
 
 
 def check(root):
-    """Return (go.md exists, [finding lines])."""
+    """Return (go.md exists, [finding lines]).
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        (go.md exists, [finding lines]).
+    """
     go = root / "go.md"
     if not go.is_file():
         return False, []
     findings = []
 
     def bad(n, msg):
+        """Add one finding: n is the go.md line, msg the text."""
         findings.append(f"go.md:{n}: {msg}")
 
     lines, has_round = round_lines(go.read_text(encoding="utf-8"))
@@ -269,7 +397,8 @@ def check(root):
         bad(1, "no `## Round` heading: the current round starts at the first `## Round` heading")
     conf = slots(root)
     src = _sources(root, conf, bad)
-    bar_texts = progress_texts(src, ticks(conf.get("progress calls")) or ["Write-Progress"])
+    src, bars = progress_calls(src, ticks(conf.get("progress calls")) or ["Write-Progress"])
+    bar_texts = progress_texts(bars)
     extra = ticks(conf.get("quote skip"))
     extra_skip = re.compile(extra[0]) if extra else None
     text = [(n, line) for n, line, kind in lines if kind == "text"]
@@ -333,7 +462,18 @@ GOOD_PROJECT = """| Slot | Value |
 
 
 def _repo(tmp, name, go, project=GOOD_PROJECT, src=GOOD_SRC):
-    """Write a test repo under tmp and return its path."""
+    """Write a test repo under tmp and return its path.
+
+    Args:
+        tmp: the temporary folder.
+        name: the folder name of the test repo.
+        go: the go.md text, or None for no go.md.
+        project: the PROJECT.md text, or None for no file.
+        src: the round source text.
+
+    Returns:
+        the path of the test repo.
+    """
     root = pathlib.Path(tmp) / name
     (root / "src").mkdir(parents=True)
     (root / ".claude/skills/round").mkdir(parents=True)
@@ -345,10 +485,14 @@ def _repo(tmp, name, go, project=GOOD_PROJECT, src=GOOD_SRC):
     return root
 
 
-def self_test():
-    """Run the fixture cases; return 0 when each case gives its expected result."""
+def _cases():
+    """Return the fixture cases: (name, go.md, expected finding text or None for PASS, PROJECT.md, source).
+
+    Returns:
+        the fixture cases: (name, go.md, expected finding text or None for PASS, PROJECT.md, source).
+    """
     banner = GOOD_SRC.replace('Write-Host "Round mode done."', 'Write-Host "Round mode done."\n    Write-Host "Done: saved"')
-    cases = [
+    return [
         # name, go.md, expected finding text (None: PASS), PROJECT.md, source
         ("good", GOOD_GO, None, GOOD_PROJECT, GOOD_SRC),
         ("progress-bar Done wait", GOOD_GO.replace("`Round mode done.`", "`Done:`"), "progress-bar text", GOOD_PROJECT,
@@ -368,7 +512,7 @@ def self_test():
          GOOD_PROJECT, GOOD_SRC),
         ("not tested no reason", GOOD_GO.replace("not tested this round: needs a PDF site", "not tested this round:"),
          "needs a reason", GOOD_PROJECT, GOOD_SRC),
-        ("placeholder", GOOD_GO.replace("Sign in with your CAC.", "Open <site>."), "placeholder", GOOD_PROJECT,
+        ("placeholder", GOOD_GO.replace("Sign in with your CAC.", "Check <file count> files."), "placeholder", GOOD_PROJECT,
          GOOD_SRC),
         ("too long", GOOD_GO.replace("20 minutes, 4 steps", "45 minutes, 4 steps"), "45 minutes", GOOD_PROJECT,
          GOOD_SRC),
@@ -382,9 +526,25 @@ def self_test():
         ("wrapper progress call", GOOD_GO.replace("`Round mode done.`", "`Scanning files`"), "progress-bar text",
          GOOD_PROJECT + "| Progress calls | `Write-ScanBar` |\n",
          GOOD_SRC + "Write-ScanBar 1 'Scanning files'\nWrite-Host 'Scanning files now'\n"),
+        ("Write-Progress -Status Done wait", GOOD_GO.replace("`Round mode done.`", "`Done:`"), "progress-bar text",
+         GOOD_PROJECT, GOOD_SRC + 'Write-Progress -Activity "Scan" `\n  -Status "Done: $n of $t"\nWrite-Host "Done: saved"\n'),
+        ("comparison is not a placeholder", GOOD_GO.replace("`LABELS_FOUND` >= 1", "`LABELS_FOUND` >= 1 and < 9"), None,
+         GOOD_PROJECT, GOOD_SRC),
+        ("site placeholder and typed text", GOOD_GO.replace("Sign in with your CAC.",
+                                                            "Open <site>, open `https://usaf.dps.mil/sites/<site>`, "
+                                                            "type `Kestrel Round 3 PASSED`."), None, GOOD_PROJECT, GOOD_SRC),
         ("activity title is not the prompt", GOOD_GO, None, GOOD_PROJECT,
          GOOD_SRC + "Write-Progress -Id 1 -Activity 'Start round' -Completed\n"),
     ]
+
+
+def self_test():
+    """Run the fixture cases; return 0 when each case gives its expected result.
+
+    Returns:
+        0 when each case gives its expected result, else 1.
+    """
+    cases = _cases()
     failed = 0
     with tempfile.TemporaryDirectory() as tmp:
         for k, (name, go, want, project, src) in enumerate(cases):
@@ -393,6 +553,18 @@ def self_test():
             if not ok:
                 failed += 1
                 print(f"FAIL case {name}: want {want or 'PASS'}, got {found or 'PASS'}")
+        good = _repo(tmp, "run", GOOD_GO)
+        old = _repo(tmp, "old", GOOD_GO.replace("**Size:** 20 minutes, 4 steps", ""))
+        for name, root, changed, want in [
+            ("go.md changed", old, ["go.md"], True), ("rounds/ changed", old, ["rounds/r3.md"], True),
+            ("source changed, standard go.md", good, ["src/Round.psm1"], True),
+            ("PROJECT.md changed, standard go.md", good, [PROJECT], True),
+            ("source changed, old go.md", old, ["src/Round.psm1"], False),
+            ("other file changed", good, ["README.md"], False),
+        ]:
+            if should_run(root, changed) != want:
+                failed += 1
+                print(f"FAIL trigger case {name}: want {want}")
         exists, found = check(_repo(tmp, "nogo", None))
         if exists or found:
             failed += 1
@@ -400,19 +572,59 @@ def self_test():
     if failed:
         print(f"ROUND TEST FAIL: {failed} cases")
         return 1
-    print(f"ROUND TEST PASS ({len(cases) + 1} cases)")
+    print(f"ROUND TEST PASS ({len(cases) + 7} cases)")
     return 0
 
 
+def should_run(root, changed):
+    """True when the gate must run for these changed paths (repo-relative, one per line).
+
+    go.md or a file under rounds/ changed: always. The round PROJECT.md or a round source file changed: only when go.md
+    has a size line (it follows the standard), so a code change cannot drop a quoted line while an old go.md does not
+    fail at a kit sync.
+
+    Args:
+        root: the repo folder.
+        changed: the changed paths, repo-relative, one per item.
+
+    Returns:
+        True or False.
+    """
+    paths = {c.strip() for c in changed if c.strip()}
+    if "go.md" in paths or any(c.startswith("rounds/") for c in paths):
+        return True
+    go = root / "go.md"
+    if not go.is_file() or not any(SIZE.match(line) for line in go.read_text(encoding="utf-8").splitlines()):
+        return False
+    conf = slots(root)
+    globs = ticks(conf.get("round sources")) or ticks(conf.get("paste path"))
+    sources = {str(f.relative_to(root)) for g in globs for f in root.glob(g) if f.is_file()}
+    return PROJECT in paths or bool(paths & sources)
+
+
 def main(argv=None):
-    """Parse the arguments, run the check or the self-test, and return the exit code."""
+    """Parse the arguments, run the check or the self-test, and return the exit code.
+
+    Args:
+        argv: the arguments (None: sys.argv).
+
+    Returns:
+        the exit code: 0 (PASS or SKIP) or 1 (FAIL).
+    """
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("folder", nargs="?", default=str(ROOT))
     ap.add_argument("--test", action="store_true")
+    ap.add_argument("--changed", metavar="FILE", help="a file of changed paths: run only when they touch the round")
     args = ap.parse_args(argv)
     if args.test:
         return self_test()
-    exists, found = check(pathlib.Path(args.folder))
+    root = pathlib.Path(args.folder)
+    if args.changed is not None:
+        changed = pathlib.Path(args.changed).read_text(encoding="utf-8").splitlines()
+        if not should_run(root, changed):
+            print("SKIP round: go.md, rounds/, the round PROJECT.md and the round sources did not change")
+            return 0
+    exists, found = check(root)
     if not exists:
         print("SKIP round: no go.md")
         return 0

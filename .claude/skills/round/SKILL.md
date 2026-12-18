@@ -20,7 +20,7 @@ Each app repo keeps a `PROJECT.md` slot table under `.claude/skills/round/PROJEC
 | Round mode switch | How the person starts the app's round mode (the prompt, key or answer, quoted from the code) |
 | Round sources | (gate) Repo-relative globs, in backticks, of the files that hold each screen line and workbook row, for example `src/**/*.psm1` |
 | Progress calls | (gate) Words, in backticks, of the code calls that only change a progress bar (default `Write-Progress`) |
-| Quote skip | (gate) One regex, in backticks, of quoted words in go.md that are not screen text (keys and typed answers are skipped already) |
+| Quote skip | (gate) One regex, in backticks, of quoted words in go.md that are not screen text (keys and text after "type" are skipped already) |
 | Exceptions | Each item of the round standard that this app does not follow, with its DEC date |
 
 An app records an exception to the round standard only in its `Exceptions` slot, with the Administrator's decision and its date. Example: ion has no results-copy prompt (DEC 2026-12-18: the Administrator copies the results by hand).
@@ -38,12 +38,12 @@ The Administrator approved this section word for word (2026-12-18). Change it on
 
 ## The gate (`scripts/check_round.py`)
 
-`scripts/check.sh` runs it ("round") when go.md or a file under `rounds/` changed against origin/main. It reads the current round text: go.md from the start to the second `## Round` heading. It fails when:
+`scripts/check.sh` runs it ("round") when go.md or a file under `rounds/` changed against origin/main, and when the round `PROJECT.md` or a `Round sources` file changed while go.md has a size line. It reads the current round text: go.md from the start to the second `## Round` heading. It fails when:
 
-- a backtick quote is not in the `Round sources` files (`...` in a quote matches any text; keys, typed answers, paths and the results template are skipped);
-- the text says "watch for" or "progress bar", a pass value is "if it shows" without "observe only", or a wait quotes a text that only a `Progress calls` line has;
+- a backtick quote is not in the `Round sources` files (`...` and `<site>` in a quote match any text; keys, text after "type", paths and the results template are skipped);
+- the text says "watch for" or "progress bar", a pass value is "if it shows" without "observe only", or a quote is a string of a `Progress calls` call (`-Activity`, `-Status` and the rest);
 - there is no `Goal:` line, no "What changed since the last round" line, or no test table (header with "Finding" and "Pass value"); a row has no pass value; a tested row names no result key (`UPPER_KEY` in backticks), or a key is not in the fenced block of the "Results block" section;
-- an angle-bracket placeholder is outside that fenced block;
+- an angle-bracket placeholder other than `<site>` is outside that fenced block and outside backtick quotes;
 - the line `Size: N minutes, M steps` is missing, N is above 30, M is above 40, or M is not the count of numbered steps.
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.

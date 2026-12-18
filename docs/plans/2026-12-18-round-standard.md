@@ -19,6 +19,6 @@ Skill: add the standard verbatim; slot table: `Test site`, `Round mode switch`, 
 
 Risks: an existing go.md fails at the first sync (mitigated: the gate runs only when go.md or rounds/ change, so an app fails only when it writes its next round); false positives on quotes that are not screen text (mitigated: the `Quote skip` slot; the FAIL line names the quote); rule freeze 26-12-10 to 26-12-24 (the gate tightens a guard, Lane A; the skill text is the Administrator's approved text; the PR is a draft and merges after the kit v2.2.0 tag, the parent decides).
 
-Review (2026-12-18, reviewer): REVISE, MAJOR 2 + MINOR 5; all folded in above. Freeze item: reported to the parent for the Administrator; the PR stays draft.
+Review (2026-12-18, reviewer): REVISE, MAJOR 2 + MINOR 5; all folded in above. Freeze item: reported to the parent for the Administrator; the PR stays draft. Code review (2026-12-18): all `Write-Progress` strings (-Status too), `<=` is not a placeholder, `<site>` allowed, text after "type" skipped, and a round-source or PROJECT.md change runs the gate when go.md has a size line.
 
 Test: `python3 scripts/check_round.py --test` (in check.sh): FAIL on a go.md that waits on a progress-bar `Done:` line, FAIL on an invented screen line, FAIL on each of (b)-(e), PASS on a good go.md; sync_test lists the new synced file; full `scripts/check.sh`.
