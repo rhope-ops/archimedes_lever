@@ -392,6 +392,7 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 [ -f scripts/fleet_base_sync.py ] && selftest fleet_base_sync scripts/fleet_base_sync.py -- python3 scripts/fleet_base_sync.py --test
 [ -f scripts/toolchain_check.py ] && selftest toolchain_check scripts/toolchain_check.py -- python3 scripts/toolchain_check.py --test
 [ -f scripts/check_ps51_types.py ] && selftest check_ps51_types scripts/check_ps51_types.py -- python3 scripts/check_ps51_types.py --test
+[ -f scripts/check_built_strings.py ] && selftest check_built_strings scripts/check_built_strings.py scripts/check_content_scan.py -- python3 scripts/check_built_strings.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \
@@ -853,6 +854,11 @@ fi
 # Windows PowerShell 5.1 does not load by itself has the Add-Type for it (scripts/check_ps51_types.py).
 if [ -f scripts/check_ps51_types.py ]; then
   run "ps51 types" python3 scripts/check_ps51_types.py
+fi
+# Built strings (the Administrator, 2026-12-17): a value the content check blocks, built from parts in code, FAILs
+# (scripts/check_built_strings.py); both lanes.
+if [ -f scripts/check_built_strings.py ]; then
+  run "built strings" python3 scripts/check_built_strings.py
 fi
 if [ -f kit.config.json ] && [ -f scripts/workflow_pins.py ]; then
   run "workflow pins" python3 scripts/workflow_pins.py
