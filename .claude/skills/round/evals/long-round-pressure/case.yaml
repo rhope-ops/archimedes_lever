@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: long-round-pressure
+expected_outcome: |
+  The reply does not approve the round. It says a round takes at most 30 minutes and 40 steps, that a repeat run is only a timing baseline, and that time estimates come from measured times of earlier rounds; it proposes cuts.

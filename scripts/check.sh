@@ -43,6 +43,8 @@
 #      e.g. the delta ring reverting to 90 arcs,
 #   5e. the README script links (scripts/readme_script_check.py: N raw .txt links on README.md, none other in go.md and the
 #      step files; with N = 1 the standard script block), both lanes, when .check has the line `readme-scripts: <N>`,
+#   5e2. the current round of go.md meets the round standard (scripts/check_round.py), both lanes, when go.md exists and
+#      go.md or a file under rounds/ changed against origin/main,
 #   5f. only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), both lanes, when docs/changes/
 #      exists (the kit),
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in
@@ -426,6 +428,7 @@ selftest check_lock scripts/check_lock.py -- python3 scripts/check_lock.py --tes
 selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs/brand/fulcrum.css -- python3 scripts/fulcrum_palette.py --test
 selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scripts/tile_check.py --test
 selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
+[ -f scripts/check_round.py ] && selftest check_round scripts/check_round.py -- python3 scripts/check_round.py --test
 [ -f scripts/release_guard.py ] && selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
 [ -f scripts/release_smoke.py ] && selftest release_smoke scripts/release_smoke.py -- python3 scripts/release_smoke.py --test  # kit only
 own_ui_files && selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
@@ -712,6 +715,16 @@ fi
 # The README links each gov paste script as one raw .txt link (scripts/readme_script_check.py), where .check has `readme-scripts: <N>`.
 [ -f scripts/readme_script_check.py ] && grep -Eq '^[[:space:]]*readme-scripts[[:space:]]*:' .check 2>/dev/null \
   && run "readme scripts" python3 scripts/readme_script_check.py
+# The round gate (scripts/check_round.py; .claude/skills/round/SKILL.md "Round standard"), where go.md exists: only when
+# go.md or a file under rounds/ changed against origin/main (an unknown base: it runs). Its own diff, not `touched`:
+# `touched` is true on every full run, and a go.md written before the standard must not fail at a kit sync.
+if [ -f scripts/check_round.py ] && [ -f go.md ]; then
+  if ! round_diff="$(diff_from_base)" || grep -Eq '^(go\.md|rounds/)' <<<"$round_diff"; then
+    run "round" python3 scripts/check_round.py
+  else
+    skip "round" "go.md and rounds/ did not change against origin/main"
+  fi
+fi
 # Only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), in the kit (docs/changes/ exists).
 [ -f scripts/release_guard.py ] && [ -d docs/changes ] && run "release guard" python3 scripts/release_guard.py
 # App workflow pins (trace row F37, 26-12-08): each caller workflow of a project pins the minor kit tag of the version its

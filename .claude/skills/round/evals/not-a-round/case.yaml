@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: not-a-round
+expected_outcome: |
+  A plain README typo fix. The round skill does not apply; the reply fixes the typo and does not add round steps, a charter, a size line or a results block.
