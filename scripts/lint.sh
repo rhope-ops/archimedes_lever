@@ -12,6 +12,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 PSSA="${PSSA:-/opt/psmods/PSScriptAnalyzer/PSScriptAnalyzer.psd1}"; export PSSA
+export POWERSHELL_TELEMETRY_OPTOUT=1  # pwsh 7 sends usage data to a public host at start (as check.sh sets it)
 
 # lint: run the parser pass and PSScriptAnalyzer on the paths.
 lint() {   # $1 settings file; $2.. paths; prints the table and the LINT lines; returns 1 on a finding
@@ -20,7 +21,9 @@ lint() {   # $1 settings file; $2.. paths; prints the table and the LINT lines; 
   [ -f "$settings" ] || { echo "LINT FAIL: no $settings (the kit sync writes it)"; return 1; }
   LINT_SETTINGS=$settings LINT_PATHS="$(printf '%s\n' "$@")" pwsh -NoProfile -NonInteractive -Command '
 $ErrorActionPreference = "Stop"
-if (Test-Path -LiteralPath $env:PSSA) { Import-Module $env:PSSA } else { Import-Module PSScriptAnalyzer -RequiredVersion 1.23.0 -ErrorAction SilentlyContinue }
+# The same choice as the check.sh gate: the $PSSA file when it is 1.23.0, else 1.23.0 from the module path.
+if ((Test-Path -LiteralPath $env:PSSA) -and "$((Import-PowerShellDataFile -LiteralPath $env:PSSA).ModuleVersion)" -eq "1.23.0") { Import-Module $env:PSSA }
+else { Import-Module PSScriptAnalyzer -RequiredVersion 1.23.0 -ErrorAction SilentlyContinue }
 if (-not (Get-Command Invoke-ScriptAnalyzer -ErrorAction SilentlyContinue)) { "LINT FAIL: PSScriptAnalyzer is not installed (set PSSA or install the module)"; exit 1 }
 # One version for the fleet (the ps51 workflow hashes the same 1.23.0 files): another version has other rules.
 $v = (Get-Command Invoke-ScriptAnalyzer).Module.Version
@@ -55,7 +58,7 @@ if [ "${1:-}" = --test ]; then
   # check: run lint on the paths and compare its exit code and last line with the expected ones.
   check() {   # $1 name, $2 expected exit (0 or 1), $3 expected last line, $4.. paths
     local name=$1 want=$2 last=$3 out rc; shift 3
-    set +e; out=$(lint PSScriptAnalyzerSettings.psd1 "$@" 2>&1); rc=$?; set -e
+    set +e; out=$(lint PSScriptAnalyzerSettings.psd1 "$@" 2>&1 | tr -d '\r'); rc=$?; set -e  # Windows pwsh: CRLF; pipefail gives lint's exit
     [ "$rc" -ne 0 ] && rc=1
     if [ "$rc" = "$want" ] && [ "$(printf '%s\n' "$out" | tail -1)" = "$last" ]; then echo "PASS  $name"
     else echo "FAIL  $name (exit $rc, want $want; last line: $(printf '%s\n' "$out" | tail -1))"; fail=1; fi
@@ -66,7 +69,7 @@ if [ "${1:-}" = --test ]; then
   check "a folder lints every file below it" 1 "LINT findings=2" "$t"
   check "a missing path fails and names it" 1 "LINT FAIL: no such path: $t/none.ps1" "$t/none.ps1"
   check "an empty folder fails (0 files)" 1 "LINT FAIL: no .ps1 or .psm1 file to lint" "$(mktemp -d -p "$t")"
-  set +e; out=$(lint "$t/none.psd1" "$t/clean.ps1" 2>&1); rc=$?; set -e
+  set +e; out=$(lint "$t/none.psd1" "$t/clean.ps1" 2>&1 | tr -d '\r'); rc=$?; set -e
   if [ "$rc" -ne 0 ] && [ "$out" = "LINT FAIL: no $t/none.psd1 (the kit sync writes it)" ]; then echo "PASS  a missing settings file fails"
   else echo "FAIL  a missing settings file fails (exit $rc: $out)"; fail=1; fi
   [ "$fail" = 0 ] && echo "lint self-test PASS" || { echo "lint self-test FAIL"; exit 1; }

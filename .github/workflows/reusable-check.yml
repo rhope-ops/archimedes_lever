@@ -67,6 +67,9 @@ jobs:
                 Remove-Item -LiteralPath $tmpPkg, $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
               }'
           fi
+      # Before the Playwright install: in package mode it writes scripts/playwright-requirements.txt (final review, 2026-12-18).
+      - name: Kit package (cached/package mode)
+        run: scripts/check.sh --kit-install
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         if: matrix.shard == 1
         with:
@@ -81,8 +84,6 @@ jobs:
             pip install -q --require-hashes -r scripts/playwright-requirements.txt
             python3 -m playwright install chromium
           fi
-      - name: Kit package (cached/package mode)
-        run: scripts/check.sh --kit-install
       - name: Repo checks
         env:
           GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}

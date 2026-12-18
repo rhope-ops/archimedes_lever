@@ -74,6 +74,7 @@ SKIPPED = {
         "Fail the job when the Anax cache step failed",
     },
     ".github/workflows/reusable-local-checks.yml": {
+        "Playwright for the repo tests (only a repo with tests/playwright.lock)",
         "Playwright WebUI matrix and stress gate (only a repo that has the gate)",
         "Bandit (medium severity and higher)",
     },
@@ -219,6 +220,28 @@ def run_draft_case(block, tmp, base, head, draft_fast, is_draft):
         return fh.read().strip().removeprefix("fast=")
 
 
+def bandit_probe_case():
+    """The Bandit step's pip probe (final review, 2026-12-18): with a help text that names --python early and goes on
+    (a pipe into grep -q could break under pipefail) and a Windows-style path that ends in CRLF, the probe takes the new
+    path and the base Python path has no CR. Runs the step's own lines, from pip_help= to the CR strip, in bash."""
+    step = next(x for x in steps(".github/workflows/reusable-local-checks.yml") if x.get("name", "").startswith("Bandit"))
+    lines = step["run"].splitlines()
+    i = next(n for n, ln in enumerate(lines) if ln.startswith("pip_help="))
+    j = next(n for n, ln in enumerate(lines) if ln.startswith("  base=\"${base%"))
+    probe = "\n".join(["set -euo pipefail", *lines[i:j + 1], 'printf "base=[%s]\\n" "$base"', "fi"])
+    with tempfile.TemporaryDirectory() as tmp:
+        fake = os.path.join(tmp, "python3")
+        with open(fake, "w", encoding="utf-8") as fh:
+            fh.write('#!/bin/sh\ncase "$*" in\n*"pip install --help"*) echo "  --python <python>  x"; seq 1 300000;;\n'
+                     '*) printf "/opt/py/python.exe\\r\\n";;\nesac\n')
+        os.chmod(fake, 0o700)  # owner only
+        env = dict(os.environ, PATH=tmp + os.pathsep + os.environ.get("PATH", ""))
+        out = subprocess.run(["bash", "-c", probe], capture_output=True, text=True, env=env).stdout
+    ok = out.strip() == "base=[/opt/py/python.exe]"
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-local-checks.yml Bandit probe: new path, no CR in the base path (got {out.strip()!r})")
+    return not ok
+
+
 def main():
     blocks = [step_block(p) for p in WORKFLOWS]
     fails = 0
@@ -297,6 +320,7 @@ def main():
                 ok = got == want
                 fails += not ok
                 print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: Draft PR?: {name}: fast={got} (want {want})")
+    fails += bandit_probe_case()
     print("DOCS-ONLY SELF-TEST " + ("PASS" if not fails else "FAIL"))
     return 1 if fails else 0
 

@@ -265,8 +265,9 @@ PACE_DAYS = 7
 CI_FIX_FILES = frozenset(
     ["scripts/git-hooks/pre-commit", "scripts/git-hooks/pre-push", "scripts/check.sh", "scripts/check_sh_test.sh",
      "scripts/check_content.py", "scripts/check_content_scan.py", "scripts/check_content_test.py"]
-    + [f"scripts/{n}.py" for n in ("agy_pretool_guard", "agy_stop_guard", "fleet_guard", "nipr_guard", "pr_guard",
-                                   "preview_guard", "skill_slice_guard", "worker_guard")]
+    + [f"scripts/{n}.py" for n in ("agy_pretool_guard", "agy_stop_guard", "check_built_strings", "check_ps51_types",
+                                   "fleet_guard", "nipr_guard", "pr_guard", "preview_guard", "skill_slice_guard",
+                                   "toolchain_check", "worker_guard")]
     + [f"scripts/{n}_test.py" for n in ("agy_pretool_guard", "agy_stop_guard", "fleet_guard", "preview_guard",
                                         "skill_slice_guard")])
 CI_FIX_WORKFLOW = re.compile(r"\.github/workflows/(?!release\.yml$)[^/]+\.yml")   # changed, never added

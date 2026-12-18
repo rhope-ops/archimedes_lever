@@ -119,10 +119,11 @@ def _check_fr2_powershell_forks(root: pathlib.Path, role: str) -> list[str]:
     Returns:
         List of formatted finding strings.
     """
-    if role != "app":
+    if role not in ("app", "packager"):
         return []
     findings: list[str] = []
-    for base_name in ("scripts", "app", "src"):
+    # The packager (schima) ships gov-device code too: its scripts/gov is checked (final review, 2026-12-18).
+    for base_name in (("scripts/gov",) if role == "packager" else ("scripts", "app", "src")):
         base_dir = root / base_name
         if not base_dir.is_dir():
             continue
@@ -219,7 +220,7 @@ def _api_source(root: pathlib.Path, role: str) -> tuple[pathlib.Path | None, lis
         (Path to read or None, list of FR-6 findings). A finding means the check cannot run: it fails, it does not skip.
     """
     lock_file = root / LOCK_PATH
-    if role != "app" or not lock_file.is_file():
+    if role not in ("app", "packager") or not lock_file.is_file():
         path = root / API_PATH
         return (path if path.is_file() else None), []
     if os.environ.get("ANAX_DIR"):
@@ -280,13 +281,13 @@ def _check_fr6_replaced_functions(root: pathlib.Path, role: str) -> list[str]:
     Returns:
         List of formatted finding strings.
     """
-    if role != "app":
+    if role not in ("app", "packager"):
         return []
     path, findings = _api_source(root, role)
     if path is None:
         return findings
     pairs, findings = _shipped_replaces(path)
-    for base_name in ("scripts/gov", "src"):
+    for base_name in (("scripts/gov",) if role == "packager" else ("scripts/gov", "src")):
         base_dir = root / base_name
         if not base_dir.is_dir():
             continue
@@ -368,6 +369,13 @@ def _assert_bad_repos(tmp: pathlib.Path, base: dict[str, str]) -> None:
         "scripts/gov/App.ps1": "$h = [System.Net.HttpListener]::new()\nfunction Mask-Pii($v){}",
     })
     _assert_findings(scan_repo(bad_ps)[1], ("[FR-2]",), "forked HttpListener and PII masker")
+    bad_pkg = tmp / "bad_pkg"  # the packager (schima) ships gov code too: its scripts/gov is checked
+    _write_tree(bad_pkg, {
+        **base,
+        "schima/packager.py": "# packager\n",
+        "scripts/gov/App.ps1": "$h = [System.Net.HttpListener]::new()",
+    })
+    _assert_findings(scan_repo(bad_pkg)[1], ("[FR-2]",), "packager: forked HttpListener in scripts/gov")
     bad_zip = tmp / "bad_zip"
     _write_tree(bad_zip, {
         **base,

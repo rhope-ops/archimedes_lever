@@ -152,7 +152,7 @@ jobs:
           fi
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
-          if [ "$flag" = true ]; then echo "SKIP: docs-only change: Playwright WebUI matrix and stress gate; Bandit (medium severity and higher)"; fi
+          if [ "$flag" = true ]; then echo "SKIP: docs-only change: Playwright for the repo tests; Playwright WebUI matrix and stress gate; Bandit (medium severity and higher)"; fi
       # Draft PR (plan docs/plans/2026-12-17-ci-load.md K5; freeze exception 2026-12-17): when the caller passes
       # draft_fast: true and the pull request is a draft, the heavy steps below are skipped. The checks that guard every
       # push (the content check, gitleaks, the PR guard and Repo checks in its fast lane) still run. The caller must also list ready_for_review in its pull_request
@@ -194,7 +194,7 @@ jobs:
           fi
           echo "fast=$fast" >> "$GITHUB_OUTPUT"
           echo "draft fast lane: $fast"
-          if [ "$fast" = true ]; then echo "SKIP: draft PR: Repo checks full lane (fast lane runs), Playwright WebUI matrix, Bandit (full run when the PR is marked ready for review)"; fi
+          if [ "$fast" = true ]; then echo "SKIP: draft PR: Repo checks full lane (fast lane runs), Playwright for the repo tests, Playwright WebUI matrix, Bandit (full run when the PR is marked ready for review)"; fi
       - name: Kit package (package mode only; else it prints "not used")
         shell: bash
         run: bash scripts/check.sh --kit-install
@@ -202,6 +202,8 @@ jobs:
       # It is installed with its chromium before "Repo checks", so those tests run there instead of skipping. Browsers stay in
       # the runner's tool cache. A repo without the file installs nothing.
       - name: Playwright for the repo tests (only a repo with tests/playwright.lock)
+        # Not on a docs-only change or a draft fast run: "Repo checks" then runs no browser test (final review, 2026-12-18).
+        if: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -293,8 +295,13 @@ jobs:
           # installs into it with --python <venv folder> (pip 22.3 or later). The target runs without PYTHONPATH,
           # PYTHONHOME and PYTHONSTARTUP (as -I did). Hash checks and "pip check" are unchanged. An older pip: the venv
           # gets its own pip, as before.
-          if python3 -I -m pip install --help 2>/dev/null | grep -qE -- '^ +--python <'; then
-            base="$(python3 -I -c 'import sys; print(sys._base_executable)')"
+          # The help text goes into a variable first: "grep -q" in a pipe can close it early, and under pipefail pip's
+          # broken pipe would pick the old path. A Windows Python ends print() with CRLF: write the path with no line end
+          # and drop a CR (final review, 2026-12-18).
+          pip_help="$(python3 -I -m pip install --help 2>/dev/null || true)"
+          if grep -qE -- '^ +--python <' <<<"$pip_help"; then
+            base="$(python3 -I -c 'import sys; sys.stdout.write(sys._base_executable)')"
+            base="${base%$'\r'}"
             "$base" -m venv --without-pip "$venv"
           else
             "$py" -m venv "$venv"

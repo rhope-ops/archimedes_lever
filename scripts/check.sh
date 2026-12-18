@@ -423,7 +423,7 @@ if [ -f scripts/lint.sh ] && [ -f scripts/fleet_base_sync.py ]; then
   else skip "lint self-test" "pwsh or PSScriptAnalyzer 1.23.0 is missing"; fi
 fi
 [ -f scripts/toolchain_check.py ] && selftest toolchain_check scripts/toolchain_check.py -- python3 scripts/toolchain_check.py --test
-[ -f scripts/check_ps51_types.py ] && selftest check_ps51_types scripts/check_ps51_types.py -- python3 scripts/check_ps51_types.py --test
+[ -f scripts/check_ps51_types.py ] && selftest check_ps51_types scripts/check_ps51_types.py scripts/fleet_guard.py -- python3 scripts/check_ps51_types.py --test
 [ -f scripts/check_built_strings.py ] && selftest check_built_strings scripts/check_built_strings.py scripts/check_content_scan.py -- python3 scripts/check_built_strings.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
@@ -915,7 +915,7 @@ fi
 # CHECK_PS51_SUITES. A local run keeps both copies.
 ps51_suites() {
   python3 -I -c '
-import glob, pathlib, re
+import glob, pathlib, re, sys
 callers = [p for p in sorted(pathlib.Path(".github/workflows").glob("*.y*ml"))
            if re.search(r"uses:\s*\S*/\.github/workflows/reusable-ps51\.yml@", p.read_text(encoding="utf-8"))]
 if len(callers) != 1:
@@ -931,15 +931,15 @@ def val(key):
     m = re.search(r"^\s+" + key + r":\s*([^#\n]*)", text, re.M)
     return m.group(1).strip().strip("\x27\"") if m else ""
 test_dir = val("test_dir") or "tests/ps"
-out = sorted(glob.glob(f"{test_dir}/Test-*.ps1"))
+out = sorted(pathlib.Path(p).as_posix() for p in glob.glob(f"{test_dir}/Test-*.ps1"))  # Windows: / not \\
 smoke = val("smoke_script")
 out += [smoke] if smoke else [s for s in ("tests/webbridge_contract.ps1", "tests/webbridge_smoke.ps1") if pathlib.Path(s).is_file()]
 if out and not any(" " in s or "$" in s for s in out):
-    print(" ".join(out))
+    sys.stdout.write(" ".join(out))  # no line end: a Windows Python would end print() with CR LF
 '
 }
 suites=""
-if [ "${CHECK_PS_BY_PS51:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then suites="$(ps51_suites)" || suites=""; fi
+if [ "${CHECK_PS_BY_PS51:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then suites="$(ps51_suites)" || suites=""; suites="${suites%$'\r'}"; fi
 if [ -n "$suites" ]; then
   export CHECK_PS_BY_PS51=1 CHECK_PS51_SUITES="$suites"
   echo "NOTE  CHECK_PS_BY_PS51=1: the ps51 job runs these suites: $suites"

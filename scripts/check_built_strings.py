@@ -26,6 +26,7 @@ Run: scripts/check.sh runs it in both lanes, and its self-test.
 """
 from __future__ import annotations
 
+import bisect
 import pathlib
 import re
 import subprocess
@@ -39,7 +40,7 @@ import check_content_scan as cc  # noqa: E402 - the content check's own finders,
 EXCLUDED = ("scripts/check_content_test.py",)
 CODE_SUFFIXES = (".ps1", ".psm1", ".psd1", ".py", ".js", ".mjs", ".ts", ".sh", ".bash", ".cs", ".vbs", ".bat", ".cmd",
                  ".html", ".htm")
-STR = r"'(?:[^'\n]|'')*'|\"(?:[^\"\\\n]|\\.)*\""             # C, Python, JS: a backslash escapes
+STR = r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\""         # C, Python, JS: a backslash escapes, in both quotes
 STR_PS = r"'(?:[^'\n]|'')*'|\"(?:[^\"`\n]|`.|\"\")*\""             # PowerShell: a backtick escapes, "" is a quote
 PS_SUFFIXES = (".ps1", ".psm1", ".psd1", ".txt")                    # .txt: the paste files are PowerShell
 NUM = r"(0x[0-9A-Fa-f]+|\d+)"
@@ -59,10 +60,41 @@ def res(ps):
     if ps not in RES:
         st = STR_PS if ps else STR
         RES[ps] = {"part": re.compile(r"(?P<s>" + st + r")|(?P<c>" + CHAR + r")", re.I),
-                   "join_py": re.compile(r"(" + st + r")\s*\.join\(", re.I),
-                   "join_js": re.compile(r"\]\s*\.join\(\s*(" + st + r")?\s*\)", re.I),
-                   "format": re.compile(r"(" + st + r")\s*(?:-f\b|\.format\(|%\s*\(?)", re.I)}
+                   "join_js": re.compile(r"\]\s*\.join\(\s*(" + st + r")?\s*\)", re.I)}
     return RES[ps]
+
+
+# Read right after a string part (speed: a pattern that starts with a string would scan each string again from each
+# place in it, O(N^2) on a long paste line; the parts are found once).
+JOIN_PY_TAIL = re.compile(r"\s*\.join\(", re.I)
+FORMAT_TAIL = re.compile(r"\s*(?:-f\b|\.format\(|%\s*\(?)", re.I)
+
+
+class _Hit:
+    """A string part followed by its tail (.join( or a format operator): start, end and group(1) as a match has."""
+
+    def __init__(self, part, tail):
+        self.part, self.tail = part, tail
+
+    def start(self):
+        return self.part.start()
+
+    def end(self):
+        return self.tail.end()
+
+    def group(self, _n):
+        return self.part.group()
+
+
+def _tail_hits(line, parts, tail):
+    """Each string part that the tail pattern follows, as a _Hit, in line order."""
+    out = []
+    for m in parts:
+        if m.group("s"):
+            t = tail.match(line, m.end())
+            if t:
+                out.append(_Hit(m, t))
+    return out
 
 
 def code_of(num):
@@ -108,8 +140,31 @@ def _plus_runs(line, parts):
             yield value(m), SUB_CHAR.split(m.group("s")[1:-1])[::2]
 
 
+class _Parts(list):
+    """The part matches of one line, in line order, with their start offsets for a binary search."""
+
+    def __init__(self, matches):
+        super().__init__(matches)
+        self.starts = [m.start() for m in self]
+
+
 def _between(parts, lo, hi):
-    return [value(m) for m in parts if m.start() >= lo and m.end() <= hi]
+    """The values of the parts that lie inside [lo, hi). Parts do not overlap, so the first one that ends past hi ends
+    the list (a binary search finds the first one at or after lo)."""
+    out = []
+    for i in range(bisect.bisect_left(parts.starts, lo), len(parts)):
+        if parts[i].end() > hi:
+            break
+        out.append(value(parts[i]))
+    return out
+
+
+def _last_char(line, pos):
+    """The last character before pos that is not a space or a tab ("" when there is none); reads back from pos only."""
+    i = pos - 1
+    while i >= 0 and line[i] in " \t":
+        i -= 1
+    return line[i] if i >= 0 else ""
 
 
 def _ps_joins(line, parts):
@@ -119,10 +174,11 @@ def _ps_joins(line, parts):
         lo = hits[i - 1].end() if i else 0
         hi = hits[i + 1].start() if i + 1 < len(hits) else len(line)
         lst = _between(parts, lo, j.start())
-        if line[lo:j.start()].strip(" \t=;$") == "" or not lst or re.search(r"[=;(]\s*$", line[:j.start()]):
+        if not lst or _last_char(line, j.start()) in ("=", ";", "(") or line[lo:j.start()].strip(" \t=;$") == "":
             yield "".join(_between(parts, j.end(), hi)), _between(parts, j.end(), hi)   # unary: -join (a, b)
             continue
-        nxt = [m for m in parts if j.end() <= m.start() < hi]
+        k = bisect.bisect_left(parts.starts, j.end())
+        nxt = [parts[k]] if k < len(parts) and parts[k].start() < hi else []
         sep = value(nxt[0]) if nxt and not line[j.end():nxt[0].start()].strip() else ""
         yield sep.join(lst), lst
 
@@ -132,8 +188,8 @@ def _joins(line, parts, ps):
     -f/.format/%. Each form is read at each place on the line; a list ends where the next one of its form starts."""
     r = res(ps)
     yield from _ps_joins(line, parts)
-    for rx, before in ((r["join_py"], False), (r["join_js"], True), (CONCAT, False)):
-        hits = list(rx.finditer(line))
+    for rx, before in (("join_py", False), (r["join_js"], True), (CONCAT, False)):
+        hits = _tail_hits(line, parts, JOIN_PY_TAIL) if rx == "join_py" else list(rx.finditer(line))
         for i, j in enumerate(hits):
             if before:
                 lo = hits[i - 1].end() if i else 0
@@ -142,9 +198,9 @@ def _joins(line, parts, ps):
             else:
                 hi = hits[i + 1].start() if i + 1 < len(hits) else len(line)
                 lst = _between(parts, j.end(), hi)
-                sep = value(r["part"].match(j.group(1))) if rx is r["join_py"] else ""
+                sep = value(r["part"].match(j.group(1))) if rx == "join_py" else ""
             yield sep.join(lst), lst
-    hits = list(r["format"].finditer(line))
+    hits = _tail_hits(line, parts, FORMAT_TAIL)
     for i, f in enumerate(hits):
         hi = hits[i + 1].start() if i + 1 < len(hits) else len(line)
         template, args = value(r["part"].match(f.group(1))), _between(parts, f.end(), hi)
@@ -154,7 +210,7 @@ def _joins(line, parts, ps):
 
 def builds(line, ps=False):
     """Yield (built value, [its parts]) for each way the line builds a string from parts."""
-    parts = list(res(ps)["part"].finditer(line))
+    parts = _Parts(res(ps)["part"].finditer(line))
     yield from _plus_runs(line, parts)
     yield from (b for b in _joins(line, parts, ps) if b[1])
 
@@ -261,6 +317,15 @@ def self_test():
         ok = not got
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} green: {name}: {[k for k, _ in got]}")
+    # Speed (final review, 2026-12-18: 47.8 s on a 263 KB paste line): a long line of strings, joins and formats is linear.
+    import time
+    long_line = "$a = " + " + ".join(f"<q>s{i}<q>.join(<q>x<q>) -f <q>{{0}}<q> -join <q>,<q>" for i in range(6000)).replace("<q>", q)
+    t0 = time.monotonic()
+    check_line(long_line, words, True)
+    took = time.monotonic() - t0
+    ok = took < 3
+    bad += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} speed: a {len(long_line) // 1000} KB line of 24,000 strings takes {took:.1f} s (limit 3 s)")
     ok = may_build("$m = '{0}' -F 'x'")
     bad += not ok
     print(f"{'ok  ' if ok else 'FAIL'} red: an uppercase -F is read")
