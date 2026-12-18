@@ -40,11 +40,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.x"
-      # A consumer repo has no toolchain.json (the kit does not sync it), so there is no pip cache key here and the
-      # pins below are the fallback; a repo that has the file gets its versions from it.
+      # The kit syncs toolchain.json (plan docs/plans/2026-12-17-ci-load.md K3); a repo that has the file gets its versions
+      # from it. The pins below are the fallback for a repo synced before that; scripts/toolchain_check.py checks them.
+      # pytest and pytest-xdist only where the kit's own CLI tests are (scripts/sync_test.py): apps do not use them.
       - name: Install linters (versions from toolchain.json when present)
         run: |
-          specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; print(" ".join(f"{k}=={t[k]}" for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if k in t))')"
+          specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; names = ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if os.path.isfile("scripts/sync_test.py") else ("ruff", "shellcheck-py"); print(" ".join(f"{k}=={t[k]}" for k in names if k in t))')"
           # shellcheck disable=SC2086  # the specs are split on purpose
           pip install -q $specs
       - name: Install PSScriptAnalyzer 1.23.0 (when repo has PowerShell files)
@@ -76,7 +77,8 @@ jobs:
         run: |
           # The UI gate: the engine repo's own checks, or an app with HTML pages that runs the Anax-locked checks.
           if [ -f tools/check_app_playwright.py ] || { [ -f scripts/anax_stub.py ] && compgen -G "app/*.html" >/dev/null; }; then
-            pip install -q playwright==1.65.2
+            # Every wheel hash-pinned (plan docs/plans/2026-12-17-ci-load.md K9): the kit's lock.
+            pip install -q --require-hashes -r scripts/playwright-requirements.txt
             python3 -m playwright install chromium
           fi
       - name: Kit package (cached/package mode)

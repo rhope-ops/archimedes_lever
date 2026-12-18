@@ -12,6 +12,14 @@ on:
         description: "JSON runner label(s), for example '[\"self-hosted\",\"ps51\"]'"
         type: string
         default: '["self-hosted","ps51"]'
+      draft_fast:
+        description: "true: on a draft pull request run only the light checks (the heavy steps run when the PR is marked ready for review). The caller must add ready_for_review to its pull_request types"
+        type: boolean
+        default: false
+      ps_by_ps51:
+        description: "true: the caller's repo also runs the ps51 workflow on each pull request, so check.local.sh may skip the pwsh 7 copy of the suites that job runs (scripts/check.sh CHECK_PS_BY_PS51)"
+        type: boolean
+        default: false
       pr_guard_max_lines:
         description: "Most changed lines (generated paths excluded) without the large-change label"
         type: number
@@ -86,7 +94,7 @@ jobs:
           export PATH="$vbin:$PATH"
           # Versions come from toolchain.json when the repo has it; else these pins (as reusable-check.yml).
           # A toolchain.json value must look like a version: it becomes a pip argument.
-          specs="$(python3 -I -c 'import json, os, re; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; names = [k for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if k in t]; assert all(re.fullmatch(r"[0-9][0-9A-Za-z.]*", str(t[k])) for k in names), "bad version in toolchain.json"; print(" ".join(f"{k}=={t[k]}" for k in names))')"
+          specs="$(python3 -I -c 'import json, os, re; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; names = [k for k in (("ruff", "shellcheck-py", "pytest", "pytest-xdist") if os.path.isfile("scripts/sync_test.py") else ("ruff", "shellcheck-py")) if k in t]; assert all(re.fullmatch(r"[0-9][0-9A-Za-z.]*", str(t[k])) for k in names), "bad version in toolchain.json"; print(" ".join(f"{k}=={t[k]}" for k in names))')"
           # shellcheck disable=SC2086  # the specs are split on purpose
           python3 -I -m pip install -q $specs
           # The repo's own hash-pinned packages (jsonschema, markdown-it, python-docx ...) go in the same venv, as on the hosted lane.
@@ -145,6 +153,48 @@ jobs:
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
           if [ "$flag" = true ]; then echo "SKIP: docs-only change: Playwright WebUI matrix and stress gate; Bandit (medium severity and higher)"; fi
+      # Draft PR (plan docs/plans/2026-12-17-ci-load.md K5; freeze exception 2026-12-17): when the caller passes
+      # draft_fast: true and the pull request is a draft, the heavy steps below are skipped. The checks that guard every
+      # push (the content check, gitleaks, the PR guard and Repo checks in its fast lane) still run. The caller must also list ready_for_review in its pull_request
+      # types, so marking the PR ready starts a full run on the same head (scripts/workflow_pins.py and check.sh "kit
+      # workflow pins" FAIL a caller with draft_fast and no ready_for_review). A draft cannot be merged.
+      - name: Draft PR?
+        id: draft
+        shell: bash
+        env:
+          DRAFT_FAST: ${{ inputs.draft_fast }}
+          # First attempt only: a re-run keeps the old event, so a re-run of a draft run after "ready" is a full run.
+          IS_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && github.run_attempt == '1' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          WF_REF: ${{ github.workflow_ref }}
+          NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe from the PR checkout
+        run: |
+          set -uo pipefail
+          fast=false
+          # The opt-in is read from the caller workflow on the PR base, never from the PR alone (a PR cannot turn on its
+          # own skip, as for the docs-only detector), and the PR head's caller must keep it too (GitHub reads the
+          # trigger types from the head: without ready_for_review there, marking it ready would start no run). Both
+          # must set draft_fast: true and list ready_for_review in the pull_request types. Any doubt = full run.
+          opted_in() {  # opted_in COMMIT: the caller file at COMMIT has both lines
+            local code prblock
+            code="$(git show "$1:$wf" 2>/dev/null | tr -d '\r' | sed 's/#.*//')" || return 1
+            prblock="$(awk '/^[[:space:]]*pull_request:[[:space:]]*$/ { i = match($0, /[^ ]/); on = 1; next }
+              on { j = match($0, /[^ ]/); if (j && j <= i) on = 0; else print }' <<<"$code")"
+            grep -Eq '^[[:space:]]*draft_fast:[[:space:]]*true[[:space:]]*$' <<<"$code" \
+              && grep -Eq '^[[:space:]]*(types:.*[^a-z_]ready_for_review([^a-z_]|$)|-[[:space:]]*ready_for_review[[:space:]]*$)' <<<"$prblock"
+          }
+          if [ "$DRAFT_FAST" = true ] && [ "$IS_DRAFT" = true ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+            wf="${WF_REF%%@*}"; wf=".github/${wf#*/.github/}"
+            if opted_in "$BASE_SHA" && opted_in "$HEAD_SHA"; then
+              fast=true
+            else
+              echo "draft_fast is not set with ready_for_review in $wf on both the PR base and head: full run"
+            fi
+          fi
+          echo "fast=$fast" >> "$GITHUB_OUTPUT"
+          echo "draft fast lane: $fast"
+          if [ "$fast" = true ]; then echo "SKIP: draft PR: Repo checks full lane (fast lane runs), Playwright WebUI matrix, Bandit (full run when the PR is marked ready for review)"; fi
       - name: Kit package (package mode only; else it prints "not used")
         shell: bash
         run: bash scripts/check.sh --kit-install
@@ -158,9 +208,16 @@ jobs:
           if [ ! -f tests/playwright.lock ]; then echo "not used: no tests/playwright.lock"; exit 0; fi
           ver="$(tr -d '[:space:]' < tests/playwright.lock)"
           [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tests/playwright.lock must hold one version like 1.65.2, not '$ver'"; exit 1; }
+          # Every wheel hash-pinned (plan docs/plans/2026-12-17-ci-load.md K9): the kit's lock names the one version.
+          lock=scripts/playwright-requirements.txt
+          [ -f "$lock" ] || { echo "::error::$lock is missing: run the kit sync"; exit 1; }
+          want="$(grep -Eo '^playwright==[0-9.]+' "$lock" | cut -d= -f3)"
+          [ "$ver" = "$want" ] || { echo "::error::tests/playwright.lock names $ver, the kit's hashed lock $lock names $want"; exit 1; }
           export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/ms-playwright"
           echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
-          python3 -I -m pip install -q "playwright==$ver"
+          python3 -I -m pip install -q --require-hashes -r "$lock"
+          # Playwright is installed, so a skipped browser test is a failure in "Repo checks" (K9): the app tests read this.
+          echo "CHECK_PLAYWRIGHT_REQUIRED=1" >> "$GITHUB_ENV"
           python3 -I -m playwright install chromium
       # One runner runs the steps one at a time: no shards (check.sh runs its own steps in parallel, CHECK_JOBS).
       # CHECK_DEADLINE (18 min) names a step that is still running before the 20-minute step limit stops the job without a name
@@ -178,6 +235,12 @@ jobs:
           CHECK_DEADLINE: "1080"
           # The "Bandit" step below runs bandit (hash-pinned, own venv, runs when this step fails too): check.sh skips its copy.
           CHECK_BANDIT_BY_WORKFLOW: "1"
+          # A draft PR with draft_fast runs the fast lane (step "Draft PR?"); the full lane runs when it is marked ready.
+          DRAFT_FAST: ${{ steps.draft.outputs.fast }}
+          # ps_by_ps51 (caller input) on a pull request: the ps51 job of the same pull request runs the PowerShell suites
+          # under Windows PowerShell 5.1, so check.local.sh may skip its pwsh 7 copy of exactly those suites
+          # (scripts/check.sh "CHECK_PS_BY_PS51" computes the list; plan K6).
+          CHECK_PS_BY_PS51: ${{ (inputs.ps_by_ps51 && github.event_name == 'pull_request') && '1' || '' }}
         # The credential helper list is emptied (no Git Credential Manager) and one helper answers a sign-in request with the
         # read token from this process's environment (nothing on disk). Git asks only on HTTP 401, so a script that sends its
         # own Authorization header is not changed. The helper answers for https://github.com only. A git call signs in or fails at once.
@@ -189,9 +252,9 @@ jobs:
             export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1=credential.https://github.com.helper \
               GIT_CONFIG_VALUE_1='!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
           fi
-          bash scripts/check.sh < /dev/null
+          if [ "${DRAFT_FAST:-}" = true ]; then bash scripts/check.sh --fast < /dev/null; else bash scripts/check.sh < /dev/null; fi
       - name: Playwright WebUI matrix and stress gate (only a repo that has the gate)
-        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -200,7 +263,9 @@ jobs:
           if [ -f tools/check_app_playwright.py ] || { [ -f scripts/anax_stub.py ] && compgen -G "app/*.html" >/dev/null; }; then
             # Chromium goes into the runner tool cache, so later runs reuse it (no admin, no system Chrome).
             export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/ms-playwright"
-            python3 -I -m pip install -q playwright==1.65.2
+            # Every wheel hash-pinned (K9): the kit's lock, as in the step "Playwright for the repo tests".
+            [ -f scripts/playwright-requirements.txt ] || { echo "::error::scripts/playwright-requirements.txt is missing: run the kit sync"; exit 1; }
+            python3 -I -m pip install -q --require-hashes -r scripts/playwright-requirements.txt
             python3 -I -m playwright install chromium
             if [ -f tools/check_app_playwright.py ]; then
               python3 tools/check_app_playwright.py --test
@@ -213,7 +278,7 @@ jobs:
           fi
       # bandit in its own venv: hash-pinned requirements.txt, and `pip check` must not see the linters.
       - name: Bandit (medium severity and higher)
-        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -223,20 +288,34 @@ jobs:
           done
           venv="$RUNNER_TEMP/venv-bandit"
           rm -rf "$venv"
-          "$py" -m venv "$venv"
+          # Faster (plan docs/plans/2026-12-17-ci-load.md K4): a new venv each run, as before, but without its own pip
+          # (ensurepip is the slow part). It is made by the same base Python as the main venv, and the main venv's pip
+          # installs into it with --python <venv folder> (pip 22.3 or later). The target runs without PYTHONPATH,
+          # PYTHONHOME and PYTHONSTARTUP (as -I did). Hash checks and "pip check" are unchanged. An older pip: the venv
+          # gets its own pip, as before.
+          if python3 -I -m pip install --help 2>/dev/null | grep -qE -- '^ +--python <'; then
+            base="$(python3 -I -c 'import sys; print(sys._base_executable)')"
+            "$base" -m venv --without-pip "$venv"
+          else
+            "$py" -m venv "$venv"
+          fi
           vbin="$venv/Scripts"; [ -d "$vbin" ] || vbin="$venv/bin"
           vpy="$vbin/python"
+          pipv() {
+            if [ -x "$vbin/pip" ] || [ -f "$vbin/pip.exe" ]; then "$vpy" -I -m pip "$@"
+            else env -u PYTHONPATH -u PYTHONHOME -u PYTHONSTARTUP python3 -I -m pip --python "$venv" "$@"; fi
+          }
           if [ -f requirements.txt ]; then
             # requirements.txt is made on Linux; bandit needs colorama on Windows (hash checked on PyPI 26-12-08, wheel 0.4.6).
             cp requirements.txt "$RUNNER_TEMP/requirements-win.txt"
             if ! grep -qi '^colorama' requirements.txt; then
               printf '\ncolorama==0.4.6 \\\n    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6\n' >> "$RUNNER_TEMP/requirements-win.txt"
             fi
-            "$vpy" -I -m pip install -q --require-hashes -r "$RUNNER_TEMP/requirements-win.txt"
-            "$vpy" -I -m pip check
+            pipv install -q --require-hashes -r "$RUNNER_TEMP/requirements-win.txt"
+            pipv check
           fi
           # A repo whose requirements.txt has no bandit (anax) gets the version check.sh names (GAP: not hash-locked until that repo adds it).
-          if ! "$vpy" -I -c 'import bandit' 2>/dev/null; then "$vpy" -I -m pip install -q bandit==1.9.4 colorama==0.4.6; fi
+          if ! "$vpy" -I -c 'import bandit' 2>/dev/null; then pipv install -q bandit==1.9.4 colorama==0.4.6; fi
           if [ -f .check.lock ]; then bash scripts/check.sh --kit-install; fi
           "$vpy" -I -m bandit -r scripts/ -ll
       # gitleaks: the release zip is checked against the release checksums file before use; the copy is cached per version.

@@ -9,6 +9,8 @@ to run with it.
 Rules (each finding starts with its code):
     PIN-TAG    a template pins a kit workflow at a ref that is not kit_tag, or kit_tag is a patch tag vX.Y.Z (apps pin
                the minor tag vX.Y; the patch tags are the exact tested record).
+    PIN-DRAFT  a template passes draft_fast: true but its pull_request types lack ready_for_review (a draft runs only the
+               light checks, so marking it ready must start a full run; plan docs/plans/2026-12-17-ci-load.md K5).
     PIN-INPUT  a template passes a "with:" input or a "secrets:" name that the reusable workflow does not define:
                in the work tree always, and also at the pinned ref when that ref is in this clone. Why: a caller that
                passes an undefined input fails at once ("input not defined"), so a new app's required check fails.
@@ -149,6 +151,25 @@ def undefined(rel: str, call: tuple, text: str, where: str) -> list[str]:
                   for k in secret_keys if k not in secrets]
 
 
+def draft_findings(rel: str, text: str) -> list[str]:
+    """Return PIN-DRAFT findings: any draft_fast value but false needs ready_for_review in the pull_request types."""
+    code = [x.split("#")[0].rstrip() for x in text.splitlines()]
+    on = any(re.search(r"draft_fast\s*:\s*(?!['\"]?false['\"]?\s*[,}]?\s*$)\S", x, re.I) for x in code)
+    pr, ind, ready = False, 0, False
+    for x in code:
+        m = re.match(r"(\s*)pull_request:\s*$", x)
+        if m:
+            pr, ind = True, len(m.group(1))
+            continue
+        if pr and x.strip() and len(x) - len(x.lstrip()) <= ind:
+            pr = False
+        if pr and re.search(r"(types:.*|^\s*-\s*)\bready_for_review\b", x):
+            ready = True
+    if on and not ready:
+        return [f"{rel}:1: PIN-DRAFT passes draft_fast but its pull_request types lack ready_for_review"]
+    return []
+
+
 def check(root: pathlib.Path) -> tuple[list[str], list[str]]:
     """Check every caller template of root against kit_tag and the reusable workflows.
 
@@ -169,6 +190,7 @@ def check(root: pathlib.Path) -> tuple[list[str], list[str]]:
     notes: set[str] = set()
     for path in sorted((root / TEMPLATES).glob("*.yml")):
         rel = path.relative_to(root).as_posix()
+        findings += draft_findings(rel, path.read_text(encoding="utf-8"))
         for call in callers(path.read_text(encoding="utf-8"), kit_repo):
             lineno, wf, ref = call[0], call[1], call[2]
             if ref != tag:
@@ -255,6 +277,22 @@ def self_test() -> int:
                        "    secrets: # the kit secrets\n      S: x\n", "o/kit")
     cases.append(("a flow mapping on the next line is a finding, a commented block is read",
                   ([] if two_line[0][3] is None and two_line[0][4] == ["S"] else [str(two_line)], []), "", ""))
+    no_ready = "on: [pull_request]\njobs:\n  x:\n    with:\n      draft_fast: true\n"
+    ready = "on:\n  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]\n" + no_ready.split("\n", 1)[1]
+    commented = no_ready + "# ready_for_review\n"
+    cases += [
+        ("draft_fast without ready_for_review fails", (draft_findings("c.yml", no_ready), []), "PIN-DRAFT", ""),
+        ("draft_fast with ready_for_review passes", (draft_findings("c.yml", ready), []), "", ""),
+        ("ready_for_review only in a comment fails", (draft_findings("c.yml", commented), []), "PIN-DRAFT", ""),
+        ("no draft_fast passes", (draft_findings("c.yml", "on: [pull_request]\n"), []), "", ""),
+        ("draft_fast as an expression fails", (draft_findings("c.yml", no_ready.replace("true", "${{ true }}")), []), "PIN-DRAFT", ""),
+        ("draft_fast in a flow mapping fails", (draft_findings("c.yml", "on: [pull_request]\njobs:\n  x:\n    with: { draft_fast: true }\n"), []), "PIN-DRAFT", ""),
+        ("ready_for_review under another event fails",
+         (draft_findings("c.yml", "on:\n  pull_request_target:\n    types: [ready_for_review]\n  pull_request:\n"
+                         + no_ready.split("\n", 1)[1]), []), "PIN-DRAFT", ""),
+        ("draft_fast: false passes", (draft_findings("c.yml", no_ready.replace("true", "false")), []), "", ""),
+        ("types as a list passes", (draft_findings("c.yml", "on:\n  pull_request:\n    types:\n      - opened\n      - ready_for_review\n" + no_ready.split("\n", 1)[1]), []), "", ""),
+    ]
     failed = 0
     for label, (findings, notes), want, note in cases:
         ok = (any(want in f for f in findings) if want else not findings) and (not note or any(note in n for n in notes))

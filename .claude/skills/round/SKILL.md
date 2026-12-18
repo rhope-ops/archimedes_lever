@@ -16,7 +16,7 @@ Each app repo keeps a 5-line `PROJECT.md` slot table under `.claude/skills/round
 | Build script | Command that builds the round paste bundle |
 | Paste path | Repo-relative `.txt` bundle path |
 | README link | Link shown to the Administrator when ready |
-| Test site / mode | Placeholder `<site>` and round mode (`Full` / `Constrained`) |
+| Test site | Placeholder `<site>` |
 | Notes | Any app-specific round constraints |
 
 ## Build a round bundle
@@ -48,7 +48,7 @@ Each app repo keeps a 5-line `PROJECT.md` slot table under `.claude/skills/round
 4. Read only the body. Do not read or repeat the sender or recipient lines.
 5. Stop if a value in the body is not masked. Tell the Administrator. Do not copy the value.
 6. List the open pull requests. Stop if one already holds the results of this round.
-7. Write the results file in the repo: the round, the build, a table of app-step results (`Step | Mode (Full/Constrained) | Result | Notes`) and layout defects, and the findings. Omit workstation-check rows and counts, local folder inventories, raw `WINDOW`/`SCALE` host lines, and never log or save `LanguageMode` (the ConstrainedLanguage check is screen-only). Use counts, field names and status codes only. Do not write names, paths, IDs or file names from the device.
+7. Write the results file in the repo: the round, the build, a table of app-step results (`Step | Result | Notes`) and layout defects, and the findings. Omit workstation-check rows and counts, local folder inventories, raw `WINDOW`/`SCALE` host lines, and never log or save `LanguageMode` (the ConstrainedLanguage check is screen-only). Use counts, field names and status codes only. Do not write names, paths, IDs or file names from the device.
 8. Design a fix only for a step that failed.
 9. Merge the results file by its delivery lane.
 10. Immediately after intake, move every processed round result e-mail and accumulated rhope-ops work notification to Gmail trash; report the exact count trashed and the remaining count (0 expected) before ending the turn (AGENTS.md "Round cleanup").

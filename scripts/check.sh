@@ -22,6 +22,10 @@
 #       a SKIP line when one is missing),
 #   1e. the kit package (scripts/kit_package.py --verify), when .check.lock sets "mode": "cached"
 #       (scripts/check.sh --kit-install installs it at the lock commit),
+#   1f. toolchain pins (scripts/toolchain_check.py): every tool version and action commit in the workflows, check.sh,
+#       requirements*.txt and tests/playwright.lock equals toolchain.json (both lanes, where toolchain.json exists),
+#   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
+#       needs its Add-Type in the file, an imported file or the bundle (both lanes),
 #   2. AGENTS.md cap: kit rules text (below the project header) <=2,000 tokens, whole file <=120 lines and <=2,400 tokens,
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
@@ -386,6 +390,16 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
   .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
 # Kit only: the baseline sync of the fleet test (scripts/fleet_test.sh); one case runs the v2.1.0 sync in a temp repo.
 [ -f scripts/fleet_base_sync.py ] && selftest fleet_base_sync scripts/fleet_base_sync.py -- python3 scripts/fleet_base_sync.py --test
+# Kit only (fleet_base_sync.py marks the kit): the lint runner (T1) self-test; a SKIP line when pwsh or PSScriptAnalyzer is missing.
+if [ -f scripts/lint.sh ] && [ -f scripts/fleet_base_sync.py ]; then
+  if command -v pwsh > /dev/null && { [ -f "${PSSA:-/opt/psmods/PSScriptAnalyzer/PSScriptAnalyzer.psd1}" ] \
+      || pwsh -NoProfile -NonInteractive -Command 'if (Get-Module -ListAvailable PSScriptAnalyzer) { exit 0 }; exit 1' > /dev/null 2>&1; }; then
+    selftest lint scripts/lint.sh PSScriptAnalyzerSettings.psd1 -- bash scripts/lint.sh --test
+  else skip "lint self-test" "pwsh or PSScriptAnalyzer is missing"; fi
+fi
+[ -f scripts/toolchain_check.py ] && selftest toolchain_check scripts/toolchain_check.py -- python3 scripts/toolchain_check.py --test
+[ -f scripts/check_ps51_types.py ] && selftest check_ps51_types scripts/check_ps51_types.py -- python3 scripts/check_ps51_types.py --test
+[ -f scripts/check_built_strings.py ] && selftest check_built_strings scripts/check_built_strings.py scripts/check_content_scan.py -- python3 scripts/check_built_strings.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \
@@ -730,6 +744,23 @@ for f in sorted(pathlib.Path(".github/workflows").glob("*.y*ml")):
         m = re.search(r"uses:\s*[\x27\"]?rhope-ops/archimedes_lever/\.github/workflows/[^\s\x27\"]+@([^\s\x27\"#]+)", line)
         if m and ver and m.group(1) != want:
             bad.append(f"{f}:{n}: pins @{m.group(1)}, the synced kit is v{ver}: pin @{want}")
+    # draft_fast (plan docs/plans/2026-12-17-ci-load.md K5): a draft runs only light checks, so marking it ready must start
+    # a full run: the caller lists ready_for_review in its pull_request types.
+    text = f.read_text(encoding="utf-8")
+    code = [x.split("#")[0].rstrip() for x in text.splitlines()]
+    on = any(re.search(r"draft_fast\s*:\s*(?![\x27\"]?false[\x27\"]?\s*[,}]?\s*$)\S", x, re.I) for x in code)
+    pr, ind, ready = False, 0, False
+    for x in code:
+        m = re.match(r"(\s*)pull_request:\s*$", x)
+        if m:
+            pr, ind = True, len(m.group(1))
+            continue
+        if pr and x.strip() and len(x) - len(x.lstrip()) <= ind:
+            pr = False
+        if pr and re.search(r"(types:.*|^\s*-\s*)\bready_for_review\b", x):
+            ready = True
+    if on and not ready:
+        bad.append(f"{f}: passes draft_fast but its pull_request types lack ready_for_review")
 if bad:
     print("FAIL  kit workflow pins: " + "; ".join(bad))
     sys.exit(1)
@@ -822,6 +853,20 @@ fi
 if [ -f scripts/fleet_harvest.py ] && grep -Eq '^[[:space:]]*fleet: on[[:space:]]*$' .check 2>/dev/null; then
   run "fleet format" python3 scripts/fleet_harvest.py --check
 fi
+# Tool versions (plan docs/plans/2026-12-17-ci-load.md K3): both lanes; every pin equals toolchain.json (synced from the kit).
+if [ -f toolchain.json ] && [ -f scripts/toolchain_check.py ]; then
+  run "toolchain pins" python3 scripts/toolchain_check.py
+fi
+# PS 5.1 types (plan docs/plans/2026-12-17-ci-load.md K8): both lanes; every .ps1/.psm1 and paste .txt that uses a type
+# Windows PowerShell 5.1 does not load by itself has the Add-Type for it (scripts/check_ps51_types.py).
+if [ -f scripts/check_ps51_types.py ]; then
+  run "ps51 types" python3 scripts/check_ps51_types.py
+fi
+# Built strings (the Administrator, 2026-12-17): a value the content check blocks, built from parts in code, FAILs
+# (scripts/check_built_strings.py); both lanes.
+if [ -f scripts/check_built_strings.py ]; then
+  run "built strings" python3 scripts/check_built_strings.py
+fi
 if [ -f kit.config.json ] && [ -f scripts/workflow_pins.py ]; then
   run "workflow pins" python3 scripts/workflow_pins.py
 fi
@@ -835,6 +880,47 @@ if [ -f scripts/check_instructions.py ]; then
   fi
 fi
 
+# CHECK_PS_BY_PS51=1 (plan docs/plans/2026-12-17-ci-load.md K6; freeze exception, DECISIONS 2026-12-17): the local-checks
+# workflow sets it on a pull request when its caller passes ps_by_ps51: true, because the ps51 job of the same pull
+# request runs the PowerShell suites under Windows PowerShell 5.1. It counts only inside GitHub Actions and only when this
+# repo has a ps51 caller (.github/workflows/*.yml that uses reusable-ps51.yml). check.sh then exports CHECK_PS51_SUITES:
+# the suites that job runs, found as reusable-ps51.yml finds them (the caller's test_dir, default tests/ps, Test-*.ps1;
+# its smoke_script, else tests/webbridge_contract.ps1 and tests/webbridge_smoke.ps1). A project's check.local.sh may skip
+# its pwsh 7 copy of exactly those suites, prints one SKIP line naming them, and FAILs when a suite it would skip is not in
+# CHECK_PS51_SUITES. A local run keeps both copies.
+ps51_suites() {
+  python3 -I -c '
+import glob, pathlib, re
+callers = [p for p in sorted(pathlib.Path(".github/workflows").glob("*.y*ml"))
+           if re.search(r"uses:\s*\S*/\.github/workflows/reusable-ps51\.yml@", p.read_text(encoding="utf-8"))]
+if len(callers) != 1:
+    raise SystemExit(0)  # no ps51 caller, or more than one: no skip
+text = callers[0].read_text(encoding="utf-8")
+code = "\n".join(x.split("#")[0] for x in text.splitlines())
+# The caller must run on every pull request: a pull_request trigger, no paths or branches filter, no job "if:".
+if not re.search(r"^on:.*\bpull_request\b(?!_)|^\s+pull_request:", code, re.M) \
+        or re.search(r"^\s+(paths|paths-ignore|branches|branches-ignore|if):", code, re.M) \
+        or (re.search(r"^\s+types:", code, re.M) and not all(re.search(r"\b" + t + r"\b", code) for t in ("opened", "synchronize"))):
+    raise SystemExit(0)  # a "types:" list must keep opened and synchronize (K5 adds ready_for_review)
+def val(key):
+    m = re.search(r"^\s+" + key + r":\s*([^#\n]*)", text, re.M)
+    return m.group(1).strip().strip("\x27\"") if m else ""
+test_dir = val("test_dir") or "tests/ps"
+out = sorted(glob.glob(f"{test_dir}/Test-*.ps1"))
+smoke = val("smoke_script")
+out += [smoke] if smoke else [s for s in ("tests/webbridge_contract.ps1", "tests/webbridge_smoke.ps1") if pathlib.Path(s).is_file()]
+if out and not any(" " in s or "$" in s for s in out):
+    print(" ".join(out))
+'
+}
+suites=""
+if [ "${CHECK_PS_BY_PS51:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then suites="$(ps51_suites)" || suites=""; fi
+if [ -n "$suites" ]; then
+  export CHECK_PS_BY_PS51=1 CHECK_PS51_SUITES="$suites"
+  echo "NOTE  CHECK_PS_BY_PS51=1: the ps51 job runs these suites: $suites"
+else
+  unset CHECK_PS_BY_PS51 CHECK_PS51_SUITES
+fi
 if [ -f scripts/check.local.sh ]; then
   if [ "$lane" = fast ]; then
     run "project checks (check.local.sh --fast)" bash scripts/check.local.sh --fast
