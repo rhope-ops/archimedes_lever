@@ -34,6 +34,10 @@ on:
         description: "Optional WebBridge smoke test script path (auto-detects tests/webbridge_contract.ps1 or tests/webbridge_smoke.ps1 when empty)"
         type: string
         default: ""
+      draft_fast:
+        description: "true: on a draft pull request run only the light checks (the heavy steps run when the PR is marked ready for review). The caller must add ready_for_review to its pull_request types"
+        type: boolean
+        default: false
       clm_tests:
         description: "Comma-separated test scripts to run again in a child powershell.exe in ConstrainedLanguage mode (empty: no CLM pass)"
         type: string
@@ -118,6 +122,48 @@ jobs:
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
           if [ "$flag" = true ]; then echo "SKIP: docs-only change: Scan paste bundles with Windows Defender and PS 5.1 parser; Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0; Verify FIPS-banned *Managed classes throw; Fill the Anax engine cache; Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests; Run tests in ConstrainedLanguage mode; Fail the job when the Anax cache step failed"; fi
+      # Draft PR (plan docs/plans/2026-12-17-ci-load.md K5; freeze exception 2026-12-17): when the caller passes
+      # draft_fast: true and the pull request is a draft, the heavy steps below are skipped. The checks that guard every
+      # push (the content check) still run. The caller must also list ready_for_review in its pull_request
+      # types, so marking the PR ready starts a full run on the same head (scripts/workflow_pins.py and check.sh "kit
+      # workflow pins" FAIL a caller with draft_fast and no ready_for_review). A draft cannot be merged.
+      - name: Draft PR?
+        id: draft
+        shell: bash
+        env:
+          DRAFT_FAST: ${{ inputs.draft_fast }}
+          # First attempt only: a re-run keeps the old event, so a re-run of a draft run after "ready" is a full run.
+          IS_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && github.run_attempt == '1' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          WF_REF: ${{ github.workflow_ref }}
+          NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe from the PR checkout
+        run: |
+          set -uo pipefail
+          fast=false
+          # The opt-in is read from the caller workflow on the PR base, never from the PR alone (a PR cannot turn on its
+          # own skip, as for the docs-only detector), and the PR head's caller must keep it too (GitHub reads the
+          # trigger types from the head: without ready_for_review there, marking it ready would start no run). Both
+          # must set draft_fast: true and list ready_for_review in the pull_request types. Any doubt = full run.
+          opted_in() {  # opted_in COMMIT: the caller file at COMMIT has both lines
+            local code prblock
+            code="$(git show "$1:$wf" 2>/dev/null | tr -d '\r' | sed 's/#.*//')" || return 1
+            prblock="$(awk '/^[[:space:]]*pull_request:[[:space:]]*$/ { i = match($0, /[^ ]/); on = 1; next }
+              on { j = match($0, /[^ ]/); if (j && j <= i) on = 0; else print }' <<<"$code")"
+            grep -Eq '^[[:space:]]*draft_fast:[[:space:]]*true[[:space:]]*$' <<<"$code" \
+              && grep -Eq '^[[:space:]]*(types:.*[^a-z_]ready_for_review([^a-z_]|$)|-[[:space:]]*ready_for_review[[:space:]]*$)' <<<"$prblock"
+          }
+          if [ "$DRAFT_FAST" = true ] && [ "$IS_DRAFT" = true ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+            wf="${WF_REF%%@*}"; wf=".github/${wf#*/.github/}"
+            if opted_in "$BASE_SHA" && opted_in "$HEAD_SHA"; then
+              fast=true
+            else
+              echo "draft_fast is not set with ready_for_review in $wf on both the PR base and head: full run"
+            fi
+          fi
+          echo "fast=$fast" >> "$GITHUB_OUTPUT"
+          echo "draft fast lane: $fast"
+          if [ "$fast" = true ]; then echo "SKIP: draft PR: Defender paste scan, PSScriptAnalyzer, NIPR-FIPS proof, Anax cache, PS 5.1 unit and WebBridge tests, ConstrainedLanguage tests (full run when the PR is marked ready for review)"; fi
       # Name check on the runner (the Administrator, 26-12-08, option B): the required check is this job, so the
       # content check runs here and fails when the name denylist is missing (--require-denylist). The scripts come from
       # the kit commit that the PR base .check.lock names, never from the pull request (a PR cannot change its own check).
@@ -168,7 +214,7 @@ jobs:
             "$py" -Es "$cc" --require-denylist --all
           fi
       - name: Scan paste bundles with Windows Defender and PS 5.1 parser
-        if: ${{ steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         env:
           PASTE_DIR: ${{ inputs.paste_dir }}
         shell: powershell
@@ -198,7 +244,7 @@ jobs:
           }
           Write-Host "PASS Defender + PS 5.1 parse ($($bundles.Count) bundle(s))"
       - name: Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0
-        if: ${{ steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         env:
           PS_PATHS: ${{ inputs.ps_paths }}
         shell: powershell
@@ -312,7 +358,7 @@ jobs:
           if ($fail -ne 0) { exit 1 }
           Write-Host "PASS PS 5.1 parse + PSSA $ver ($($targets.Count) file(s))"
       - name: Verify FIPS-banned *Managed classes throw (NIPR-FIPS)
-        if: ${{ steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -352,7 +398,7 @@ jobs:
       # Schima package itself does not run while the token is in the environment.
       - name: Fill the Anax engine cache
         id: anax_cache
-        if: ${{ (hashFiles('scripts/anax_stub.py') != '' || (hashFiles('scripts/schima_stub.py') != '' && hashFiles('scripts/schima.lock.json') != '')) && steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ (hashFiles('scripts/anax_stub.py') != '' || (hashFiles('scripts/schima_stub.py') != '' && hashFiles('scripts/schima.lock.json') != '')) && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         continue-on-error: true
         shell: bash
         env:
@@ -373,7 +419,7 @@ jobs:
           if [ -f scripts/anax_stub.py ]; then "$py" -B scripts/anax_stub.py build --check || rc=1; fi
           exit "$rc"
       - name: Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests
-        if: ${{ steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         env:
           TEST_DIR: ${{ inputs.test_dir }}
           SMOKE_SCRIPT: ${{ inputs.smoke_script }}
@@ -404,7 +450,7 @@ jobs:
           }
           if ($fail -ne 0) { exit 1 }
       - name: Run tests in ConstrainedLanguage mode (clm_tests)
-        if: ${{ (inputs.clm_tests != '') && steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ (inputs.clm_tests != '') && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         env:
           CLM_TESTS: ${{ inputs.clm_tests }}
         shell: powershell
@@ -432,7 +478,7 @@ jobs:
           }
           if ($fail -ne 0) { exit 1 }
       - name: Fail the job when the Anax cache step failed
-        if: ${{ (!cancelled() && steps.anax_cache.outcome == 'failure') && steps.docs.outputs.docs_only != 'true' }}
+        if: ${{ (!cancelled() && steps.anax_cache.outcome == 'failure') && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: powershell
         run: |
           Write-Host 'FAIL Fill the Anax engine cache (see that step: stale bundles, Schima fetch failed, or no RHOPE_READ_TOKEN)'

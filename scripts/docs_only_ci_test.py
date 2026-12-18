@@ -180,6 +180,46 @@ CASES = [
 ]
 
 
+OPTED = ("on:\n  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]\n  workflow_dispatch:\n"
+         "jobs:\n  r:\n    with:\n      draft_fast: true\n")
+NO_READY = "on: [pull_request]\njobs:\n  r:\n    with:\n      draft_fast: true\n"
+# (name, base caller, head caller, DRAFT_FAST input, IS_DRAFT, want fast)
+DRAFT_CASES = [
+    ("base and head opted in, draft", OPTED, OPTED, "true", "true", "true"),
+    ("not a draft (or a re-run)", OPTED, OPTED, "true", "false", "false"),
+    ("input off", OPTED, OPTED, "false", "true", "false"),
+    ("base lacks ready_for_review", NO_READY, OPTED, "true", "true", "false"),
+    ("head drops ready_for_review", OPTED, NO_READY, "true", "true", "false"),
+    ("ready_for_review only under pull_request_target", OPTED.replace("  pull_request:\n", "  pull_request_target:\n", 1)
+     + "  pull_request:\n", OPTED, "true", "true", "false"),
+    ("types as a list, with a comment", "on:\n  pull_request:\n    types:\n      - opened\n      - ready_for_review\n"
+     "jobs:\n  r:\n    with:\n      draft_fast: true  # on\n", OPTED, "true", "true", "true"),
+    ("draft_fast as an expression", OPTED.replace("draft_fast: true", "draft_fast: ${{ true }}"), OPTED, "true", "true", "false"),
+]
+
+
+def draft_block(path):
+    return next(x["run"] for x in steps(path) if x.get("name") == "Draft PR?")
+
+
+def run_draft_case(block, tmp, base, head, draft_fast, is_draft):
+    """Run the Draft PR? step in a temp repo whose base and head commits hold the given caller files."""
+    repo = tempfile.mkdtemp(dir=tmp)
+    git(repo, "init", "-q")
+    shas = []
+    for text in (base, head):
+        write(repo, ".github/workflows/ps51.yml", text)
+        git(repo, "add", "-A")
+        git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x")
+        shas.append(git(repo, "rev-parse", "HEAD").strip())
+    out = os.path.join(repo, "out.txt")
+    env = dict(os.environ, GITHUB_OUTPUT=out, DRAFT_FAST=draft_fast, IS_DRAFT=is_draft, BASE_SHA=shas[0],
+               HEAD_SHA=shas[1], WF_REF="o/r/.github/workflows/ps51.yml@refs/pull/1/merge")
+    subprocess.run(["bash", "-c", block], cwd=repo, env=env, capture_output=True, text=True, check=False)
+    with open(out, encoding="utf-8") as fh:
+        return fh.read().strip().removeprefix("fast=")
+
+
 def main():
     blocks = [step_block(p) for p in WORKFLOWS]
     fails = 0
@@ -202,6 +242,14 @@ def main():
         ok = len(parts) == len(SKIPPED[path]) and all(any(n.startswith(x) for n in SKIPPED[path]) for x in parts)
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: SKIP line names the skip list ({len(parts)} names)")
+    # Draft fast lane (plan 2026-12-17-ci-load.md K5): the draft gate sits on exactly the docs-only skip list, so the
+    # content check, gitleaks and the PR guard always run.
+    for path in WORKFLOWS:
+        fast = {x.get("name", "") for x in steps(path) if "steps.draft.outputs.fast != 'true'" in x.get("if", "")}
+        ok = fast == SKIPPED[path]
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: draft gate on exactly the docs-only skip list"
+              + ("" if ok else f" (extra {sorted(fast - SKIPPED[path])}, missing {sorted(SKIPPED[path] - fast)})"))
     # check.sh's docs-only rule is the detector's rule (plan 2026-12-17, PRs 1 and 3); the workflows hold no copy.
     with open(os.path.join(ROOT, "scripts/check.sh"), encoding="utf-8") as fh:
         sh = fh.read()
@@ -222,6 +270,14 @@ def main():
                 ok = got == want
                 fails += not ok
                 print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: {name}: docs_only={got} (want {want})")
+    with tempfile.TemporaryDirectory() as tmp:
+        for path in WORKFLOWS:
+            block = draft_block(path)
+            for name, base, head, inp, draft, want in DRAFT_CASES:
+                got = run_draft_case(block, tmp, base, head, inp, draft)
+                ok = got == want
+                fails += not ok
+                print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: Draft PR?: {name}: fast={got} (want {want})")
     print("DOCS-ONLY SELF-TEST " + ("PASS" if not fails else "FAIL"))
     return 1 if fails else 0
 
