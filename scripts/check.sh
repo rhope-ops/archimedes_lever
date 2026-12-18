@@ -909,6 +909,9 @@ for ((i = 1; i <= n; i++)); do
     # A browser check did not run (--allow-missing): a SKIP line, never PASS (the Administrator, 2026-12-12: "1yes").
     echo "SKIP  ${names[i]} (a browser check did not run; CI runs it)"; skip=$((skip + 1))
     grep -E '^(SKIP|WARN) ' "$tmp/$i.out" | sed 's/^/      /'
+  elif [ "$rc" = 0 ] && [ "${names[i]}" = "round" ] && grep -q '^SKIP round' "$tmp/$i.out" 2>/dev/null; then
+    # check_round.py --changed found no round change: a SKIP line, never PASS (hard rule 9).
+    echo "SKIP  round (go.md, rounds/, the round PROJECT.md and the round sources did not change)"; skip=$((skip + 1))
   elif [ "$rc" = 0 ]; then
     echo "PASS  ${names[i]}"; pass=$((pass + 1))
     grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)

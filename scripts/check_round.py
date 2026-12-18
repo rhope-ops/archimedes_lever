@@ -165,7 +165,7 @@ def progress_texts(bars):
 
 
 def in_source(quote, src):
-    """True when quote is in src; `...` and a `<word>` placeholder in the quote match any text between its parts.
+    """True when quote is in src; `...` and the site placeholder `<site>` in the quote match any text between its parts.
 
     Args:
         quote: the quoted go.md text.
@@ -175,7 +175,10 @@ def in_source(quote, src):
         True or False.
     """
     at = 0
-    for part in (p for p in re.split(r"\.\.\.|<[A-Za-z][\w -]*>", quote) if p):
+    parts = [p for p in re.split(r"\.\.\.|<site>", quote) if p]
+    if not parts:
+        return False  # a quote with no fixed text proves nothing
+    for part in parts:
         i = src.find(part, at)
         if i < 0:
             return False
@@ -533,6 +536,8 @@ def _cases():
         ("site placeholder and typed text", GOOD_GO.replace("Sign in with your CAC.",
                                                             "Open <site>, open `https://usaf.dps.mil/sites/<site>`, "
                                                             "type `Kestrel Round 3 PASSED`."), None, GOOD_PROJECT, GOOD_SRC),
+        ("placeholder quote", GOOD_GO.replace("`Round mode done.`", "`Round <x> done.`"), "is not in the round sources",
+         GOOD_PROJECT, GOOD_SRC),
         ("activity title is not the prompt", GOOD_GO, None, GOOD_PROJECT,
          GOOD_SRC + "Write-Progress -Id 1 -Activity 'Start round' -Completed\n"),
     ]
