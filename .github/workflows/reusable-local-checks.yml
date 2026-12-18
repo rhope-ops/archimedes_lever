@@ -280,20 +280,34 @@ jobs:
           done
           venv="$RUNNER_TEMP/venv-bandit"
           rm -rf "$venv"
-          "$py" -m venv "$venv"
+          # Faster (plan docs/plans/2026-12-17-ci-load.md K4): a new venv each run, as before, but without its own pip
+          # (ensurepip is the slow part). It is made by the same base Python as the main venv, and the main venv's pip
+          # installs into it with --python <venv folder> (pip 22.3 or later). The target runs without PYTHONPATH,
+          # PYTHONHOME and PYTHONSTARTUP (as -I did). Hash checks and "pip check" are unchanged. An older pip: the venv
+          # gets its own pip, as before.
+          if python3 -I -m pip install --help 2>/dev/null | grep -qE -- '^ +--python <'; then
+            base="$(python3 -I -c 'import sys; print(sys._base_executable)')"
+            "$base" -m venv --without-pip "$venv"
+          else
+            "$py" -m venv "$venv"
+          fi
           vbin="$venv/Scripts"; [ -d "$vbin" ] || vbin="$venv/bin"
           vpy="$vbin/python"
+          pipv() {
+            if [ -x "$vbin/pip" ] || [ -f "$vbin/pip.exe" ]; then "$vpy" -I -m pip "$@"
+            else env -u PYTHONPATH -u PYTHONHOME -u PYTHONSTARTUP python3 -I -m pip --python "$venv" "$@"; fi
+          }
           if [ -f requirements.txt ]; then
             # requirements.txt is made on Linux; bandit needs colorama on Windows (hash checked on PyPI 26-12-08, wheel 0.4.6).
             cp requirements.txt "$RUNNER_TEMP/requirements-win.txt"
             if ! grep -qi '^colorama' requirements.txt; then
               printf '\ncolorama==0.4.6 \\\n    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6\n' >> "$RUNNER_TEMP/requirements-win.txt"
             fi
-            "$vpy" -I -m pip install -q --require-hashes -r "$RUNNER_TEMP/requirements-win.txt"
-            "$vpy" -I -m pip check
+            pipv install -q --require-hashes -r "$RUNNER_TEMP/requirements-win.txt"
+            pipv check
           fi
           # A repo whose requirements.txt has no bandit (anax) gets the version check.sh names (GAP: not hash-locked until that repo adds it).
-          if ! "$vpy" -I -c 'import bandit' 2>/dev/null; then "$vpy" -I -m pip install -q bandit==1.9.4 colorama==0.4.6; fi
+          if ! "$vpy" -I -c 'import bandit' 2>/dev/null; then pipv install -q bandit==1.9.4 colorama==0.4.6; fi
           if [ -f .check.lock ]; then bash scripts/check.sh --kit-install; fi
           "$vpy" -I -m bandit -r scripts/ -ll
       # gitleaks: the release zip is checked against the release checksums file before use; the copy is cached per version.
