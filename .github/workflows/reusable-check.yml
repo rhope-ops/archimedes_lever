@@ -77,7 +77,8 @@ jobs:
         run: |
           # The UI gate: the engine repo's own checks, or an app with HTML pages that runs the Anax-locked checks.
           if [ -f tools/check_app_playwright.py ] || { [ -f scripts/anax_stub.py ] && compgen -G "app/*.html" >/dev/null; }; then
-            pip install -q playwright==1.65.2
+            # Every wheel hash-pinned (plan docs/plans/2026-12-17-ci-load.md K9): the kit's lock.
+            pip install -q --require-hashes -r scripts/playwright-requirements.txt
             python3 -m playwright install chromium
           fi
       - name: Kit package (cached/package mode)

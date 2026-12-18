@@ -204,9 +204,16 @@ jobs:
           if [ ! -f tests/playwright.lock ]; then echo "not used: no tests/playwright.lock"; exit 0; fi
           ver="$(tr -d '[:space:]' < tests/playwright.lock)"
           [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tests/playwright.lock must hold one version like 1.65.2, not '$ver'"; exit 1; }
+          # Every wheel hash-pinned (plan docs/plans/2026-12-17-ci-load.md K9): the kit's lock names the one version.
+          lock=scripts/playwright-requirements.txt
+          [ -f "$lock" ] || { echo "::error::$lock is missing: run the kit sync"; exit 1; }
+          want="$(grep -Eo '^playwright==[0-9.]+' "$lock" | cut -d= -f3)"
+          [ "$ver" = "$want" ] || { echo "::error::tests/playwright.lock names $ver, the kit's hashed lock $lock names $want"; exit 1; }
           export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/ms-playwright"
           echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
-          python3 -I -m pip install -q "playwright==$ver"
+          python3 -I -m pip install -q --require-hashes -r "$lock"
+          # Playwright is installed, so a skipped browser test is a failure in "Repo checks" (K9): the app tests read this.
+          echo "CHECK_PLAYWRIGHT_REQUIRED=1" >> "$GITHUB_ENV"
           python3 -I -m playwright install chromium
       # One runner runs the steps one at a time: no shards (check.sh runs its own steps in parallel, CHECK_JOBS).
       # CHECK_DEADLINE (18 min) names a step that is still running before the 20-minute step limit stops the job without a name
@@ -248,7 +255,9 @@ jobs:
           if [ -f tools/check_app_playwright.py ] || { [ -f scripts/anax_stub.py ] && compgen -G "app/*.html" >/dev/null; }; then
             # Chromium goes into the runner tool cache, so later runs reuse it (no admin, no system Chrome).
             export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/ms-playwright"
-            python3 -I -m pip install -q playwright==1.65.2
+            # Every wheel hash-pinned (K9): the kit's lock, as in the step "Playwright for the repo tests".
+            [ -f scripts/playwright-requirements.txt ] || { echo "::error::scripts/playwright-requirements.txt is missing: run the kit sync"; exit 1; }
+            python3 -I -m pip install -q --require-hashes -r scripts/playwright-requirements.txt
             python3 -I -m playwright install chromium
             if [ -f tools/check_app_playwright.py ]; then
               python3 tools/check_app_playwright.py --test
