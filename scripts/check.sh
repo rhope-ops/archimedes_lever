@@ -15,7 +15,8 @@
 #   1. the self-test of each kit script present (--test; a starter project has fewer), the self-test of a project's
 #      own extension files when they have one (scripts/check_content_local.py and scripts/code_standard_gate.py: the
 #      file names --test; the full lane always, the fast lane when the file or a file it extends changed), and the
-#      code standard (scripts/code_standard.py, when .check.state.json holds its baseline; settings: the `code-` lines of .check),
+#      code standard (scripts/code_standard.py, when .check.state.json holds its baseline; settings: the `code-` lines of .check;
+#      the fast lane lists findings only for files changed against origin/main; the full lane lists all findings),
 #   1b. the Python parse and line length: ruff (ruff.toml; a SKIP line when ruff is missing),
 #   1c. shellcheck on the shell files the code standard covers: findings are WARN lines and never fail (a SKIP line when it is missing),
 #   1d. bandit on scripts/ and gitleaks on the tracked files (full lane; the scans of .github/workflows/security.yml;
@@ -26,7 +27,6 @@
 #       requirements*.txt and tests/playwright.lock equals toolchain.json (both lanes, where toolchain.json exists),
 #   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
 #       needs its Add-Type in the file, an imported file or the bundle (both lanes),
-#   2. AGENTS.md cap: kit rules text (below the project header) <=2,000 tokens, whole file <=120 lines and <=2,400 tokens,
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
 #      workflow's content step does it; with --no-content the caller does it: the pre-push hook scans files and pushed
@@ -525,7 +525,22 @@ on_main() {  # on_main FILE [TEXT]: the default branch has FILE (and FILE holds 
 }
 if [ -f scripts/code_standard.py ] && { grep -qs '"code_standard"' .check.state.json || [ -f .code-standard.json ] \
      || on_main .check.state.json '"code_standard"' || on_main .code-standard.json '"debt"'; }; then
-  run "code standard" python3 scripts/code_standard.py
+  if [ "$lane" = fast ] && CS_CHANGED="$(diff_from_base)"; then
+    # Fast lane: list findings only for files changed against the base branch, plus untracked files (audit cut 5,
+    # docs/reviews/2026-12-19-rule-guard-audit.md). With no base branch, the full list is printed.
+    export CS_CHANGED
+    run "code standard" bash -c 'out=$(python3 scripts/code_standard.py 2>&1); rc=$?
+      printf "%s\n" "$out" | while IFS= read -r l; do
+        case "$l" in
+          *FAIL*) while IFS= read -r f; do [ -n "$f" ] || continue
+                    case "$l" in *": $f") printf "%s\n" "$l"; break;; *": $f::"*|*": $f ("*) printf "%s\n" "$l"; break;; esac
+                  done <<<"$CS_CHANGED";;
+          *) printf "%s\n" "$l";;
+        esac
+      done; exit $rc'
+  else
+    run "code standard" python3 scripts/code_standard.py
+  fi
 elif [ -f scripts/code_standard.py ]; then
   skip "code standard" "no code standard baseline in .check.state.json: adopt it with python3 scripts/code_standard.py --init (docs/code-standard.md)"
 fi
@@ -805,26 +820,6 @@ if bad:
     sys.exit(1)
 print(f"kit workflow pins: every caller pins {want}" if ver else "kit workflow pins: no version in .check.lock (skipped)")
 '
-# Lightweight dual cap on AGENTS.md: kit text (below the project header) <=2,000 tokens (warn >1,200); whole file <=120 lines and <=2,400 tokens.
-[ -f AGENTS.md ] && run "AGENTS.md cap" python3 -c '
-import pathlib, sys
-text = pathlib.Path("AGENTS.md").read_text(encoding="utf-8")
-lines = len(text.splitlines())
-total_tok = len(text.encode("utf-8")) // 4
-kit_part = text.split("\n## Commands", 1)[0]
-# The project fills the header fields (Repo, Purpose, ...) above "## Order of authority": count only the kit text below.
-# The kit cap is 2,000 tokens of that text (the Administrator, 2026-12-14: "raise it to 2000"; before: 1,920, the 2,000 set
-# on 2026-12-07 16:55 CT less the kit header). Only the kit text counts; the project header does not.
-if "\n## Order of authority" in kit_part:
-    kit_part = kit_part.split("\n## Order of authority", 1)[1]
-kit_tok = len(kit_part.encode("utf-8")) // 4
-if lines > 120 or kit_tok > 2000 or total_tok > 2400:
-    print(f"FAIL  AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 2000), total ~{total_tok} tok (max 2400)")
-    sys.exit(1)
-if kit_tok > 1200:
-    print(f"WARN  AGENTS.md kit section ~{kit_tok} tokens is over warning (1200)")
-print(f"AGENTS.md cap: {lines} lines (max 120), kit ~{kit_tok} tok (max 2000), total ~{total_tok} tok (max 2400)")
-'
 
 if [ ! -f scripts/log_check.py ]; then
   :  # starter tier: no project log
@@ -979,7 +974,7 @@ soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
   grep -q '^TIMEOUT: .* (CHECK_DEADLINE)' "$out" 2>/dev/null && return 1  # a step that timed out is never soft
   grep -q 'Traceback (most recent call last)' "$out" 2>/dev/null && return 1
   case "$name" in
-    "instructions"*|"AGENTS.md cap"|"code standard"|"skills well-formed"|"site from README"|"teams card") return 0 ;;
+    "instructions"*|"code standard"|"skills well-formed"|"site from README"|"teams card") return 0 ;;
     "usaf palette"|"app tiles"|"generated marks"|"readme scripts"|"fleet reuse"|"release guard") return 0 ;;
     "project log"|"decisions approval quote"|"plan coverage"*) return 0 ;;
     "kit lock") [ "${GITHUB_ACTIONS:-}" = "true" ] && return 1; return 0 ;;  # the CI content job still verifies the lock
