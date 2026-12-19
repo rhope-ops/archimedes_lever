@@ -1050,6 +1050,10 @@ class CodeStandardTest(unittest.TestCase):
             '# Credentials: none',
         ])
         self.assertTrue(cs_mod.header_dod_ok(good))
+        # The marking move (2026-12-19): the new UNCONTROLLED line passes, the old line passes for one release,
+        # and a header with neither fails.
+        self.assertTrue(cs_mod.header_dod_ok(good.replace('# UNCLASSIFIED.', '# UNCONTROLLED.')))
+        self.assertFalse(cs_mod.header_dod_ok(good.replace('# UNCLASSIFIED.', '# PUBLIC.')))
         self.assertFalse(cs_mod.header_dod_ok(good.replace('17 U.S.C. 105', 'MIT')))
         self.assertFalse(cs_mod.header_dod_ok(good.replace('Credentials: none', 'Credentials:')))
 
