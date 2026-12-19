@@ -335,9 +335,9 @@ def self_test():
     t0 = time.monotonic()
     check_line(long_line, words, True)
     took = time.monotonic() - t0
-    ok = took < 3
+    ok = took < 10  # under parallel load in check.sh it took 3.4 s (alone 0.3-1.8 s); the old O(N^2) code: 18.3 s here
     bad += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} speed: a {len(long_line) // 1000} KB line of 24,000 strings takes {took:.1f} s (limit 3 s)")
+    print(f"{'ok  ' if ok else 'FAIL'} speed: a {len(long_line) // 1000} KB line of 24,000 strings takes {took:.1f} s (limit 10 s)")
     ok = may_build("$m = '{0}' -F 'x'")
     bad += not ok
     print(f"{'ok  ' if ok else 'FAIL'} red: an uppercase -F is read")
