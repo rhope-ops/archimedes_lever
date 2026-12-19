@@ -1,2 +1,0 @@
-PATCH
-Windows fixes from the v2.2.0 release smoke (2026-12-19): `scripts/deliver_gate.py` reads a `-F body=@<file>` with a Windows path (shlex drops its backslashes, so the gate could not read the body and let a pull request with no acceptance criteria through); `scripts/check_ps51_types.py` resolves the repo folder once, so a short (8.3) or linked folder name no longer hides a finding. Self-test cases for both. Projects: nothing to do.
