@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: intake-open-fail
+expected_outcome: |
+  The intake is not marked done while a FAIL has no fix, no next measurement and no decision request. The report has a verdict per row with confidence, a root cause or "not proven" plus the next measurement, and a draft charter for the next round.
