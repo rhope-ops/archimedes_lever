@@ -64,8 +64,8 @@ DENY = [
     "Bash(git *branch* -d* -f*)", "Bash(git *branch* -f* -d*)", "Bash(git *branch* -d* --force*)",
     "Bash(git *branch* --force* -d*)", "Bash(git *branch* --delete* -f*)", "Bash(git *branch* -f* --delete*)",
     "Bash(git *branch* --delete* --force*)", "Bash(git *branch* --force* --delete*)",
-    "Bash(gh repo delete*)", "Bash(gh release delete*)", "Bash(gh release -R * delete*)",
-    "Bash(gh release --repo * delete*)", "Bash(gh release --repo=* delete*)",
+    "Bash(gh repo delete*)", "Bash(gh release delete*)", "Bash(gh release -R* delete*)",
+    "Bash(gh release --repo* delete*)",
     "Read(./.env)", "Read(./.env.*)", "Read(./**/*.pem)", "Read(./**/*.key)", "Read(./**/id_rsa*)",
     "Read(./**/id_ed25519*)",
 ]

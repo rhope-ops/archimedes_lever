@@ -115,9 +115,8 @@
       "Bash(git *branch* --force* --delete*)",
       "Bash(gh repo delete*)",
       "Bash(gh release delete*)",
-      "Bash(gh release -R * delete*)",
-      "Bash(gh release --repo * delete*)",
-      "Bash(gh release --repo=* delete*)"
+      "Bash(gh release -R* delete*)",
+      "Bash(gh release --repo* delete*)"
     ]
   },
   "hooks": {
