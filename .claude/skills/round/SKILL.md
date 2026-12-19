@@ -32,7 +32,7 @@ An app records an exception to the round standard only in its `Exceptions` slot,
 3. Charter. go.md opens with: Goal (1 sentence); "What changed since the last round" (each change and where it shows on screen); and a test table: finding -> fix -> how round mode proves it -> pass value. Each open FAIL from the last intake is in the table, as tested or as "not tested this round: <reason>". A row that only notes a line "if it shows" is "observe only" and proves nothing.
 4. No watching. Each wait ends on a line that the app prints (CI proves the text exists) or on a clock time. Never "watch for", never a progress-bar text. Each quoted screen line or workbook row names its source (file:line in the app); a line that the app does not print yet is added to the app in the same PR, never invented in go.md. No placeholders.
 5. Minimum work. Each run proves at least 1 new item. A repeat run is only a timing baseline (same target and settings), and go.md says so. Timing results compare with the earlier rounds' table and state the noise band; 1 run never proves "faster". A round takes at most 30 minutes of the Administrator's attention. Time estimates come from the measured times of earlier rounds on the same target, never a guess.
-6. Intake (1 report, same session). Trend table against all earlier rounds; a verdict for each test row (RUN PROVED / FAIL / NOT TESTED) with confidence; root cause or "not proven" plus the next measurement; the changes made (commit and what the Administrator will see); a draft charter for the next round. The intake is not done until each FAIL has a fix, a measurement or a decision request.
+6. Intake (1 report, same session). Trend table against all earlier rounds; a verdict for each test row (RUN PROVED / FAIL / NOT TESTED) with confidence; root cause or "not proven" plus the next measurement; the changes made (commit and what the Administrator will see); a draft charter for the next round. The intake is not done until each FAIL has a fix, a measurement or a decision request, and the next round is BUILD READY (or the Administrator decided not to run one).
 7. Stop rule. If the same step fails 2 times, the round stops and the e-mail names only the Part and step.
 
 The Administrator approved this section word for word (2026-12-18). Change it only by an approved text edit.
@@ -82,6 +82,7 @@ Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
 8. Design a fix only for a step that failed. Gate: each FAIL row has a fix, a measurement or a decision request; until then the intake is not done.
 9. Merge the results file by its delivery lane.
 10. Immediately after intake, move every processed round result e-mail and accumulated rhope-ops work notification to Gmail trash; report the exact count trashed and the remaining count (0 expected) before ending the turn (AGENTS.md "Round cleanup").
+11. Build the next round at once, without being asked: turn the draft charter into the next go.md (with the fixes, in the same PR or the next one) and report BUILD READY with its link. Stop only for a decision that is the Administrator's.
 
 ## Release a round
 
