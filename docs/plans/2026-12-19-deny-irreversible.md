@@ -1,0 +1,25 @@
+# Plan: deny rules for 5 irreversible commands (2026-12-19)
+
+Problem: the kit `.claude/settings.json` (synced to every app by `sync_merge._merge_deny`, which puts `check_blocks.DENY` first) does not deny `gh repo delete`, `gh release delete`, `rm -rf` (any flag order), `git branch -D` (and `--delete --force`) or `git push` to main/master. The Administrator approved these 5 (2026-12-19 ~06:15 CT). `gh pr merge` and `gh api .../merge` stay allowed. No rule is loosened.
+
+Designs (simplest first):
+- A. Only the literal examples (`rm -rf*`, `git branch -D*`, `git push origin main*`): about 12 rules. Misses `rm -fr`, `rm -r -f`, `git -C x push origin main`, `git push -u origin HEAD:main`; `git push origin main*` also blocks a branch `main-menu` (an existing corpus allow case).
+- B. Claude Code glob rules (`*` = any text), one per flag form, in `check_blocks.DENY` and `.claude/settings.json`; cases in the shared corpus `scripts/guard_bypass_corpus.json` (guard `settings_deny`), run by `check_blocks.py --test` (already in `scripts/check.sh`). About 42 rules.
+- C. A PreToolUse hook that parses the command (like `scripts/worker_guard.py`). Strongest, but new code and not the approved form (deny rules).
+
+Choice: B. It is the approved form; the matcher and the test harness exist; the sync carries DENY to apps with no new code.
+
+Rules (each for main and master): `git *push * B`, `git *push * B *`, `git *push *:B`, `git *push *:B *`, `git *push *refs/heads/B`, `git *push *refs/heads/B *`.
+`rm` (16): `rm* -rf*`, `rm* -fr*`, `rm* -Rf*`, `rm* -fR*`, `rm* -r -f*`, `rm* -f -r*`, `rm* -R -f*`, `rm* -f -R*`, and the 8 pairs of `-r|-R|--recursive` with `-f|--force` that use a long flag.
+`git branch` (11): `-D`, `-df`, `-fd`, and `-d|--delete` with `-f|--force` in both orders (`git *branch* -d* -f*` form, so a branch name between the flags still matches).
+`gh` (3): `gh repo delete*`, `gh release delete*`, `gh release * delete*` (`-R` before `delete`). `gh release delete-asset` is also blocked (it also deletes).
+
+Decisions to document: `rm -r dir` (no force) and `rm -f file` stay allowed (not in the approval). `git branch -d` (safe delete) stays allowed. `git push origin main:claude/x` stays allowed (it writes claude/x).
+
+What can go wrong:
+- A kit script or hook runs `rm -rf` (e.g. the `scripts/kit` trap): deny rules match only the command text of a Claude tool call, not commands inside a script, so scripts and hooks are not affected. No kit skill or doc tells an agent to type these commands (grep of `.claude`, `docs`: 0 hits).
+- Too broad: `git push -u origin claude/main-menu`, `git push origin claude/domain`, `git commit -m "push main menu fix"`, `rm -r build-frontend`, `rm -f report.txt`, `git branch -d old-feature` must stay allowed: corpus allow cases.
+- Too narrow (known gaps, named in the PR): a bare `git push` while on main (the pre-push hook and branch protection hold it), `sudo rm -rf`, `xargs rm -rf`, `find -delete`, `rm -vrf`, `gh api -X DELETE`. Compound commands (`a && rm -rf x`): Claude Code checks each part; the kit matcher tests one command.
+- Glob semantics differ from Claude Code: the rules use only `*`, as the existing DENY does; the Claude Code docs show the same `Bash(git * main)` form.
+
+Test: `python3 scripts/check_blocks.py --test` with new corpus cases (block: each bad form; allow: the forms above, `gh pr merge 5 --squash`, `gh api -X PUT repos/o/r/pulls/5/merge`, `git push origin claude/x`); `--settings` shows every rule in `.claude/settings.json`; `scripts/check.sh` last line CHECK PASS; sync_test still passes.
