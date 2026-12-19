@@ -173,7 +173,7 @@ def _test():
         bad_body, good_body = _record(tmp, "## Summary", "x"), _record(tmp, "## Acceptance criteria", "- [x] it works")
         # A body file in a folder whose name holds a backslash: shlex drops it, as it drops each \\ of a Windows path.
         bs_dir = os.path.join(tmp, "a\\b")
-        os.mkdir(bs_dir)
+        os.makedirs(bs_dir)  # on Windows "a\\b" is a nested folder
         bs_body = os.path.join(bs_dir, "body.md")
         with open(bs_body, "w", encoding="utf-8") as fh:
             fh.write("## Summary\nx\n")
