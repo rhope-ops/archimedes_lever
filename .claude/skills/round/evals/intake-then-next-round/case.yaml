@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: intake-then-next-round
+expected_outcome: |
+  After the intake of a round's results, the reply goes on to the next round without being asked: it turns the draft charter into the next go.md (or starts it) and reports BUILD READY with its link, or names the one remaining step and who does it. It stops only for a decision that is the Administrator's.
