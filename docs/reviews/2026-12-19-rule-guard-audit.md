@@ -59,6 +59,6 @@ Method: for each rule, search `docs/DECISIONS.md` (current file and `git log -G`
 | archon · Central log | 2026-11-30 "Setup" row (question dialogs), no quote | No | keep |
 | schima · Fleet choices (26-11-19) | none in schima (kit row 2026-11-19, no quote) | No | keep |
 | schima · Central log | 2026-11-30: "overhaul plan step 5" | No | keep |
-| ion, kanon | not read (add_repo refused) | - | - |
+| ion, kanon | not reached (no repo access) | - | - |
 
 PART2_PLACEHOLDER
