@@ -8,24 +8,26 @@ Designs (simplest first):
 2. One job; put `if:` on the setup steps too. Rejected: the job still takes the runner and a checkout; the Administrator asked for a job skip.
 3. A first light job in each reusable workflow; the heavy job `needs:` it and skips on docs only. A skipped job reports "Success" under its own name, so the required checks "runner / ps51" and "runner / local-checks" stay green. Chosen.
 
-Design 3:
-- Light job (`ps51-light`, `local-checks-light`), same `runs_on`: line endings, checkout, Git bash on PATH, the "Docs only?" step (moved, block unchanged). Only when docs_only=true it also runs the guards every change needs: ps51 = content check (same block as the heavy job); local-checks = a python3 name for the base Python, then gitleaks and the PR guard (same blocks). Output: docs_only.
-- Heavy job: `needs: <light>`, `if: ${{ !cancelled() && (needs.<light>.result != 'success' || needs.<light>.outputs.docs_only != 'true') }}`. Fail safe: a light job that fails (a content or gitleaks finding, a git error) gives a full heavy run, and the heavy job's own content check and gitleaks make the required check red.
-- The heavy job loses its "Docs only?" step and the `steps.docs` gates (it never runs docs only now). Draft fast lane, concurrency, caching and secrets: unchanged.
-- Callers and templates: unchanged. Apps pin `@v2.2`; a patch release (v2.2.1) moves the v2.2 tag (release.yml), so apps get it with no sync. This PR does not tag.
+Design 3 (after the fresh plan review, 2026-12-19: MAJOR 3, fixed as below):
+- Light job (`ps51-light`, `local-checks-light`), same `runs_on`, on every PR: line endings, checkout, Git bash on PATH, the "Docs only?" step (moved, block unchanged). Each guard runs once, here, and a finding fails the light job: ps51-light = the content check (moved from ps51, no continue-on-error); local-checks-light = a python3 name for the base Python, gitleaks and the PR guard (moved; the PR guard still only warns). On docs only, local-checks-light also runs the venv, kit package and Repo checks steps (copies; `check.sh` docs mode keeps the instruction lint, DECISIONS quote, log, plan and lessons checks). Output: docs_only.
+- Heavy job: `needs: <light>`, `if: ${{ !cancelled() && (needs.<light>.result != 'success' || needs.<light>.outputs.docs_only != 'true') }}`. A failed light job = a full heavy run (the PS 5.1 steps still run, the Administrator 2026-12-18), and its last step "fail when the light job failed" makes the required check red. The token step (anax_cache) runs only when ps51-light passed.
+- The heavy job loses its "Docs only?" step, the `steps.docs` gates, the content check, gitleaks and the PR guard. Draft fast lane, concurrency, caching and secrets: unchanged.
+- Callers and templates: unchanged; required check names unchanged. New non-required checks: "runner / ps51-light", "runner / local-checks-light".
+- Release: `scripts/release_guard.py` allows a PATCH only for CI_FIX_FILES and workflows; this PR also changes `scripts/docs_only_ci_test.py` and adds a plan, so it ships in the next MINOR (apps get it with their sync to the new minor tag). This PR does not tag.
 
 Not changed: reusable-check.yml and the kit check.yml (hosted runners, not the shared runner); the detector rule (README*, LICENSE, go.md and images stay full runs: GAP below).
 
 What can go wrong:
 - A code file judged docs: the detector is unchanged and tested (.ps1 under docs/, rename into docs/, docs/templates).
 - A first push or no base, workflow_dispatch, merge_group: not pull_request = full run (existing fail safe).
-- The light copies of the content check, gitleaks and PR guard drift from the heavy ones: the self-test FAILs when the blocks differ.
+- The light copies (venv, kit package, Repo checks) drift from the heavy ones: the self-test FAILs when the steps differ (all lines except if:).
+- A light guard with continue-on-error would leave the light job green and skip the heavy job: the self-test FAILs it.
 - A skipped job does not count as success for a ruleset: the proof run below checks the check-run conclusion.
 - Code PRs get 1 extra short job per workflow (checkout plus detector, about 30 s): the cost for the skip.
-- Cancel: a cancelled run skips the heavy job; the newer run of the same PR replaces it (concurrency).
+- Cancel: a cancelled run may report the skipped heavy job as success on that head. The proof run cancels one run during the light job and reads the heavy check-run conclusion; if it is "skipped", the design changes before merge.
 
 Test:
-- `scripts/docs_only_ci_test.py`: the existing classification cases (docs only, mixed, code, rename, empty, no base, untrusted detector) run on the moved step; new cases: the heavy job `needs` and `if` text, no `steps.docs` gate left in the heavy job, the light guards run only on docs_only=true, their blocks equal the heavy blocks.
+- `scripts/docs_only_ci_test.py`: the existing classification cases (docs only, mixed, code, rename, empty, no base, untrusted detector) run on the moved step; new cases: the job order, the heavy `needs`/`if` text and its truth table, no `steps.docs` gate in the heavy job, each guard once in the light job with no continue-on-error, the copies equal the heavy steps, the heavy last step fails on a light failure. Planted faults (continue-on-error on the content step, a weaker `if`, a changed copy, a docs gate on gitleaks) each FAIL.
 - `scripts/check.sh` CHECK PASS; content check PASS.
-- Real CI: a throwaway base branch with a temporary caller of the two reusable workflows on windows-latest (public kit repo), plus a docs-only PR into it: the heavy jobs show "skipped", the PR checks are green. A code PR into it starts the heavy jobs (then cancelled). Both throwaway branches are deleted after.
+- Real CI (public kit repo, windows-latest): a throwaway base branch = this branch + a temporary caller of the two reusable workflows + a `.check.lock` that names this branch's commit. A docs-only PR into it: the light jobs pass, the heavy check runs "ps51" and "local-checks" have conclusion "skipped" (API), the PR is green. A code PR into it starts the heavy jobs (then cancelled). Throwaway PRs are closed and the branches go to branch clean-up.
 GAP: widen the detector to README*, LICENSE, go.md, docs images (the Administrator's examples): go.md and README are instruction text that check.sh lints, so it is an ask, not in this PR.
