@@ -215,7 +215,7 @@ push_guards() {
     printf '%s\n' "$o" | tail -n 20; echo "FAIL  $name"; return 1
   }
   if changed scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py; then
-    guard "content check self-test" scripts/check_content.py python3 scripts/check_content.py --test || blocked=1
+    guard "content check self-test" scripts/check_content_test.py python3 scripts/check_content.py --test || blocked=1
   fi
   if changed scripts/nipr_guard.py; then
     guard "nipr guard self-test" scripts/nipr_guard.py python3 scripts/nipr_guard.py --test || blocked=1
@@ -459,8 +459,10 @@ refs/heads/y $c refs/heads/y $zero"
   case "$(pg)" in *"FAIL  nipr guard self-test"*"fleet guard self-test"*) echo "ok   guards: a nipr_guard change runs the fleet guard self-test too";;
     *) echo "FAIL guards: fleet guard self-test on a nipr_guard change ($(pg))"; fails=1;; esac
   git -C "$g" show HEAD:scripts/nipr_guard.py > "$g/scripts/nipr_guard.py"
-  rm -f "$rc/nipr_guard.test"; echo 1 > "$rc/check_content.test"; echo "# x" >> "$g/scripts/check_content_scan.py"
+  rm -f "$rc/nipr_guard.test"; echo 1 > "$rc/check_content.test"; echo "# x" >> "$g/scripts/check_content_scan.py"; touch "$g/scripts/check_content_test.py"
   eq "guards: check_content_scan changed, content self-test fails: block" "$(pg | cut -d'|' -f1)" 1
+  rm -f "$g/scripts/check_content_test.py"
+  eq "guards: an app with no check_content_test.py (KIT_ONLY): content self-test does not run" "$(pg | cut -d'|' -f1)" 0
   git -C "$g" show HEAD:scripts/check_content_scan.py > "$g/scripts/check_content_scan.py"; rm -f "$rc/check_content.test"
   echo "# y" >> "$g/scripts/nipr_guard.py"; git -C "$g" add scripts/nipr_guard.py
   git -C "$g" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q -m guard; g1=$(git -C "$g" rev-parse HEAD)
