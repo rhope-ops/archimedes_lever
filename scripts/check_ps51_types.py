@@ -146,7 +146,10 @@ class Repo:
     """The PowerShell files of one repository and a by-name index for import lookups."""
 
     def __init__(self, root: pathlib.Path, rels: list[str]):
-        self.root = root
+        # Resolved once: resolve() below gives real paths, so an alias root (a Windows 8.3 short name such as
+        # RUNNER~1, or a linked folder) would not be "in written.parents" (Windows smoke, 2026-12-19).
+        self.root = root.resolve()
+        root = self.root
         self.paths = [root / r for r in rels]
         self.by_name: dict[str, list[pathlib.Path]] = {}
         for p in self.paths:
@@ -316,6 +319,17 @@ def self_test() -> int:
         subprocess.run(["git", "init", "-q", str(root)], check=True)
         found, n = scan(root)
         got = sorted(f.split(":")[0].split(" ")[1] for f in found)
+        alias = pathlib.Path(d + "-alias")  # the same repo through another name for its folder
+        try:
+            alias.symlink_to(root, target_is_directory=True)
+        except OSError:  # Windows without the symlink right: the case above already runs under a short temp path
+            same = True
+        else:
+            try:
+                same = sorted(f.split(":")[0].split(" ")[1] for f in scan(alias)[0]) == got
+            finally:
+                alias.unlink()
+        cases.append((same, "repo scan through another name for the root folder (a short or linked path) gives the same findings"))
         want = ["a/Uses2.ps1", "engine/Bad.ps1", "engine/ps/10-x.ps1", "paste/App.txt", "paste/sub/P.txt",
                 "scripts/01-setup.ps1", "src/D.ps1", "src/E.ps1", "tests/unit/B.ps1", "tools/Far.ps1", "tools/Utf16.ps1"]
         cases.append((got == want, f"repo scan: engine/ is read; imports as written, by name, the runner and bundle parts count; UTF-16 read; got {got}"))
