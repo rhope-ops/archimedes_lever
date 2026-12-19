@@ -1,3 +1,3 @@
-MINOR
+PATCH
 The marking line of the DoD header changes from "UNCLASSIFIED." to "UNCONTROLLED." fleet-wide (the Administrator, 2026-12-19: "Yes, fleet-wide"). `scripts/code_standard.py` `DOD_HEADER_NOTICES[0]` is the new line; FG-HEADER (`scripts/fleet_guard.py`) and C1 T3 (`header_dod_ok`) accept the new line or the old line `DOD_HEADER_OLD_MARKING` for one release; `fleet_guard.py --add-headers` writes the new line. A header with any other marking still fails.
 Apps: at the next sync, edit by hand each header marking line from "UNCLASSIFIED." to "UNCONTROLLED." (gov code, pastes, build scripts that write headers; `fleet_guard.py --add-headers` does not rewrite an old line), rebuild the pastes, then run the full `scripts/check.sh`. The release after this one removes the old line, and a header that still has it then fails.
