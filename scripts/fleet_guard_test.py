@@ -20,7 +20,7 @@ import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from check_instructions import glob_regex  # noqa: E402 - the kit's one path-glob helper
-from fleet_guard import CONFIG, DUTIES, LESSONS, MARKING, add_headers, check_header, header_block, scan  # noqa: E402 - the code under test
+from fleet_guard import CONFIG, DUTIES, LESSONS, MARKING, OLD_MARKING, add_headers, check_header, header_block, move_into_block, scan  # noqa: E402 - the code under test
 
 
 def _write_repo(tmp: pathlib.Path, files: dict[str, bytes]) -> None:
@@ -142,6 +142,17 @@ def _test_add_headers() -> bool:
                 and b"\r\n# License: " in text and not check_header("t.psm1", (root / "t.psm1").read_text()))
 
 
+def _test_move_old_marking() -> bool:
+    """move_into_block also moves a "#" header trio that has the old marking line (the 2026-12-19 marking move).
+
+    Returns:
+        True when the case passes.
+    """
+    old = header_block("MIT").replace(MARKING, OLD_MARKING).encode() + b"<#\n.SYNOPSIS\n  X.\n#>\n"
+    moved = move_into_block(old)
+    return moved != old and moved.startswith(b"<#\n.NOTES\n  ") and moved.count(b"License: MIT") == 1
+
+
 def _test_add_headers_block() -> bool:
     """--add-headers writes into an opening "<#" block (code standard C1 reads one header), and moves the "#" lines of
     an earlier run into that block (the v1.4.0 rollout layout), puts ".NOTES" above the v1.4.1 layout; a second run
@@ -226,6 +237,7 @@ def self_test() -> int:
                       ("--staged lessons: only changed bullets", _test_staged_lessons()),
                       ("--add-headers", _test_add_headers()),
                       ("--add-headers into the <# block", _test_add_headers_block()),
+                      ("old marking trio moves into the <# block", _test_move_old_marking()),
                       ("FG-PARSE", _test_parse()),
                       ("--staged FG-PARSE reads the staged copy", _test_staged_parse())):
         failed += not ok

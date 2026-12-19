@@ -533,10 +533,10 @@ def move_into_block(data: bytes) -> bytes:
     newline = b"\r\n" if b"\r\n" in body[:2000] else b"\n"
     parts = body.split(newline, 4)
     # The v1.4.1 layout: the trio right after "<#" with no ".NOTES" line; put ".NOTES" above it (Get-Help).
-    if len(parts) == 5 and parts[0].strip() == b"<#" and parts[1] == f"  {MARKING}".encode() \
+    if len(parts) == 5 and parts[0].strip() == b"<#" and parts[1] in (f"  {MARKING}".encode(), f"  {OLD_MARKING}".encode()) \
             and parts[2] == f"  {DUTIES}".encode() and parts[3].startswith(b"  License: "):
         return bom + newline.join([parts[0], b".NOTES"] + parts[1:])
-    if len(parts) < 5 or parts[0] != f"# {MARKING}".encode() or parts[1] != f"# {DUTIES}".encode() \
+    if len(parts) < 5 or parts[0] not in (f"# {MARKING}".encode(), f"# {OLD_MARKING}".encode()) or parts[1] != f"# {DUTIES}".encode() \
             or not parts[2].startswith(b"# License: ") or not parts[3].lstrip(b" \t").startswith(b"<#") or not parts[2].isascii():
         return data   # a non-ASCII License line stays where it is: FG-ASCII reports it
     license_text = parts[2][len(b"# License: "):].decode("ascii")
