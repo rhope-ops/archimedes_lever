@@ -1,0 +1,20 @@
+name: zz-proof
+# TEMPORARY (plan docs/plans/2026-12-19-docs-only-job-skip.md, real-CI proof): calls the two reusable workflows of this
+# branch on a hosted Windows runner. Lives only on a throwaway branch; never merged.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions: { contents: read, issues: read, pull-requests: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  runner-ps51:
+    uses: ./.github/workflows/reusable-ps51.yml
+    secrets:
+      PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
+      CHECK_TERMS: ${{ secrets.CHECK_TERMS }}
+    with:
+      runs_on: '"windows-latest"'
+  runner-lc:
+    uses: ./.github/workflows/reusable-local-checks.yml
+    with:
+      runs_on: '"windows-latest"'
