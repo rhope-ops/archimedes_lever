@@ -603,7 +603,7 @@ def should_run(root, changed):
         return False
     conf = slots(root)
     globs = ticks(conf.get("round sources")) or ticks(conf.get("paste path"))
-    sources = {str(f.relative_to(root)) for g in globs for f in root.glob(g) if f.is_file()}
+    sources = {f.relative_to(root).as_posix() for g in globs for f in root.glob(g) if f.is_file()}
     return PROJECT in paths or bool(paths & sources)
 
 
