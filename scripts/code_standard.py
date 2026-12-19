@@ -119,14 +119,17 @@ RULE = {'header': ('C1 no header comment', None), 'comment': ('C2 function witho
         'generated': ('C6 generated file without a GENERATED banner', None),
         'parse': ('C10 PowerShell or Python file that does not parse', None),
         'safety': ('C1 safety: header without the Network:, Writes: and Credentials: lines', None),
-        'header_dod': ('C1 DoD header: missing T3 UNCLASSIFIED / 17 U.S.C. 105 / metadata lines', None),
+        'header_dod': ('C1 DoD header: missing T3 UNCONTROLLED / 17 U.S.C. 105 / metadata lines', None),
         'docs': ('C2 full: function without full docs (--report names the missing parts)', None)}
 
 DOD_HEADER_NOTICES = (
-    'UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.',
+    'UNCONTROLLED. Not for public release. For use on DoD systems by authorized users.',
     'Use of this script implies it is within the scope of your official duties.',
     'License: U.S. Government work (17 U.S.C. 105). See LICENSE.',
 )
+# The old marking line, still accepted for one release while the apps change their headers at their next sync
+# (the Administrator, 2026-12-19: "Yes, fleet-wide"). Remove it in the release after the move.
+DOD_HEADER_OLD_MARKING = 'UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.'
 DOD_HEADER_LABELS = ('File:', 'Purpose:', 'Version:', 'Inputs:', 'Outputs:', 'Run:', 'Network:', 'Writes:', 'Credentials:')
 
 # Strict-gate constants (formerly code_standard_strict.py): active when `code-strict-gate: on` and no project gate exists.
@@ -670,7 +673,7 @@ def safety_ok(head):
 
 
 def header_dod_ok(head):
-    """C1 DoD header (T3): exact UNCLASSIFIED / duty / 17 U.S.C. 105 notices and all 9 metadata labels with values.
+    """C1 DoD header (T3): exact UNCONTROLLED (or DOD_HEADER_OLD_MARKING) / duty / 17 U.S.C. 105 notices and all 9 metadata labels with values.
 
     Args:
         head: the header text, one header line per text line.
@@ -679,7 +682,8 @@ def header_dod_ok(head):
         True when all 3 T3 notice lines and all 9 metadata labels (each with a value) are present.
     """
     lines = head.split('\n')
-    notices_ok = all(notice in head for notice in DOD_HEADER_NOTICES)
+    marking_ok = DOD_HEADER_NOTICES[0] in head or DOD_HEADER_OLD_MARKING in head
+    notices_ok = marking_ok and all(notice in head for notice in DOD_HEADER_NOTICES[1:])
     labels_ok = all(any(re.match(r'^[\s#/*]*' + re.escape(lbl) + r'\s*\S', line) for line in lines) for lbl in DOD_HEADER_LABELS)
     return notices_ok and labels_ok
 

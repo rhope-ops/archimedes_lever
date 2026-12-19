@@ -48,6 +48,9 @@ def _test_cases() -> list[tuple[str, dict[str, bytes], str]]:
     return [
         ("clean ps1 passes", {"a.ps1": ok}, ""),
         ("ps1 without header fails", {"a.ps1": b"Write-Host 'hi'\n"}, "FG-HEADER"),
+        # The marking move (2026-12-19): the old UNCLASSIFIED line passes for one release; another word fails.
+        ("old marking line still passes", {"a.ps1": head.replace(b"UNCONTROLLED.", b"UNCLASSIFIED.") + b"x\n"}, ""),
+        ("other marking word fails", {"a.ps1": head.replace(b"UNCONTROLLED.", b"PUBLIC.") + b"x\n"}, "FG-HEADER"),
         ("License line needs text", {"a.ps1": head.replace(b"License: MIT", b"License:") + b"x\n"}, "FG-HEADER"),
         ("paste .txt without header fails", {"paste/app.txt": b"Write-Host 'hi'\n"}, "FG-HEADER"),
         ("a .txt outside paste/ is not a paste", {"notes/readme.txt": b"plain notes \xe2\x80\x94 here\n"}, ""),
@@ -135,7 +138,7 @@ def _test_add_headers() -> bool:
         first = add_headers(root)
         second = add_headers(root)
         text = (root / "s.ps1").read_bytes()
-        return (sorted(first) == ["s.ps1", "t.psm1"] and not second and text.startswith(b"#!/usr/bin/env pwsh\r\n# UNCLASSIFIED")
+        return (sorted(first) == ["s.ps1", "t.psm1"] and not second and text.startswith(b"#!/usr/bin/env pwsh\r\n# UNCONTROLLED")
                 and b"\r\n# License: " in text and not check_header("t.psm1", (root / "t.psm1").read_text()))
 
 
@@ -157,7 +160,7 @@ def _test_add_headers_block() -> bool:
         second = add_headers(root)
         n, o, q = (root / "n.ps1").read_bytes(), (root / "o.ps1").read_bytes(), (root / "q.ps1").read_bytes()
         # ".NOTES" first: text before the first help keyword would make Get-Help drop .SYNOPSIS.
-        want = b"<#\n.NOTES\n  UNCLASSIFIED"
+        want = b"<#\n.NOTES\n  UNCONTROLLED"
         return (first == ["n.ps1", "o.ps1", "p.ps1", "q.ps1"] and not second and n.startswith(want) and o.startswith(want)
                 and q.startswith(want) and q.count(b".NOTES") == 1
                 and b"  License: MIT\n.SYNOPSIS" in o and not check_header("n.ps1", n.decode())

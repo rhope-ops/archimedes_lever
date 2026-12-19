@@ -1,6 +1,6 @@
 <#
 .NOTES
-  UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.
+  UNCONTROLLED. Not for public release. For use on DoD systems by authorized users.
   Use of this script implies it is within the scope of your official duties.
   License: U.S. Government work (17 U.S.C. 105). See LICENSE.
 .SYNOPSIS
