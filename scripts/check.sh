@@ -222,7 +222,8 @@ secs() { printf '%d.%d' $(($1 / 1000000)) $((($1 % 1000000) / 100000)); }
 
 # Fast lane: the files that differ from the merge base with the default branch, uncommitted and untracked ones included.
 # Full lane on a branch whose only changes are pure docs files (docs/*.md, .agents/rules/*.md, docs images, and
-# README.md, LICENSE and go.md at the root; excluding docs/brand/, docs/account-skills/, docs/templates/ and docs/rules/, as in the CI docs-only step): skip unchanged script self-tests unless CHECK_ALL=1.
+# README.md, LICENSE and go.md at the root; excluding docs/brand/, docs/account-skills/, docs/templates/ and docs/rules/,
+# as in the CI docs-only step): skip unchanged script self-tests unless CHECK_ALL=1.
 # Three self-tests read the whole kit tree (the sync tests copy it; test_role_word_reaches_every_synced_file
 # reads each file a project keeps): their "@kit-tree" dependency runs them unless each changed doc is kit_doc.
 # A docs-only run records no baselines and compares no wall time.
