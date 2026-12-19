@@ -43,12 +43,12 @@ every `KIT_ONLY_FILES` path. Run the search again on the day: a sync PR can add 
 | # | Step | Who | Administrator yes? |
 |---|---|---|---|
 | 1 | Done: kit #601 smoke fix merged | kit session | Given |
-| 2 | Before the tag, in #446: the kit main `scripts/usaf_palette.py` (with `--app-root`) and the 6 entries out of Anax `.check.lock` (G2); reword the comment at `docs/templates/app-shell/shell-runtime.js:333` so it has no word "disabled" (G4). Then cut `engine-v88` by the Anax release steps | Anax session | Yes (#446 is Lane B) |
+| 2 | Before the tag, in #446: the kit main `scripts/usaf_palette.py` (with `--app-root`) and the 6 entries out of Anax `.check.lock` (G2); reword the comment at `docs/templates/app-shell/shell-runtime.js:333` so it has no word "disabled" (G4). Then cut `engine-v88` by the Anax release steps | Anax child session (G2, G4 fixes); Anax session (tag) | Yes (#446 is Lane B) |
 | 3 | Check v88 (commands A) | kit session | No |
 | 4 | Merge kit #599 (UI move 3b) | kit session | Yes (Lane B): the session confirms the Administrator's yes for the #599 head commit before the merge |
-| 5 | Relock ion, schima, archon, kanon to engine-v88 (commands B), one PR each | app sessions | Archon and Schima: yes for the size limit (G1, Lane B); others no |
+| 5 | Relock ion, schima, archon, kanon to engine-v88 (commands B), one PR each | app sessions | Archon and Schima: yes for the `.check` change on the relock PR head (G1, Lane B); others no |
 | 6 | Kit v2.2.0 release PR (deliver `release.md` step 2), fleet test on its head, merge; `release.yml` tags | kit session | `extra_release` given 2026-12-16 21:36 CST |
-| 7 | Sync (commands C); add label `large-change` to the 5 sync PRs (G5) | kit session; the Administrator (label) | Yes (label) |
+| 7 | Sync (commands C); add label `large-change` to the 5 sync PRs (G5) | kit session (sync); coordinator (label) | Label only (pr-guard `large-change`) |
 | 8 | Delete leftover files (commands D), one PR per app, Lane A | app sessions | No |
 | 9 | Master AG prompt | coordinator | No |
 
@@ -70,7 +70,7 @@ Then ion: `python3 scripts/flow_unpacked.py && python3 scripts/anax_stub.py buil
 Schima, archon, kanon: `python3 scripts/anax_stub.py build`. Kanon also: rebuild the round bundles that name the old engine,
 `python3 scripts/build_readme.py`, and update `tests/test_kanon_webbridge_routes.py` (`tutorialDone`) and the `RADE_DIR`
 cases (v88 has no `RADE_DIR`) (G4). Archon: `.check` `content-max-bytes: 4500000`; Schima: add `content-max-bytes: 2500000`
-(G1, Lane B: only with the Administrator's yes; also ask whether the rule freeze to 26-12-24 covers an app `.check` limit). Then in each app:
+(G1, Lane B: in the relock PRs only; the session merges after the Administrator's yes for its head commit. Ask also whether the rule freeze to 26-12-24 covers an app `.check` limit). Then in each app:
 ```
 python3 scripts/anax_stub.py verify
 python3 scripts/anax_stub.py html --check && python3 scripts/anax_stub.py build --check

@@ -50,7 +50,7 @@ def steps(path):
             key, _, val = ln.strip().partition(":")
             if key == "run" and val.strip() == "|":
                 run = []
-            elif key in ("name", "id", "if"):
+            elif key in ("name", "id", "if", "continue-on-error"):
                 cur[key] = val.strip()
     if run is not None:
         cur["run"] = "\n".join(run).rstrip("\n") + "\n"
@@ -71,7 +71,6 @@ SKIPPED = {
         "Verify FIPS-banned *Managed classes throw (NIPR-FIPS)",
         "Fill the Anax engine cache",
         "Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests",
-        "Run tests in ConstrainedLanguage mode (clm_tests)",
         "Fail the job when the Anax cache step failed",
     },
     ".github/workflows/reusable-local-checks.yml": {
@@ -180,9 +179,91 @@ CASES = [
 ]
 
 
+OPTED = ("on:\n  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]\n  workflow_dispatch:\n"
+         "jobs:\n  r:\n    with:\n      draft_fast: true\n")
+NO_READY = "on: [pull_request]\njobs:\n  r:\n    with:\n      draft_fast: true\n"
+# (name, base caller, head caller, DRAFT_FAST input, IS_DRAFT, want fast)
+DRAFT_CASES = [
+    ("base and head opted in, draft", OPTED, OPTED, "true", "true", "true"),
+    ("not a draft (or a re-run)", OPTED, OPTED, "true", "false", "false"),
+    ("input off", OPTED, OPTED, "false", "true", "false"),
+    ("base lacks ready_for_review", NO_READY, OPTED, "true", "true", "false"),
+    ("head drops ready_for_review", OPTED, NO_READY, "true", "true", "false"),
+    ("ready_for_review only under pull_request_target", OPTED.replace("  pull_request:\n", "  pull_request_target:\n", 1)
+     + "  pull_request:\n", OPTED, "true", "true", "false"),
+    ("types as a list, with a comment", "on:\n  pull_request:\n    types:\n      - opened\n      - ready_for_review\n"
+     "jobs:\n  r:\n    with:\n      draft_fast: true  # on\n", OPTED, "true", "true", "true"),
+    ("draft_fast as an expression", OPTED.replace("draft_fast: true", "draft_fast: ${{ true }}"), OPTED, "true", "true", "false"),
+]
+
+
+def draft_block(path):
+    return next(x["run"] for x in steps(path) if x.get("name") == "Draft PR?")
+
+
+def run_draft_case(block, tmp, base, head, draft_fast, is_draft):
+    """Run the Draft PR? step in a temp repo whose base and head commits hold the given caller files."""
+    repo = tempfile.mkdtemp(dir=tmp)
+    git(repo, "init", "-q")
+    shas = []
+    for text in (base, head):
+        write(repo, ".github/workflows/ps51.yml", text)
+        git(repo, "add", "-A")
+        git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x")
+        shas.append(git(repo, "rev-parse", "HEAD").strip())
+    out = os.path.join(repo, "out.txt")
+    env = dict(os.environ, GITHUB_OUTPUT=out, DRAFT_FAST=draft_fast, IS_DRAFT=is_draft, BASE_SHA=shas[0],
+               HEAD_SHA=shas[1], WF_REF="o/r/.github/workflows/ps51.yml@refs/pull/1/merge")
+    subprocess.run(["bash", "-c", block], cwd=repo, env=env, capture_output=True, text=True, check=False)
+    with open(out, encoding="utf-8") as fh:
+        return fh.read().strip().removeprefix("fast=")
+
+
+def bandit_probe_case():
+    """The Bandit step's pip probe (final review, 2026-12-18): with a help text that names --python early and goes on
+    (a pipe into grep -q could break under pipefail) and a Windows-style path that ends in CRLF, the probe takes the new
+    path and the base Python path has no CR. Runs the step's own lines, from pip_help= to the CR strip, in bash."""
+    step = next(x for x in steps(".github/workflows/reusable-local-checks.yml") if x.get("name", "").startswith("Bandit"))
+    lines = step["run"].splitlines()
+    i = next(n for n, ln in enumerate(lines) if ln.startswith("pip_help="))
+    j = next(n for n, ln in enumerate(lines) if ln.startswith("  base=\"${base%"))
+    probe = "\n".join(["set -euo pipefail", *lines[i:j + 1], 'printf "base=[%s]\\n" "$base"', "fi"])
+    with tempfile.TemporaryDirectory() as tmp:
+        fake = os.path.join(tmp, "python3")
+        with open(fake, "w", encoding="utf-8") as fh:
+            fh.write('#!/bin/sh\ncase "$*" in\n*"pip install --help"*) echo "  --python <python>  x"; seq 1 300000;;\n'
+                     '*) printf "/opt/py/python.exe\\r\\n";;\nesac\n')
+        os.chmod(fake, 0o700)  # owner only
+        env = dict(os.environ, PATH=tmp + os.pathsep + os.environ.get("PATH", ""))
+        out = subprocess.run(["bash", "-c", probe], capture_output=True, text=True, env=env).stdout
+    ok = out.strip() == "base=[/opt/py/python.exe]"
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-local-checks.yml Bandit probe: new path, no CR in the base path (got {out.strip()!r})")
+    return not ok
+
+
 def main():
     blocks = [step_block(p) for p in WORKFLOWS]
     fails = 0
+    # CLM is off (the Administrator, 2026-12-18), but app callers still pass clm_tests: the input stays until they relock.
+    with open(os.path.join(ROOT, ".github/workflows/reusable-ps51.yml"), encoding="utf-8") as fh:
+        ok = re.search(r"^      clm_tests:\n        description: [^\n]*\n        type: string\n", fh.read(), re.M) is not None
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml keeps the deprecated clm_tests input (app callers pass it)")
+    # A content finding does not skip the PS 5.1 steps (the Administrator, 2026-12-18), and the job still ends red on it.
+    ps = steps(".github/workflows/reusable-ps51.yml")
+    cc = [x for x in ps if x.get("id") == "content"]
+    ok = len(cc) == 1 and cc[0].get("continue-on-error") == "true" and not cc[0].get("if")
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the content step (id: content) has continue-on-error: true and no if:")
+    cache = [x for x in ps if x.get("id") == "anax_cache"]
+    ok = len(cache) == 1 and "steps.content.outcome != 'failure'" in cache[0].get("if", "")
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the token step (anax_cache) does not run after a content finding")
+    gate = ps[-1] if ps else {}
+    ok = (gate.get("name") == "Fail the job when the content check failed"
+          and gate.get("if") == "${{ !cancelled() && steps.content.outcome == 'failure' }}" and "exit 1" in gate.get("run", ""))
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the last step fails the job when the content check failed")
     # The blocks differ only in the SKIP line that names each workflow's skipped steps.
     same = [[ln for ln in b.splitlines() if "SKIP: docs-only change" not in ln] for b in blocks]
     if same[0] != same[1]:
@@ -202,6 +283,14 @@ def main():
         ok = len(parts) == len(SKIPPED[path]) and all(any(n.startswith(x) for n in SKIPPED[path]) for x in parts)
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: SKIP line names the skip list ({len(parts)} names)")
+    # Draft fast lane (plan 2026-12-17-ci-load.md K5): the draft gate sits on exactly the docs-only skip list, so the
+    # content check, gitleaks and the PR guard always run.
+    for path in WORKFLOWS:
+        fast = {x.get("name", "") for x in steps(path) if "steps.draft.outputs.fast != 'true'" in x.get("if", "")}
+        ok = fast == SKIPPED[path]
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: draft gate on exactly the docs-only skip list"
+              + ("" if ok else f" (extra {sorted(fast - SKIPPED[path])}, missing {sorted(SKIPPED[path] - fast)})"))
     # check.sh's docs-only rule is the detector's rule (plan 2026-12-17, PRs 1 and 3); the workflows hold no copy.
     with open(os.path.join(ROOT, "scripts/check.sh"), encoding="utf-8") as fh:
         sh = fh.read()
@@ -222,6 +311,15 @@ def main():
                 ok = got == want
                 fails += not ok
                 print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: {name}: docs_only={got} (want {want})")
+    with tempfile.TemporaryDirectory() as tmp:
+        for path in WORKFLOWS:
+            block = draft_block(path)
+            for name, base, head, inp, draft, want in DRAFT_CASES:
+                got = run_draft_case(block, tmp, base, head, inp, draft)
+                ok = got == want
+                fails += not ok
+                print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: Draft PR?: {name}: fast={got} (want {want})")
+    fails += bandit_probe_case()
     print("DOCS-ONLY SELF-TEST " + ("PASS" if not fails else "FAIL"))
     return 1 if fails else 0
 

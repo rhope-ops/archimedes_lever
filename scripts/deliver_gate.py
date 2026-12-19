@@ -77,6 +77,19 @@ def loaded(path):
     return last_load > last_cut
 
 
+def _read_body(path, cmd, cwd):
+    """The text of a body=@file, or None when it cannot be read. shlex drops the backslashes of a Windows path
+    (C:\\Users\\x becomes C:Usersx), so the path as written in the command is tried too (Windows smoke, 2026-12-19)."""
+    raw = [m.strip("\"'") for m in re.findall(r"body=@(\"[^\"]+\"|'[^']+'|\S+)", cmd)]
+    for p in [path, *raw]:
+        try:
+            with open(os.path.join(cwd or ".", os.path.expanduser(p)), encoding="utf-8", errors="replace") as fh:
+                return fh.read()
+        except OSError:
+            continue
+    return None
+
+
 def pr_body(cmd, cwd):
     """The pull-request text a `gh api .../pulls[/<n>]` call sends (the last body=@file or body=text, as gh keeps),
     "" for a new pull request with no body field, or None (not such a call, or the text cannot be read)."""
@@ -100,12 +113,7 @@ def pr_body(cmd, cwd):
             continue
         value = value[5:]
         if flag in ("-F", "--field") and value.startswith("@"):
-            try:
-                with open(os.path.join(cwd or ".", os.path.expanduser(value[1:])), encoding="utf-8",
-                          errors="replace") as fh:
-                    value = fh.read()
-            except OSError:
-                value = None
+            value = _read_body(value[1:], cmd, cwd)
         found = (value,)
     if found is not None:
         return found[0]
@@ -163,6 +171,12 @@ def _test():
         none, ok, ok2, ok3 = _record(tmp, other), _record(tmp, skill), _record(tmp, scoped), _record(tmp, read)
         stale, fresh, fake = _record(tmp, skill, cut), _record(tmp, cut, skill), _record(tmp, quoted)
         bad_body, good_body = _record(tmp, "## Summary", "x"), _record(tmp, "## Acceptance criteria", "- [x] it works")
+        # A body file in a folder whose name holds a backslash: shlex drops it, as it drops each \\ of a Windows path.
+        bs_dir = os.path.join(tmp, "a\\b")
+        os.makedirs(bs_dir)  # on Windows "a\\b" is a nested folder
+        bs_body = os.path.join(bs_dir, "body.md")
+        with open(bs_body, "w", encoding="utf-8") as fh:
+            fh.write("## Summary\nx\n")
 
         def ev(cmd, rec, bg=None):
             ti = {"command": cmd} if bg is None else {"command": cmd, "run_in_background": bg}
@@ -202,6 +216,7 @@ def _test():
             (ev(f"gh api repos/o/r/pulls -f title=t -F body=@{bad_body}", None), NO_ACCEPT),
             (ev(f"gh api -X PATCH repos/o/r/pulls/7 -F body=@{good_body}", None), ""),
             (ev("gh api -X PATCH repos/o/r/pulls/7 -F body=@/no/such/file", None), ""),
+            (ev(f"gh api repos/o/r/pulls -f title=t -F body=@{bs_body}", None), NO_ACCEPT),  # a \\ in the path
             (ev("gh api repos/o/r/pulls/7/comments -f body=hi", None), ""),
             (ev("gh api repos/o/r/pulls -f title=t --field=body='## Summary'", None), NO_ACCEPT),
             (ev("gh api repos/o/r/pulls -fbody='## Summary'", None), NO_ACCEPT),
