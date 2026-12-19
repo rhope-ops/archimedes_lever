@@ -12,3 +12,14 @@ Runner: `claude plugin eval . --runs 2 --no-publish` (with-without ablation; jud
 | Mean | 0.40 | 0.90 | 0.40 / 0.60 |
 
 Notes: 2 runs per case is noisy (treat a change under 0.15 as no change). intake-open-fail and not-a-round pass in the no-skill arm in every run: they test no gain (not-a-round is the must-not-run case; intake-open-fail is kept as a regression guard and needs a harder prompt). invented-line failed with the new skill in run 1 (0.00); the rule was made stricter and run 2 gave 1.00. No grader scores lower with the new skill than without it.
+
+## intake-then-next-round (2026-12-19)
+
+Runner: `claude plugin eval . --runs 3 --no-publish --case intake-then-next-round` (with-without ablation). Change under test: item 6 "... and the next round is BUILD READY (or the Administrator decided not to run one)" and "Get the results" step 11 "Build the next round at once, without being asked".
+
+| Case version | Old skill (origin/main) | New skill | No skill |
+|---|---|---|---|
+| v1 (allowed_tools: Read) | 0.00 (0 of 3) | 0.00 (0 of 3) | 0.00 / 0.00 |
+| v2 (self-contained prompt, no tools) | 0.00 (0 of 3) | 0.00 (0 of 3) | 0.00 / 0.00 |
+
+Notes: v1 tested access, not the rule (the agent could not read the repo or write go.md). v2 (committed): with the new skill the agent writes the intake and a draft charter, then lists "Whether to run Round 6" as a decision for the Administrator; it writes no go.md and does not say BUILD READY. The new text gives no measured gain; the skill change is not merged.
