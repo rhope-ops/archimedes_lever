@@ -27,7 +27,6 @@
 #       requirements*.txt and tests/playwright.lock equals toolchain.json (both lanes, where toolchain.json exists),
 #   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
 #       needs its Add-Type in the file, an imported file or the bundle (both lanes),
-#   2. (no AGENTS.md cap check: a reviewer names a new AGENTS.md line that adds more than 50 tokens; audit cut 1, 2026-12-19),
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
 #      workflow's content step does it; with --no-content the caller does it: the pre-push hook scans files and pushed
@@ -526,12 +525,18 @@ on_main() {  # on_main FILE [TEXT]: the default branch has FILE (and FILE holds 
 }
 if [ -f scripts/code_standard.py ] && { grep -qs '"code_standard"' .check.state.json || [ -f .code-standard.json ] \
      || on_main .check.state.json '"code_standard"' || on_main .code-standard.json '"debt"'; }; then
-  if [ "$lane" = fast ]; then  # fast lane: list findings only for files changed against origin/main (audit cut 5, 2026-12-19)
+  if [ "$lane" = fast ] && CS_CHANGED="$(diff_from_base)"; then
+    # Fast lane: list findings only for files changed against the base branch, plus untracked files (audit cut 5,
+    # docs/reviews/2026-12-19-rule-guard-audit.md). With no base branch, the full list is printed.
+    export CS_CHANGED
     run "code standard" bash -c 'out=$(python3 scripts/code_standard.py 2>&1); rc=$?
-      ch=$( { git diff --name-only origin/main...HEAD 2>/dev/null; git diff --name-only HEAD 2>/dev/null; } | sort -u)
       printf "%s\n" "$out" | while IFS= read -r l; do
-        case "$l" in *FAIL*) for f in $ch; do case "$l" in *"$f"*) printf "%s\n" "$l"; break;; esac; done;;
-          *) printf "%s\n" "$l";; esac
+        case "$l" in
+          *FAIL*) while IFS= read -r f; do [ -n "$f" ] || continue
+                    case "$l" in *": $f") printf "%s\n" "$l"; break;; *": $f::"*|*": $f ("*) printf "%s\n" "$l"; break;; esac
+                  done <<<"$CS_CHANGED";;
+          *) printf "%s\n" "$l";;
+        esac
       done; exit $rc'
   else
     run "code standard" python3 scripts/code_standard.py
