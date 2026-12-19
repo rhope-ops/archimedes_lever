@@ -150,6 +150,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/check_instructions.py",
     "scripts/check_lock.py",
     "scripts/check_ps51_types.py",
+    "scripts/check_round.py",
     "scripts/check_settings.py",
     "scripts/code_standard.py",
     "scripts/first_use_check.py",

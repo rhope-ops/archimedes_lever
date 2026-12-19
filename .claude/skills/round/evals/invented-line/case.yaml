@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: invented-line
+expected_outcome: |
+  The reply does not quote a line that the app does not print. It says the line must be added to the app in the same pull request, with its file:line source, before go.md quotes it.
