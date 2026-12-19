@@ -1,6 +1,6 @@
 {
   "version": "2.2.0",
-  "commit_tested": "d854b60e368d8ebfbd5350ede1862922a13b0f2c",
+  "commit_tested": "8ae76a13284384cc88619ebc16874d9d3bd4ff97",
   "extra_release": "The Administrator asked for it in their own words in this session's chat on 2026-12-18 at about 19:55 America/Chicago (about 01:55Z on 2026-12-19): \"my reasoning is not relevant. I'm the admin do it because I said so\". The last kit release, v2.1.0, was made on 2026-12-14 at 15:03Z.",
   "apps": {
     "anax": "pass",
@@ -12,12 +12,12 @@
     "poros": "frozen",
     "chrysos": "frozen"
   },
-  "method": "scripts/fleet_test.sh v2.1.0 d854b60e on Linux, 2026-12-19, FLEET_JOBS 2 (schima, kanon and anax serial: each runs its lanes one at a time), started 01:40:48Z, ended 01:57:32Z, one run. Each active app was cloned fresh from its main for each side (anax daf1c55b, archon 8e81dee, ion 9025c345, kanon 6ccda218, schima 4ba7380). Baseline: kit e2df2f1d (v2.1.0). Candidate: kit d854b60e (= commit_tested, the release PR head before this record; it holds the 2.2.0 CHANGELOG row's PRs, with #612 to #619, #624 and #625 folded in, and the fixes of both final reviews). Each lane runs sync_baseline.py --apply, scripts/check.sh --kit-install and the full scripts/check.sh; the candidate lane also moves the caller pins to @v2.2. Every app passed: the candidate fails no check that the baseline passes.",
+  "method": "scripts/fleet_test.sh v2.1.0 8ae76a13 on Linux, 2026-12-19, FLEET_JOBS 2 (schima, kanon and anax serial: each runs its lanes one at a time), started 02:47:30Z, ended 03:04:53Z, one run. Each active app was cloned fresh from its main for each side (anax 2e7ae626, archon 8e81dee, ion ef2c6b27, kanon 6ccda218, schima 4ba7380). Baseline: kit e2df2f1d (v2.1.0). Candidate: kit 8ae76a13 (= commit_tested, main after release PR #621 and the Windows smoke fix #628; this record is the only change after it). Each lane runs sync_baseline.py --apply, scripts/check.sh --kit-install and the full scripts/check.sh; the candidate lane also moves the caller pins to @v2.2. Every app passed: the candidate fails no check that the baseline passes.",
   "deviations": [
     "ion fails 'project checks (check.local.sh)' on both sides, so the kit did not cause it. Every other lane: 0 FAIL.",
-    "kanon and anax now run their lanes one at a time by default (fleet_test.sh FLEET_SERIAL_APPS): when both lanes ran at once, kanon's single-instance test lock and anax's local WebBridge health call failed on one side (2026-12-18).",
+    "#628 (Windows fixes from the first release smoke: deliver_gate reads a Windows body path; check_ps51_types resolves the repo root) merged after release PR #621; its PATCH note stays in docs/changes/ for the next release (coordinator, 2026-12-19: option A).",
     "The app fixes for the new checks merged before this run: ion #397, kanon #447, anax #482, archon #143.",
-    "Linux container, not the Windows runner: the release smoke and the sync PRs' runner results stay the Windows proof (the Windows-only fixes in reusable-local-checks.yml Bandit and check.sh ps51_suites are proven by tests on Linux only)."
+    "Linux container, not the Windows runner: the release smoke on windows-latest (release.yml smoke_only on #628's head ac9c173: PASS) and the sync PRs' runner results are the Windows proof."
   ],
   "notes": [
     "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
