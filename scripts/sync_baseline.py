@@ -133,6 +133,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     ".github/workflows/reusable-branch-cleanup.yml",   # branch-cleanup.yml calls it by a local path
     "PSScriptAnalyzerSettings.psd1",
     "docs/code-standard.md",
+    "docs/rules/python.md",
     "docs/rules/rounds.md",
     "docs/standards/fleet-modules.md",
     "ruff.toml",
