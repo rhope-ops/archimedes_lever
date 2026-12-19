@@ -124,7 +124,8 @@ LIGHT_DOCS_STEPS = {
         "Repo checks",
     },
 }
-# The guards that run in the light job on every pull request, once per file, and fail the light job on a finding.
+# The guards that run in the light job on every pull request, once per file, and fail the light job on a finding
+# (if: none or exactly ${{ !cancelled() }}).
 LIGHT_GUARDS = {
     ".github/workflows/reusable-ps51.yml": {"Content check of files and commits (fails when the name denylist is missing)"},
     ".github/workflows/reusable-local-checks.yml": {"Gitleaks (working tree)"},
@@ -209,7 +210,16 @@ CASES = [
     ("docs/account-skills/*.md", ["docs/account-skills/x.md"], {}, "false"),
     ("a .ps1 under docs/", ["docs/x.ps1"], {}, "false"),
     ("a doc and a script", ["docs/a.md", "scripts/x.py"], {}, "false"),
-    ("a .md outside docs/", ["README.md"], {}, "false"),
+    ("a .md outside docs/ (not README.md or go.md at the root)", ["notes.md"], {}, "false"),
+    # Root README.md, LICENSE and go.md and images under docs/ count as docs (the Administrator, 2026-12-19, via the coordinator).
+    ("root README.md, LICENSE, go.md and a docs image", ["README.md", "LICENSE", "go.md", "docs/pr-shots/a.png"], {}, "true"),
+    ("a README.md below the root", ["scripts/README.md"], {}, "false"),
+    ("a go.md below the root", ["rounds/r1/go.md"], {}, "false"),
+    ("LICENSE.txt", ["LICENSE.txt"], {}, "false"),
+    ("an SVG under docs/ (can hold script)", ["docs/a.svg"], {}, "false"),
+    ("an image outside docs/", ["app/logo.png"], {}, "false"),
+    ("an image under docs/brand/", ["docs/brand/logo.png"], {}, "false"),
+    ("README.md and a script", ["README.md", "scripts/x.py"], {}, "false"),
     ("a rename of code into docs/", [], {"rename": ("x.py", "docs/x.md")}, "false"),
     ("no changed files", [], {}, "false"),
     ("not a pull request event", ["docs/a.md"], {"event": "push"}, "false"),
@@ -332,10 +342,12 @@ def main():
     for path in WORKFLOWS:
         light, heavy = LIGHT[path]
         js = jobs(path)
-        # The job order, the heavy job's needs: and if:, and the light job's output (plan 2026-12-19).
+        # The job order, the heavy job's needs: and if:, and the light job's output; the light job has no job-level
+        # continue-on-error or if: (either could report it as passed or skipped while a guard did not pass).
         ok = (list(js) == [light, heavy] and f"needs: {light}" in js[heavy]["head"]
               and f"if: {heavy_if(light)}" in js[heavy]["head"]
-              and "docs_only: ${{ steps.docs.outputs.docs_only }}" in js[light]["head"])
+              and "docs_only: ${{ steps.docs.outputs.docs_only }}" in js[light]["head"]
+              and not any(h.startswith(("continue-on-error", "if:")) for h in js[light]["head"]))
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: {heavy} needs {light} and is skipped only on its docs_only output")
         # No heavy step reads the docs flag (the job skip replaces the step skips).
@@ -345,14 +357,15 @@ def main():
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: no step of {heavy} reads the docs flag" + ("" if ok else f" ({got})"))
         # In the light job, the docs flag sits on exactly the planned copies; the guards run always and fail on a finding.
         got = {x.get("name", "") for x in js[light]["steps"] if "steps.docs" in x.get("if", "")}
-        ok = got == LIGHT_DOCS_STEPS[path] and all("docs_only == 'true'" in x.get("if", "")
+        want_if = {"${{ steps.docs.outputs.docs_only == 'true' }}", "${{ (!cancelled()) && steps.docs.outputs.docs_only == 'true' }}"}
+        ok = got == LIGHT_DOCS_STEPS[path] and all(x.get("if") in want_if
                                                    for x in js[light]["steps"] if x.get("name") in got)
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: {light}: docs flag on exactly {sorted(LIGHT_DOCS_STEPS[path])}")
         for g in LIGHT_GUARDS[path]:
             all_g = [x for x in steps(path) if x.get("name") == g]
             ok = (len(all_g) == 1 and all_g[0] in js[light]["steps"] and not all_g[0].get("continue-on-error")
-                  and "steps.docs" not in all_g[0].get("if", ""))
+                  and all_g[0].get("if", "") in ("", "${{ !cancelled() }}"))
             fails += not ok
             print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: '{g}' runs once, in {light}, always, and fails on a finding")
         # Each docs-only copy in the light job equals its heavy step, except the added if: line.
@@ -365,7 +378,8 @@ def main():
             print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: the {light} copy of '{n}' equals the {heavy} step")
     # PR guard: once, in local-checks-light (it warns and never fails, as before).
     pg = [x for x in steps(lc) if x.get("name", "").startswith("PR guard")]
-    ok = len(pg) == 1 and pg[0] in steps(lc, "local-checks-light")
+    ok = (len(pg) == 1 and pg[0] in steps(lc, "local-checks-light")
+          and pg[0].get("if") == "${{ github.event_name == 'pull_request' && !cancelled() }}")
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} reusable-local-checks.yml: the PR guard runs once, in local-checks-light")
     for path, block in zip(WORKFLOWS, blocks, strict=True):
@@ -384,7 +398,8 @@ def main():
     # check.sh's docs-only rule is the detector's rule (plan 2026-12-17, PRs 1 and 3); the workflows hold no copy.
     with open(os.path.join(ROOT, "scripts/check.sh"), encoding="utf-8") as fh:
         sh = fh.read()
-    rules = ["'^(docs/|\\.agents/rules/).*\\.md$'", "'^docs/(brand|account-skills|templates|rules)/'"]
+    rules = ["'^((docs/|\\.agents/rules/).*\\.md|docs/.*\\.(png|jpe?g|gif|webp)|README\\.md|LICENSE|go\\.md)$'",
+             "'^docs/(brand|account-skills|templates|rules)/'"]
     ok = all(r in sh and r in REAL_DETECTOR for r in rules) and not any(r in b for r in rules for b in blocks)
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} check.sh and scripts/docs_only.sh hold the same rule; the workflows hold no copy")

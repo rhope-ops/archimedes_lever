@@ -1,7 +1,7 @@
 # Plan: a docs-only pull request skips the heavy self-hosted jobs (2026-12-19)
 
 Problem: the 2 heavy jobs (reusable-ps51 `ps51`, reusable-local-checks `local-checks`) share 1 self-hosted runner. Since v2.2 a docs-only PR skips some heavy steps (plan 2026-12-16), but each job still holds the runner: checkout, venv and pip, Playwright, the full `check.sh` (docs mode). The Administrator saw about 10 min per docs-only commit and approved (2026-12-19, about 06:20 CT): the heavy jobs skip and still report success with the same check name.
-Docs only = the existing detector `scripts/docs_only.sh`, from the PR base only (a .md under docs/ or .agents/rules/, not docs/brand, account-skills, templates or rules). Unchanged here.
+Docs only = the detector `scripts/docs_only.sh`, from the PR base only: a .md under docs/ or .agents/rules/, an image (png, jpg, gif, webp) under docs/, or README.md, LICENSE or go.md at the root; not docs/brand, account-skills, templates or rules. The images and root files are new (the Administrator's examples, confirmed by the coordinator 2026-12-19); check.sh docs mode in the light job still lints README.md and go.md.
 
 Designs (simplest first):
 1. `paths-ignore` in the callers. Rejected: the required check never starts (PR waits), and the content check and gitleaks do not run.
@@ -15,7 +15,8 @@ Design 3 (after the fresh plan review, 2026-12-19: MAJOR 3, fixed as below):
 - Callers and templates: unchanged; required check names unchanged. New non-required checks: "runner / ps51-light", "runner / local-checks-light".
 - Release: `scripts/release_guard.py` allows a PATCH only for CI_FIX_FILES and workflows; this PR also changes `scripts/docs_only_ci_test.py` and adds a plan, so it ships in the next MINOR (apps get it with their sync to the new minor tag). This PR does not tag.
 
-Not changed: reusable-check.yml and the kit check.yml (hosted runners, not the shared runner); the detector rule (README*, LICENSE, go.md and images stay full runs: GAP below).
+Not changed: reusable-check.yml and the kit check.yml (hosted runners, not the shared runner). A README.md or go.md below the root and an SVG stay full runs.
+Merge rule (app rulesets are not enforced on GitHub Free; the coordinator merges): each heavy job "success", or "skipped" AND its light job "success".
 
 What can go wrong:
 - A code file judged docs: the detector is unchanged and tested (.ps1 under docs/, rename into docs/, docs/templates).
@@ -30,4 +31,3 @@ Test:
 - `scripts/docs_only_ci_test.py`: the existing classification cases (docs only, mixed, code, rename, empty, no base, untrusted detector) run on the moved step; new cases: the job order, the heavy `needs`/`if` text and its truth table, no `steps.docs` gate in the heavy job, each guard once in the light job with no continue-on-error, the copies equal the heavy steps, the heavy last step fails on a light failure. Planted faults (continue-on-error on the content step, a weaker `if`, a changed copy, a docs gate on gitleaks) each FAIL.
 - `scripts/check.sh` CHECK PASS; content check PASS.
 - Real CI (public kit repo, windows-latest): a throwaway base branch = this branch + a temporary caller of the two reusable workflows + a `.check.lock` that names this branch's commit. A docs-only PR into it: the light jobs pass, the heavy check runs "ps51" and "local-checks" have conclusion "skipped" (API), the PR is green. A code PR into it starts the heavy jobs (then cancelled). Throwaway PRs are closed and the branches go to branch clean-up.
-GAP: widen the detector to README*, LICENSE, go.md, docs images (the Administrator's examples): go.md and README are instruction text that check.sh lints, so it is an ask, not in this PR.

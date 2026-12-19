@@ -51,6 +51,8 @@ jobs:
   # local-checks is then skipped: a skipped job reports success under its own name, so the required check
   # "runner / local-checks" is green and the runner is free. The venv, kit package, Playwright and Repo checks steps are copies of the
   # steps in local-checks (scripts/docs_only_ci_test.py FAILs when they differ).
+  # Merge rule while app rulesets are not enforced (GitHub Free; the coordinator, 2026-12-19): merge only when each heavy
+  # job is "success", or it is "skipped" AND its light job is "success" (a cancelled light job is not).
   local-checks-light:
     name: local-checks-light
     runs-on: ${{ fromJSON(inputs.runs_on) }}

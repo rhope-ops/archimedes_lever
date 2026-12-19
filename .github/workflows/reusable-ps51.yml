@@ -63,6 +63,8 @@ jobs:
   # Light job first (plan docs/plans/2026-12-19-docs-only-job-skip.md): it holds the runner for a checkout, the docs-only
   # detector and the content check. On a docs-only pull request the job ps51 is then skipped: a skipped job reports
   # success under its own name, so the required check "runner / ps51" is green and the runner is free.
+  # Merge rule while app rulesets are not enforced (GitHub Free; the coordinator, 2026-12-19): merge only when each heavy
+  # job is "success", or it is "skipped" AND its light job is "success" (a cancelled light job is not).
   ps51-light:
     name: ps51-light
     runs-on: ${{ fromJSON(inputs.runs_on) }}
