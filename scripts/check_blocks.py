@@ -48,6 +48,24 @@ DENY = [
     "Bash(git *push*--follow-t*)", "Bash(git *push*--mirror*)",
     "Bash(git *tag* -d *)", "Bash(git *tag*--delete*)", "Bash(git *tag* -f *)", "Bash(git *tag*--force*)",
     "Bash(git *push* +*)", "Bash(git *update-ref*refs/tags/*)", "Bash(git *push*--tags*)",
+    # Irreversible commands (the Administrator, 2026-12-19; docs/plans/2026-12-19-deny-irreversible.md): a push to
+    # main or master, rm with recursive and force, a forced branch delete, a repo or release delete. `gh pr merge`
+    # and `gh api .../merge` stay allowed. Plain `rm -r`, `rm -f` and `git branch -d` stay allowed.
+    "Bash(git *push * main)", "Bash(git *push * main *)", "Bash(git *push *:main)", "Bash(git *push *:main *)",
+    "Bash(git *push *heads/main)", "Bash(git *push *heads/main *)", "Bash(git *push * master)",
+    "Bash(git *push * master *)", "Bash(git *push *:master)", "Bash(git *push *:master *)",
+    "Bash(git *push *heads/master)", "Bash(git *push *heads/master *)", "Bash(git *push*--all*)",
+    "Bash(git *push * :)",
+    "Bash(rm* -rf*)", "Bash(rm* -fr*)", "Bash(rm* -Rf*)", "Bash(rm* -fR*)", "Bash(rm* -r* -f*)", "Bash(rm* -f* -r*)",
+    "Bash(rm* -r* --force*)", "Bash(rm* --force* -r*)", "Bash(rm* -R* -f*)", "Bash(rm* -f* -R*)",
+    "Bash(rm* -R* --force*)", "Bash(rm* --force* -R*)", "Bash(rm* --recursive* -f*)", "Bash(rm* -f* --recursive*)",
+    "Bash(rm* --recursive* --force*)", "Bash(rm* --force* --recursive*)",
+    "Bash(git *branch* -D*)", "Bash(git *branch* -df*)", "Bash(git *branch* -fd*)", "Bash(git *branch* -fD*)",
+    "Bash(git *branch* -d* -f*)", "Bash(git *branch* -f* -d*)", "Bash(git *branch* -d* --force*)",
+    "Bash(git *branch* --force* -d*)", "Bash(git *branch* --delete* -f*)", "Bash(git *branch* -f* --delete*)",
+    "Bash(git *branch* --delete* --force*)", "Bash(git *branch* --force* --delete*)",
+    "Bash(gh repo delete*)", "Bash(gh release delete*)", "Bash(gh release -R* delete*)",
+    "Bash(gh release --repo* delete*)",
     "Read(./.env)", "Read(./.env.*)", "Read(./**/*.pem)", "Read(./**/*.key)", "Read(./**/id_rsa*)",
     "Read(./**/id_ed25519*)",
 ]
