@@ -1,0 +1,25 @@
+{
+  "version": "2.3.0",
+  "commit_tested": "d16a12dc19a289dbeed9da32afd0b1424255c6e6",
+  "extra_release": "The Administrator asked for it in their own words, \"release 2.3\", on 2026-12-19 at about 07:30 America/Chicago (about 13:30Z). Source: the coordinator session's brief to this release session, which quotes those words; this session did not see the Administrator's own message. The last kit release, v2.2.0, was made on 2026-12-19 at about 03:10Z.",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "frozen"
+  },
+  "method": "scripts/fleet_test.sh v2.2.0 d16a12dc on Linux, 2026-12-19, FLEET_JOBS 2 (schima, kanon and anax serial: each runs its lanes one at a time), started 13:48:11Z, ended 14:13:16Z, one run. Each active app was cloned fresh from its main for each side (anax 2e7ae626, archon afea6ff3, ion 4a7ad10e, kanon 9589c958, schima 8082b10d). Baseline: kit 3982cd5b (v2.2.0). Candidate: kit d16a12dc (= commit_tested, the release PR head after both reviews; this record is the only change after it). Each lane runs sync_baseline.py --apply, scripts/check.sh --kit-install and the full scripts/check.sh; the candidate lane also moves the caller pins to @v2.3. Every app passed: the candidate fails no check that the baseline passes.",
+  "deviations": [
+    "ion fails 'project checks (check.local.sh)' on both sides, so the kit did not cause it. Every other candidate lane: 0 FAIL.",
+    "anax baseline fails 'kit workflow pins': anax main still pins @v2.1 (its v2.2 sync is not merged), and the baseline lane does not move pins. The candidate lane moves them to @v2.3 and passes.",
+    "A first run (13:41Z) was stopped: it started before d16a12dc was pushed, so the archon candidate kit install could not fetch that commit ('not our ref'). This record is the second run, from a clean folder, after the push.",
+    "Linux container, not the Windows runner: the release smoke on windows-latest and ubuntu-latest (release.yml smoke_only on d16a12dc, run 50495026824: PASS) is the Windows proof."
+  ],
+  "notes": [
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work."
+  ]
+}
