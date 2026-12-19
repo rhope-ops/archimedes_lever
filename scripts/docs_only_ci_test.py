@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Self-test of the "Docs only?" step in the reusable ps51 and local-checks workflows and of scripts/docs_only.sh.
+"""Self-test of the "Docs only?" step and the job skip in the reusable ps51 and local-checks workflows, and of scripts/docs_only.sh.
 
 Runs the step's bash block (taken from each workflow file; the blocks must match except for the SKIP line) in a small temporary git
 repo for each case and reads the docs_only value it writes to GITHUB_OUTPUT. The base commit of a case holds this repo's
 scripts/docs_only.sh (the one detector), so the cases test the detector as the step runs it: the copy of the PR base, never the PR's.
-Plans: docs/plans/2026-12-16-docs-only-ci.md, docs/plans/2026-12-17-simple-fleet-checks.md (PR 3).
+Plans: docs/plans/2026-12-16-docs-only-ci.md, docs/plans/2026-12-17-simple-fleet-checks.md (PR 3),
+docs/plans/2026-12-19-docs-only-job-skip.md (the heavy job is skipped; the light job runs the guards).
 Network: none (a lock case fetches from a local kit repo: url.insteadOf). Writes: temporary folders only. Credentials: none.
 Prevents: a change to the step or the detector that skips the heavy CI steps for a pull request that changes code or rule
 files, or that lets a pull request choose its own detector.
@@ -22,24 +23,25 @@ with open(os.path.join(ROOT, DETECTOR), encoding="utf-8") as _fh:
     REAL_DETECTOR = _fh.read()
 
 
-def steps(path):
-    """The steps of a workflow file as dicts (name, id, if, run), read as text (no YAML module on the CI runner)."""
-    with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
-        lines = fh.read().splitlines()
+def parse_steps(lines):
+    """The steps in a job's step lines, as dicts: name, id, if, continue-on-error, run, raw (the step's own lines)."""
     out, cur, run = [], None, None
     for ln in lines:
-        if ln.startswith("      - ") or (ln and not ln.startswith("      ")):
+        if ln.startswith("      #") or (ln and not ln.startswith("      ")):
             if run is not None:
                 cur["run"] = "\n".join(run).rstrip("\n") + "\n"
-            if not ln.startswith("      - "):
-                cur, run = None, None
-                continue
-            cur = {}
-            out.append(cur)
             run = None
-            ln = "        " + ln[8:]
-        if cur is None:
             continue
+        if ln.startswith("      - "):
+            if run is not None:
+                cur["run"] = "\n".join(run).rstrip("\n") + "\n"
+            cur, run = {"raw": [ln]}, None
+            out.append(cur)
+            ln = "        " + ln[8:]
+        elif cur is None:
+            continue
+        else:
+            cur["raw"].append(ln)
         if run is not None:
             if ln.startswith("          ") or not ln.strip():
                 run.append(ln[10:])
@@ -57,14 +59,48 @@ def steps(path):
     return out
 
 
+def jobs(path):
+    """The jobs of a workflow file, read as text (no YAML module on the CI runner): {job id: {"head": the job's lines
+    before steps:, stripped, "steps": parse_steps of its step lines}}."""
+    with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    out, job, in_steps = {}, None, False
+    for ln in lines[lines.index("jobs:") + 1:]:
+        m = re.match(r"^  ([A-Za-z0-9_-]+):$", ln)
+        if m:
+            job, in_steps = m.group(1), False
+            out[job] = {"head": [], "lines": []}
+        elif job is None:
+            continue
+        elif in_steps:
+            out[job]["lines"].append(ln)
+        elif ln == "    steps:":
+            in_steps = True
+        elif ln.startswith("    "):
+            out[job]["head"].append(ln.strip())
+    return {j: {"head": v["head"], "steps": parse_steps(v["lines"])} for j, v in out.items()}
+
+
+def steps(path, job=None):
+    """The steps of one job (job=None: of all jobs, in file order)."""
+    js = jobs(path)
+    return js[job]["steps"] if job else [x for j in js.values() for x in j["steps"]]
+
+
+# Each reusable workflow: a light job, then the heavy job that is skipped on a docs-only change (plan 2026-12-19).
+LIGHT = {".github/workflows/reusable-ps51.yml": ("ps51-light", "ps51"),
+         ".github/workflows/reusable-local-checks.yml": ("local-checks-light", "local-checks")}
+
+
 def step_block(path):
-    for step in steps(path):
+    for step in steps(path, LIGHT[path][0]):
         if step.get("id") == "docs":
             return step["run"]
-    raise AssertionError(f"{path}: no step with id: docs")
+    raise AssertionError(f"{path}: no step with id: docs in the light job")
 
 
-SKIPPED = {
+# The heavy steps that a draft pull request with draft_fast skips (plan 2026-12-17-ci-load.md K5).
+DRAFT_SKIPPED = {
     ".github/workflows/reusable-ps51.yml": {
         "Scan paste bundles with Windows Defender and PS 5.1 parser",
         "Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0",
@@ -78,11 +114,28 @@ SKIPPED = {
         "Bandit (medium severity and higher)",
     },
 }
+# The light-job steps that run only on a docs-only change (copies of heavy steps); every other light step runs always.
+LIGHT_DOCS_STEPS = {
+    ".github/workflows/reusable-ps51.yml": set(),
+    ".github/workflows/reusable-local-checks.yml": {
+        "Python venv, pinned tools and the python3 name",
+        'Kit package (package mode only; else it prints "not used")',
+        "Playwright for the repo tests (only a repo with tests/playwright.lock)",
+        "Repo checks",
+    },
+}
+# The guards that run in the light job on every pull request, once per file, and fail the light job on a finding
+# (if: none or exactly ${{ !cancelled() }}).
+LIGHT_GUARDS = {
+    ".github/workflows/reusable-ps51.yml": {"Content check of files and commits (fails when the name denylist is missing)"},
+    ".github/workflows/reusable-local-checks.yml": {"Gitleaks (working tree)"},
+}
 
 
-def gated_steps(path):
-    """Names of the steps whose if: reads the docs-only flag (only the plan's skip list may)."""
-    return {s.get("name", "") for s in steps(path) if "steps.docs.outputs.docs_only" in s.get("if", "")}
+def heavy_if(light):
+    """The heavy job's if: (exact text). Fail safe: skipped only when the light job passed and said docs only; a light
+    job that failed, timed out or gave no output means a full run."""
+    return (f"${{{{ !cancelled() && (needs.{light}.result != 'success' || needs.{light}.outputs.docs_only != 'true') }}}}")
 
 
 def git(repo, *args):
@@ -157,7 +210,16 @@ CASES = [
     ("docs/account-skills/*.md", ["docs/account-skills/x.md"], {}, "false"),
     ("a .ps1 under docs/", ["docs/x.ps1"], {}, "false"),
     ("a doc and a script", ["docs/a.md", "scripts/x.py"], {}, "false"),
-    ("a .md outside docs/", ["README.md"], {}, "false"),
+    ("a .md outside docs/ (not README.md or go.md at the root)", ["notes.md"], {}, "false"),
+    # Root README.md, LICENSE and go.md and images under docs/ count as docs (the Administrator, 2026-12-19, via the coordinator).
+    ("root README.md, LICENSE, go.md and a docs image", ["README.md", "LICENSE", "go.md", "docs/pr-shots/a.png"], {}, "true"),
+    ("a README.md below the root", ["scripts/README.md"], {}, "false"),
+    ("a go.md below the root", ["rounds/r1/go.md"], {}, "false"),
+    ("LICENSE.txt", ["LICENSE.txt"], {}, "false"),
+    ("an SVG under docs/ (can hold script)", ["docs/a.svg"], {}, "false"),
+    ("an image outside docs/", ["app/logo.png"], {}, "false"),
+    ("an image under docs/brand/", ["docs/brand/logo.png"], {}, "false"),
+    ("README.md and a script", ["README.md", "scripts/x.py"], {}, "false"),
     ("a rename of code into docs/", [], {"rename": ("x.py", "docs/x.md")}, "false"),
     ("no changed files", [], {}, "false"),
     ("not a pull request event", ["docs/a.md"], {"event": "push"}, "false"),
@@ -249,52 +311,95 @@ def main():
         ok = re.search(r"^      clm_tests:\n        description: [^\n]*\n        type: string\n", fh.read(), re.M) is not None
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml keeps the deprecated clm_tests input (app callers pass it)")
-    # A content finding does not skip the PS 5.1 steps (the Administrator, 2026-12-18), and the job still ends red on it.
-    ps = steps(".github/workflows/reusable-ps51.yml")
-    cc = [x for x in ps if x.get("id") == "content"]
-    ok = len(cc) == 1 and cc[0].get("continue-on-error") == "true" and not cc[0].get("if")
+    ps_light, ps = (steps(".github/workflows/reusable-ps51.yml", j) for j in LIGHT[".github/workflows/reusable-ps51.yml"])
+    # The content check runs once, in ps51-light, on every pull request, and a finding fails that job (no
+    # continue-on-error: else a docs-only finding would leave ps51-light green and skip ps51).
+    cc = [x for x in steps(".github/workflows/reusable-ps51.yml") if x.get("id") == "content"]
+    ok = len(cc) == 1 and cc[0] in ps_light and not cc[0].get("continue-on-error") and not cc[0].get("if")
     fails += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the content step (id: content) has continue-on-error: true and no if:")
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the content step runs once, in ps51-light, with no if: and no continue-on-error")
+    # A content finding does not skip the PS 5.1 steps (the Administrator, 2026-12-18): ps51 then runs in full and its
+    # last step makes the required check red.
     cache = [x for x in ps if x.get("id") == "anax_cache"]
-    ok = len(cache) == 1 and "steps.content.outcome != 'failure'" in cache[0].get("if", "")
+    ok = len(cache) == 1 and "needs.ps51-light.result == 'success'" in cache[0].get("if", "")
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the token step (anax_cache) does not run after a content finding")
     gate = ps[-1] if ps else {}
     ok = (gate.get("name") == "Fail the job when the content check failed"
-          and gate.get("if") == "${{ !cancelled() && steps.content.outcome == 'failure' }}" and "exit 1" in gate.get("run", ""))
+          and gate.get("if") == "${{ !cancelled() && needs.ps51-light.result != 'success' }}" and "exit 1" in gate.get("run", ""))
     fails += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the last step fails the job when the content check failed")
-    # The blocks differ only in the SKIP line that names each workflow's skipped steps.
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml: the last step of ps51 fails the job when ps51-light failed")
+    lc = ".github/workflows/reusable-local-checks.yml"
+    gate = steps(lc, "local-checks")[-1]
+    ok = (gate.get("if") == "${{ !cancelled() && needs.local-checks-light.result != 'success' }}" and "exit 1" in gate.get("run", ""))
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-local-checks.yml: the last step of local-checks fails the job when local-checks-light failed")
+    # The blocks differ only in the SKIP line that names each workflow's skipped job.
     same = [[ln for ln in b.splitlines() if "SKIP: docs-only change" not in ln] for b in blocks]
     if same[0] != same[1]:
         print("FAIL the two workflows hold different 'Docs only?' blocks")
         fails += 1
     for path in WORKFLOWS:
-        got = gated_steps(path)
-        ok = got == SKIPPED[path]
+        light, heavy = LIGHT[path]
+        js = jobs(path)
+        # The job order, the heavy job's needs: and if:, and the light job's output; the light job has no job-level
+        # continue-on-error or if: (either could report it as passed or skipped while a guard did not pass).
+        ok = (list(js) == [light, heavy] and f"needs: {light}" in js[heavy]["head"]
+              and f"if: {heavy_if(light)}" in js[heavy]["head"]
+              and "docs_only: ${{ steps.docs.outputs.docs_only }}" in js[light]["head"]
+              and not any(h.startswith(("continue-on-error", "if:")) for h in js[light]["head"]))
         fails += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: docs flag on exactly the skip list"
-              + ("" if ok else f" (extra {sorted(got - SKIPPED[path])}, missing {sorted(SKIPPED[path] - got)})"))
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: {heavy} needs {light} and is skipped only on its docs_only output")
+        # No heavy step reads the docs flag (the job skip replaces the step skips).
+        got = [x.get("name", "") for x in js[heavy]["steps"] if "steps.docs" in x.get("if", "")]
+        ok = not got
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: no step of {heavy} reads the docs flag" + ("" if ok else f" ({got})"))
+        # In the light job, the docs flag sits on exactly the planned copies; the guards run always and fail on a finding.
+        got = {x.get("name", "") for x in js[light]["steps"] if "steps.docs" in x.get("if", "")}
+        want_if = {"${{ steps.docs.outputs.docs_only == 'true' }}", "${{ (!cancelled()) && steps.docs.outputs.docs_only == 'true' }}"}
+        ok = got == LIGHT_DOCS_STEPS[path] and all(x.get("if") in want_if
+                                                   for x in js[light]["steps"] if x.get("name") in got)
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: {light}: docs flag on exactly {sorted(LIGHT_DOCS_STEPS[path])}")
+        for g in LIGHT_GUARDS[path]:
+            all_g = [x for x in steps(path) if x.get("name") == g]
+            ok = (len(all_g) == 1 and all_g[0] in js[light]["steps"] and not all_g[0].get("continue-on-error")
+                  and all_g[0].get("if", "") in ("", "${{ !cancelled() }}"))
+            fails += not ok
+            print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: '{g}' runs once, in {light}, always, and fails on a finding")
+        # Each docs-only copy in the light job equals its heavy step, except the added if: line.
+        for n in LIGHT_DOCS_STEPS[path]:
+            cp = [x for x in js[light]["steps"] if x.get("name") == n]
+            orig = [x for x in js[heavy]["steps"] if x.get("name") == n]
+            strip = lambda st: [ln for ln in st["raw"] if not ln.startswith("        if: ")]  # noqa: E731
+            ok = len(cp) == 1 and len(orig) == 1 and strip(cp[0]) == strip(orig[0])
+            fails += not ok
+            print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: the {light} copy of '{n}' equals the {heavy} step")
+    # PR guard: once, in local-checks-light (it warns and never fails, as before).
+    pg = [x for x in steps(lc) if x.get("name", "").startswith("PR guard")]
+    ok = (len(pg) == 1 and pg[0] in steps(lc, "local-checks-light")
+          and pg[0].get("if") == "${{ github.event_name == 'pull_request' && !cancelled() }}")
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} reusable-local-checks.yml: the PR guard runs once, in local-checks-light")
     for path, block in zip(WORKFLOWS, blocks, strict=True):
-        # The SKIP line names each gated step (its name up to " (" may be cut there), no more and no fewer.
         line = next((ln for ln in block.splitlines() if "SKIP: docs-only change:" in ln), "")
-        named = line.split("SKIP: docs-only change:", 1)[-1].split('"', 1)[0].strip()
-        parts = [x.strip() for x in named.split(";") if x.strip()]
-        ok = len(parts) == len(SKIPPED[path]) and all(any(n.startswith(x) for n in SKIPPED[path]) for x in parts)
+        ok = f"SKIP: docs-only change: the job {LIGHT[path][1]} " in line
         fails += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: SKIP line names the skip list ({len(parts)} names)")
-    # Draft fast lane (plan 2026-12-17-ci-load.md K5): the draft gate sits on exactly the docs-only skip list, so the
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: SKIP line names the skipped job")
+    # Draft fast lane (plan 2026-12-17-ci-load.md K5): the draft gate sits on exactly the heavy skip list, so the
     # content check, gitleaks and the PR guard always run.
     for path in WORKFLOWS:
         fast = {x.get("name", "") for x in steps(path) if "steps.draft.outputs.fast != 'true'" in x.get("if", "")}
-        ok = fast == SKIPPED[path]
+        ok = fast == DRAFT_SKIPPED[path]
         fails += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: draft gate on exactly the docs-only skip list"
-              + ("" if ok else f" (extra {sorted(fast - SKIPPED[path])}, missing {sorted(SKIPPED[path] - fast)})"))
+        print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: draft gate on exactly the draft skip list"
+              + ("" if ok else f" (extra {sorted(fast - DRAFT_SKIPPED[path])}, missing {sorted(DRAFT_SKIPPED[path] - fast)})"))
     # check.sh's docs-only rule is the detector's rule (plan 2026-12-17, PRs 1 and 3); the workflows hold no copy.
     with open(os.path.join(ROOT, "scripts/check.sh"), encoding="utf-8") as fh:
         sh = fh.read()
-    rules = ["'^(docs/|\\.agents/rules/).*\\.md$'", "'^docs/(brand|account-skills|templates|rules)/'"]
+    rules = ["'^((docs/|\\.agents/rules/).*\\.md|docs/.*\\.(png|jpe?g|gif|webp)|README\\.md|LICENSE|go\\.md)$'",
+             "'^docs/(brand|account-skills|templates|rules)/'"]
     ok = all(r in sh and r in REAL_DETECTOR for r in rules) and not any(r in b for r in rules for b in blocks)
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} check.sh and scripts/docs_only.sh hold the same rule; the workflows hold no copy")
