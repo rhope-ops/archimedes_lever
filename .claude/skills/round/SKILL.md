@@ -22,6 +22,7 @@ Each app repo keeps a `PROJECT.md` slot table under `.claude/skills/round/PROJEC
 | Progress calls | (gate) Words, in backticks, of the code calls that only change a progress bar (default `Write-Progress`) |
 | Quote skip | (gate) One regex, in backticks, of quoted words in go.md that are not screen text (keys and text after "type" are skipped already) |
 | Exceptions | Each item of the round standard that this app does not follow, with its DEC date |
+| Notes | Any app-specific round constraints |
 
 An app records an exception to the round standard only in its `Exceptions` slot, with the Administrator's decision and its date. Example: ion has no results-copy prompt (DEC 2026-12-18: the Administrator copies the results by hand).
 

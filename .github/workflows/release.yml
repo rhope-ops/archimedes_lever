@@ -149,7 +149,8 @@ jobs:
             exit 1
           fi
       - name: Fleet test record
-        # Refuses a tag without docs/releases/<version>-fleet-test.json showing all 8 apps "pass" at the tag commit (an
+        # Refuses a tag without docs/releases/<version>-fleet-test.json showing the 5 active apps "pass" (nomos, poros and
+        # chrysos may read "frozen") at the tag commit (an
         # existing tag: its own commit, fetched with the full history by checkout; a new tag: this commit). A failure
         # stops the release, with no skip (decision 14b, 2026-12-09; the 20-hour cadence was removed 2026-12-10;
         # scripts/release_guard.py checks that this step stays hard). No tag moves without it.

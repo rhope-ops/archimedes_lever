@@ -1,3 +1,0 @@
-PATCH
-One docs-only detector: scripts/docs_only.sh. The "Docs only?" step of reusable-ps51.yml and reusable-local-checks.yml no longer holds its own copy of the rule: it runs the detector from the pull-request base (the kit commit of the base .check.lock, as the content check and the PR guard do; else the base commit), never the copy in the pull request. Plan docs/plans/2026-12-17-simple-fleet-checks.md, PR 3.
-Apps do nothing. Until an app's .check.lock names a kit commit that has scripts/docs_only.sh, its pull requests take the full run (fail safe): the docs-only skip starts after its next kit sync.

@@ -1,12 +1,14 @@
 {
   "schema_version": 1,
-  "kit_version": "2.1.0",
+  "kit_version": "2.2.0",
   "python_tools": {
     "ruff": "0.17.6",
     "shellcheck-py": "0.9.0.6",
     "bandit": "1.9.4",
     "pytest": "9.1.1",
-    "pytest-xdist": "3.8.0"
+    "pytest-xdist": "3.8.0",
+    "playwright": "1.65.2",
+    "colorama": "0.4.6"
   },
   "go_tools": {
     "gitleaks": {

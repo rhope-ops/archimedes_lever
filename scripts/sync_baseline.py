@@ -143,11 +143,13 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/anax_warm.py",
     "scripts/check.sh",
     "scripts/check_blocks.py",
+    "scripts/check_built_strings.py",
     "scripts/check_content.py",
     "scripts/check_content_scan.py",
     "scripts/check_fleet_reuse.py",
     "scripts/check_instructions.py",
     "scripts/check_lock.py",
+    "scripts/check_ps51_types.py",
     "scripts/check_round.py",
     "scripts/check_settings.py",
     "scripts/code_standard.py",
@@ -160,6 +162,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/kit",
     "scripts/log_check.py",
     "scripts/nipr_guard.py",
+    "scripts/playwright-requirements.txt",
     "scripts/pr_guard.py",
     "scripts/preview_guard.py",
     "scripts/deliver_gate.py",
@@ -170,8 +173,10 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/skill_slice_guard.py",
     "scripts/stop_check.py",
     "scripts/tile_check.py",
+    "scripts/toolchain_check.py",
     "scripts/worker_guard.py",
     "scripts/writer_check.sh",
+    "toolchain.json",
 ]
 # A file a project may tune: added when missing, replaced when the project's copy is an earlier kit version, else kept
 # (copy_state). (The kit's agent files are kit files since 2026-11-18: an old copy can restate a rule; a project adds

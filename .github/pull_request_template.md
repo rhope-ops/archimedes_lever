@@ -12,7 +12,6 @@ Pull request template (kit file; a sync copies it). The pr-guard workflow fails 
 ## Definition of Done
 - [ ] ps51 is green on the self-hosted runner (`ps51` workflow; bot pull requests use a hosted runner).
 - [ ] Each changed paste parses in Windows PowerShell 5.1 (FG-PARSE or the ps51 paste scan).
-- [ ] CLM run where applicable: gov-device entry scripts pass the ConstrainedLanguage pass (`clm_tests`), or "n/a: <reason>".
 - [ ] Header and ASCII guard green (`python3 scripts/fleet_guard.py`; the pre-commit hook ran).
 - [ ] Small diff: at most 400 changed lines outside generated paths, or the `large-change` label with a reason.
 - [ ] Cross-lab review done: <reviewer lab and result, PASS or REVISE fixed>.

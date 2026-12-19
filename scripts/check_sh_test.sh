@@ -17,7 +17,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_IMPLICI
 if ! base="$(mktemp -d)" || [ ! -d "$base" ]; then echo "CHECK SELF-TEST FAIL: no temporary folder"; exit 1; fi
 trap 'rm -rf "$base"' EXIT
 export CHECK_IN_TEST=1
-unset CHECK_ALL CHECK_SHARD CHECK_BANDIT_BY_WORKFLOW  # a forced full run, a CI shard or the workflow's bandit flag must not
+export CHECK_NO_AUTO_KIT=1  # no automatic --kit-install (no pip call) in the inner runs; the fresh-clone cases unset it
+unset CHECK_ALL CHECK_SHARD CHECK_BANDIT_BY_WORKFLOW CHECK_PS_BY_PS51 CHECK_PS51_SUITES  # a forced full run, a CI shard or the workflow's bandit flag must not
 # change the cases below
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1  # the host's git config (signing, templates) must not matter
 unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT  # nor "git -c ..." on the command that started this run
@@ -208,6 +209,26 @@ group_lint() {
   ok "a Schima lock with no scripts/schima_stub.py: FAIL that names the sync" \
     "$(cd "$t/r" && bash scripts/check.sh --fast 2>&1 | grep -c 'scripts/schima.lock.json exists but scripts/schima_stub.py is missing: run the kit sync')" 1
   rm -f "$t/r/scripts/schima.lock.json"
+  # CHECK_PS_BY_PS51 (plan K6): only in Actions, only with one ps51 caller; the suite list as reusable-ps51.yml finds it.
+  ok "CHECK_PS_BY_PS51=1 with no ps51 caller: no skip" \
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
+  mkdir -p "$t/r/.github/workflows" "$t/r/tests/ps"
+  printf 'on: [push]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n' > "$t/r/.github/workflows/ps51-test.yml"
+  ok "CHECK_PS_BY_PS51=1 with a ps51 caller that does not run on pull requests: no skip" \
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
+  printf 'on:\n  pull_request:\n    types: [closed]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n' \
+    > "$t/r/.github/workflows/ps51-test.yml"
+  ok "CHECK_PS_BY_PS51=1 with a ps51 caller whose types lack opened and synchronize: no skip" \
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
+  printf 'on:\n  pull_request:\n    types: [opened, synchronize]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n    with:\n      smoke_script: "tests/smoke.ps1"\n' \
+    > "$t/r/.github/workflows/ps51-test.yml"
+  : > "$t/r/tests/ps/Test-A.ps1"
+  ok "CHECK_PS_BY_PS51=1 in Actions with a ps51 caller: the NOTE names test_dir Test-*.ps1 and the smoke_script" \
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 \
+      | grep -c '^NOTE  CHECK_PS_BY_PS51=1: the ps51 job runs these suites: tests/ps/Test-A.ps1 tests/smoke.ps1$')" 1
+  ok "CHECK_PS_BY_PS51=1 outside Actions: no skip" \
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS= bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
+  rm -rf "$t/r/.github/workflows/ps51-test.yml" "$t/r/tests/ps"
   ok "the fast lane runs no bandit" "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh --fast 2>&1 | grep -c 'bandit')" 0
   ok "a missing gitleaks is a SKIP line that names the install (full lane)" \
     "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1)$')" 1
@@ -295,6 +316,36 @@ group_package() {
   out="$(cd "$t/r" && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" bash scripts/check.sh --kit-install 2>&1; echo "rc=$?")"
   ok "--kit-install: another pip error fails, shows it and makes no retry" \
     "$(printf '%s\n' "$out" | grep -c -e '^error: no network$' -e '^rc=1$')$(grep -c -- '--break-system-packages' "$s/pip.log")" 20
+  # A fresh clone (every untracked kit script missing): one automatic --kit-install, said in one line; never in CI, and
+  # never when a listed script is present (an edited copy must not be overwritten).
+  rm -rf "$s/pip.log" "$t/kitcache/c0ffee"; rm -f "$t/r/scripts/gone.py"
+  out="$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" bash scripts/check.sh 2>&1)"
+  ok "a fresh clone runs --kit-install once and says so" \
+    "$(printf '%s\n' "$out" | grep -c -e '^KIT PACKAGE: not installed (fresh clone): running scripts/check.sh --kit-install once$' \
+      -e '^KIT PACKAGE PASS: module --install$')$(grep -c -- '-m pip install' "$s/pip.log")" 22
+  rm -rf "$s/pip.log" "$t/kitcache/c0ffee"; printf 'edited\n' > "$t/r/scripts/gone.py"
+  ok "a present untracked kit script: no automatic install" \
+    "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" bash scripts/check.sh 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
+  rm -f "$t/r/scripts/gone.py"
+  ok "in CI (GITHUB_ACTIONS set): no automatic install" \
+    "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT && GITHUB_ACTIONS=true ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" \
+      bash scripts/check.sh 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
+  ok "the fast lane: no automatic install" \
+    "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" \
+      bash scripts/check.sh --fast 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
+  ok "a --cached run: no automatic install" \
+    "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" \
+      bash scripts/check.sh --cached 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
+  out="$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" \
+    bash scripts/check.sh 2>&1)"
+  ok "a failed automatic install says so and stamps the lock commit" \
+    "$(printf '%s\n' "$out" | grep -c 'not tried again for this lock commit')$(grep -c -- '-m pip install' "$s/pip.log")" 11
+  ok "after a failed automatic install the next run does not try again" \
+    "$(cd "$t/r" && unset CHECK_NO_AUTO_KIT GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" \
+      bash scripts/check.sh 2>&1 | grep -c 'fresh clone')$(grep -c -- '-m pip install' "$s/pip.log")" 01
+  rm -f "$s/pip.log" "$(git -C "$t/r" rev-parse --absolute-git-dir)/kit-auto-install-failed"
+  ok "CHECK_NO_AUTO_KIT set: no automatic install" \
+    "$(cd "$t/r" && unset GITHUB_ACTIONS && ARCHIMEDES_KIT_CACHE="$t/kitcache" PATH="$nokit" bash scripts/check.sh 2>&1 | grep -c 'fresh clone')$([ -f "$s/pip.log" ] && echo pip)" 0
   # B1 regression: vendored .check.lock (no "mode": "cached") with missing tracked script must NOT trigger kit package or --kit-install.
   printf '%s\n' '{"commit": "c0ffee", "kit_url": "https://example.invalid/kit", "files": {"scripts/gone.py": "x"}}' > "$t/r/.check.lock"
   ok "vendored lock with missing script does not trigger kit package" "$(c | grep -c 'kit package')" 0
