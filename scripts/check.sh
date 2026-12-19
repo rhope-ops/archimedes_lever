@@ -532,9 +532,9 @@ if [ -f scripts/code_standard.py ] && { grep -qs '"code_standard"' .check.state.
     run "code standard" bash -c 'out=$(python3 scripts/code_standard.py 2>&1); rc=$?
       printf "%s\n" "$out" | while IFS= read -r l; do
         case "$l" in
-          *FAIL*) while IFS= read -r f; do [ -n "$f" ] || continue
-                    case "$l" in *": $f") printf "%s\n" "$l"; break;; *": $f::"*|*": $f ("*) printf "%s\n" "$l"; break;; esac
-                  done <<<"$CS_CHANGED";;
+          *FAIL*) p=${l##*: }; p=${p%%::*}; p=${p%% *}  # the file a FAIL line names: after the last ": ", up to "::" or a space
+                  case "$p" in */*|*.*) ;; *) printf "%s\n" "$l"; continue;; esac  # names no file: always shown
+                  grep -qxF -- "$p" <<<"$CS_CHANGED" && printf "%s\n" "$l";;
           *) printf "%s\n" "$l";;
         esac
       done; exit $rc'
