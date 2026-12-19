@@ -1,2 +1,0 @@
-PATCH
-`scripts/deliver_gate.py` (content check hook) also blocks: a `gh api .../pulls[/<n>]` call whose `body` (inline or `@file`) has no filled-in "## Acceptance criteria" section (pr_guard PR-ACCEPT, before the pull request goes out), and a command that sleeps and polls CI (check-runs, statuses, actions runs, a pull request). Both apply in Antigravity too: its hook calls the same content check. A project needs nothing.
