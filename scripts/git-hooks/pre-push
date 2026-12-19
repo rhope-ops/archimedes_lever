@@ -215,7 +215,7 @@ push_guards() {
     printf '%s\n' "$o" | tail -n 20; echo "FAIL  $name"; return 1
   }
   if changed scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py; then
-    guard "content check self-test" scripts/check_content.py python3 scripts/check_content.py --test || blocked=1
+    guard "content check self-test" scripts/check_content_test.py python3 scripts/check_content.py --test || blocked=1
   fi
   if changed scripts/nipr_guard.py; then
     guard "nipr guard self-test" scripts/nipr_guard.py python3 scripts/nipr_guard.py --test || blocked=1
