@@ -120,6 +120,7 @@ LIGHT_DOCS_STEPS = {
     ".github/workflows/reusable-local-checks.yml": {
         "Python venv, pinned tools and the python3 name",
         'Kit package (package mode only; else it prints "not used")',
+        "Playwright for the repo tests (only a repo with tests/playwright.lock)",
         "Repo checks",
     },
 }
