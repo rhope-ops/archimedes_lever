@@ -62,6 +62,12 @@ ANGLE = re.compile(r"<([A-Za-z!/][^<>\n]*)>")
 HTML_TAGS = {"br", "details", "summary", "kbd", "sub", "sup", "b", "i", "em", "strong", "p", "div", "span", "code",
              "pre", "img", "a", "ul", "ol", "li", "table", "tr", "td", "th", "hr"}
 NOT_TESTED = re.compile(r"not tested this round:\s*([^|]*)", re.IGNORECASE)
+# Warn-only in v2.4.0 (OPUS-REC, 2026-12-20): unified go.md header convention.
+UPDATED_HEADER = re.compile(
+    r"^\s*(?:\*\*)?Updated(?::\*\*|\*\*:|:)\s*\d{4}-\d{2}-\d{2}\s*"
+    r"\(Round\s+R\d+,\s*Anax\s+engine-v\d+,\s*kit\s+\d+\.\d+\.\d+,\s*build\s+[0-9A-Za-z_-]+\)\.(?:\*\*)?\s*$"
+)
+UPDATED_HEADER_HINT = "Updated: YYYY-MM-DD (Round R<N>, Anax engine-v<N>, kit <X.Y.Z>, build <id>)."
 
 
 def slots(root):
@@ -414,6 +420,25 @@ def check(root):
     return True, findings
 
 
+def header_warnings(root):
+    """Return warn-only lines for the unified go.md header convention (v2.4.0).
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        List of warning strings (empty when go.md is missing or matches UPDATED_HEADER).
+    """
+    go = root / "go.md"
+    if not go.is_file():
+        return []
+    lines, _ = round_lines(go.read_text(encoding="utf-8"))
+    text = [line for _, line, kind in lines if kind == "text"]
+    if any(UPDATED_HEADER.match(line) for line in text):
+        return []
+    return [f"go.md:1: WARN header: expected '{UPDATED_HEADER_HINT}'"]
+
+
 GOOD_GO = """# Kestrel: test round
 
 ## Round 3: resume and labels
@@ -574,10 +599,26 @@ def self_test():
         if exists or found:
             failed += 1
             print("FAIL case no go.md: want SKIP")
+        hdr_ok = _repo(tmp, "hdrok", GOOD_GO.replace(
+            "Goal:", "Updated: 2026-12-20 (Round R3, Anax engine-v90, kit 2.4.0, build abcd1234).\n\nGoal:"
+        ))
+        hdr_bad = _repo(tmp, "hdrbad", GOOD_GO.replace(
+            "Goal:", "Updated: 2026-12-20 (Round 3).\n\nGoal:"
+        ))
+        for name, root, want_warn in [
+            ("unified header ok", hdr_ok, False),
+            ("unified header missing", good, True),
+            ("unified header malformed", hdr_bad, True),
+        ]:
+            _, hdr_found = check(root)
+            warns = header_warnings(root)
+            if hdr_found or bool(warns) != want_warn:
+                failed += 1
+                print(f"FAIL header case {name}: found={hdr_found}, warns={warns}, want_warn={want_warn}")
     if failed:
         print(f"ROUND TEST FAIL: {failed} cases")
         return 1
-    print(f"ROUND TEST PASS ({len(cases) + 7} cases)")
+    print(f"ROUND TEST PASS ({len(cases) + 10} cases)")
     return 0
 
 
@@ -633,6 +674,8 @@ def main(argv=None):
     if not exists:
         print("SKIP round: no go.md")
         return 0
+    for w in header_warnings(root):
+        print(w)
     for f in found:
         print(f)
     if found:

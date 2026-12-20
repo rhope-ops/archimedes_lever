@@ -120,7 +120,9 @@ RULE = {'header': ('C1 no header comment', None), 'comment': ('C2 function witho
         'parse': ('C10 PowerShell or Python file that does not parse', None),
         'safety': ('C1 safety: header without the Network:, Writes: and Credentials: lines', None),
         'header_dod': ('C1 DoD header: missing T3 UNCONTROLLED / 17 U.S.C. 105 / metadata lines', None),
-        'docs': ('C2 full: function without full docs (--report names the missing parts)', None)}
+        'docs': ('C2 full: function without full docs (--report names the missing parts)', None),
+        'c7': ('c7 naming', None),
+        'c8': ('c8 comment', None)}
 
 DOD_HEADER_NOTICES = (
     'UNCONTROLLED. Not for public release. For use on DoD systems by authorized users.',
@@ -207,8 +209,9 @@ def is_kit(root):
 
 
 # Debt kinds that only warn: no FAIL, not in the baseline. C1 Prevents (AUD-1; the Administrator, 2026-11-23):
-# a FAIL in the kit, a WARN in a project until its debt is 0.
-WARN_KINDS = () if is_kit(ROOT) else ('prevents',)
+# a FAIL in the kit, a WARN in a project until its debt is 0. C7/C8 (OPUS-REC, 2026-12-20): warn-only everywhere in v2.4.0.
+ALWAYS_WARN_KINDS = ('c7', 'c8')
+WARN_KINDS = ALWAYS_WARN_KINDS if is_kit(ROOT) else ('prevents',) + ALWAYS_WARN_KINDS
 
 
 # ---------------------------------------------------------------- parsing: headers, generated blocks, functions -----
@@ -1014,6 +1017,7 @@ def function_rules(v, entry, p, lines, func, extra, ctx):
         entry['functions'][-1]['docs_missing'] = gaps
     if size > ctx['cap']:
         v['length'][key] = size
+    check_c7_func(v, p, name, ctx['lang'])
     norm = '\n'.join(x.strip() for x in body.split('\n') if x.strip() and not x.strip().startswith(('#', '//')))
     if norm.count('\n') + 1 >= MIN_DUP_LINES:
         ctx['bodies'].setdefault(hashlib.sha256(norm.encode()).hexdigest()[:12], []).append(key)
@@ -1051,6 +1055,297 @@ def warn_lines(now, caps, limit=10):
 def summary(v):
     """One line: the count of each kind of debt."""
     return ', '.join('%s %d' % (k, len(items)) for k, items in v.items())
+
+
+# ---------------------------------------------------------------- C7 naming and C8 comments (warn-only in v2.4.0) -----
+
+# Frozen Microsoft PowerShell standard approved verbs (Get-Verb, 100 verbs; no shell call).
+PS_APPROVED_VERBS = frozenset((
+    'add', 'approve', 'assert', 'backup', 'block', 'build', 'checkpoint', 'clear', 'close', 'compare',
+    'complete', 'compress', 'confirm', 'connect', 'convert', 'convertfrom', 'convertto', 'copy', 'debug', 'deny',
+    'deploy', 'disable', 'disconnect', 'dismount', 'edit', 'enable', 'enter', 'exit', 'expand', 'export',
+    'find', 'format', 'get', 'grant', 'group', 'hide', 'import', 'initialize', 'install', 'invoke',
+    'join', 'limit', 'lock', 'measure', 'merge', 'mount', 'move', 'new', 'open', 'optimize',
+    'out', 'ping', 'pop', 'protect', 'publish', 'push', 'read', 'receive', 'redo', 'register',
+    'remove', 'rename', 'repair', 'request', 'reset', 'resize', 'resolve', 'restart', 'restore', 'resume',
+    'revoke', 'save', 'search', 'select', 'send', 'set', 'show', 'skip', 'split', 'start',
+    'step', 'stop', 'submit', 'suspend', 'switch', 'sync', 'test', 'trace', 'unblock', 'undo',
+    'uninstall', 'unlock', 'unprotect', 'unpublish', 'unregister', 'update', 'use', 'wait', 'watch', 'write',
+))
+C7_LEGACY_PS_FILES = frozenset()   # Optional grandfathered .ps1/.psm1 filenames (path or basename).
+PS_SCOPE_PREFIX = re.compile(r'^(?:global|script|local|private):', re.I)
+PY_SNAKE_CASE = re.compile(r'[a-z0-9_]+')
+PY_STDLIB_PREFIXES = ('do_', 'setUp', 'tearDown', 'assert', 'visit_')
+
+MAX_COMMENT_SENTENCE_WORDS = 25   # Rule C8 (OPUS-REC, 2026-12-20): ASD-STE100 prose sentence cap.
+C8_HELP_OR_DIRECTIVE = re.compile(
+    r'^(?:\.(?:SYNOPSIS|DESCRIPTION|PARAMETER|EXAMPLE|OUTPUTS|NOTES|LINK|INPUTS|COMPONENT|ROLE|FUNCTIONALITY)\b'
+    r'|@(?:param|returns?|throws|type|typedef|property|see|example)\b'
+    r'|region\b|endregion\b|requires\b|!|>>>|<<<|@@|[-=*+]{3,}|noqa\b|ruff:|flake8:|mypy:|type:|pylint:|shellcheck\b'
+    r'|SPDX-License-Identifier:|GENERATED\b|[-*+]\s|\d+[.)]\s|#+\s)',
+    re.I,
+)
+C8_LABEL_LINE = re.compile(
+    r'^(?:File|Purpose|Version|Inputs|Outputs|Run|Network|Writes|Credentials|Prevents|Usage|Needs|'
+    r'Args|Returns|Raises|Yields|Note|Notes|TODO|FIXME|Example|Examples)\s*:',
+    re.I,
+)
+C8_CODE_START = re.compile(
+    r'^(?:if|elif|for|foreach|while|switch|function|def|class|return|import|from|const|let|var|param|try|catch|'
+    r'finally|export|echo|git|python3?|pwsh|bash)\b|^(?:\[System\.|@\{|@\(|\$[A-Za-z_])'
+)
+C8_CODE_PUNCT = re.compile(r'(?:[;{}]|=>)\s*$|::|\$\(|@\{|@\(|\|\||&&|\b[A-Za-z_]\w*\s*=(?!=)')
+C8_URL = re.compile(r'https?://\S+')
+C8_PATH = re.compile(r'(?:[A-Za-z0-9_.-]*[/\\][A-Za-z0-9_./\\-]+|\b[A-Za-z0-9_.-]+\.(?:ps1|psm1|psd1|py|js|mjs|cjs|sh|md|json|ya?ml|txt|html|css)\b)')
+C8_VERSION = re.compile(r'\bv?\d+\.\d+(?:\.\d+)*\b')
+C8_ABBREV = re.compile(r'\b(?:e\.g\.|i\.e\.|vs\.|etc\.|cf\.|fig\.|no\.|U\.S\.C?\.)', re.I)
+C8_SENTENCE_SPLIT = re.compile(r'[.!?]+(?:\s+|$)')
+C8_PROSE_WORD = re.compile(r"[A-Za-z][A-Za-z0-9'-]*")
+
+
+def _in_skip(lineno, skip):
+    """True when 1-based line number `lineno` falls inside any `(start, end)` generated block."""
+    return any(a <= lineno <= b for a, b in skip)
+
+
+def check_c7_filename(v, p, lang, legacy_ps_files=C7_LEGACY_PS_FILES):
+    """Warn on snake_case PowerShell filenames unless listed in `legacy_ps_files`.
+
+    Args:
+        v: the violations dict, changed in place under `v['c7']`.
+        p: the repo-relative file path.
+        lang: the file language from `lang_of`.
+        legacy_ps_files: grandfathered repo-relative paths or basenames.
+    """
+    if lang != 'powershell':
+        return
+    base = Path(p).name
+    if p in legacy_ps_files or base in legacy_ps_files:
+        return
+    if '_' in Path(p).stem:
+        v['c7']['%s (snake_case PowerShell filename)' % p] = 1
+
+
+def check_c7_func(v, p, name, lang):
+    """Warn on PowerShell verb/hyphen issues and non-snake_case Python function names.
+
+    Args:
+        v: the violations dict, changed in place under `v['c7']`.
+        p: the repo-relative file path.
+        name: the function name returned by `file_functions`.
+        lang: the file language from `lang_of`.
+    """
+    if lang == 'powershell':
+        if name.startswith('$') or '.' in name:
+            return
+        clean = PS_SCOPE_PREFIX.sub('', name)
+        if '-' not in clean:
+            v['c7']['%s::%s (hyphenless PowerShell function)' % (p, name)] = 1
+            return
+        verb = clean.split('-', 1)[0]
+        if verb.lower() not in PS_APPROVED_VERBS:
+            v['c7']['%s::%s (unapproved PowerShell verb %r)' % (p, name, verb)] = 1
+    elif lang == 'python':
+        leaf = name.rsplit('.', 1)[-1]
+        if (leaf.startswith('__') and leaf.endswith('__')) or leaf.startswith(PY_STDLIB_PREFIXES):
+            return
+        if not PY_SNAKE_CASE.fullmatch(leaf):
+            v['c7']['%s::%s (non-snake_case Python function)' % (p, name)] = 1
+
+
+def _scan_ps_line(line):
+    """Extract `(comment_text, enters_block)` from a PowerShell line outside a block comment.
+
+    Args:
+        line: one source line.
+
+    Returns:
+        (comment text or None, True when an unclosed `<#` block comment starts on this line).
+    """
+    quote, k, n = None, 0, len(line)
+    while k < n:
+        ch = line[k]
+        if quote:
+            if quote == '"' and ch == '`' and k + 1 < n:
+                k += 2
+                continue
+            if ch == quote:
+                if k + 1 < n and line[k + 1] == quote:
+                    k += 2
+                    continue
+                quote = None
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == '<' and k + 1 < n and line[k + 1] == '#':
+            rest = line[k + 2:]
+            return (rest.split('#>', 1)[0], False) if '#>' in rest else (rest, True)
+        elif ch == '#':
+            return line[k + 1:], False
+        k += 1
+    return None, False
+
+
+def ps_comment_segments(lines, skip):
+    """Yield `(lineno, text)` for PowerShell comments outside generated blocks.
+
+    Args:
+        lines: the file's lines.
+        skip: generated block `(start, end)` line ranges.
+
+    Yields:
+        Tuples of `(1-based line number, comment text)`.
+    """
+    in_block = False
+    for lineno, line in enumerate(lines, 1):
+        if _in_skip(lineno, skip):
+            in_block = False
+            continue
+        if in_block:
+            if '#>' in line:
+                yield lineno, line.split('#>', 1)[0]
+                in_block = False
+            else:
+                yield lineno, line
+            continue
+        text, in_block = _scan_ps_line(line)
+        if text is not None:
+            yield lineno, text
+
+
+def check_c8_ps_ascii(v, p, lines, skip):
+    """Warn on any non-ASCII character inside `.ps1`/`.psm1` comments (prevents PS 5.1 mojibake).
+
+    Args:
+        v: the violations dict, changed in place under `v['c8']`.
+        p: the repo-relative file path.
+        lines: the file's lines.
+        skip: generated block `(start, end)` line ranges.
+    """
+    for lineno, text in ps_comment_segments(lines, skip):
+        bad = next((ch for ch in text if ord(ch) > 127), None)
+        if bad is not None:
+            v['c8']['%s:%d (non-ASCII char U+%04X in PS comment)' % (p, lineno, ord(bad))] = 1
+
+
+def _extract_comment_lines(lines, lang, skip):
+    """Yield `(lineno, text)` for pure comment lines of a `.ps1`/`.py`/`.js`/`.sh` file.
+
+    Args:
+        lines: the file's lines.
+        lang: 'powershell', 'python', 'js' or 'shell'.
+        skip: generated block `(start, end)` line ranges.
+
+    Yields:
+        Tuples of `(1-based line number, stripped comment body)` or `(lineno, None)` at code breaks.
+    """
+    in_block = False
+    for lineno, line in enumerate(lines, 1):
+        if _in_skip(lineno, skip):
+            in_block = False
+            yield lineno, None
+            continue
+        s = line.strip()
+        if lang == 'powershell' and (in_block or s.startswith('<#')):
+            in_block, body = _block_line(s, '<#', '#>', in_block)
+            yield lineno, body
+        elif lang == 'js' and (in_block or s.startswith('/*')):
+            in_block, body = _block_line(s, '/*', '*/', in_block)
+            yield lineno, body.lstrip('*').strip()
+        elif lang == 'js' and s.startswith('//'):
+            yield lineno, s[2:].strip()
+        elif lang != 'js' and s.startswith('#'):
+            yield lineno, s[1:].strip()
+        else:
+            yield lineno, None
+
+
+def _block_line(stripped, opener, closer, in_block):
+    """Strip block-comment markers from one line and return `(still_in_block, body)`.
+
+    Args:
+        stripped: stripped source line.
+        opener: block opener (`<#` or `/*`).
+        closer: block closer (`#>` or `*/`).
+        in_block: True when already inside the block comment.
+
+    Returns:
+        (next `in_block` state, inner comment text).
+    """
+    body = stripped if in_block else stripped[len(opener):]
+    if closer in body:
+        return False, body.split(closer, 1)[0].strip()
+    return True, body.strip()
+
+
+def _is_exempt_comment_line(text):
+    """True when a comment line is empty, a directive, help keyword, label, or commented-out code.
+
+    Args:
+        text: stripped comment body (without `#`, `//`, or block delimiters).
+
+    Returns:
+        True when the line should be skipped for prose sentence counting.
+    """
+    if not text or C8_HELP_OR_DIRECTIVE.match(text) or C8_LABEL_LINE.match(text):
+        return True
+    return bool(C8_CODE_START.match(text) or C8_CODE_PUNCT.search(text))
+
+
+def _clean_prose_text(text):
+    """Strip URLs, file paths, version strings, and common abbreviations from comment prose.
+
+    Args:
+        text: joined prose paragraph text.
+
+    Returns:
+        Cleaned prose text ready for sentence splitting.
+    """
+    text = C8_URL.sub(' ', text)
+    text = C8_PATH.sub(' ', text)
+    text = C8_VERSION.sub(' ', text)
+    return C8_ABBREV.sub(' ', text)
+
+
+def _flush_prose(v, p, start_line, parts):
+    """Check one buffered prose paragraph for sentences exceeding MAX_COMMENT_SENTENCE_WORDS.
+
+    Args:
+        v: the violations dict, changed in place under `v['c8']`.
+        p: the repo-relative file path.
+        start_line: 1-based line number where the paragraph began.
+        parts: list of prose lines belonging to the paragraph.
+    """
+    if not parts:
+        return
+    cleaned = _clean_prose_text(' '.join(parts))
+    for sentence in C8_SENTENCE_SPLIT.split(cleaned):
+        count = len(C8_PROSE_WORD.findall(sentence))
+        if count > MAX_COMMENT_SENTENCE_WORDS:
+            v['c8']['%s:%d (prose sentence has %d words > %d)' % (p, start_line, count, MAX_COMMENT_SENTENCE_WORDS)] = 1
+
+
+def check_c8_file(v, p, lines, lang, skip):
+    """Run warn-only Rule C8 checks on one file (PS ASCII comments + prose sentence length).
+
+    Args:
+        v: the violations dict, changed in place under `v['c8']`.
+        p: the repo-relative file path.
+        lines: the file's lines.
+        lang: 'powershell', 'python', 'js' or 'shell'.
+        skip: generated block `(start, end)` line ranges.
+    """
+    if lang == 'powershell':
+        check_c8_ps_ascii(v, p, lines, skip)
+    start_line, parts = 0, []
+    for lineno, text in _extract_comment_lines(lines, lang, skip):
+        if text is None or _is_exempt_comment_line(text):
+            _flush_prose(v, p, start_line, parts)
+            start_line, parts = 0, []
+            continue
+        if not parts:
+            start_line = lineno
+        parts.append(text)
+    _flush_prose(v, p, start_line, parts)
 
 
 # ---------------------------------------------------------------- measure ---------------------------------------------
@@ -1100,6 +1395,8 @@ def measure_file(v, p, config, ps, bodies, entries=()):
         v['parse'][p] = len(errors)
     skip = generated_blocks(lines)
     file_rules(v, p, lines, head, config, skip)
+    check_c7_filename(v, p, lang)
+    check_c8_file(v, p, lines, lang, skip)
     if p in entries and not PREVENTS.search(head):
         v['prevents'][p] = 1
     full, py = config.get('c2') == 'full' and not errors, None
