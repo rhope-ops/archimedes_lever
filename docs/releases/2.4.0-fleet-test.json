@@ -1,0 +1,26 @@
+{
+  "version": "2.4.0",
+  "commit_tested": "b48fb07f46d9094f9a068bff31934c11497966d9",
+  "extra_release": "the Administrator (\"kit-644-yes. proceed\", chat 2026-12-20 14:21 PT, approving KIT-644-YES: \"then cutting Kit v2.4.0\"; following \"go with the rec.\", 13:49 PT). The last kit release, v2.3.1 (9cb4a073), was committed on 2026-12-19 at 16:20:19Z.",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "frozen"
+  },
+  "method": "scripts/fleet_test.sh v2.3.1 b48fb07f46d9094f9a068bff31934c11497966d9 on Linux, 2026-12-20, PowerShell 7.7.1, 23:02:06Z to 23:12:04Z (wave 1: FLEET_JOBS=2 for archon and ion; wave 2: FLEET_JOBS=1 serial for anax, kanon, and schima). Each active app was cloned fresh from its main for each side (anax d36adc9e, archon acc0810, ion 9fc1cf14, kanon 33333879, schima add8ef2). Baseline: kit 9cb4a07 (v2.3.1). Candidate: kit b48fb07 (= commit_tested, the release PR head after the CHANGELOG UNCLASSIFIED./v2.4.1 update; this record is the only change after it). Each lane ran sync_baseline.py --apply, scripts/check.sh --kit-install, and full scripts/check.sh; each candidate lane also moved caller pins to @v2.4. Combined with scripts/fleet_test.sh --summary (rc=0). Every active app passed: the candidate fails no check that the baseline passes.",
+  "deviations": [
+    "ARCHIMEDES_KIT_CACHE was pre-seeded for unpushed candidate b48fb07f46d9094f9a068bff31934c11497966d9 via pip install --no-deps --target from a local git+file:// clone of the commit so scripts/check.sh --kit-install had a valid direct_url.json pointing to b48fb07 before push/PR. Baseline v2.3.1 (9cb4a073) fetched directly from GitHub.",
+    "Ran in two waves (parallel archon/ion, then serial anax/kanon/schima) to stay under the ~10 min command timeout, then combined and verified with scripts/fleet_test.sh --summary (exit 0).",
+    "All five active apps fail 'project checks (check.local.sh)' on both sides (missing container tools such as PSScriptAnalyzer 1.23.0 and jsonschema), and archon, ion, kanon, and schima fail 'app html build' and 'app ui checks' on both sides (HTTP 404 fetching private rhope-ops/anax without RHOPE_READ_TOKEN). Candidate fails no check that baseline passes.",
+    "Linux container, not the Windows runner: release.yml runs the release smoke on ubuntu-latest and windows-latest before creating the tag."
+  ],
+  "notes": [
+    "nomos, poros, chrysos: frozen by the Administrator 26-12-08; no run, no work.",
+    "C7/C8 warn-only output on Windows is confirmed by the release.yml windows-latest smoke job before the tag is cut."
+  ]
+}
