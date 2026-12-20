@@ -1098,7 +1098,7 @@ C8_CODE_PUNCT = re.compile(r'(?:[;{}]|=>)\s*$|::|\$\(|@\{|@\(|\|\||&&|\b[A-Za-z_
 C8_URL = re.compile(r'https?://\S+')
 C8_PATH = re.compile(r'(?:[A-Za-z0-9_.-]*[/\\][A-Za-z0-9_./\\-]+|\b[A-Za-z0-9_.-]+\.(?:ps1|psm1|psd1|py|js|mjs|cjs|sh|md|json|ya?ml|txt|html|css)\b)')
 C8_VERSION = re.compile(r'\bv?\d+\.\d+(?:\.\d+)*\b')
-C8_ABBREV = re.compile(r'\b(?:e\.g\.|i\.e\.|vs\.|etc\.|U\.S\.C?\.|cf\.(?=\s+[a-z0-9])|fig\.(?=\s*\d)|no\.(?=\s*\d))', re.I)
+C8_ABBREV = re.compile(r'\b(?:e\.g\.|i\.e\.|vs\.|etc\.|U\.S\.C?\.|(?-i:cf\.(?=\s+[a-z0-9]))|fig\.(?=\s*\d)|no\.(?=\s*\d))', re.I)
 C8_SENTENCE_SPLIT = re.compile(r'[.!?]+(?:\s+|$)')
 C8_PROSE_WORD = re.compile(r"[A-Za-z][A-Za-z0-9'-]*")
 
@@ -1152,15 +1152,15 @@ def check_c7_func(v, p, name, lang):
 
 
 def _scan_ps_line(line):
-    """Extract `(comment_text, enters_block, here_close)` from a PowerShell line outside blocks and here-strings.
+    """Extract `(segments, enters_block, here_close)` from a PowerShell line outside blocks and here-strings.
 
     Args:
         line: one source line.
 
     Returns:
-        (comment text or None, True if unclosed `<#` starts, closing delimiter `"@`/`'@` if a here-string starts).
+        (list of comment strings, True if unclosed `<#` starts, closing delimiter `"@`/`'@` if a here-string starts).
     """
-    quote, k, n = None, 0, len(line)
+    quote, k, n, segs = None, 0, len(line), []
     while k < n:
         ch = line[k]
         if quote:
@@ -1173,16 +1173,22 @@ def _scan_ps_line(line):
                     continue
                 quote = None
         elif ch == '@' and k + 1 < n and line[k + 1] in ("'", '"') and not line[k + 2:].strip():
-            return None, False, line[k + 1] + '@'
+            return segs, False, line[k + 1] + '@'
         elif ch in ("'", '"'):
             quote = ch
         elif ch == '<' and k + 1 < n and line[k + 1] == '#':
-            rest = line[k + 2:]
-            return (rest.split('#>', 1)[0], False, None) if '#>' in rest else (rest, True, None)
-        elif ch == '#' and (k == 0 or line[k - 1] in ' \t;'):
-            return line[k + 1:], False, None
+            end = line.find('#>', k + 2)
+            if end < 0:
+                segs.append(line[k + 2:])
+                return segs, True, None
+            segs.append(line[k + 2:end])
+            k = end + 2
+            continue
+        elif ch == '#' and (k == 0 or line[k - 1] in ' \t;{}()|,=&'):
+            segs.append(line[k + 1:])
+            return segs, False, None
         k += 1
-    return None, False, None
+    return segs, False, None
 
 
 def ps_comment_segments(lines, skip):
@@ -1211,8 +1217,8 @@ def ps_comment_segments(lines, skip):
             else:
                 yield lineno, line
             continue
-        text, in_block, here_close = _scan_ps_line(line)
-        if text is not None:
+        segs, in_block, here_close = _scan_ps_line(line)
+        for text in segs:
             yield lineno, text
 
 

@@ -1105,15 +1105,20 @@ class C7C8Test(unittest.TestCase):
             'item #1 \u2014 inside single-quoted here-string',
             "'@",
             '$tag = foo#bar \u2014 not a comment',
+            '}# em dash \u2014 after brace',
+            '<# note #> $h = @"',
+            'here-string after inline block \u2014 skipped',
+            '"@',
+            '<# ok #> $y = 2 # bad \u2019 after inline block',
         ]
         v = {'c8': {}}
         cs_mod.check_c8_ps_ascii(v, 'src/App.ps1', lines, [(6, 8)])
         keys = sorted(v['c8'])
-        self.assertEqual(len(keys), 2, keys)
-        self.assertIn(':2 ', keys[0])
-        self.assertIn('U+2014', keys[0])
-        self.assertIn(':5 ', keys[1])
-        self.assertIn('U+2019', keys[1])
+        self.assertEqual(len(keys), 4, keys)
+        self.assertIn(':2 ', keys[1])
+        self.assertIn(':5 ', keys[3])
+        self.assertIn(':16 ', keys[0])
+        self.assertIn(':20 ', keys[2])
 
     def test_c8_prose_sentence_limits_and_exemptions(self):
         """C8 warns on prose sentences over 25 words and exempts directives, code, URLs, paths, versions, and abbreviations."""
@@ -1141,7 +1146,7 @@ class C7C8Test(unittest.TestCase):
             '# ' + w25,
             '# ' + ' '.join(['word'] * 15) + '. ' + ' '.join(['word'] * 15) + '.',
             '# ' + ' '.join(['word'] * 14) + ' no. ' + ' '.join(['word'] * 14) + '.',
-            '# Check item no. 5 and keep reading ' + ' '.join(['word'] * 15) + '.',
+            '# ' + ' '.join(['word'] * 14) + ' cf. ' + 'Next ' + ' '.join(['word'] * 13) + '.',
         ]
         v = {'c8': {}}
         cs_mod.check_c8_file(v, 'scripts/ok.py', exempt_lines, 'python', [])
@@ -1149,6 +1154,10 @@ class C7C8Test(unittest.TestCase):
         bad_py = ['# ' + w26, 'x = 1', '# ' + wrapped[0], '# ' + wrapped[1]]
         cs_mod.check_c8_file(v, 'scripts/bad.py', bad_py, 'python', [])
         self.assertEqual(len(v['c8']), 2, v['c8'])
+        no_num_v = {'c8': {}}
+        cs_mod.check_c8_file(no_num_v, 'scripts/nonum.py',
+                             ['# ' + ' '.join(['word'] * 21) + ' no. 5 ' + ' '.join(['word'] * 7) + '.'], 'python', [])
+        self.assertEqual(len(no_num_v['c8']), 1, no_num_v['c8'])
         js_v = {'c8': {}}
         cs_mod.check_c8_file(js_v, 'app/bad.js', ['// ' + w26], 'js', [])
         self.assertEqual(len(js_v['c8']), 1, js_v['c8'])
