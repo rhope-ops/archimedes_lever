@@ -1058,5 +1058,143 @@ class CodeStandardTest(unittest.TestCase):
         self.assertFalse(cs_mod.header_dod_ok(good.replace('Credentials: none', 'Credentials:')))
 
 
+class C7C8Test(unittest.TestCase):
+    """Unit tests for warn-only C7 naming and C8 comment checks (kit v2.4.0)."""
+
+    def test_c7_powershell_and_python_names(self):
+        """C7 warns on unapproved PS verbs, hyphenless PS names, snake_case PS files, and non-snake_case Python defs."""
+        v = {'c7': {}, 'c8': {}}
+        for name in ('Get-AnaxItem', 'Resolve-IonAnaxLib', 'script:Invoke-SchimaPack', '$ui.Say'):
+            cs_mod.check_c7_func(v, 'src/App-Common.ps1', name, 'powershell')
+        self.assertEqual(v['c7'], {})
+        cs_mod.check_c7_func(v, 'src/App-Common.ps1', 'Fetch-AnaxItem', 'powershell')
+        cs_mod.check_c7_func(v, 'src/App-Common.ps1', 'DoThing', 'powershell')
+        cs_mod.check_c7_func(v, 'src/App-Common.ps1', 'script:BadHelper', 'powershell')
+        cs_mod.check_c7_func(v, 'src/App-Common.ps1', 'Build-AnaxBundle', 'powershell')
+        cs_mod.check_c7_func(v, 'src/App-Common.ps1', 'Deploy-AnaxApp', 'powershell')
+        self.assertEqual(len(v['c7']), 5, v['c7'])
+        self.assertEqual(len(cs_mod.PS_APPROVED_VERBS), 98)
+        cs_mod.check_c7_filename(v, 'src/App-WebBridge.ps1', 'powershell')
+        cs_mod.check_c7_filename(v, 'tests/webbridge_smoke.ps1', 'powershell')
+        self.assertEqual(len(v['c7']), 5, v['c7'])
+        cs_mod.check_c7_filename(v, 'src/my_tool.ps1', 'powershell')
+        self.assertTrue(any('my_tool.ps1' in k for k in v['c7']))
+        py_v = {'c7': {}}
+        for name in ('snake_case', '_helper', 'Cls.__init__', 'Handler.do_GET', 'Handler.do_POST',
+                     'T.setUp', 'T.tearDown', 'T.setUpClass', 'T.tearDownClass', 'T.assertCustom', 'V.visit_Call'):
+            cs_mod.check_c7_func(py_v, 'a.py', name, 'python')
+        self.assertEqual(py_v['c7'], {})
+        cs_mod.check_c7_func(py_v, 'a.py', 'Cls.badName', 'python')
+        self.assertEqual(len(py_v['c7']), 1, py_v['c7'])
+
+    def test_c8_ps_ascii_comments(self):
+        """C8 warns on non-ASCII characters in PS comments, ignores strings, here-strings, non-boundary #, and generated blocks."""
+        lines = [
+            '<#',
+            '  Header with em dash \u2014 here.',
+            '#>',
+            '$s = "em dash \u2014 inside string # still string"',
+            '$x = 1 # smart quote \u2019 in trailing comment',
+            '# >>> gen: generated from src/x.ps1 by b.py',
+            '# ignored \u2014 inside generated block',
+            '# <<< gen',
+            '$html = @"',
+            'body { color: #fff; } /* em dash \u2014 inside here-string */',
+            '"@',
+            "$raw = @'",
+            'item #1 \u2014 inside single-quoted here-string',
+            "'@",
+            '$tag = foo#bar \u2014 not a comment',
+            '}# em dash \u2014 after brace',
+            '<# note #> $h = @"',
+            'here-string after inline block \u2014 skipped',
+            '"@',
+            '<# ok #> $y = 2 # bad \u2019 after inline block',
+            '<# a #>#bad \u2014 after block',
+            'git log --format=#%h \u2014 not a comment',
+        ]
+        v = {'c8': {}}
+        cs_mod.check_c8_ps_ascii(v, 'src/App.ps1', lines, [(6, 8)])
+        keys = sorted(v['c8'])
+        self.assertEqual(len(keys), 5, keys)
+        self.assertIn(':2 ', keys[1])
+        self.assertIn(':5 ', keys[4])
+        self.assertIn(':16 ', keys[0])
+        self.assertIn(':20 ', keys[2])
+        self.assertIn(':21 ', keys[3])
+
+    def test_c8_prose_sentence_limits_and_exemptions(self):
+        """C8 warns on prose sentences over 25 words and exempts directives, code, URLs, paths, versions, and abbreviations."""
+        w25 = ' '.join(['word'] * 25) + '.'
+        w26 = ' '.join(['word'] * 26) + '.'
+        wrapped = [' '.join(['word'] * 14), ' '.join(['word'] * 14) + '.']
+        exempt_lines = [
+            '#!/usr/bin/env bash',
+            '#region Setup',
+            '#requires -Version 5.1',
+            '# >>> blk: generated from src/a.py by b.py',
+            '# <<< blk',
+            '# @@ deadbeef',
+            '# ---',
+            '# .SYNOPSIS',
+            '# .DESCRIPTION',
+            '# .PARAMETER Path',
+            '# .EXAMPLE',
+            '# .OUTPUTS',
+            '# .NOTES',
+            '# .LINK',
+            '# if ($foo -eq 1) { return $true }',
+            '# $count = 0; $total = 1',
+            '# ' + ' '.join(['word'] * 20) + ' https://example.com/a/b/c a/b/c/d/e.ps1 v2.4.0 1.12.0 e.g. i.e. vs. word.',
+            '# ' + w25,
+            '# ' + ' '.join(['word'] * 15) + '. ' + ' '.join(['word'] * 15) + '.',
+            '# ' + ' '.join(['word'] * 14) + ' no. ' + ' '.join(['word'] * 14) + '.',
+            '# ' + ' '.join(['word'] * 14) + ' cf. ' + 'Next ' + ' '.join(['word'] * 13) + '.',
+        ]
+        v = {'c8': {}}
+        cs_mod.check_c8_file(v, 'scripts/ok.py', exempt_lines, 'python', [])
+        self.assertEqual(v['c8'], {}, v['c8'])
+        bad_py = ['# ' + w26, 'x = 1', '# ' + wrapped[0], '# ' + wrapped[1]]
+        cs_mod.check_c8_file(v, 'scripts/bad.py', bad_py, 'python', [])
+        self.assertEqual(len(v['c8']), 2, v['c8'])
+        no_num_v = {'c8': {}}
+        cs_mod.check_c8_file(no_num_v, 'scripts/nonum.py',
+                             ['# ' + ' '.join(['word'] * 21) + ' no. 5 ' + ' '.join(['word'] * 7) + '.'], 'python', [])
+        self.assertEqual(len(no_num_v['c8']), 1, no_num_v['c8'])
+        js_v = {'c8': {}}
+        cs_mod.check_c8_file(js_v, 'app/bad.js', ['// ' + w26], 'js', [])
+        self.assertEqual(len(js_v['c8']), 1, js_v['c8'])
+        jsdoc_v = {'c8': {}}
+        jsdoc = ['/**', ' * Compile actions.', ' * @param {object} a first parameter description here',
+                 ' * @param {object} b second parameter description here',
+                 ' * @param {object} c third parameter description here',
+                 ' * @returns {object} compiled action output object', ' */']
+        cs_mod.check_c8_file(jsdoc_v, 'app/ok.js', jsdoc, 'js', [])
+        self.assertEqual(jsdoc_v['c8'], {}, jsdoc_v['c8'])
+        sh_v = {'c8': {}}
+        cs_mod.check_c8_file(sh_v, 'scripts/bad.sh', ['# ' + w26], 'shell', [])
+        self.assertEqual(len(sh_v['c8']), 1, sh_v['c8'])
+
+    def test_c7_c8_warn_only_contract(self):
+        """C7 and C8 emit WARN lines, never fail compare(), and are never written into .check.state.json."""
+        self.assertIn('c7', cs_mod.WARN_KINDS)
+        self.assertIn('c8', cs_mod.WARN_KINDS)
+        now = {'c7': {'a.py::badName (non-snake_case Python function)': 1}, 'c8': {'a.py:3 (prose sentence has 28 words > 25)': 1}}
+        self.assertEqual(cs_mod.compare(now, {}, {'max_function_lines': 60}), ([], []))
+        warns = cs_mod.warn_lines(now, {'max_function_lines': 60})
+        self.assertTrue(any(w.startswith('WARN  c7 ') for w in warns), warns)
+        self.assertTrue(any(w.startswith('WARN  c8 ') for w in warns), warns)
+        saved_root = cs_mod.ROOT
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                cs_mod.ROOT = Path(d)
+                cs_mod.save(now)
+                debt = settings.load_state(cs_mod.ROOT)['code_standard']['debt']
+                self.assertNotIn('c7', debt)
+                self.assertNotIn('c8', debt)
+        finally:
+            cs_mod.ROOT = saved_root
+
+
 if __name__ == '__main__':
     unittest.main()
