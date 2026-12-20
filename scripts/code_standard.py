@@ -1059,20 +1059,20 @@ def summary(v):
 
 # ---------------------------------------------------------------- C7 naming and C8 comments (warn-only in v2.4.0) -----
 
-# Frozen Microsoft PowerShell standard approved verbs (Get-Verb, 100 verbs; no shell call).
+# Frozen Windows PowerShell 5.1 standard approved verbs (Get-Verb, 98 verbs; no shell call).
 PS_APPROVED_VERBS = frozenset((
-    'add', 'approve', 'assert', 'backup', 'block', 'build', 'checkpoint', 'clear', 'close', 'compare',
-    'complete', 'compress', 'confirm', 'connect', 'convert', 'convertfrom', 'convertto', 'copy', 'debug', 'deny',
-    'deploy', 'disable', 'disconnect', 'dismount', 'edit', 'enable', 'enter', 'exit', 'expand', 'export',
-    'find', 'format', 'get', 'grant', 'group', 'hide', 'import', 'initialize', 'install', 'invoke',
-    'join', 'limit', 'lock', 'measure', 'merge', 'mount', 'move', 'new', 'open', 'optimize',
-    'out', 'ping', 'pop', 'protect', 'publish', 'push', 'read', 'receive', 'redo', 'register',
-    'remove', 'rename', 'repair', 'request', 'reset', 'resize', 'resolve', 'restart', 'restore', 'resume',
-    'revoke', 'save', 'search', 'select', 'send', 'set', 'show', 'skip', 'split', 'start',
-    'step', 'stop', 'submit', 'suspend', 'switch', 'sync', 'test', 'trace', 'unblock', 'undo',
-    'uninstall', 'unlock', 'unprotect', 'unpublish', 'unregister', 'update', 'use', 'wait', 'watch', 'write',
+    'add', 'approve', 'assert', 'backup', 'block', 'checkpoint', 'clear', 'close', 'compare', 'complete',
+    'compress', 'confirm', 'connect', 'convert', 'convertfrom', 'convertto', 'copy', 'debug', 'deny', 'disable',
+    'disconnect', 'dismount', 'edit', 'enable', 'enter', 'exit', 'expand', 'export', 'find', 'format',
+    'get', 'grant', 'group', 'hide', 'import', 'initialize', 'install', 'invoke', 'join', 'limit',
+    'lock', 'measure', 'merge', 'mount', 'move', 'new', 'open', 'optimize', 'out', 'ping',
+    'pop', 'protect', 'publish', 'push', 'read', 'receive', 'redo', 'register', 'remove', 'rename',
+    'repair', 'request', 'reset', 'resize', 'resolve', 'restart', 'restore', 'resume', 'revoke', 'save',
+    'search', 'select', 'send', 'set', 'show', 'skip', 'split', 'start', 'step', 'stop',
+    'submit', 'suspend', 'switch', 'sync', 'test', 'trace', 'unblock', 'undo', 'uninstall', 'unlock',
+    'unprotect', 'unpublish', 'unregister', 'update', 'use', 'wait', 'watch', 'write',
 ))
-C7_LEGACY_PS_FILES = frozenset()   # Optional grandfathered .ps1/.psm1 filenames (path or basename).
+C7_LEGACY_PS_FILES = frozenset({'tests/webbridge_smoke.ps1'})   # Mandated by docs/standards/fleet-modules.md.
 PS_SCOPE_PREFIX = re.compile(r'^(?:global|script|local|private):', re.I)
 PY_SNAKE_CASE = re.compile(r'[a-z0-9_]+')
 PY_STDLIB_PREFIXES = ('do_', 'setUp', 'tearDown', 'assert', 'visit_')
@@ -1098,7 +1098,7 @@ C8_CODE_PUNCT = re.compile(r'(?:[;{}]|=>)\s*$|::|\$\(|@\{|@\(|\|\||&&|\b[A-Za-z_
 C8_URL = re.compile(r'https?://\S+')
 C8_PATH = re.compile(r'(?:[A-Za-z0-9_.-]*[/\\][A-Za-z0-9_./\\-]+|\b[A-Za-z0-9_.-]+\.(?:ps1|psm1|psd1|py|js|mjs|cjs|sh|md|json|ya?ml|txt|html|css)\b)')
 C8_VERSION = re.compile(r'\bv?\d+\.\d+(?:\.\d+)*\b')
-C8_ABBREV = re.compile(r'\b(?:e\.g\.|i\.e\.|vs\.|etc\.|cf\.|fig\.|no\.|U\.S\.C?\.)', re.I)
+C8_ABBREV = re.compile(r'\b(?:e\.g\.|i\.e\.|vs\.|etc\.|U\.S\.C?\.|cf\.(?=\s+[a-z0-9])|fig\.(?=\s*\d)|no\.(?=\s*\d))', re.I)
 C8_SENTENCE_SPLIT = re.compile(r'[.!?]+(?:\s+|$)')
 C8_PROSE_WORD = re.compile(r"[A-Za-z][A-Za-z0-9'-]*")
 
@@ -1108,19 +1108,17 @@ def _in_skip(lineno, skip):
     return any(a <= lineno <= b for a, b in skip)
 
 
-def check_c7_filename(v, p, lang, legacy_ps_files=C7_LEGACY_PS_FILES):
-    """Warn on snake_case PowerShell filenames unless listed in `legacy_ps_files`.
+def check_c7_filename(v, p, lang):
+    """Warn on snake_case PowerShell filenames unless listed in `C7_LEGACY_PS_FILES`.
 
     Args:
         v: the violations dict, changed in place under `v['c7']`.
         p: the repo-relative file path.
         lang: the file language from `lang_of`.
-        legacy_ps_files: grandfathered repo-relative paths or basenames.
     """
     if lang != 'powershell':
         return
-    base = Path(p).name
-    if p in legacy_ps_files or base in legacy_ps_files:
+    if p in C7_LEGACY_PS_FILES or Path(p).name in C7_LEGACY_PS_FILES:
         return
     if '_' in Path(p).stem:
         v['c7']['%s (snake_case PowerShell filename)' % p] = 1
@@ -1154,13 +1152,13 @@ def check_c7_func(v, p, name, lang):
 
 
 def _scan_ps_line(line):
-    """Extract `(comment_text, enters_block)` from a PowerShell line outside a block comment.
+    """Extract `(comment_text, enters_block, here_close)` from a PowerShell line outside blocks and here-strings.
 
     Args:
         line: one source line.
 
     Returns:
-        (comment text or None, True when an unclosed `<#` block comment starts on this line).
+        (comment text or None, True if unclosed `<#` starts, closing delimiter `"@`/`'@` if a here-string starts).
     """
     quote, k, n = None, 0, len(line)
     while k < n:
@@ -1174,19 +1172,21 @@ def _scan_ps_line(line):
                     k += 2
                     continue
                 quote = None
+        elif ch == '@' and k + 1 < n and line[k + 1] in ("'", '"') and not line[k + 2:].strip():
+            return None, False, line[k + 1] + '@'
         elif ch in ("'", '"'):
             quote = ch
         elif ch == '<' and k + 1 < n and line[k + 1] == '#':
             rest = line[k + 2:]
-            return (rest.split('#>', 1)[0], False) if '#>' in rest else (rest, True)
-        elif ch == '#':
-            return line[k + 1:], False
+            return (rest.split('#>', 1)[0], False, None) if '#>' in rest else (rest, True, None)
+        elif ch == '#' and (k == 0 or line[k - 1] in ' \t;'):
+            return line[k + 1:], False, None
         k += 1
-    return None, False
+    return None, False, None
 
 
 def ps_comment_segments(lines, skip):
-    """Yield `(lineno, text)` for PowerShell comments outside generated blocks.
+    """Yield `(lineno, text)` for PowerShell comments outside generated blocks and here-strings.
 
     Args:
         lines: the file's lines.
@@ -1195,11 +1195,15 @@ def ps_comment_segments(lines, skip):
     Yields:
         Tuples of `(1-based line number, comment text)`.
     """
-    in_block = False
+    in_block, here_close = False, None
     for lineno, line in enumerate(lines, 1):
         if _in_skip(lineno, skip):
-            in_block = False
+            in_block, here_close = False, None
             continue
+        if here_close:
+            if not line.startswith(here_close):
+                continue
+            line, here_close = line[2:], None
         if in_block:
             if '#>' in line:
                 yield lineno, line.split('#>', 1)[0]
@@ -1207,7 +1211,7 @@ def ps_comment_segments(lines, skip):
             else:
                 yield lineno, line
             continue
-        text, in_block = _scan_ps_line(line)
+        text, in_block, here_close = _scan_ps_line(line)
         if text is not None:
             yield lineno, text
 

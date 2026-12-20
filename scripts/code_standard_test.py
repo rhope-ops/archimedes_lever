@@ -1070,11 +1070,13 @@ class C7C8Test(unittest.TestCase):
         cs_mod.check_c7_func(v, 'src/App-Common.ps1', 'Fetch-AnaxItem', 'powershell')
         cs_mod.check_c7_func(v, 'src/App-Common.ps1', 'DoThing', 'powershell')
         cs_mod.check_c7_func(v, 'src/App-Common.ps1', 'script:BadHelper', 'powershell')
-        self.assertEqual(len(v['c7']), 3, v['c7'])
+        cs_mod.check_c7_func(v, 'src/App-Common.ps1', 'Build-AnaxBundle', 'powershell')
+        cs_mod.check_c7_func(v, 'src/App-Common.ps1', 'Deploy-AnaxApp', 'powershell')
+        self.assertEqual(len(v['c7']), 5, v['c7'])
+        self.assertEqual(len(cs_mod.PS_APPROVED_VERBS), 98)
         cs_mod.check_c7_filename(v, 'src/App-WebBridge.ps1', 'powershell')
-        cs_mod.check_c7_filename(v, 'src/legacy_tool.ps1', 'powershell', legacy_ps_files={'legacy_tool.ps1'})
-        cs_mod.check_c7_filename(v, 'src/old/path_tool.psm1', 'powershell', legacy_ps_files={'src/old/path_tool.psm1'})
-        self.assertEqual(len(v['c7']), 3, v['c7'])
+        cs_mod.check_c7_filename(v, 'tests/webbridge_smoke.ps1', 'powershell')
+        self.assertEqual(len(v['c7']), 5, v['c7'])
         cs_mod.check_c7_filename(v, 'src/my_tool.ps1', 'powershell')
         self.assertTrue(any('my_tool.ps1' in k for k in v['c7']))
         py_v = {'c7': {}}
@@ -1086,7 +1088,7 @@ class C7C8Test(unittest.TestCase):
         self.assertEqual(len(py_v['c7']), 1, py_v['c7'])
 
     def test_c8_ps_ascii_comments(self):
-        """C8 warns on non-ASCII characters in PS comments, ignores strings and generated blocks."""
+        """C8 warns on non-ASCII characters in PS comments, ignores strings, here-strings, non-boundary #, and generated blocks."""
         lines = [
             '<#',
             '  Header with em dash \u2014 here.',
@@ -1096,6 +1098,13 @@ class C7C8Test(unittest.TestCase):
             '# >>> gen: generated from src/x.ps1 by b.py',
             '# ignored \u2014 inside generated block',
             '# <<< gen',
+            '$html = @"',
+            'body { color: #fff; } /* em dash \u2014 inside here-string */',
+            '"@',
+            "$raw = @'",
+            'item #1 \u2014 inside single-quoted here-string',
+            "'@",
+            '$tag = foo#bar \u2014 not a comment',
         ]
         v = {'c8': {}}
         cs_mod.check_c8_ps_ascii(v, 'src/App.ps1', lines, [(6, 8)])
@@ -1131,6 +1140,8 @@ class C7C8Test(unittest.TestCase):
             '# ' + ' '.join(['word'] * 20) + ' https://example.com/a/b/c a/b/c/d/e.ps1 v2.4.0 1.12.0 e.g. i.e. vs. word.',
             '# ' + w25,
             '# ' + ' '.join(['word'] * 15) + '. ' + ' '.join(['word'] * 15) + '.',
+            '# ' + ' '.join(['word'] * 14) + ' no. ' + ' '.join(['word'] * 14) + '.',
+            '# Check item no. 5 and keep reading ' + ' '.join(['word'] * 15) + '.',
         ]
         v = {'c8': {}}
         cs_mod.check_c8_file(v, 'scripts/ok.py', exempt_lines, 'python', [])
