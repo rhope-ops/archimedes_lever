@@ -1110,15 +1110,18 @@ class C7C8Test(unittest.TestCase):
             'here-string after inline block \u2014 skipped',
             '"@',
             '<# ok #> $y = 2 # bad \u2019 after inline block',
+            '<# a #>#bad \u2014 after block',
+            'git log --format=#%h \u2014 not a comment',
         ]
         v = {'c8': {}}
         cs_mod.check_c8_ps_ascii(v, 'src/App.ps1', lines, [(6, 8)])
         keys = sorted(v['c8'])
-        self.assertEqual(len(keys), 4, keys)
+        self.assertEqual(len(keys), 5, keys)
         self.assertIn(':2 ', keys[1])
-        self.assertIn(':5 ', keys[3])
+        self.assertIn(':5 ', keys[4])
         self.assertIn(':16 ', keys[0])
         self.assertIn(':20 ', keys[2])
+        self.assertIn(':21 ', keys[3])
 
     def test_c8_prose_sentence_limits_and_exemptions(self):
         """C8 warns on prose sentences over 25 words and exempts directives, code, URLs, paths, versions, and abbreviations."""

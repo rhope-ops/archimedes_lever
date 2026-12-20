@@ -1160,7 +1160,7 @@ def _scan_ps_line(line):
     Returns:
         (list of comment strings, True if unclosed `<#` starts, closing delimiter `"@`/`'@` if a here-string starts).
     """
-    quote, k, n, segs = None, 0, len(line), []
+    quote, k, n, segs, blk_end = None, 0, len(line), [], -1
     while k < n:
         ch = line[k]
         if quote:
@@ -1182,9 +1182,9 @@ def _scan_ps_line(line):
                 segs.append(line[k + 2:])
                 return segs, True, None
             segs.append(line[k + 2:end])
-            k = end + 2
+            blk_end = k = end + 2
             continue
-        elif ch == '#' and (k == 0 or line[k - 1] in ' \t;{}()|,=&'):
+        elif ch == '#' and (k == 0 or k == blk_end or line[k - 1] in ' \t;{}()|,'):
             segs.append(line[k + 1:])
             return segs, False, None
         k += 1
