@@ -88,7 +88,7 @@ c() { (cd "$t/r" && bash scripts/check.sh "$@" 2>&1); }
 # nt ARGS...: run the copied check.sh with the fake mktemp; print its last line and its exit code
 nt() { { cd "$t/r" && PATH="$s/fakebin:$PATH" bash scripts/check.sh "$@" 2>&1; echo "rc=$?"; } | tail -n 2; }
 # steps: the sorted PASS/FAIL/SKIP step names of the run output on stdin
-steps() { sed -En 's/^(PASS|FAIL|SKIP)  //p' | sort; }
+steps() { sed -En 's/^(PASS|WARN|FAIL|SKIP)  //p' | sort; }
 
 # ---- Groups: each starts from a fresh test repo ----
 # Test full and fast lane selection and dependency triggers.
@@ -463,6 +463,54 @@ group_softfail() {
   ok "soft_fail: empty fleet guard output is hard" "$(sf 'fleet guard' "$d/em")" HARD
   printf 'FG-OTHER warn\n' >"$d/fo"
   ok "soft_fail: another fleet guard warning is soft" "$(sf 'fleet guard' "$d/fo")" SOFT
+  # Each row of tests/check_steps.txt: the mark is what soft_fail answers for a plain finding, in and out of GitHub Actions.
+  local list="$here/../tests/check_steps.txt" mark scope name want missing=""
+  printf 'FAIL  a finding\n' >"$d/plain"; : >"$d/none"
+  while read -r mark scope name; do
+    case "$mark" in ''|'#'*|mixed) continue ;; esac
+    want=HARD; [ "$mark" = soft ] && want=SOFT
+    [ "$(GITHUB_ACTIONS='' sf "$name" "$d/plain")" = "$want" ] || missing+="$name ($mark, scope $scope); "
+    [ "$mark" = soft ] || [ "$(GITHUB_ACTIONS=true sf "$name" "$d/plain")" = HARD ] || missing+="$name (in Actions); "
+  done <"$list"
+  ok "each step is hard or soft as tests/check_steps.txt says" "$missing" ""
+  ok "a mixed step with no output, or with a safety finding, is hard" \
+    "$(sf 'fleet guard' "$d/none"; sf 'python lint' "$d/none"; echo 'FG-ASCII x' >"$d/fa"; sf 'fleet guard' "$d/fa"; echo 'x.py:1:1: F821 y' >"$d/f8"; sf 'python lint' "$d/f8")" \
+    "$(printf 'HARD\nHARD\nHARD\nHARD')"
+  # Each step name that check.sh writes as a plain word is a row of the list (also one that only an app runs).
+  missing=""
+  while IFS= read -r name; do grep -qE "^(hard|soft|mixed) +(kit|kit-full|app) +$name\$" "$list" || missing+="$name; "; done \
+    < <(grep -vE '^[[:space:]]*#' "$self" | grep -oE '\b(run|skip) "[^"$]+"' | sed -E 's/^(run|skip) "//; s/"$//; s/ \(.*//' | sort -u)
+  ok "each step name of check.sh is in tests/check_steps.txt" "$missing" ""
+}
+# The kit's step list, the WARNED line and the counts of the result line.
+group_steplist() {
+  local out rc
+  out="$(c)"; ok "no kit.config.json: no step list step" "$(grep -c 'step list' <<<"$out")" 0
+  ok "a run with no warning has no WARNED line" "$(grep -c '^WARNED' <<<"$out")$(tail -n 1 <<<"$out" | grep -c ' 0 warned, ')" 01
+  printf '{}\n' >"$t/r/kit.config.json"
+  ok "the kit with no list fails" "$(c | grep -c 'tests/check_steps.txt is missing or empty')" 1
+  mkdir -p "$t/r/tests"
+  printf '%s\n' '# a comment' >"$t/r/tests/check_steps.txt"
+  # A first run with an empty list names every step of this repo; these names make the list.
+  c | sed -nE 's/^      FAIL  the step "(.*)" is not in .*/hard kit \1/p' | sed -E 's/ kit (bandit|gitleaks)$/ kit-full \1/' >"$t/rows"; cat "$t/rows" >>"$t/r/tests/check_steps.txt"
+  ok "the list names the steps of the test repo" "$([ "$(grep -c . "$t/rows")" -ge 5 ] && echo yes)" yes
+  g add -A; g commit -q -m list; g update-ref refs/remotes/origin/main HEAD
+  out="$(c)"; ok "a full list passes" "$?:$(grep -c '^PASS  step list$' <<<"$out")" 0:1
+  ok "a full list passes in the fast lane, where unchanged self-tests do not run" "$(c --fast | grep -c '^PASS  step list$')" 1
+  ok "a full list passes in a shard" "$(for i in 1 2 3; do CHECK_SHARD="$i/3" c; done | grep -c '^PASS  step list$')" 1
+  mv "$t/r/scripts/stop_check.py" "$t/stop_check.py"
+  out="$(c)"; ok "a deleted script fails the run and names its step" "$?:$(grep -c 'the step "stop_check self-test" did not start' <<<"$out")" 1:1
+  mv "$t/stop_check.py" "$t/r/scripts/stop_check.py"
+  cp "$t/r/scripts/check.sh" "$t/check.sh"; sed -i '/^selftest timeline /d' "$t/r/scripts/check.sh"
+  out="$(c --fast)"; ok "a step removed from check.sh fails the fast lane and names it" "$?:$(grep -c 'the step "timeline self-test" did not start' <<<"$out")" 1:1
+  mv "$t/check.sh" "$t/r/scripts/check.sh"
+  # A soft step that finds something: WARN, counted apart from the passed steps and named on the WARNED line.
+  printf '%s\n' 'import sys' 'sys.exit("FAIL a finding" if "--decisions" in sys.argv else 0)' >"$t/r/scripts/log_check.py"
+  rm "$t/r/kit.config.json"; out="$(c)"; rc=$?
+  ok "a soft finding: exit 0, one WARN line, named on the WARNED line" \
+    "$rc:$(grep -c '^WARN  decisions approval quote' <<<"$out"):$(grep -c '^WARNED: decisions approval quote$' <<<"$out")" 0:1:1
+  ok "a soft finding is counted as warned, not as passed" \
+    "$(tail -n 1 <<<"$out" | sed -E 's/.*: ([0-9]+) passed, ([0-9]+) warned.*/\1 \2/')" "$(grep -c '^PASS  ' <<<"$out") 1"
 }
 
 # Test the locked UI checks of kit v2.2.0 (plan docs/plans/2026-12-17-ui-move-locked-checks.md): an app runs the copies
@@ -565,7 +613,7 @@ group_anaxlock() {
 }
 
 # ---- Run the groups: at most the core count at once ----
-groups=(lanes fail lint env package docs shard softfail anaxlock)
+groups=(lanes fail lint env package docs shard softfail steplist anaxlock)
 max="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
 case "$max" in ''|*[!0-9]*) max=2 ;; esac
 (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )) || max=1
@@ -581,6 +629,7 @@ for name in "${groups[@]}"; do
     case "$name" in  # each group by name (a direct call, so shellcheck sees it)
       lanes) group_lanes ;; fail) group_fail ;; lint) group_lint ;; env) group_env ;;
       package) group_package ;; docs) group_docs ;; shard) group_shard ;; softfail) group_softfail ;;
+      steplist) group_steplist ;;
       anaxlock) group_anaxlock ;;
       *) echo "FAIL unknown group $name"; fails=1 ;;
     esac

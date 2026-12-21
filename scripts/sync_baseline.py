@@ -290,6 +290,7 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/fleet_harvest.py",
     "scripts/fleet_harvest_test.py",
     "scripts/fulcrum_palette.py",
+    "scripts/guard_exit_test.py",
     "scripts/merge_rows.py",
     "scripts/merge_rows_test.py",
     "scripts/new_app.py",

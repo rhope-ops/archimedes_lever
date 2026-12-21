@@ -59,9 +59,9 @@
 # The checks run in parallel: each one works on its own temporary files. CHECK_SERIAL=1 runs them one at a time.
 # At most CHECK_JOBS steps run at once (default: the core count). CHECK_SHARD=i/n runs only shard i of n of the steps
 # (the CI matrix of .github/workflows/check.yml; the n shards together run each step once; a shard writes no stamp).
-# Prints one PASS/FAIL/SKIP line per check, the output of each failed check (every FAIL line and the last 200 lines;
+# Prints one PASS/WARN/FAIL/SKIP line per check, the output of each failed check (every FAIL line and the last 200 lines;
 # a soft WARN step: the last 25 lines),
-# a TIME line (wall time and the 3 slowest checks), and "CHECK PASS" or "CHECK FAIL" last.
+# a TIME line (wall time and the 3 slowest checks), a WARNED line that names the soft steps that found something, and "CHECK PASS" or "CHECK FAIL" last.
 # Exit 0 only when no check failed. Needs bash, git and python3.
 # Network: none itself, except in an app with HTML pages: scripts/anax_stub.py fetches the locked Anax files from GitHub
 #   (once per lock; .anax-cache keeps them; scripts/anax_warm.py fills it first, alone). A project's
@@ -336,9 +336,10 @@ wait_below() {
 # mine NAME: true when this run owns the step NAME. With no CHECK_SHARD every step is its own; with CHECK_SHARD=i/n
 # the heaviest steps go to fixed shards and every other step (a SKIP line too) goes round-robin, in the order of this
 # file, so the n shards together run each step exactly once (scripts/check_sh_test.sh proves it).
-k=0
-# Return 0 if the current step belongs to the active CHECK_SHARD.
+k=0 seen=""
+# Return 0 if the current step belongs to the active CHECK_SHARD. It notes every step name first (for step_list below).
 mine() {
+  seen+="${1%% (*}"$'\n'
   [ "$shard_n" = 0 ] && return 0
   local s
   case "$1" in
@@ -381,6 +382,9 @@ selftest() {
 }
 
 # The heaviest self-tests start first: with at most max_jobs steps at once, a long step started last sets the wall time.
+# Kit only: each guard ends with a nonzero exit on a bad sample, and its self-test sees a broken rule.
+[ -f scripts/guard_exit_test.py ] && selftest guard_exit scripts/guard_exit_test.py @kit-tree scripts/*.py docs/brand/*.json .claude/settings.json \
+  -- python3 scripts/guard_exit_test.py
 # Kit only: the command-line tests of the sync, drift and lock scripts (a sync never copies them to a project).
 # With pytest-xdist installed they run in parallel (38 s to 10 s on 4 cores, 2026-12-03); else serially with unittest.
 cli_tests() { (cd scripts && if python3 -c 'import xdist.plugin' 2>/dev/null; then
@@ -498,6 +502,13 @@ selftest drift scripts/drift.py @kit-tree scripts/sync_baseline.py scripts/sync_
 selftest pre-push scripts/git-hooks/pre-push -- scripts/git-hooks/pre-push --test
 selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_checkin.sh --test
 selftest checkin_clones scripts/checkin_clones.sh -- bash scripts/checkin_clones.sh --test
+# Kit only: the self-tests of the kit's own tools.
+[ -f scripts/sync_fleet.sh ] && selftest sync_fleet scripts/sync_fleet.sh -- bash scripts/sync_fleet.sh --test
+[ -f scripts/marks.py ] && [ -f docs/brand/marks/marks.json ] && selftest marks scripts/marks.py docs/brand/marks/marks.json -- python3 scripts/marks.py --test
+[ -f kit.config.json ] && selftest kit_package scripts/kit_package.py -- python3 scripts/kit_package.py --test
+[ -f scripts/move_kit_pins.py ] && selftest move_kit_pins scripts/move_kit_pins.py -- python3 scripts/move_kit_pins.py --test
+[ -f scripts/social_preview.py ] && selftest social_preview scripts/social_preview.py -- python3 scripts/social_preview.py --test
+[ -f evals/grader_selftest.sh ] && selftest grader evals/grader_selftest.sh evals/*.sh evals/*.py -- bash evals/grader_selftest.sh
 # --kit-self-test: run the kit-only self-tests below whether or not their files changed (a project has no kit.config.json).
 saved_changed="$changed"; [ "$kitself" = 1 ] && changed="*all*"
 [ -f kit.config.json ] && selftest kit_config scripts/kit_config.py kit.config.json -- python3 scripts/kit_config.py --test  # kit only
@@ -661,7 +672,7 @@ PY
 # The git-safety and key-file deny rules (scripts/check_blocks.py) are all in .claude/settings.json.
 [ -f scripts/check_blocks.py ] && [ -f .claude/settings.json ] && run "deny rules" python3 scripts/check_blocks.py --settings
 # The kit files of a project are as the last sync wrote them (scripts/check_lock.py; the kit itself has no lock).
-[ -f scripts/check_lock.py ] && [ -f .check.lock ] && run "kit lock" python3 scripts/check_lock.py --verify
+[ -f .check.lock ] && { [ -f scripts/check_lock.py ] || grep -q '"scripts/check_lock.py"' .check.lock; } && run "kit lock" python3 scripts/check_lock.py --verify
 # Package mode (scripts/kit_package.py, plan 2026-11-23 P3): .check.lock lists a script that git does not track, so the
 # installed kit package must be at the lock commit and each such file must equal its copy (pkg_mode, above: from the lock
 # alone, because with the package missing the untracked scripts are missing too, and their steps above skip).
@@ -990,6 +1001,25 @@ soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
   ! grep -Eq "$hard" "$out" 2>/dev/null
 }
 
+# The kit's own step list (tests/check_steps.txt, kit only): a step that starts here only when its script exists would go
+# away with the script. So every step the list expects in the kit is noted by mine() in each lane and shard, and every noted
+# step is in the list, with its hard or soft mark (scripts/check_sh_test.sh compares the marks with soft_fail).
+step_list() {
+  local list=tests/check_steps.txt mark scope name bad=0
+  [ -s "$list" ] || { echo "FAIL  $list is missing or empty"; return 1; }
+  while read -r mark scope name; do
+    case "$mark" in ''|'#'*) continue ;; esac
+    case "$scope" in kit) ;; kit-full) [ "$lane" = full ] || continue ;; *) continue ;; esac
+    grep -qxF -- "$name" <<<"$seen" || { echo "FAIL  the step \"$name\" did not start and has no SKIP line: its script or its line in scripts/check.sh is gone"; bad=1; }
+  done <"$list"
+  while IFS= read -r name; do
+    [ -z "$name" ] || awk -v n="$name" '!/^#/ { l = $0; sub(/^[^ ]+ +[^ ]+ +/, "", l); if (l == n) f = 1 } END { exit !f }' "$list" \
+      || { echo "FAIL  the step \"$name\" is not in $list: add it with its mark (hard, soft or mixed)"; bad=1; }
+  done <<<"$seen"
+  return "$bad"
+}
+[ -f kit.config.json ] && run "step list" step_list
+
 wait_below 1  # all steps done, or the deadline
 wait 2>/dev/null || true
 # fail_output FILE [N]: every FAIL line above the last N lines of a failed step (default 25), then a note of how many
@@ -1007,7 +1037,7 @@ fail_output() {
   fi
   tail -n "$keep" "$1" | awk 1  # awk 1 ends a last line that has no newline, so the next summary line starts on its own line
 }
-times="" items=()
+times="" items=() warn=0 warned=""
 for ((i = 1; i <= n; i++)); do
   rc=1 us=0
   [ -f "$tmp/$i.rc" ] && read -r rc us <"$tmp/$i.rc"
@@ -1024,7 +1054,7 @@ for ((i = 1; i <= n; i++)); do
     grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)
   elif soft_fail "${names[i]}" "$tmp/$i.out"; then
     echo "WARN  ${names[i]} (soft: a wording, style, size or paperwork finding; it never fails the lane)"
-    fail_output "$tmp/$i.out" | sed 's/^/      /'; pass=$((pass + 1))
+    fail_output "$tmp/$i.out" | sed 's/^/      /'; warn=$((warn + 1)); warned+="${warned:+, }${names[i]}"
   else
     echo "FAIL  ${names[i]}"; fail_output "$tmp/$i.out" 200 | sed 's/^/      /'; fail=$((fail + 1))
   fi
@@ -1042,7 +1072,8 @@ echo "$timeline"
 [ "$lane" = full ] && [ "$docs_only" = 0 ] && [ "$shard_n" = 0 ] && items=("check=$(secs "$wall")" ${items[@]+"${items[@]}"})
 echo "$timeline ($(date '+%Y-%m-%d %H:%M'), ${head:0:7})" >"$gitdir/check-last" 2>/dev/null || true
 
-total=$((pass + fail + skip))
+total=$((pass + warn + fail + skip))
+[ -z "$warned" ] || echo "WARNED: $warned"
 if [ "$fail" -eq 0 ]; then
   # The stamp says "every check of this lane passed here": not written when the caller scans personal data itself,
   # nor by a shard (it ran only its share of the steps).
@@ -1052,9 +1083,9 @@ if [ "$fail" -eq 0 ]; then
     # The receipt names the tree, not the commit: scripts/deliver.py merge refuses a pull request whose head tree differs.
     echo "$(git rev-parse 'HEAD^{tree}' 2>/dev/null) $s_name PASS" >"$gitdir/check-receipt"
   fi
-  echo "CHECK PASS: $pass passed, $skip skipped, of $total"
+  echo "CHECK PASS: $pass passed, $warn warned, $skip skipped, of $total"
 else
   rm -f "$stamp" "$gitdir/check-receipt"
-  echo "CHECK FAIL: $fail failed, $pass passed, $skip skipped, of $total"
+  echo "CHECK FAIL: $fail failed, $pass passed, $warn warned, $skip skipped, of $total"
   exit 1
 fi
