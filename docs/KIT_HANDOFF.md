@@ -1,38 +1,36 @@
 # Kit handoff: archimedes_lever
 
-Kit · Audit fixes · 2026-12-14 · #569
+Kit · v2.4.0 + SEC-FIX · 2026-12-21
 
-Updated: 2026-12-14 15:25 CST, by session "Kit · Audit fixes · 2026-12-14 · #569". Decisions: `docs/plans/2026-12-14-audit-decisions.md`; briefs and later decisions: `docs/plans/2026-12-14-audit-fixes-briefs.md`.
+Updated: 2026-12-21. Current release: `v2.4.0` (tag `v2.4` -> `160d30ed`). Full release notes: `docs/CHANGELOG.md`; fleet test record: `docs/releases/2.4.0-fleet-test.json`.
 
-## Done (2026-12-14)
+## Done (since 2026-12-14)
 
-- Kit: #569 (items 4, 8: PowerShell telemetry opt-out; check.sh shows every FAIL line), #570 (item 7: AG SessionStart runs the first-use check and the skills copy), #571 (item 3, Lane B, the Administrator's yes at ad83398: one bandit run per local-checks job). Unreleased: change notes in `docs/changes/`.
-- ion: #316 (item 5: regex warm-up), #317 (Run-Tests beside lint), #318 (Run-Tests in 2 groups), #314 (audit report). ion project checks 130 s to 69 s locally (median of 3).
-- Item 2: `runner / local-checks` is required on anax, archon, ion, kanon, schima (the Administrator edited the rulesets; read back by API).
-- Round steps for engine-v87 (BUILD READY, not RUN PROVED): archon R08 (#128, #129), schima R04 (#137), kanon R58 (#439), anax update and clean-up R02, apps 1.0.1 (#400), ion I10 (#319). Say-back tests and fresh reviews ran; the remaining unclear steps are in each PR's "Known gaps".
+- `v2.2.0` (2026-12-18): UI/brand moved to Anax (`anax_stub.py`), docs-only CI detector (`scripts/docs_only.sh`), `toolchain.json`, `draft_fast`, `check_ps51_types.py`, `check_built_strings.py`, auto `--kit-install` in `scripts/check.sh`, `reusable-ps51.yml` content-last.
+- `v2.3.0` (2026-12-19, PR #639): round standard (`scripts/check_round.py`), `docs/rules/python.md`, rule-guard audit cuts, docs-only CI skip, deny rules.
+- `v2.3.1` (2026-12-19, PR #643): `docs/rules/python.md` stdin `-c` loader, `UNCONTROLLED.` DoD header marking (transition accepts old `UNCLASSIFIED.`), round intake builds the next round (#642).
+- `v2.4.0` (2026-12-20, PRs #644, #645): warn-only Rule C7 naming, warn-only Rule C8 ASCII STE100 comments, warn-only `go.md` header check, stale `docs/standards/fleet-modules.md` cleanup. All 5 active apps passed fleet test; 3 frozen.
+- `SEC-FIX` (2026-12-21, branch `antigravity/sec-fix-and-handoff`, PATCH for `v2.4.1`): `SECURITY.md` replaces `"the Administrator"` with `"maintainers"` (AGENTS.md Default 9); change note in `docs/changes/antigravity-sec-fix-and-handoff.md`.
 
 ## Do not
 
-- Touch nomos, poros or chrysos: frozen (the Administrator, 2026-12-14 about 14:15 CST: "I'll take care of them when they're ready"). Their sync PRs (nomos #56, poros #53, chrysos #51) are closed; branches `claude/kit-2-1-0-sync` kept.
+- Touch `nomos`, `poros`, or `chrysos`: frozen (the Administrator, 2026-12-14). Sync PRs nomos #56, poros #53, chrysos #51 closed; branches `claude/kit-2-1-0-sync` kept, do not delete.
+- Edit `docs/NEXT_PROMPT.md` with kit-specific status: it is the template with `{{PROJECT_NAME}}` placeholders.
 
-## Next coordinator (audit items, Lane A unless named)
+## Next coordinator (next MINOR `v2.5.0` and open audit items)
 
-- 6: deny writes to kit guard paths in synced repos (orchestrator; fresh review).
-- 9: anax `fetch_file` accepts a file whose SHA-256 matches (engine tag and relock).
-- 13: anax lane speed (9 fixed 1 s waits in `tests/tools_unit.ps1`; prove their reason first).
-- 14: kanon weekly scheduled ps51 and local-checks run on main (workflow, guard file).
-- 15: delete superseded branches; turn the anax branch-cleanup workflow back on.
-- 16: kanon T21 short PATH and kanon D4 import-error message (test-only PRs).
-- 17: session check-in runs `scripts/check.sh --kit-install` when the `.check.lock` commit differs from the installed package (guard fix; fresh review).
-- 11: kanon round e-mail Project rule exception: after the rule freeze (2026-12-24).
-- ion: a Run-Tests group once printed no result line (1 of 4 local runs; the run failed, as designed). Likely an uncaught throw in a dot-sourced test file; candidate fix: try/catch per test file that records a FAIL.
-- Open choices for the Administrator: anax clean-up round key (`Y` moves items, `Enter` keeps them); schima DECISIONS row "Round id stays R03" superseded by R04 (confirm).
-- Bundle text mismatches (Kanon: 10 vs 11 flows, "Done" vs Success/Failure; Ion: "Done, flows imported"/"It failed"; Archon T09 "select Done"): product fixes.
-- Gap: `POWERSHELL_UPDATECHECK=Off` is not set anywhere (a one-line tightening like item 4; not proposed yet).
+- Next MINOR (`v2.5.0`) header transition: drop old `UNCLASSIFIED.` acceptance from FG-HEADER and C1 T3 (`scripts/code_standard.py`) after apps move to `UNCONTROLLED.`.
+- Next MINOR (`v2.5.0`) ratchet: promote warn-only Rule C7, Rule C8, and `go.md` header checks once active apps are clean.
+- Audit item 6: deny writes to kit guard paths in synced repos (fresh review).
+- Audit item 17: `scripts/session_checkin.sh` currently prints a reminder to run `--kit-install`; auto-install runs in `scripts/check.sh`.
+- Gap: `POWERSHELL_UPDATECHECK=Off` is not set in `scripts/` or `.github/`.
+- Unverified from 2026-12-14 (other repos): anax `fetch_file` SHA-256 (item 9) and lane speed (item 13); kanon weekly ps51/local-checks (item 14), T21/D4 tests (item 16), round e-mail rule exception after 2026-12-24 (item 11); branch-cleanup re-enablement (item 15).
+- Unverified from 2026-12-14: ion Run-Tests empty result line; open bundle text mismatches (Kanon, Ion, Archon).
 
 ## Needs the Administrator
 
-1. Runner VM: add vCPUs when home (item 1, option B). Until then, jobs overlap (median 2.16x slower).
-2. Attach rhope-ops/logs to the cloud environment (Repositories), so the project log row for the audit can be written; the row text is in the audit-fixes session report.
-3. Frozen repos, when ready: they need the `RHOPE_READ_TOKEN` repo secret (ps51 fails without it after the engine relock) and `local-checks.yml` (the Administrator: after the VM upgrade).
-4. Older, not checked today: the Incident column of docs/reviews/2026-12-10-check-incident-map.md; no drift check between account and kit skill copies.
+1. Runner VM: add vCPUs when home (audit item 1, option B).
+2. Confirm whether `rhope-ops/logs` central log row for `v2.4.0` and `SEC-FIX` is logged.
+3. Frozen repos (`nomos`, `poros`, `chrysos`), when ready: add `RHOPE_READ_TOKEN` secret (`ps51` fails without it after the engine relock) and `local-checks.yml` (after the VM upgrade).
+4. Open choices from 2026-12-14: anax clean-up round key (`Y` moves items, `Enter` keeps them); schima DECISIONS row "Round id stays R03" superseded by R04 (confirm).
+5. Older open check: Incident column of `docs/reviews/2026-12-10-check-incident-map.md`; drift check between account and kit skill copies.
