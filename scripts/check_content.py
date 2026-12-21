@@ -51,7 +51,7 @@ Checks:
                reserved example domains (example.com/.org/.net, *.example, *.invalid, *.test, *.localhost)
     phone      US numbers (NNN-NNN-NNNN, (NNN) NNN-NNNN, NNN.NNN.NNNN, also after 1-), +country numbers
     id         SSN shape (NNN-NN-NNNN), or 9 digits next to SSN / social security
-    secret     private-key PEM headers (provider tokens are covered by gitleaks in security.yml / check.sh)
+    secret     private-key PEM headers, and the API token shapes of 22 gitleaks rules (check_content_scan.TOKENS)
     name       words of the name denylist
     term       words of the terms list
     blocked    a tracked, pushed or named file that a `block:` line names
