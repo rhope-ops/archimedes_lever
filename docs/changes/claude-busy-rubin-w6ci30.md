@@ -19,6 +19,7 @@ Hard checks (kit 3.0.0). What changed:
 - CI downloads the pinned actionlint (Linux jobs: also gitleaks) once for each runner (github.com and release-assets.githubusercontent.com; SHA-256 in `toolchain.json`). With no actionlint, the step "workflow files" fails in GitHub Actions.
 - `scripts/check.sh` runs the content check in GitHub Actions too. A job with no name list runs every check but the names and says so; the job `ps51` checks the names and the commits, as before. A project with PowerShell files and no `ps51` caller fails.
 - Kit only: `scripts/release_smoke.py` installs from its own full copy of the kit commit. Each command it starts ends with its whole process group. Not covered: on Windows, a script that is killed (the time limit works there; a CI job ends its own processes).
+- `reusable-ps51.yml`: one job, `ps51`, in place of `ps51-light` and `ps51`. The required check `runner / ps51` keeps its name. No required check and no workflow of the 8 projects names `ps51-light` (read on 2026-12-22).
 - `reusable-ps51.yml`: the time limit of the job is 30 minutes. The longest measured run took 11 minutes, and the job now has more suites.
 - `reusable-ps51.yml`: a folder of `ps_paths` with a `+` at its end holds the parts of one script. They are joined in name order and linted as one.
 - Kit only: the workflow `kit-ps51` runs the kit's PowerShell tests and lint on Windows PowerShell 5.1.
