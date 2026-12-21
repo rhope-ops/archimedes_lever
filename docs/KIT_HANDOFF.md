@@ -14,14 +14,12 @@ Updated: 2026-12-21. Current release: `v2.4.0` (tag `v2.4` -> `160d30ed`). Full 
 
 ## Do not
 
-- Touch `nomos`, `poros`, or `chrysos`: frozen (the Administrator, 2026-12-14). Sync PRs nomos #56, poros #53, chrysos #51 closed; branches `claude/kit-2-1-0-sync` kept, do not delete.
 - Edit `docs/NEXT_PROMPT.md` with kit-specific status: it is the template with `{{PROJECT_NAME}}` placeholders.
 
 ## Next coordinator (next MINOR `v2.5.0` and open audit items)
 
 - Next MINOR (`v2.5.0`) header transition: drop old `UNCLASSIFIED.` acceptance from FG-HEADER and C1 T3 (`scripts/code_standard.py`) after apps move to `UNCONTROLLED.`.
-- Next MINOR (`v2.5.0`) ratchet: promote warn-only Rule C7, Rule C8, and `go.md` header checks once active apps are clean.
-- Audit item 6: deny writes to kit guard paths in synced repos (fresh review).
+- `v3.0.0`: change note `docs/changes/claude-busy-rubin-w6ci30.md`. After the release sync all 8 apps: `scripts/sync_fleet.sh v3.0.0`, then `FLEET_APPS="nomos poros chrysos" scripts/sync_fleet.sh v3.0.0`. The freeze of `nomos`, `poros` and `chrysos` ended on 2026-12-21 (the Administrator's decision; the row is in the fleet decisions of 2026-12-21 in rhope-ops/logs).
 - Audit item 17: `scripts/session_checkin.sh` currently prints a reminder to run `--kit-install`; auto-install runs in `scripts/check.sh`.
 - Gap: `POWERSHELL_UPDATECHECK=Off` is not set in `scripts/` or `.github/`.
 - Unverified from 2026-12-14 (other repos): anax `fetch_file` SHA-256 (item 9) and lane speed (item 13); kanon weekly ps51/local-checks (item 14), T21/D4 tests (item 16), round e-mail rule exception after 2026-12-24 (item 11); branch-cleanup re-enablement (item 15).

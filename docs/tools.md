@@ -32,7 +32,7 @@ How measured (re-run to update):
 | Log, fleet, usage | 5 | 1,264 | 39 | 2,422 | 44 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest | none (keep candidate) |
 | **Total** | **66** | **17,361** | **674** | **32,874** | **654** | | |
 
-Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's baseline: 65 scripts, 17,096 lines). This total is the T2 ratchet baseline candidate. Removed after this measurement (their rows are gone; inventory 2026-12-17): scripts/rule_ablation.py, scripts/bloat_check.py, scripts/bloat_check_test.py and scripts/check_review_record.py. Added after this measurement and later removed: `scripts/log_check_plan.py` (the T6 and T7 checks; the file is gone, and `scripts/log_check.py` runs those checks).
+Without `scripts/git-hooks/pre-push`: 65 files, 17,096 lines (the prompt's baseline: 65 scripts, 17,096 lines). This total is the T2 ratchet baseline candidate. Removed after this measurement (their rows are gone; inventory 2026-12-17): scripts/rule_ablation.py, scripts/bloat_check.py, scripts/bloat_check_test.py and scripts/check_review_record.py.
 
 ## Code standard
 
@@ -100,7 +100,9 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 
 | File | Job | Lines | Callers | Self-test | Commits 30 d | Lines changed | Sync churn | Candidates |
 |---|---|---|---|---|---|---|---|---|
-| `scripts/nipr_guard.py` | The NIPR code-safety guard (DEC-NIPR): the 7 invariants plus NIPR-RECON, NIPR-ELEV, NIPR-TAMPER on PowerShell, Python, shell, workflow and paste-bundle files. | 807 | check.sh | yes | 0 | 0 | 0 | PSScriptAnalyzer custom rules, semgrep, InjectionHunter |
+| `scripts/nipr_guard.py` | The NIPR code-safety guard (DEC-NIPR): the 7 invariants plus NIPR-RECON, NIPR-ELEV, NIPR-TAMPER and NIPR-HOST on PowerShell, Python, shell, workflow, paste-bundle, .cmd, .bat, .js, .html and .css files. | 807 | check.sh | yes | 0 | 0 | 0 | PSScriptAnalyzer custom rules, semgrep, InjectionHunter |
+| `scripts/workflow_check.py` | Workflow files: the pinned actionlint, each action at a full commit, no `continue-on-error` on a guard step; `--install DIR` downloads actionlint and checks its SHA-256. | 340 | check.sh, check.yml, reusable-check.yml, reusable-local-checks.yml | yes | 0 | 0 | 0 | zizmor, ghalint |
+| `scripts/guard_exit_test.py` | Kit only: the real command of each guard ends with a nonzero exit on a bad sample; a guard with one rule switched off fails its own test. | 230 | check.sh | is a test | 0 | 0 | 0 | mutmut, cosmic-ray |
 | `scripts/fleet_guard.py` | The fleet guard (2026-12-07): header block (marking, duties, License), pure ASCII, NIPR patterns (imports nipr_guard), PS 5.1 parse, and a `Check:` field on each lesson. Self-test: `scripts/fleet_guard_test.py`. | 415 | check.sh, pre-commit hook | yes | 0 | 0 | 0 | PSScriptAnalyzer custom rules, pre-commit framework, editorconfig-checker (ASCII) |
 | `scripts/pr_guard.py` | The pull-request guard (2026-12-07): PR-SIZE (400 changed lines outside generated paths unless labelled `large-change`) and PR-ACCEPT (a filled Acceptance criteria section). | 215 | reusable-pr-guard.yml, check.sh | yes | 0 | 0 | 0 | Danger JS, pr-size-labeler Actions |
 | `scripts/writer_check.sh` | One writer per repo (2026-12-07): lists open PRs and branches by agent prefix (`claude/`, `antigravity/`, `gemini/`) per repo and warns when another agent's open PR touches the files this branch changes; `--fleet` reads `kit.config.json` `fleet_repos`. | 83 | by hand at session start, worker agent | no | 0 | 0 | 0 | GitHub CODEOWNERS, branch protection, gh pr list |
@@ -151,7 +153,7 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 |---|---|---|---|---|---|---|---|---|
 | `scripts/fleet_harvest.py` | Read a project's handoff and decisions files in the fleet format, for the fleet page and its format check. | 312 | check.sh +4 scripts | yes | 12 | 1192 | 10 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
 | `scripts/fleet_harvest_test.py` | Self-test cases of scripts/fleet_harvest.py (run by `python3 scripts/fleet_harvest.py --test`; kept in its own | 231 | check.sh +3 scripts | yes | 11 | 269 | 10 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
-| `scripts/log_check.py` | Check a project log (docs/LOG.md) against the project log rules (AGENTS.md "Central log" and .claude/skills/pr | 320 | check.sh,settings +4 scripts | yes | 9 | 448 | 16 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
+| `scripts/log_check.py` | Check a project log (docs/LOG.md) against the project log rules (AGENTS.md "Central log" and the `project-log` skill) | 320 | check.sh,settings +4 scripts | yes | 9 | 448 | 16 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |
 | `scripts/deliver.py` | Run the fixed commands of deliver steps 0, 1 and 5-6 (pilot, audit wave 5). | 199 | check.sh +1 script | yes | 1 | 199 | 0 | gh pr merge (GraphQL, refused in cloud sessions), a git alias (no Review:/Hand steps: check) |
 | `scripts/deliver_test.py` | Self-test cases of scripts/deliver.py (fake command runner). | 130 | check.sh +1 script | yes | 1 | 130 | 0 | pytest with monkeypatch, unittest.mock, pytest-subprocess (each mocks the command calls; the kit keeps to the standard library) |
 | `scripts/skill_use.py` | Count which skills, agent types and tools a set of Claude session records really used, and the command sequences that recur (`--repeats`). | 434 | check.sh +2 scripts | yes | 4 | 324 | 4 | markdownlint + a schema (e.g. frontmatter), none known for fleet harvest |

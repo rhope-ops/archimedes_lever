@@ -54,7 +54,7 @@ Package mode (plan 2026-11-23 P3, design B): the project does not track the kit 
 
 Bring one change by hand only when the Administrator asks for it: copy the kit file as it is (never a changed copy), run `python3 scripts/check_lock.py --relock <file>` so that the lock accepts it (a relock needs the Administrator's request, and each check run lists it as an override), and record what was skipped and why in docs/DECISIONS.md.
 
-A kit file with code-standard debt cannot be accepted by a project: the code-standard ratchet has no adopt path for a kit file, so the project's push fails until the kit fixes the file. Report it to the kit Administrator (docs/KIT_HANDOFF.md names it); do not relock the file to get past the check.
+A code-standard finding in a kit file is a WARN in a project, because the kit fixes it. Report it to the kit Administrator (docs/KIT_HANDOFF.md names it); do not relock the file to get past the check.
 
 ## After a kit release merges (in the kit repo)
 
