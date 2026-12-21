@@ -20,11 +20,11 @@ Private reporting on GitHub is not on in every repository. The tab **Security** 
 1. Click the tab **Issues**. You see the page **Issues**.
 2. On the page **Issues**, click **New issue**. You see the form for a new issue.
 3. In the title box, type `Security contact` only. You see the title in the form.
-4. Click **Create**. You see your issue. Wait until the Administrator answers in the issue with a private way to send the details. The task is complete.
+4. Click **Create**. You see your issue. Wait until maintainers answer in the issue with a private way to send the details. The task is complete.
 
 ## What happens next
 
-The Administrator reads each report and answers in the report, or in the private way that the Administrator gave you. The Administrator tells you if the problem is real and which version has the fix. The Administrator does not publish the report until a fix is available.
+Maintainers read each report and answer in the report, or in the private way that maintainers gave you. Maintainers tell you if the problem is real and which version has the fix. Maintainers do not publish the report until a fix is available.
 
 ## Scope
 
