@@ -232,8 +232,49 @@ def install(root, folder):
     return 0
 
 
+def lint_cases(workflow):
+    """Check that actionlint finds a dead reference, and what a missing actionlint gives.
+
+    Args:
+        workflow: a clean workflow text that ends in a step list.
+
+    Returns:
+        The count of failed cases.
+    """
+    bad = 0
+    with tempfile.TemporaryDirectory() as d:
+        root = pathlib.Path(d)
+        (root / ".github/workflows").mkdir(parents=True)
+        shutil.copy2(ROOT / "toolchain.json", root / "toolchain.json")
+        flow = root / ".github/workflows/a.yml"
+        flow.write_text(workflow + "      - run: echo ${{ steps.none.outputs.x }}\n", encoding="utf-8")
+        found, skipped = lint(root, [flow])
+        ok = bool(skipped) or any("steps" in f or "none" in f for f in found)
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} actionlint finds a dead reference" + (" (SKIP: " + skipped + ")" if skipped else ""))
+        saved = {k: os.environ.get(k) for k in ("PATH", "GITHUB_ACTIONS")}
+        try:
+            os.environ.update(PATH=d, GITHUB_ACTIONS="true")
+            app = lint(root, [flow])
+            (root / "kit.config.json").write_text("{}", encoding="utf-8")
+            kit = lint(root, [flow])
+        finally:
+            for k, v in saved.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+        ok = not app[0] and bool(app[1]) and len(kit[0]) == 1
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} no actionlint: a SKIP in a project, a FAIL in the kit's CI")
+    return bad
+
+
 def self_test():
-    """Check samples of each rule; return 0 or 1."""
+    """Check samples of each rule.
+
+    Returns:
+        0 when every case passes, else 1.
+    """
     sha, bad = "a" * 40, 0
     head = "on: [push]\njobs:\n  a:\n    runs-on: ubuntu-latest\n"
     step = "    steps:\n      - uses: actions/checkout@" + sha + "\n"
@@ -265,30 +306,7 @@ def self_test():
         ok = [g.split()[0] for g in got] == ([want] if want else [])
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {label}: {got}")
-    with tempfile.TemporaryDirectory() as d:
-        root = pathlib.Path(d)
-        (root / ".github/workflows").mkdir(parents=True)
-        shutil.copy2(ROOT / "toolchain.json", root / "toolchain.json")
-        flow = root / ".github/workflows/a.yml"
-        flow.write_text(head + step + "      - run: echo ${{ steps.none.outputs.x }}\n", encoding="utf-8")
-        found, skipped = lint(root, [flow])
-        ok = bool(skipped) or any("steps" in f or "none" in f for f in found)
-        bad += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} actionlint finds a dead reference" + (" (SKIP: " + skipped + ")" if skipped else ""))
-        saved = {k: os.environ.get(k) for k in ("PATH", "GITHUB_ACTIONS")}
-        try:
-            os.environ.update(PATH=d, GITHUB_ACTIONS="true")
-            app = lint(root, [flow])
-            (root / "kit.config.json").write_text("{}", encoding="utf-8")
-            kit = lint(root, [flow])
-        finally:
-            for k, v in saved.items():
-                os.environ.pop(k, None)
-                if v is not None:
-                    os.environ[k] = v
-        ok = not app[0] and bool(app[1]) and len(kit[0]) == 1
-        bad += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} no actionlint: a SKIP in a project, a FAIL in the kit's CI")
+    bad += lint_cases(head + step)
     print("WORKFLOW CHECK SELF-TEST " + ("FAIL" if bad else "PASS"))
     return 1 if bad else 0
 
