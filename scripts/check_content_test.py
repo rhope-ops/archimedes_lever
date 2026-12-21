@@ -958,7 +958,8 @@ def case_hook_tools():
             for variant in ("Zorblaxq Quentarr", "Zorblaxq  Quentarr", "Zorblaxq\nQuentarr", "Quentarr, Zorblaxq", "Zorblaxq.Quentarr",
                             "Zorblaxq_Quentarr", "Zorblaxq-Quentarr", "Zorblaxq Q. Quentarr"):
                 check(f"names: the entry is found in {variant!r} (audit LEV-15)", bool(name_re.search(variant)))
-            found = check_content_scan.candidate_lines("x\nZorblaxq  Quentarr here\nQuentarr, Zorblaxq\ny", [], ("Zorblaxq Quentarr",), check_content_scan.FINDERS)
+            found = check_content_scan.candidate_lines(
+                "x\nZorblaxq  Quentarr here\nQuentarr, Zorblaxq\ny", [], ("Zorblaxq Quentarr",), check_content_scan.FINDERS)
             check("names: lines with another spacing or order pass the gate (audit LEV-15)", found is None or {1, 2} <= set(found))
             for variant in ("Zorblaxqs Quentarr", "a Quentarrx"):
                 check(f"names: the whole-word rule holds for {variant!r}", not name_re.search(variant))

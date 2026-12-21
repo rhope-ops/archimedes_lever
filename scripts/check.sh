@@ -25,6 +25,8 @@
 #       (scripts/check.sh --kit-install installs it at the lock commit),
 #   1f. toolchain pins (scripts/toolchain_check.py): every tool version and action commit in the workflows, check.sh,
 #       requirements*.txt and tests/playwright.lock equals toolchain.json (both lanes, where toolchain.json exists),
+#   1f2. workflow files (scripts/workflow_check.py): actionlint, each action at a full commit, no continue-on-error on a guard,
+#   1f3. shell syntax: each tracked shell file parses (bash -n),
 #   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
 #       needs its Add-Type in the file, an imported file or the bundle (both lanes),
 #   3. the project log check (full tier),
@@ -430,6 +432,7 @@ if [ -f scripts/lint.sh ] && [ -f scripts/fleet_base_sync.py ]; then
   else skip "lint self-test" "pwsh or PSScriptAnalyzer 1.23.0 is missing"; fi
 fi
 [ -f scripts/toolchain_check.py ] && selftest toolchain_check scripts/toolchain_check.py -- python3 scripts/toolchain_check.py --test
+[ -f scripts/workflow_check.py ] && selftest workflow_check scripts/workflow_check.py toolchain.json -- python3 scripts/workflow_check.py --test
 [ -f scripts/check_ps51_types.py ] && selftest check_ps51_types scripts/check_ps51_types.py scripts/fleet_guard.py -- python3 scripts/check_ps51_types.py --test
 [ -f scripts/check_built_strings.py ] && selftest check_built_strings scripts/check_built_strings.py scripts/check_content_scan.py -- python3 scripts/check_built_strings.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
@@ -537,22 +540,7 @@ on_main() {  # on_main FILE [TEXT]: the default branch has FILE (and FILE holds 
 }
 if [ -f scripts/code_standard.py ] && { grep -qs '"code_standard"' .check.state.json || [ -f .code-standard.json ] \
      || on_main .check.state.json '"code_standard"' || on_main .code-standard.json '"debt"'; }; then
-  if [ "$lane" = fast ] && CS_CHANGED="$(diff_from_base)"; then
-    # Fast lane: list findings only for files changed against the base branch, plus untracked files (audit cut 5,
-    # docs/reviews/2026-12-19-rule-guard-audit.md). With no base branch, the full list is printed.
-    export CS_CHANGED
-    run "code standard" bash -c 'out=$(python3 scripts/code_standard.py 2>&1); rc=$?
-      printf "%s\n" "$out" | while IFS= read -r l; do
-        case "$l" in
-          *FAIL*) p=${l##*: }; p=${p%%::*}; p=${p%% *}  # the file a FAIL line names: after the last ": ", up to "::" or a space
-                  case "$p" in */*|*.*) ;; *) printf "%s\n" "$l"; continue;; esac  # names no file: always shown
-                  grep -qxF -- "$p" <<<"$CS_CHANGED" && printf "%s\n" "$l";;
-          *) printf "%s\n" "$l";;
-        esac
-      done; exit $rc'
-  else
-    run "code standard" python3 scripts/code_standard.py
-  fi
+  run "code standard" python3 scripts/code_standard.py   # fails on a finding that the merge base does not have
 elif [ -f scripts/code_standard.py ]; then
   skip "code standard" "no code standard baseline in .check.state.json: adopt it with python3 scripts/code_standard.py --init (docs/code-standard.md)"
 fi
@@ -616,6 +604,15 @@ shell_lint() {
   [ -z "$out" ] || printf '%s\n' "$out" | sed 's/^/WARN  /; s/$/; a warning only (shellcheck, docs\/code-standard.md)/'
   return 0
 }
+# Every tracked shell file parses (bash -n), both lanes: no tool to install, so never a SKIP.
+shell_syntax() {
+  local f bad=0
+  while IFS= read -r -d '' f; do
+    [ ! -f "$f" ] || bash -n -- "$f" || { echo "FAIL  $f does not parse (bash -n)"; bad=1; }
+  done < <(git ls-files -z -- '*.sh' 'scripts/git-hooks/*')
+  return "$bad"
+}
+run "shell syntax" shell_syntax
 if [ -f scripts/code_standard.py ]; then
   if command -v shellcheck >/dev/null; then run "shellcheck" shell_lint
   else skip "shellcheck" "shellcheck is missing: pip install shellcheck-py==0.9.0.6"; fi
@@ -903,6 +900,10 @@ fi
 if [ -f toolchain.json ] && [ -f scripts/toolchain_check.py ]; then
   run "toolchain pins" python3 scripts/toolchain_check.py
 fi
+# Workflow files, both lanes: actionlint, each action at a full commit, no continue-on-error on a guard (scripts/workflow_check.py).
+if [ -d .github/workflows ] && [ -f scripts/workflow_check.py ]; then
+  run "workflow files" python3 scripts/workflow_check.py
+fi
 # PS 5.1 types (plan docs/plans/2026-12-17-ci-load.md K8): both lanes; every .ps1/.psm1 and paste .txt that uses a type
 # Windows PowerShell 5.1 does not load by itself has the Add-Type for it (scripts/check_ps51_types.py).
 if [ -f scripts/check_ps51_types.py ]; then
@@ -986,10 +987,9 @@ soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
   grep -q '^TIMEOUT: .* (CHECK_DEADLINE)' "$out" 2>/dev/null && return 1  # a step that timed out is never soft
   grep -q 'Traceback (most recent call last)' "$out" 2>/dev/null && return 1
   case "$name" in
-    "instructions"*|"code standard"|"skills well-formed"|"site from README"|"teams card") return 0 ;;
+    "instructions"*|"skills well-formed"|"site from README"|"teams card") return 0 ;;
     "usaf palette"|"app tiles"|"generated marks"|"readme scripts"|"fleet reuse"|"release guard") return 0 ;;
     "project log"|"decisions approval quote"|"plan coverage"*) return 0 ;;
-    "kit lock") [ "${GITHUB_ACTIONS:-}" = "true" ] && return 1; return 0 ;;  # the CI content job still verifies the lock
     "fleet guard") [ -s "$out" ] || return 1; hard='NIPR|FG-(HEADER|ASCII|PARSE)|SyntaxError|Error:' ;;  # a broken guard or empty output is hard
     "python lint")  # no pipe: grep -q would end the first grep early and pipefail would then read that as "no findings"
       o=$(grep -E '(^|: )[A-Z]+[0-9]+ |invalid-syntax|SyntaxError' "$out" 2>/dev/null || true)

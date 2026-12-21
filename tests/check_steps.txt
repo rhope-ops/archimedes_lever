@@ -18,6 +18,7 @@ hard  kit      docs_only_ci self-test
 hard  kit      fleet_base_sync self-test
 hard  kit      lint self-test
 hard  kit      toolchain_check self-test
+hard  kit      workflow_check self-test
 hard  kit      check_ps51_types self-test
 hard  kit      check_built_strings self-test
 hard  kit      merge_rows self-test
@@ -58,7 +59,7 @@ hard  kit      session_checkin self-test
 hard  kit      checkin_clones self-test
 hard  kit      kit_config self-test
 hard  kit      workflow_pins self-test
-soft  kit      code standard
+hard  kit      code standard
 mixed kit      python lint
 hard  kit      shellcheck
 hard  kit-full bandit
@@ -74,6 +75,8 @@ soft  kit      decisions approval quote
 hard  app      lessons checks
 hard  kit      content check
 hard  kit      toolchain pins
+hard  kit      workflow files
+hard  kit      shell syntax
 hard  kit      ps51 types
 hard  kit      built strings
 hard  kit      workflow pins
@@ -96,7 +99,7 @@ hard  app      check_instructions_local self-test
 hard  app      code_standard_gate self-test
 hard  app      fleet format
 mixed kit      fleet guard
-soft  app      kit lock
+hard  app      kit lock
 hard  app      kit package
 hard  app      kit workflow pins
 hard  kit      nipr guard

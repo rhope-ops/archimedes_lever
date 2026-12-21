@@ -31,6 +31,8 @@ Writes: nothing (the self-test: temporary folders).
 Credentials: none.
 """
 import argparse
+import contextlib
+import io
 import pathlib
 import re
 import sys
@@ -62,7 +64,7 @@ ANGLE = re.compile(r"<([A-Za-z!/][^<>\n]*)>")
 HTML_TAGS = {"br", "details", "summary", "kbd", "sub", "sup", "b", "i", "em", "strong", "p", "div", "span", "code",
              "pre", "img", "a", "ul", "ol", "li", "table", "tr", "td", "th", "hr"}
 NOT_TESTED = re.compile(r"not tested this round:\s*([^|]*)", re.IGNORECASE)
-# Warn-only in v2.4.0 (OPUS-REC, 2026-12-20): unified go.md header convention.
+# The one go.md header line. With --changed it is a finding when go.md changed; else a warning (kit 3.0.0).
 UPDATED_HEADER = re.compile(
     r"^\s*(?:\*\*)?Updated(?::\*\*|\*\*:|:)\s*\d{4}-\d{2}-\d{2}\s*"
     r"\(Round\s+R\d+,\s*Anax\s+engine-v\d+,\s*kit\s+\d+\.\d+\.\d+,\s*build\s+[0-9A-Za-z_-]+\)\.(?:\*\*)?\s*$"
@@ -420,14 +422,14 @@ def check(root):
     return True, findings
 
 
-def header_warnings(root):
-    """Return warn-only lines for the unified go.md header convention (v2.4.0).
+def header_findings(root):
+    """Return the finding for a go.md without the one header line (UPDATED_HEADER).
 
     Args:
         root: the repo folder.
 
     Returns:
-        List of warning strings (empty when go.md is missing or matches UPDATED_HEADER).
+        A list of one line (empty when go.md is missing or matches UPDATED_HEADER).
     """
     go = root / "go.md"
     if not go.is_file():
@@ -436,7 +438,7 @@ def header_warnings(root):
     text = [line for _, line, kind in lines if kind == "text"]
     if any(UPDATED_HEADER.match(line) for line in text):
         return []
-    return [f"go.md:1: WARN header: expected '{UPDATED_HEADER_HINT}'"]
+    return [f"go.md:1: header: expected '{UPDATED_HEADER_HINT}'"]
 
 
 GOOD_GO = """# Kestrel: test round
@@ -611,14 +613,21 @@ def self_test():
             ("unified header malformed", hdr_bad, True),
         ]:
             _, hdr_found = check(root)
-            warns = header_warnings(root)
+            warns = header_findings(root)
             if hdr_found or bool(warns) != want_warn:
                 failed += 1
                 print(f"FAIL header case {name}: found={hdr_found}, warns={warns}, want_warn={want_warn}")
+        for changed_text, want in (("go.md\n", 1), ("paste/a.txt\nrounds/r3/a.md\n", 0)):   # the whole command
+            (pathlib.Path(tmp) / "changed").write_text(changed_text, encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = main([str(hdr_bad), "--changed", str(pathlib.Path(tmp) / "changed")])
+            if code != want:
+                failed += 1
+                print(f"FAIL header with changed {changed_text!r}: exit {code}, want {want}")
     if failed:
         print(f"ROUND TEST FAIL: {failed} cases")
         return 1
-    print(f"ROUND TEST PASS ({len(cases) + 10} cases)")
+    print(f"ROUND TEST PASS ({len(cases) + 12} cases)")
     return 0
 
 
@@ -664,7 +673,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.test:
         return self_test()
-    root = pathlib.Path(args.folder)
+    root, changed = pathlib.Path(args.folder), []
     if args.changed is not None:
         changed = pathlib.Path(args.changed).read_text(encoding="utf-8").splitlines()
         if not should_run(root, changed):
@@ -674,8 +683,11 @@ def main(argv=None):
     if not exists:
         print("SKIP round: no go.md")
         return 0
-    for w in header_warnings(root):
-        print(w)
+    if "go.md" in changed:   # this change edits the round text, so it also brings the header line up to date
+        found += header_findings(root)
+    else:
+        for w in header_findings(root):
+            print("WARN  " + w)
     for f in found:
         print(f)
     if found:

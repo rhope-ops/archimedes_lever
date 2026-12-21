@@ -31,6 +31,7 @@ fetch_tag() {
 # self_test: fetch_tag against a temporary origin (no network)
 self_test() {
   local d rc=0; d=$(mktemp -d) || return 1
+  # g FOLDER ARGS: git in one of the sample repos, with a fixed identity
   g() { git -C "$1" -c user.email=t@t -c user.name=t -c commit.gpgsign=false -c tag.gpgsign=false "${@:2}"; }
   git init -q "$d/o" && g "$d/o" commit -q --allow-empty -m a && g "$d/o" tag -a v1.0.0 -m one
   git clone -q "$d/o" "$d/k" && git -C "$d/k" tag -d v1.0.0 >/dev/null

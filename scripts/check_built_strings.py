@@ -27,10 +27,13 @@ Run: scripts/check.sh runs it in both lanes, and its self-test.
 from __future__ import annotations
 
 import bisect
+import contextlib
+import io
 import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_content_scan as cc  # noqa: E402 - the content check's own finders, allow forms and masking
@@ -286,6 +289,27 @@ def scan(root, words):
     return findings
 
 
+def command_codes(host):
+    """Run the whole command on a built value, then again with that value allowed in .check.
+
+    Args:
+        host: the host of the invented value.
+
+    Returns:
+        The two exit codes.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        root = pathlib.Path(d)
+        subprocess.run(["git", "init", "-q", d], check=True)
+        (root / "a.ps1").write_text(f"$m = 'u' + [char]64 + '{host}'\n", encoding="utf-8")
+        subprocess.run(["git", "-C", d, "add", "-A"], check=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            codes = [main([d])]
+            (root / ".check").write_text("u" + chr(64) + host + "\n", encoding="utf-8")
+            codes.append(main([d]))
+    return codes
+
+
 def self_test():
     q = "'"
     host = "make.powerautomate.appsplatform.us"
@@ -338,6 +362,9 @@ def self_test():
     ok = took < 10  # under parallel load in check.sh it took 3.4 s (alone 0.3-1.8 s); the old O(N^2) code: 18.3 s here
     bad += not ok
     print(f"{'ok  ' if ok else 'FAIL'} speed: a {len(long_line) // 1000} KB line of 24,000 strings takes {took:.1f} s (limit 10 s)")
+    codes = command_codes(host)
+    bad += (ok := codes == [1, 0]) is False
+    print(f"{'ok  ' if ok else 'FAIL'} the command: exit 1 for a built value, exit 0 when .check allows it: {codes}")
     ok = may_build("$m = '{0}' -F 'x'")
     bad += not ok
     print(f"{'ok  ' if ok else 'FAIL'} red: an uppercase -F is read")

@@ -176,6 +176,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/tile_check.py",
     "scripts/toolchain_check.py",
     "scripts/worker_guard.py",
+    "scripts/workflow_check.py",
     "scripts/writer_check.sh",
     "toolchain.json",
 ]

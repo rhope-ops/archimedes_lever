@@ -13,6 +13,7 @@ Without --marks the HTML names its mark by file name only: put the mark SVG next
 kit's mark: docs/assets/core-mark.svg; a project's mark: Google Drive, <Project> > Brand). With --marks, a mark file
 found in that folder is embedded in the HTML as a data URI, so the card renders on its own.
 Outputs: <file>.html (and <file>.png with --png) in DIR; one line per file written.
+Prevents: a social preview card whose text or mark differs from the one source file.
 Fonts: FreeSerif and Inter must be installed for the render.
 Network: none.
 Writes: the files in DIR only (the self-test: a temporary folder).

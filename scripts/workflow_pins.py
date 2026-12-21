@@ -234,6 +234,32 @@ def _repo(tmp: pathlib.Path, files: dict[str, str], tag: str | None = None) -> N
         subprocess.run(git + ["tag", tag], check=True)
 
 
+def draft_cases() -> list[tuple]:
+    """Build the self-test cases of draft_findings.
+
+    Returns:
+        Rows of (label, (findings, notes), wanted text, wanted note).
+    """
+    no_ready = "on: [pull_request]\njobs:\n  x:\n    with:\n      draft_fast: true\n"
+    ready = "on:\n  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]\n" + no_ready.split("\n", 1)[1]
+    commented = no_ready + "# ready_for_review\n"
+    return [
+        ("draft_fast without ready_for_review fails", (draft_findings("c.yml", no_ready), []), "PIN-DRAFT", ""),
+        ("draft_fast with ready_for_review passes", (draft_findings("c.yml", ready), []), "", ""),
+        ("ready_for_review only in a comment fails", (draft_findings("c.yml", commented), []), "PIN-DRAFT", ""),
+        ("no draft_fast passes", (draft_findings("c.yml", "on: [pull_request]\n"), []), "", ""),
+        ("draft_fast as an expression fails", (draft_findings("c.yml", no_ready.replace("true", "${{ true }}")), []), "PIN-DRAFT", ""),
+        ("draft_fast in a flow mapping fails",
+         (draft_findings("c.yml", no_ready.replace("with:\n      draft_fast: true", "with: { draft_fast: true }")), []), "PIN-DRAFT", ""),
+        ("ready_for_review under another event fails",
+         (draft_findings("c.yml", "on:\n  pull_request_target:\n    types: [ready_for_review]\n  pull_request:\n"
+                         + no_ready.split("\n", 1)[1]), []), "PIN-DRAFT", ""),
+        ("draft_fast: false passes", (draft_findings("c.yml", no_ready.replace("true", "false")), []), "", ""),
+        ("types as a list passes",
+         (draft_findings("c.yml", re.sub(r"types: .*", "types:\n      - opened\n      - ready_for_review", ready)), []), "", ""),
+    ]
+
+
 def self_test() -> int:
     """Run the self-test cases in temporary git repos.
 
@@ -277,22 +303,7 @@ def self_test() -> int:
                        "    secrets: # the kit secrets\n      S: x\n", "o/kit")
     cases.append(("a flow mapping on the next line is a finding, a commented block is read",
                   ([] if two_line[0][3] is None and two_line[0][4] == ["S"] else [str(two_line)], []), "", ""))
-    no_ready = "on: [pull_request]\njobs:\n  x:\n    with:\n      draft_fast: true\n"
-    ready = "on:\n  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]\n" + no_ready.split("\n", 1)[1]
-    commented = no_ready + "# ready_for_review\n"
-    cases += [
-        ("draft_fast without ready_for_review fails", (draft_findings("c.yml", no_ready), []), "PIN-DRAFT", ""),
-        ("draft_fast with ready_for_review passes", (draft_findings("c.yml", ready), []), "", ""),
-        ("ready_for_review only in a comment fails", (draft_findings("c.yml", commented), []), "PIN-DRAFT", ""),
-        ("no draft_fast passes", (draft_findings("c.yml", "on: [pull_request]\n"), []), "", ""),
-        ("draft_fast as an expression fails", (draft_findings("c.yml", no_ready.replace("true", "${{ true }}")), []), "PIN-DRAFT", ""),
-        ("draft_fast in a flow mapping fails", (draft_findings("c.yml", "on: [pull_request]\njobs:\n  x:\n    with: { draft_fast: true }\n"), []), "PIN-DRAFT", ""),
-        ("ready_for_review under another event fails",
-         (draft_findings("c.yml", "on:\n  pull_request_target:\n    types: [ready_for_review]\n  pull_request:\n"
-                         + no_ready.split("\n", 1)[1]), []), "PIN-DRAFT", ""),
-        ("draft_fast: false passes", (draft_findings("c.yml", no_ready.replace("true", "false")), []), "", ""),
-        ("types as a list passes", (draft_findings("c.yml", "on:\n  pull_request:\n    types:\n      - opened\n      - ready_for_review\n" + no_ready.split("\n", 1)[1]), []), "", ""),
-    ]
+    cases += draft_cases()
     failed = 0
     for label, (findings, notes), want, note in cases:
         ok = (any(want in f for f in findings) if want else not findings) and (not note or any(note in n for n in notes))

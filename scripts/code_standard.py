@@ -25,9 +25,12 @@ A script block passed as an argument ($b.Add_Click({ ... })) is measured for C3 
 Settings: the `code-` lines of `.check` (caps, scope, opt-in rules; read by scripts/check_settings.py, which lists
 the keys; a line that is not valid fails this check).
 The ratchet: `.check.state.json` ("code_standard": {"debt": ...}) lists the debt that existed when the standard
-started. A violation that is not in that list fails. A listed function that grew fails. A listed item that is fixed
-fails too, until the baseline is lowered in the same change (`--update`), so the list can only shrink and always
-matches the code. The baseline and the settings are compared with those on the merge base with origin/main: an added
+started. A violation that is neither in that list nor in the code of the merge base with origin/main fails: the check
+measures both trees with the same settings, follows a renamed file, and compares values. So a change answers for its own
+findings; the old ones print as one WARN line. A kit file in a project (.check.lock) is the kit's to fix: a WARN there.
+A function that grew above the cap fails. A listed item that is fixed fails too, until the baseline is lowered in the
+same change (`--update`), so the list can only shrink and always matches the code.
+The baseline and the settings are compared with those on the merge base with origin/main: an added
 item, a raised value or a changed `code-` setting fails, unless the same change adds a row to docs/DECISIONS.md that
 names `.check` (the Administrator's decision). A merge base that still has the old .code-standard.json is compared from it.
 
@@ -79,6 +82,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -210,7 +214,7 @@ def is_kit(root):
 
 # Debt kinds that only warn: no FAIL, not in the baseline. C1 Prevents (AUD-1; the Administrator, 2026-11-23):
 # a FAIL in the kit, a WARN in a project until its debt is 0. C7/C8 (OPUS-REC, 2026-12-20): warn-only everywhere in v2.4.0.
-ALWAYS_WARN_KINDS = ('c7', 'c8')
+ALWAYS_WARN_KINDS = ('c8',)
 WARN_KINDS = ALWAYS_WARN_KINDS if is_kit(ROOT) else ('prevents',) + ALWAYS_WARN_KINDS
 
 
@@ -1118,7 +1122,7 @@ def check_c7_filename(v, p, lang):
     """
     if lang != 'powershell':
         return
-    if p in C7_LEGACY_PS_FILES or Path(p).name in C7_LEGACY_PS_FILES:
+    if p in C7_LEGACY_PS_FILES:
         return
     if '_' in Path(p).stem:
         v['c7']['%s (snake_case PowerShell filename)' % p] = 1
@@ -1465,16 +1469,18 @@ def shell_files(config):
     return ''.join(p + '\0' for p in tracked_files(config) if lang_of(p) == 'shell' and not matches(p, config.get('generated', [])))
 
 
-def measure(config):
+def measure(config, only=None):
     """Measure every covered file.
 
     Args:
         config: the code standard settings.
+        only: a set of paths: measure no other file (None: every file).
 
     Returns:
-        {"files": {path: {...}}, "violations": {kind: {key: value}}}.
+        {"files": {path: {...}}, "violations": {kind: {key: value}}, "bodies": {body hash: [keys]},
+        "entries": the check entry points}.
     """
-    files = tracked_files(config)
+    files = [p for p in tracked_files(config) if only is None or p in only]
     generated = [p for p in files if matches(p, config.get('generated', []))]
     source = [p for p in files if p not in generated]
     ps = powershell_functions(ROOT, [p for p in source if lang_of(p) == 'powershell'], config.get('c2') == 'full')
@@ -1489,7 +1495,7 @@ def measure(config):
         if len(keys) > 1:
             for k in keys:
                 v['duplicate'][k] = len(keys)
-    return {'files': report, 'violations': v}
+    return {'files': report, 'violations': v, 'bodies': bodies, 'entries': entries}
 
 
 # ---------------------------------------------------------------- ratchet and main ------------------------------------
@@ -1574,16 +1580,123 @@ def against_main(config, debt):
     return problems + (list(refusals) if problems and not decided else []), ''
 
 
-def compare(now, debt, caps):
-    """Compare the measured violations with the debt list.
+def kit_files(root):
+    """Return the files that .check.lock lists (a project's kit files; empty in the kit): the kit owns their findings.
+
+    Args:
+        root: the repo root (a Path).
+
+    Returns:
+        A set of repo-relative paths.
+    """
+    try:
+        return set(json.loads((root / '.check.lock').read_text(encoding='utf-8'))['files'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()   # no lock, or a broken one: the kit lock step reports that
+
+
+def measure_ref(config, ref, only):
+    """Measure files of a commit with this checker and these settings, in a temporary folder.
+
+    Args:
+        config: the code standard settings of the working tree.
+        ref: the commit.
+        only: the set of paths to measure.
+
+    Returns:
+        The result of measure().
+    """
+    global ROOT
+    real, saved = ROOT, dict(os.environ)
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            tree = Path(d, 'tree')
+            tree.mkdir()
+            os.environ.update(GIT_DIR=git('rev-parse', '--absolute-git-dir').stdout.strip(), GIT_WORK_TREE=str(tree),
+                              GIT_INDEX_FILE=str(Path(d, 'index')))
+            ROOT = tree
+            for args in (('read-tree', ref), ('checkout-index', '-a', '-q')):
+                done = git(*args)
+                if done.returncode:
+                    raise ValueError('git %s: %s' % (args[0], done.stderr.strip()[:200]))
+            return measure(config, only)
+        finally:
+            ROOT = real
+            os.environ.clear()
+            os.environ.update(saved)
+
+
+def path_of(key):
+    """Return the path in a finding's key ("path", "path::function" or "path (note)")."""
+    return re.split(r'::| \(', key)[0]
+
+
+def old_items(config, m):
+    """Find the findings that the merge base with origin/main has too: they are old debt, not debt of this change.
+
+    A file that did not change keeps its findings, so only the old text of the changed files is measured. A renamed file
+    keeps its findings too. A finding with a higher value than on the merge base is new (a long function that grew). In a
+    group of copies (duplicate), a function that was no copy of the others on the merge base is new.
+
+    Args:
+        config: the code standard settings.
+        m: the result of measure() for the working tree.
+
+    Returns:
+        (set of (kind, key), or None when there is nothing to compare with; problem line or '').
+    """
+    mb = git('merge-base', 'HEAD', 'origin/main')
+    if mb.returncode != 0:
+        return None, 'FAIL  no merge base with origin/main: new findings cannot be told from old ones' if os.environ.get('CI') else ''
+    ref = mb.stdout.strip()
+    words, changed, renamed = git('diff', '-M', '--name-status', '-z', ref).stdout.split('\0'), set(), {}
+    while len(words) > 1:   # a status word, then the path; for a rename or a copy the old path and the new path
+        two = words[0][:1] in ('R', 'C')
+        paths, words = words[1:2 + two], words[2 + two:]
+        changed.update(paths)
+        if two:
+            renamed[paths[1]] = paths[0]
+    try:
+        old = measure_ref(config, ref, changed)
+    except (ValueError, OSError) as err:
+        return None, 'FAIL  the code of the merge base cannot be measured (%s)' % err
+
+    def was(key):
+        """Return the key that a finding had on the merge base (the old path of a renamed file)."""
+        path = path_of(key)
+        return renamed[path] + key[len(path):] if path in renamed else key
+    same = set()
+    for kind, items in m['violations'].items():
+        before = old['violations'].get(kind, {})
+        for key, value in items.items():
+            if path_of(key) in changed:
+                known = value <= before.get(was(key), -1)
+            else:   # the same text: only `prevents` can be new, when another file now names this one
+                known = kind != 'prevents' or key in old['entries']
+            if known and kind != 'duplicate':
+                same.add((kind, key))
+    groups = {}   # body hash: the functions with that body on the merge base
+    for bodies, keep in ((m['bodies'], lambda k: path_of(k) not in changed), (old['bodies'], lambda k: True)):
+        for body, keys in bodies.items():
+            groups.setdefault(body, set()).update(k for k in keys if keep(k))
+    for group in m['bodies'].values():
+        if len(group) > 1:
+            known = max((g for g in groups.values() if len(g) > 1), key=lambda g: sum(was(k) in g for k in group), default=())
+            same |= {('duplicate', k) for k in group if was(k) in known}
+    return same, ''
+
+
+def compare(now, debt, caps, old=frozenset()):
+    """Compare the measured violations with the debt list and with the findings of the merge base.
 
     Args:
         now: the violations measured now {kind: {key: value}}.
         debt: the baseline's debt list, in the same shape.
         caps: the caps of the settings.
+        old: the (kind, key) findings that are no debt of this change (old_items, kit files).
 
     Returns:
-        (new problems, fixed items). New: a violation not in the debt, or a debt value that grew. Fixed: a debt item
+        (new problems, fixed items). New: a violation not in the debt and not in old, or a debt value that grew. Fixed: a debt item
         that is gone or smaller (the baseline must be lowered in the same change).
     """
     new, fixed = [], []
@@ -1593,13 +1706,15 @@ def compare(now, debt, caps):
             continue
         text, cap = table[kind]
         label = text % caps.get(cap, 0) if cap else text
-        old = debt.get(kind, {})
+        listed = debt.get(kind, {})
         for key, value in sorted(items.items()):
-            if key not in old:
+            if (kind, key) in old:
+                continue
+            if key not in listed:
                 new.append('FAIL  %s: %s%s' % (label, key, '' if value == 1 else ' (%d)' % value))
-            elif value > old[key] and cap:
-                new.append('FAIL  %s: %s grew from %d to %d' % (label, key, old[key], value))
-        for key, value in sorted(old.items()):
+            elif value > listed[key] and cap:
+                new.append('FAIL  %s: %s grew from %d to %d' % (label, key, listed[key], value))
+        for key, value in sorted(listed.items()):
             if key not in items or (cap and items[key] < value):
                 fixed.append('FIXED %s: %s' % (label, key))
     return new, fixed
@@ -1650,7 +1765,16 @@ def check_run(args, config, debt, m):
     Returns:
         The exit code: 0 pass, 1 fail.
     """
-    new, fixed = compare(m['violations'], debt, config['caps'])
+    kit = kit_files(ROOT)
+    kit_owned = {(kind, k) for kind, items in m['violations'].items() for k in items if path_of(k) in kit}
+    old, problem = old_items(config, m)
+    new, fixed = compare(m['violations'], debt, config['caps'], (old or set()) | kit_owned)
+    unlisted = sum((kind, k) in (old or ()) or (kind, k) in kit_owned for kind, items in m['violations'].items()
+                   if kind not in WARN_KINDS for k in items if k not in debt.get(kind, {}))
+    if unlisted:
+        print('WARN  %d findings are old: the merge base has them, or the kit owns the file (--report lists every finding)' % unlisted)
+    if problem:
+        new.append(problem)
     hand, note = against_main(config, debt)
     new += hand
     for line in warn_lines(m['violations'], config['caps']) + new + fixed + ([note] if note else []):
@@ -1659,8 +1783,9 @@ def check_run(args, config, debt, m):
         if new:
             print('CODE-STANDARD fail: new debt cannot go into the baseline; fix it (docs/code-standard.md)')
             return 1
-        save(m['violations'])
-        print('CODE-STANDARD baseline lowered: %s' % summary(m['violations']))
+        left = {k: {key: v for key, v in m['violations'][k].items() if key in items} for k, items in debt.items() if k in m['violations']}
+        save(left)
+        print('CODE-STANDARD baseline lowered: %s' % summary(left))
         return 0
     if fixed and not new:
         print('Debt was fixed: run python3 scripts/code_standard.py --update and commit the lower baseline.')
@@ -1749,7 +1874,7 @@ def main():
         return 1
     m = measure(config)
     if args.report:
-        print(json.dumps(m, indent=1))
+        print(json.dumps({k: m[k] for k in ('files', 'violations')}, indent=1))
         return 0
     if args.init:
         if existed:   # a second --init could write new debt into the list; the baseline only shrinks

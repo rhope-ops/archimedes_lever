@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Check the GitHub workflow files: actionlint, action pins, and guard steps that must be able to fail.
+
+Usage:
+    python3 scripts/workflow_check.py                check this repository
+    python3 scripts/workflow_check.py --test         self-test in temporary folders
+    python3 scripts/workflow_check.py --install DIR  download the pinned actionlint into DIR (CI), check its SHA-256, and
+                                                     add DIR to the PATH of the next steps ($GITHUB_PATH)
+Rules (each finding starts with its code):
+    WF-LINT  actionlint (version: toolchain.json) reports an error: a key, an expression or a reference that is not valid.
+             It runs without shellcheck and pyflakes, so each computer gives the same result.
+    WF-PIN   an action or an image is not pinned: `uses:` needs the full 40-hex commit, a container action its sha256
+             digest. A workflow of the kit may use its version tag (vX.Y or vX.Y.Z).
+    WF-SOFT  `continue-on-error` is on for a step or a job that runs a guard (GUARDS below): a guard that fails must fail
+             the job. The PR guard step warns by decision (the owner, 2026-12-08), so it is not in GUARDS.
+Inputs: .github/workflows/*.yml and *.yaml, action.yml files under .github/actions/, docs/templates/workflows/*.yml;
+    toolchain.json (the actionlint version and hashes).
+Outputs: one FAIL line for each finding, then the result line; exit 0 or 1. With no actionlint: a FAIL in the kit's own
+    GitHub Actions run, else a SKIP line for WF-LINT only.
+Prevents: a workflow that GitHub refuses, an action that changes under its tag, and a guard whose failure stays green.
+Network: github.com, only with --install (one release file).
+Writes: with --install the program in DIR and one line in $GITHUB_PATH; else temporary folders only.
+Credentials: none.
+Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+GLOBS = (".github/workflows/*.yml", ".github/workflows/*.yaml", ".github/actions/**/action.yml", ".github/actions/**/action.yaml",
+         "docs/templates/workflows/*.yml")
+CONFIG = "self-hosted-runner:\n  labels: [ps51]\n"   # the runner labels of the fleet, for actionlint
+KIT = "rhope-ops/archimedes_lever/.github/workflows/"
+USES = re.compile(r"""^\s*(?:-\s+)?(?:\{(?:.*?[\s,{])?)?["']?uses["']?\s*:\s*["']?([^\s"'#,}]+)""")
+SOFT = re.compile(r"""["']?continue-on-error["']?\s*:\s*(?!["']?false\b)\S""", re.I)
+GUARDS = re.compile(r"check\.sh|check\.local\.sh|check_content\.py|gitleaks|bandit|nipr_guard|fleet_guard|check_lock|kit_package|code_standard"
+                    r"|Invoke-ScriptAnalyzer|Invoke-Pester|Run-Tests|unittest|pytest|--test\b", re.I)
+
+
+def files(root):
+    """Return the workflow and action files of root, sorted."""
+    return sorted({p for g in GLOBS for p in root.glob(g) if p.is_file()})
+
+
+def pin_findings(rel, lines):
+    """Find the `uses:` lines with no fixed commit.
+
+    Args:
+        rel: the path to print.
+        lines: the lines of the file.
+
+    Returns:
+        The WF-PIN lines.
+    """
+    out = []
+    for i, line in enumerate(lines, 1):
+        m = USES.match(line)
+        if not m or m.group(1).startswith("./"):
+            continue
+        name, _, ref = m.group(1).partition("@")
+        good = re.fullmatch(r"sha256:[0-9a-f]{64}", ref) if name.startswith("docker:") else re.fullmatch(r"[0-9a-f]{40}", ref)
+        if not good and not (name.startswith(KIT) and re.fullmatch(r"v\d+\.\d+(?:\.\d+)?", ref)):
+            out.append(f"WF-PIN {rel}:{i}: {m.group(1)} is not pinned: use the full 40-hex commit (a container action: its sha256 digest)")
+    return out
+
+
+def block(lines, i):
+    """Return the text of the step or job that holds line i, without comments.
+
+    The block starts at the nearest line above that begins a list item ("- ") at a smaller or the same column, or a key at
+    a smaller column; it ends before the next line that is not deeper than that start.
+
+    Args:
+        lines: the lines of the file.
+        i: the index of a line in the block.
+
+    Returns:
+        The text of the block.
+    """
+    def column(text):
+        """Return the count of leading spaces."""
+        return len(text) - len(text.lstrip(" "))
+    real = [n for n, x in enumerate(lines) if x.strip() and not x.lstrip().startswith("#")]
+    top = i
+    while not lines[top].lstrip().startswith("- "):
+        above = [n for n in real if n < top and (column(lines[n]) < column(lines[i]))]
+        if not above:
+            break
+        top = above[-1]
+        if not lines[top].lstrip().startswith("- "):
+            break
+    end = next((n for n in real if n > top and column(lines[n]) <= column(lines[top])), len(lines))
+    return "\n".join(re.sub(r"(^|\s)#.*", "", x) for x in lines[top:end])
+
+
+def soft_findings(rel, lines):
+    """Find `continue-on-error` on a step or a job that runs a guard.
+
+    Args:
+        rel: the path to print.
+        lines: the lines of the file.
+
+    Returns:
+        The WF-SOFT lines.
+    """
+    out = []
+    for i, line in enumerate(lines):
+        if SOFT.search(re.sub(r"(^|\s)#.*", "", line)):
+            m = GUARDS.search(block(lines, i))
+            if m:
+                out.append(f"WF-SOFT {rel}:{i + 1}: continue-on-error is on where {m.group(0)} runs: a guard that fails must fail the job")
+    return out
+
+
+def pinned(root):
+    """Return the actionlint entry of toolchain.json ({} when the file or the entry is missing)."""
+    try:
+        return json.loads((root / "toolchain.json").read_text(encoding="utf-8"))["go_tools"]["actionlint"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def lint(root, paths):
+    """Run the pinned actionlint.
+
+    Args:
+        root: the repo root.
+        paths: the files to read (action.yml files are left out: actionlint reads workflows).
+
+    Returns:
+        (WF-LINT lines, a SKIP reason or "").
+    """
+    want, exe = pinned(root).get("version"), shutil.which("actionlint")
+    if not want:
+        return ["WF-LINT toolchain.json has no go_tools.actionlint version"], ""
+    has = subprocess.run([exe, "-version"], capture_output=True, text=True, check=False).stdout.split("\n")[0].strip() if exe else ""
+    if has.lstrip("v") != want:
+        why = f"actionlint {want} is not on PATH" + (f" (found {has})" if has else "") + ": python3 scripts/workflow_check.py --install DIR"
+        if os.environ.get("GITHUB_ACTIONS") == "true" and (root / "kit.config.json").is_file():
+            return ["WF-LINT " + why], ""
+        return [], why
+    names = [str(p.relative_to(root)) for p in paths if p.name not in ("action.yml", "action.yaml")]
+    if not names:
+        return [], ""
+    with tempfile.TemporaryDirectory() as d:
+        config = pathlib.Path(d, "actionlint.yaml")
+        config.write_text(CONFIG, encoding="utf-8")
+        done = subprocess.run([exe, "-shellcheck=", "-pyflakes=", "-no-color", "-oneline", "-config-file", str(config), *names],
+                              cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+    out = ["WF-LINT " + x for x in done.stdout.splitlines() if x.strip()]
+    if done.returncode and not out:
+        out = [f"WF-LINT actionlint stopped with exit code {done.returncode}: {done.stderr.strip()[:300]}"]
+    return out, ""
+
+
+def check(root):
+    """Check every workflow file of root.
+
+    Args:
+        root: the repo root.
+
+    Returns:
+        The exit code: 0 pass, 1 for a finding.
+    """
+    paths = files(root)
+    found, skipped = lint(root, paths)
+    for p in paths:
+        rel, lines = p.relative_to(root).as_posix(), p.read_text(encoding="utf-8", errors="replace").splitlines()
+        found += pin_findings(rel, lines) + soft_findings(rel, lines)
+    for f in found:
+        print("FAIL  " + f)
+    if skipped:
+        print("WARN  WF-LINT did not run: " + skipped)
+    print(f"WORKFLOW CHECK {'FAIL' if found else 'PASS'}: {len(found)} finding(s) in {len(paths)} files")
+    return 1 if found else 0
+
+
+def install(root, folder):
+    """Download the pinned actionlint, check its hash, and unpack it into folder.
+
+    Args:
+        root: the repo root (toolchain.json).
+        folder: the target folder.
+
+    Returns:
+        The exit code: 0 installed, 1 not.
+    """
+    entry, windows = pinned(root), os.name == "nt"
+    name = f"actionlint_{entry.get('version')}_" + ("windows_amd64.zip" if windows else "linux_amd64.tar.gz")
+    want = entry.get("sha256", {}).get(name)
+    if not want:
+        print(f"FAIL  toolchain.json has no sha256 for {name}")
+        return 1
+    url = f"https://github.com/rhysd/actionlint/releases/download/v{entry['version']}/{name}"
+    try:
+        with urllib.request.urlopen(url, timeout=60) as reply:   # noqa: S310 - a fixed https address
+            data = reply.read()
+    except OSError as err:
+        print(f"FAIL  {name}: the download failed: {err}")
+        return 1
+    if hashlib.sha256(data).hexdigest() != want:
+        print(f"FAIL  {name}: the SHA-256 is not the one of toolchain.json")
+        return 1
+    exe = "actionlint.exe" if windows else "actionlint"
+    if windows:
+        program = zipfile.ZipFile(io.BytesIO(data)).read(exe)
+    else:
+        with tarfile.open(fileobj=io.BytesIO(data)) as pack:
+            program = pack.extractfile(exe).read()
+    target = pathlib.Path(folder).resolve() / exe
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(program)
+    target.chmod(0o755)
+    if os.environ.get("GITHUB_PATH"):
+        with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as fh:
+            fh.write(str(target.parent) + "\n")
+    print(f"actionlint {entry['version']}: {target}")
+    return 0
+
+
+def self_test():
+    """Check samples of each rule; return 0 or 1."""
+    sha, bad = "a" * 40, 0
+    head = "on: [push]\njobs:\n  a:\n    runs-on: ubuntu-latest\n"
+    step = "    steps:\n      - uses: actions/checkout@" + sha + "\n"
+    guard = "      - name: G\n        run: scripts/check.sh\n"
+    cases = [  # (label, text, the code of the finding, or "")
+        ("a pinned action", head + step, ""),
+        ("a tag", head + step.replace(sha, "v7"), "WF-PIN"),
+        ("a short commit", head + step.replace(sha, "a" * 12), "WF-PIN"),
+        ("a quoted tag", head + step.replace("actions/checkout@" + sha, '"actions/checkout@v7"'), "WF-PIN"),
+        ("a tag in a flow mapping", head + "    steps:\n      - {name: x, uses: actions/checkout@v7}\n", "WF-PIN"),
+        ("no ref", head + step.replace("@" + sha, ""), "WF-PIN"),
+        ("a kit workflow at its minor tag", "on: [push]\njobs:\n  a:\n    uses: " + KIT + "x.yml@v3.0\n", ""),
+        ("a kit workflow at a branch", "on: [push]\njobs:\n  a:\n    uses: " + KIT + "x.yml@main\n", "WF-PIN"),
+        ("a local workflow", "on: [push]\njobs:\n  a:\n    uses: ./.github/workflows/a.yml\n", ""),
+        ("an image tag", head + "    steps:\n      - uses: docker://alpine:3\n", "WF-PIN"),
+        ("a guard step", head + step + guard, ""),
+        ("a soft guard step", head + step + guard + "        continue-on-error: true\n", "WF-SOFT"),
+        ("a soft guard step, key first", head + step + "      - continue-on-error: true\n        run: gitleaks detect\n", "WF-SOFT"),
+        ("a soft guard step, expression", head + step + guard + "        continue-on-error: ${{ github.event_name == 'push' }}\n", "WF-SOFT"),
+        ("a soft guard job", head + "    continue-on-error: true\n" + step + guard, "WF-SOFT"),
+        ("continue-on-error: false", head + step + guard + "        continue-on-error: false\n", ""),
+        ("a soft step next to a guard step", head + step + guard + "      - run: echo a\n        continue-on-error: true\n", ""),
+        ("a soft step before a guard step", head + step + "      - run: echo a\n        continue-on-error: true\n" + guard, ""),
+        ("a comment that names a guard", head + step + "      - run: echo a  # not check.sh\n        continue-on-error: true\n", ""),
+    ]
+    for label, text, want in cases:
+        lines = text.splitlines()
+        got = pin_findings("a.yml", lines) + soft_findings("a.yml", lines)
+        ok = [g.split()[0] for g in got] == ([want] if want else [])
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {label}: {got}")
+    with tempfile.TemporaryDirectory() as d:
+        root = pathlib.Path(d)
+        (root / ".github/workflows").mkdir(parents=True)
+        shutil.copy2(ROOT / "toolchain.json", root / "toolchain.json")
+        flow = root / ".github/workflows/a.yml"
+        flow.write_text(head + step + "      - run: echo ${{ steps.none.outputs.x }}\n", encoding="utf-8")
+        found, skipped = lint(root, [flow])
+        ok = bool(skipped) or any("steps" in f or "none" in f for f in found)
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} actionlint finds a dead reference" + (" (SKIP: " + skipped + ")" if skipped else ""))
+        saved = {k: os.environ.get(k) for k in ("PATH", "GITHUB_ACTIONS")}
+        try:
+            os.environ.update(PATH=d, GITHUB_ACTIONS="true")
+            app = lint(root, [flow])
+            (root / "kit.config.json").write_text("{}", encoding="utf-8")
+            kit = lint(root, [flow])
+        finally:
+            for k, v in saved.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+        ok = not app[0] and bool(app[1]) and len(kit[0]) == 1
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} no actionlint: a SKIP in a project, a FAIL in the kit's CI")
+    print("WORKFLOW CHECK SELF-TEST " + ("FAIL" if bad else "PASS"))
+    return 1 if bad else 0
+
+
+def main(argv=None):
+    """Parse the arguments and run the mode they name; return the exit code."""
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--test", action="store_true")
+    ap.add_argument("--install", metavar="DIR")
+    a = ap.parse_args(argv)
+    if a.test:
+        return self_test()
+    return install(ROOT, a.install) if a.install else check(ROOT)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

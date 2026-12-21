@@ -525,6 +525,23 @@ def core_balance_ok():
     return 'd="M2 2"' not in cored and 'stroke-width="18.4"' in cored and 'stroke-width="8.4"' in cored
 
 
+def stale_is_found(d):
+    """Return True when check() names one mark that differs from what its master gives; the mark is put back.
+
+    Args:
+        d: a folder of written marks with the mark "t".
+
+    Returns:
+        True or False (above).
+    """
+    stale = d / "t" / "t-black.svg"
+    good_text = stale.read_text(encoding="utf-8")
+    stale.write_text(good_text + "<!-- -->", encoding="utf-8")
+    found = check(d)
+    stale.write_text(good_text, encoding="utf-8")
+    return len(found) == 1
+
+
 def self_test():
     """Derive a tiny synthetic mark and check each rule.
 
@@ -582,7 +599,7 @@ def self_test():
                                                  "marks": {"t": {"name": "T", "tile_centre": [256, 256]}}}), encoding="utf-8")
         checks.append(len(check(d)) == 12)
         write(d)
-        checks.append(check(d) == [])
+        checks += [check(d) == [], stale_is_found(d)]
         (d / "marks.json").write_text(json.dumps({"size_budget": {"full": 10, "element": 10, "plain": 10},
                                                  "marks": {"t": {"name": "T", "tile_centre": [256, 256]}}}), encoding="utf-8")
         checks.append(len(budget_findings(d)) == 13)  # 12 derived files + the master, all over a 10-byte budget

@@ -19,6 +19,7 @@ Credentials: none.
 import contextlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -158,12 +159,15 @@ def run(cs):
         with tempfile.TemporaryDirectory() as d:
             cs.GATE_FILE, cs.GATE = Path(d) / 'gate' / 'code_standard_gate.py', None
             run_cases(cs, Path(d) / 'repo')
+            self_test_merge_base(cs, Path(d) / 'base')
     finally:
         cs.GATE_FILE, cs.GATE, cs.ROOT = real_gate, None, real_root
 
-    suite = unittest.defaultTestLoader.loadTestsFromTestCase(StrictGateTest)
+    load_case = unittest.defaultTestLoader.loadTestsFromTestCase
+    suite = unittest.TestSuite([load_case(StrictGateTest), load_case(C7C8Test), CodeStandardTest('test_header_dod_check'),
+                                CodeStandardTest('test_missing_test_module_skips')])
     result = unittest.TextTestRunner(verbosity=0, stream=io.StringIO()).run(suite)
-    assert result.wasSuccessful(), 'strict gate self-test failed: %s' % (result.failures + result.errors)
+    assert result.wasSuccessful(), 'unit tests failed: %s' % (result.failures + result.errors)
     print('code standard self-test: pass')
     return 0
 
@@ -560,6 +564,94 @@ def self_test_adopt_ratchet(cs, root, g, full):
     assert not cs.against_main(full, on)[0], 'an opt-in rule turned on now: its first list passes with a DECISIONS row'
     (root / 'docs' / 'DECISIONS.md').unlink()
     assert cs.against_main(full, on)[0], 'the same list fails with no DECISIONS row'
+
+
+def merge_base_edges(cs, d, g, head, func):
+    """Self-test of the third copy, a kit file, --update, and a repo with no merge base (the sample repo is spent after).
+
+    Args:
+        cs: the check module.
+        d: the sample repo of self_test_merge_base.
+        g: git command runner.
+        head: the header of a sample module.
+        func: the function that writes a sample function.
+    """
+    (d / 'n.py').write_text(head + func('three', 6, first='x = 3'))
+    g('add', '-A')
+    new = cs.compare(cs.measure(settings.code_config(d))['violations'], {}, {'max_function_lines': 60}, cs.old_items(
+        settings.code_config(d), cs.measure(settings.code_config(d)))[0])[0]
+    assert len(new) == 1 and 'n.py::three' in new[0], 'only the third copy is new: %s' % new
+    (d / '.check.lock').write_text('{"files": {"n.py": "x"}}')
+    assert main(cs) == 0, 'a kit file in a project is the kit\'s to fix'
+    (d / '.check.lock').unlink()
+    assert main(cs, '--update') == 1, 'new debt cannot go into the baseline'
+    (d / 'n.py').unlink()
+    g('add', '-A')
+    assert main(cs, '--update') == 0 and not any(cs.load()[1].values()), 'old debt is not written into the baseline'
+    g('update-ref', '-d', 'refs/remotes/origin/main')
+    saved = os.environ.pop('CI', None)
+    try:
+        assert main(cs) == 1, 'no merge base: the findings count as new'
+        for name in ('a.py', 'b.py', 'c.py'):
+            (d / name).unlink()
+        (d / 'ok.py').write_text(head + func('fine', 2))
+        g('add', '-A')
+        assert main(cs) == 0, 'no merge base and no finding passes on a computer'
+        os.environ['CI'] = 'true'
+        assert main(cs) == 1, 'no merge base in CI fails'
+    finally:
+        os.environ.pop('CI', None)
+        if saved is not None:
+            os.environ['CI'] = saved
+
+
+def self_test_merge_base(cs, d):
+    """Self-test of the comparison with the merge base: old findings pass; new, grown and copied ones fail.
+
+    Args:
+        cs: the check module.
+        d: a new folder for the sample repo.
+    """
+    head = '"""Sample module of the merge-base cases of the code standard self-test, no other use."""\n\n\n'
+
+    def func(name, lines, doc=True, first='x = 1'):
+        """Return the text of one function with `lines` body lines."""
+        return 'def %s(a):\n%s    %s\n%s    return a\n\n\n' % (name, '    """Do it."""\n' if doc else '', first, '    a = a + x\n' * lines)
+
+    d.mkdir()
+    g = sample_repo(str(d))
+    root, cs.ROOT = cs.ROOT, d
+    old = {'a.py': head + func('bare', 3, doc=False), 'b.py': head + func('long_one', 70, first='x = 2'),
+           'c.py': head + func('one', 6, first='x = 3') + func('two', 6, first='x = 3')}
+    try:
+        write(d, '', {})
+        for name, text in old.items():
+            (d / name).write_text(text)
+        commit(g, 'old debt')
+        cases = [
+            ('nothing changed', {}, 0), ('a line added elsewhere in the file', {'a.py': old['a.py'] + '\n# End.\n'}, 0),
+            ('a renamed file', {'a.py': None, 'sub/z.py': old['a.py']}, 0),
+            ('a function without a comment in an old file', {'a.py': old['a.py'] + func('bare_two', 3, doc=False, first='x = 9')}, 1),
+            ('a function without a comment in a new file', {'n.py': head + func('bare', 4, doc=False)}, 1),
+            ('an old long function that grew', {'b.py': head + func('long_one', 71, first='x = 2')}, 1),
+            ('an old long function that shrank', {'b.py': head + func('long_one', 69, first='x = 2')}, 0),
+            ('a third copy', {'n.py': head + func('three', 6, first='x = 3')}, 1),
+            ('an old pair, both changed the same way', {'c.py': head + func('one', 7, first='x = 3') + func('two', 7, first='x = 3')}, 0),
+            ('a new camelCase function', {'n.py': head + func('badName', 2, first='x = 8')}, 1),
+        ]
+        for label, edits, want in cases:
+            for name, text in edits.items():
+                (d / name).parent.mkdir(exist_ok=True)
+                (d / name).unlink() if text is None else (d / name).write_text(text)
+            g('add', '-A')
+            got = main(cs)
+            assert got == want, 'merge base: %s: exit %s, not %s' % (label, got, want)
+            g('read-tree', 'HEAD')
+            for name in edits:
+                (d / name).write_text(old[name]) if name in old else (d / name).unlink()
+        merge_base_edges(cs, d, g, head, func)
+    finally:
+        cs.ROOT = root
 
 
 def self_test_warns(cs, root, g, config):
@@ -1059,10 +1151,10 @@ class CodeStandardTest(unittest.TestCase):
 
 
 class C7C8Test(unittest.TestCase):
-    """Unit tests for warn-only C7 naming and C8 comment checks (kit v2.4.0)."""
+    """Unit tests for the C7 naming check (a new finding fails) and the C8 comment check (warn-only)."""
 
     def test_c7_powershell_and_python_names(self):
-        """C7 warns on unapproved PS verbs, hyphenless PS names, snake_case PS files, and non-snake_case Python defs."""
+        """C7 finds unapproved PS verbs, hyphenless PS names, snake_case PS files, and non-snake_case Python defs."""
         v = {'c7': {}, 'c8': {}}
         for name in ('Get-AnaxItem', 'Resolve-IonAnaxLib', 'script:Invoke-SchimaPack', '$ui.Say'):
             cs_mod.check_c7_func(v, 'src/App-Common.ps1', name, 'powershell')
@@ -1175,14 +1267,16 @@ class C7C8Test(unittest.TestCase):
         cs_mod.check_c8_file(sh_v, 'scripts/bad.sh', ['# ' + w26], 'shell', [])
         self.assertEqual(len(sh_v['c8']), 1, sh_v['c8'])
 
-    def test_c7_c8_warn_only_contract(self):
-        """C7 and C8 emit WARN lines, never fail compare(), and are never written into .check.state.json."""
-        self.assertIn('c7', cs_mod.WARN_KINDS)
+    def test_c7_fails_and_c8_warns(self):
+        """A new C7 finding fails compare(); a C8 finding is a WARN line and is never written into .check.state.json."""
         self.assertIn('c8', cs_mod.WARN_KINDS)
         now = {'c7': {'a.py::badName (non-snake_case Python function)': 1}, 'c8': {'a.py:3 (prose sentence has 28 words > 25)': 1}}
-        self.assertEqual(cs_mod.compare(now, {}, {'max_function_lines': 60}), ([], []))
+        new, fixed = cs_mod.compare(now, {}, {'max_function_lines': 60})
+        self.assertEqual((len(new), fixed), (1, []), new)
+        self.assertTrue(new[0].startswith('FAIL  c7 '), new)
+        self.assertEqual(cs_mod.compare(now, {}, {'max_function_lines': 60}, {('c7', 'a.py::badName (non-snake_case Python function)')}), ([], []))
         warns = cs_mod.warn_lines(now, {'max_function_lines': 60})
-        self.assertTrue(any(w.startswith('WARN  c7 ') for w in warns), warns)
+        self.assertFalse(any(w.startswith('WARN  c7 ') for w in warns), warns)
         self.assertTrue(any(w.startswith('WARN  c8 ') for w in warns), warns)
         saved_root = cs_mod.ROOT
         try:
@@ -1190,7 +1284,6 @@ class C7C8Test(unittest.TestCase):
                 cs_mod.ROOT = Path(d)
                 cs_mod.save(now)
                 debt = settings.load_state(cs_mod.ROOT)['code_standard']['debt']
-                self.assertNotIn('c7', debt)
                 self.assertNotIn('c8', debt)
         finally:
             cs_mod.ROOT = saved_root

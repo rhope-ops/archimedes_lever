@@ -69,7 +69,10 @@ jobs:
           fi
       # Before the Playwright install: in package mode it writes scripts/playwright-requirements.txt (final review, 2026-12-18).
       - name: Kit package (cached/package mode)
-        run: scripts/check.sh --kit-install
+        run: |
+          scripts/check.sh --kit-install
+          # The pinned actionlint for the step "workflow files" (toolchain.json: version and SHA-256).
+          if [ -f scripts/workflow_check.py ]; then python3 -I scripts/workflow_check.py --install "$RUNNER_TEMP/actionlint" || echo "::warning::actionlint is not installed: see the step line \"workflow files\""; fi
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         if: matrix.shard == 1
         with:

@@ -33,7 +33,7 @@ GIT = ("git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign
 ID_SAMPLE = "id 123-45-" + "6789"   # the invented sample of check_content_test.py
 
 # Part 1: (name, command, {file: new text, or (old, new) for one replacement, or None to delete}).
-# A name that starts with "=" is not run on the clean copy (the kit has nothing for that command to read).
+# A 4th value plants files in the clean copy first. A name that starts with "=" is not run on the clean copy (the kit has nothing for that command to read).
 EXIT_CASES = [
     ("nipr_guard", "scripts/nipr_guard.py", {"scripts/zz.ps1": "Test-Net" + "Connection example\n"}),
     ("fleet_guard", "scripts/fleet_guard.py --only lessons", {"docs/LESSONS_LEARNED.md": ("", "\n- **Planted lesson.** A text.\n")}),
@@ -44,6 +44,10 @@ EXIT_CASES = [
     ("check_built_strings", "scripts/check_built_strings.py",
      {"scripts/zz.py": '"""D."""\nM = "jane" + ' + 'chr(64) + "make.powerautomate.apps' + 'platform.us"\n'}),
     ("toolchain_check", "scripts/toolchain_check.py", {"requirements.txt": ("\nbandit==1.9.4", "\nbandit==1.9.3")}),
+    ("workflow_check", "scripts/workflow_check.py",
+     {".github/workflows/zz.yml": "on: [push]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n"
+                                  "      - run: scripts/check.sh\n        continue-on-error: true\n"}),
+    ("check_blocks hooks", "scripts/check_blocks.py --settings", {".claude/settings.json": ("check.sh --hook || exit 2", "check.sh --hook || true")}),
     ("workflow_pins", "scripts/workflow_pins.py",
      {"docs/templates/workflows/ps51.yml": ("    with:\n", "    with:\n      no_such_input: true\n")}),
     ("tile_check", "scripts/tile_check.py", {"docs/brand/marks/rho/rho-app-blue.svg": ("", "<!-- -->")}),
@@ -51,7 +55,9 @@ EXIT_CASES = [
     ("marks", "scripts/marks.py --check", {"docs/brand/marks/rho/rho-usaf.svg": ("", "<!-- -->")}),
     ("release_guard", "scripts/release_guard.py", {"KIT_VERSION": "9.9.9\n"}),
     ("log_check", "scripts/log_check.py --decisions",
-     {"docs/DECISIONS.md": ("|---|---|---|---|\n", "|---|---|---|---|\n| 2026-12-21 | Scope: the kit. ZZ. | The Administrator | - |\n")}),
+     {"docs/DECISIONS.md": ("", "| 2026-12-21 | Scope: the kit. ZZ. | the Administrator | - |\n")},
+     {"docs/DECISIONS.md": '# Decisions\n\n| Date | Decision | By | Last |\n|---|---|---|---|\n'
+                           '| 2026-12-20 | Scope: the kit. AA. | the Administrator ("Yes", 2026-12-20) | - |\n'}),
     ("check_instructions", "scripts/check_instructions.py",
      {"docs/MAINTAINER_RUNBOOK.md": ("", "\n## Zz\n\n1. Click **A** as needed and do the appropriate thing, see step 3.\n2. Click **B**.\n")}),
     ("=check_round", "scripts/check_round.py", {"go.md": "# Go\n\n## Round 1\n\n**Size:** 45 minutes, 39 steps\n\n1. Click `No Such Line`.\n"}),
@@ -74,6 +80,9 @@ MUTANTS = [
     ("tile_check.py", "if name in kit and (root / rel).is_file() and digest(root / rel) != kit[name]:", "if False:", ""),
     ("release_guard.py", "if not deleted and not v1_reset:", "if False:", ""),
     ("workflow_pins.py", "if ref != tag:", "if False:", ""),
+    ("workflow_check.py", "if not good and not", "if False and not", ""),
+    ("code_standard.py", "value <= before.get(was(key), -1)", "True", ""),
+    ("check_content_scan.py", 'SECRET += [(low, re.compile(rx)) for low, rx in TOKENS.values()]', "", "scripts/check_content.py --test"),
     ("check_round.py", "        _quote_findings(n, line, src, bar_texts, extra_skip, bad)\n", "", ""),
     ("check_fleet_reuse.py", "if RE_PS_HTTPLISTENER.search(code):", "if False:", ""),
     ("check_blocks.py", "return [r for r in DENY if not isinstance(deny, list) or r not in deny]", "return []", ""),
@@ -140,15 +149,20 @@ def run(folder, command):
 
 
 def exit_case(base, work, case):
-    """Return (ok, line) of one part 1 case.
+    """Run one part 1 case.
 
     Args:
         base: the base copy.
         work: the folder for this case's copy.
         case: one row of EXIT_CASES.
+
+    Returns:
+        (True when the case passes, the result line).
     """
-    name, command, edits = case
+    name, command, edits, *clean = case
     shutil.copytree(base, work, symlinks=True)
+    if clean:
+        plant(work, clean[0])
     if not name.startswith("="):
         code, last = run(work, command)
         if code != 0:
@@ -160,12 +174,15 @@ def exit_case(base, work, case):
 
 
 def mutant_case(base, work, case):
-    """Return (ok, line) of one part 2 case.
+    """Run one part 2 case.
 
     Args:
         base: the base copy.
         work: the folder for this case's copy.
         case: one row of MUTANTS.
+
+    Returns:
+        (True when the case passes, the result line).
     """
     script, old, new, command = case
     shutil.copytree(base, work, symlinks=True)
@@ -175,10 +192,13 @@ def mutant_case(base, work, case):
 
 
 def main(argv):
-    """Run the parts that argv names (default: both); return the exit code.
+    """Run the parts that argv names (default: both).
 
     Args:
         argv: the command line arguments.
+
+    Returns:
+        The exit code: 0 pass, 1 fail, 2 for a usage error.
     """
     if [a for a in argv if a not in ("--exit", "--mutants", "--test")]:
         print(__doc__)
@@ -191,7 +211,7 @@ def main(argv):
         template(top / "base")
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
             found = [pool.submit(fn, top / "base", top / f"c{i}", case) for i, (fn, case) in enumerate(jobs)]
-            for item, (_, case) in zip(found, jobs):
+            for item, (_, case) in zip(found, jobs, strict=True):
                 try:
                     ok, line = item.result()
                 except (OSError, ValueError, subprocess.SubprocessError) as err:
