@@ -202,7 +202,9 @@ def case_tokens():
             code, err, _ = run_hook_in_process(d, json.dumps({"tool_name": tool, "tool_input": data}), want)
             check(f"tokens: the tool hook, {label}: exit {want}", code == want and not any(t in err for t in good.values()))
         if not shutil.which("gitleaks"):
-            print("SKIP  tokens: gitleaks is missing, so the rules are not compared with it")
+            must = os.environ.get("GITHUB_ACTIONS") == "true"
+            print(("FAIL" if must else "SKIP") + "  tokens: gitleaks is missing, so the rules are not compared with it")
+            check("tokens: gitleaks is there in GitHub Actions", not must)
             return
         root = pathlib.Path(d, "scan")
         root.mkdir()
