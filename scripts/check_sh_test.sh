@@ -239,6 +239,16 @@ group_lint() {
 # Test GIT_DIR isolation and environment handling inside git hooks.
 group_env() {
   local o want
+  # Python on Windows ends each line with CR LF: the same lane gives the same result lines, and the kit cache path has no CR.
+  local real cr="$t/crbin"; real="$(command -v python3)"; mkdir -p "$cr"
+  printf '#!/bin/bash\n"%s" "$@" | perl -pe "s/\\r?\\n/\\r\\n/"\nexit "${PIPESTATUS[0]}"\n' "$real" >"$cr/python3"; chmod +x "$cr/python3"
+  ok "the stand-in python3 writes CR LF and keeps the exit code" \
+    "$(PATH="$cr:$PATH" python3 -c 'print(1); raise SystemExit(3)' | od -An -c | tr -d ' '):$(PATH="$cr:$PATH" python3 -c 'raise SystemExit(3)'; echo $?)" '1\r\n:3'
+  ok "python3 output with CR LF: the same result lines" \
+    "$(cd "$t/r" && PATH="$cr:$PATH" bash scripts/check.sh 2>&1 | tr -d '\r' | grep -E '^(PASS|FAIL|WARN|SKIP|CHECK) ')" "$(c | grep -E '^(PASS|FAIL|WARN|SKIP|CHECK) ')"
+  { sed -n '/^kit_cache_dir() {/,/^}/p' "$here/check.sh"; echo 'kit_cache_dir | od -An -c | tr -d " \n"'; } >"$t/kcd.sh"; mkdir -p "$t/kcd"
+  echo '{"commit": "abc"}' >"$t/kcd/.check.lock"
+  ok "python3 output with CR LF: the kit cache folder" "$(cd "$t/kcd" && ARCHIMEDES_KIT_CACHE=/k PATH="$cr:$PATH" bash "$t/kcd.sh")" "/k/abc"
   # Inside a hook git sets GIT_DIR (in a linked worktree it points at the real repo): the self-tests' "git init"
   # and "git commit" must not write into that repo.
   o="$t/other"; git init -q -b main "$o"

@@ -146,7 +146,7 @@ sys.exit(0 if isinstance(d, dict) and d.get("mode") == "cached" else 1)'
 kit_cache_dir() {
   local sha
   sha="$(python3 -c 'import json; print(json.load(open(".check.lock")).get("commit",""))' 2>/dev/null)" || return 1
-  [ -n "$sha" ] || return 1
+  sha="${sha%$'\r'}"; [ -n "$sha" ] || return 1  # Python on Windows ends a line with CR LF
   printf '%s/%s' "${ARCHIMEDES_KIT_CACHE:-$HOME/.cache/archimedes-kit}" "$sha"
 }
 # The kit package's command: per-SHA cache first, else archimedes-kit on PATH, else its module.
@@ -174,7 +174,7 @@ lock = json.load(open(".check.lock"))
 url = lock.get("kit_url") or (json.load(open("kit.config.json")).get("kit_url") if os.path.isfile("kit.config.json") else None)
 if not url: raise SystemExit("missing kit_url in .check.lock or kit.config.json")
 print(lock["commit"], url)') || exit 1
-  u="git+${kit_url}@$c"
+  kit_url="${kit_url%$'\r'}"; u="git+${kit_url}@$c"
   cdir="${ARCHIMEDES_KIT_CACHE:-$HOME/.cache/archimedes-kit}/$c"
   if [ ! -d "$cdir/archimedes_kit" ]; then
     mkdir -p "$(dirname "$cdir")"

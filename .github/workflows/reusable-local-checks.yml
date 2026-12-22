@@ -257,7 +257,7 @@ jobs:
           # A toolchain.json value must look like a version: it becomes a pip argument.
           specs="$(python3 -I -c 'import json, os, re; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; names = [k for k in (("ruff", "shellcheck-py", "pytest", "pytest-xdist") if os.path.isfile("scripts/sync_test.py") else ("ruff", "shellcheck-py")) if k in t]; assert all(re.fullmatch(r"[0-9][0-9A-Za-z.]*", str(t[k])) for k in names), "bad version in toolchain.json"; print(" ".join(f"{k}=={t[k]}" for k in names))')"
           # shellcheck disable=SC2086  # the specs are split on purpose
-          python3 -I -m pip install -q $specs
+          python3 -I -m pip install -q ${specs%$'\r'}
           # The repo's own hash-pinned packages (jsonschema, markdown-it, python-docx ...) go in the same venv, as on the hosted lane.
           # requirements.txt is made on Linux; bandit needs colorama on Windows (hash checked on PyPI 26-12-08, wheel 0.4.6).
           if [ -f requirements.txt ]; then

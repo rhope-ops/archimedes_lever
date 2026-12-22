@@ -105,7 +105,7 @@ for app in $APPS; do
   fi
   git clone -q --depth 50 "https://github.com/$repo" "$d" || { echo "$app: FAIL clone"; bad=1; continue; }
   have=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$d/.check.lock" 2>/dev/null || true)
-  [ "$have" = "$VER" ] && { echo "$app: skip (already $VER)"; continue; }
+  [ "${have%$'\r'}" = "$VER" ] && { echo "$app: skip (already $VER)"; continue; }
   (
     cd "$d" || exit 1
     git checkout -q -b "$BR"
@@ -117,7 +117,8 @@ for app in $APPS; do
     git add -A && git commit -q -m "Kit sync to $TAG" -m "scripts/sync_fleet.sh in the kit" || { echo "nothing to commit"; exit 1; }
   ) > "$WORK/$app.log" 2>&1 || { echo "$app: FAIL $(tail -1 "$WORK/$app.log")"; bad=1; continue; }
   fast=$(grep -E '^CHECK (PASS|FAIL)' "$WORK/$app.fast.txt" | tail -1); fast=${fast:-no CHECK line}
-  lockv=" "; [ "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$d/.check.lock" 2>/dev/null)" = "$VER" ] && lockv=x
+  have="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$d/.check.lock" 2>/dev/null)"
+  lockv=" "; [ "${have%$'\r'}" = "$VER" ] && lockv=x
   pins=x; grep -hE 'uses:.*rhope-ops/archimedes_lever/\.github/workflows/' "$d"/.github/workflows/*.y*ml 2>/dev/null \
     | grep -vqE "@v${VER%.*}([\"' ]|$)" && pins=" "
   if [ "$DRY" = 1 ]; then echo "$app: dry run (local: $fast; would open a PR with auto-merge)"; continue; fi

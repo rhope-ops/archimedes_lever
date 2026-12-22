@@ -22,6 +22,7 @@ Hard checks (kit 3.0.0). What changed:
 What a project must do:
 
 - In `scripts/check.local.sh`: start no PowerShell suite when `CHECK_PS_BY_PS51` is 1. In Python tests: `powershell.exe` on Windows. Add `tests/ps51_suites.txt` for suites that the `ps51` job does not find by itself.
+- The kit scripts read the output of Python with Windows line ends. The self-test runs one lane with them and compares the results.
 - In `.github/workflows/ps51.yml`: `ps_paths` names each folder with PowerShell files, tests included. Old findings of one rule in a test folder can get a `known:` line with their number.
 - Fix each finding of the PnP check. A command that has no such parameter always stops on the work computer.
 - A repo with browser tests has `tests/playwright.lock`.

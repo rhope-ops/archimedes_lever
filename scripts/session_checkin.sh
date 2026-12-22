@@ -69,6 +69,7 @@ print(u)
 if a and b and a != b:
     print("TOKEN LOG DRIFT: installed %s, kit %s; publish a kit release tag so new sessions install the new target." % (a, b))' \
     "$d/kit.config.json" 2>/dev/null)
+  info="${info//$'\r'/}"  # Python on Windows ends a line with CR LF
   url=${TOKEN_LOG_REPO:-$(printf '%s\n' "$info" | head -n 1)}
   drift=$(printf '%s\n' "$info" | tail -n +2)
   [ -n "$drift" ] && echo "$drift"
@@ -98,6 +99,7 @@ try:
 except (OSError, ValueError, AttributeError):
     t = ""
 print(t if re.fullmatch(r"engine-v[1-9][0-9]*", str(t)) else "")' "$lock" 2>/dev/null)
+  have="${have%$'\r'}"
   if [ -z "$have" ]; then echo "lock age: unknown (scripts/anax.lock.json names no engine-vNN tag)"; return 0; fi
   command -v timeout >/dev/null && tmo="timeout 30"  # macOS has no timeout
   newest=$(GIT_TERMINAL_PROMPT=0 $tmo git ls-remote --tags --refs "$url" 'engine-v*' 2>/dev/null \
