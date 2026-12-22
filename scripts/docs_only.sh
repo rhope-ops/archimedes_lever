@@ -6,7 +6,8 @@
 # Also "false" when a .ps1 or .psm1 file of the base names a changed file on a line that is not a # comment: its file name,
 # or "*." and its extension; in a test file also '.md' or \.md$. A suite can read that file, and only the job ps51 runs the
 # suites. The base is enough: a docs-only change has no PowerShell file, so the merged tree has those of the base.
-# Not found: a name that a script builds from parts, and a script that reads a folder (gci docs -Recurse, docs/plan-*).
+# Not found: a name that a script builds from parts, a script that reads a folder (gci docs -Recurse, docs/plan-*), and
+# product code that picks files by the extension '.md'.
 # The workflows run the copy from the pull-request base (the kit commit of the base .check.lock, else the base commit),
 # never the copy in the pull request. scripts/check.sh holds the same path rule for local runs (docs_only_ci_test.py checks it).
 # Usage: bash docs_only.sh BASE HEAD   (the files of git diff BASE...HEAD; the file list goes to stderr)
