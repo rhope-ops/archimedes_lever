@@ -2,7 +2,7 @@
 .SYNOPSIS
   Runs the step "Compare main with the merged pull request" of docs/templates/workflows/main-checks.yml on sample repos.
 .DESCRIPTION
-  Prevents: a run on main that stops early for files that no pull request tested.
+  Prevents: a run on main that stops early for files that no pull request and no green run tested.
   Network: none. Writes: a temporary folder. Credentials: none.
 #>
 $ErrorActionPreference = 'Stop'
@@ -65,16 +65,25 @@ try {
   try { Save-SampleFile 'four' } finally { Remove-Item Env:GIT_COMMITTER_DATE }
   Invoke-SampleGit @('tag', 'old')
   $cases = @(
-    @('same', 'schedule', 'true', 'main has the files of the pull request'),
-    @('mixed', 'schedule', 'false', 'main has files of two pull requests'),
-    @('plain', 'schedule', 'false', 'a commit that is no merge'),
-    @('old', 'schedule', 'true', 'no new commit since the last night'),
-    @('same', 'workflow_dispatch', 'false', 'a manual run')
+    @('same', 'schedule', 'true', 'main has the files of the pull request', ''),
+    @('mixed', 'schedule', 'false', 'main has files of two pull requests', ''),
+    @('plain', 'schedule', 'false', 'a commit that is no merge', ''),
+    @('old', 'schedule', 'false', 'an old commit that no run tested', ''),
+    @('mixed', 'schedule', 'true', 'the last run of the commit was green', 'green'),
+    @('mixed', 'schedule', 'false', 'the last run of the commit was red', 'red'),
+    @('same', 'schedule', 'false', 'the files of the pull request, but the last run was red', 'red'),
+    @('same', 'workflow_dispatch', 'false', 'a manual run', 'green')
   )
   $shell = (Get-Process -Id $PID).Path
   foreach ($case in $cases) {
     Invoke-SampleGit @('checkout', '-q', $case[0])
     [IO.File]::WriteAllText($out, '')
+    $kept = Join-Path $repo 'main-checks-result'
+    if (Test-Path -LiteralPath $kept) { Remove-Item -LiteralPath $kept -Recurse }
+    if ($case[4]) {
+      $null = New-Item -ItemType Directory -Path $kept
+      [IO.File]::WriteAllText((Join-Path $kept 'last.txt'), "$($case[4])`r`n")
+    }
     $env:EVENT = $case[1]
     $env:GITHUB_OUTPUT = $out
     Push-Location $repo
