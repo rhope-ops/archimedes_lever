@@ -483,8 +483,8 @@ group_softfail() {
   ok "a soft step warns only on its checker's own result line and exit code 1" "$(tr ' ' '\n' <<<"$missing" | sort -u | tr -d '\n')" SOFTHARD
   echo 'USAF FAIL --app-root x is not a folder: nothing would be scanned' >"$d/noroot"
   ok "soft_fail: usaf palette with no folder to scan is hard" "$(sf 'usaf palette' "$d/noroot")" HARD
-  { echo '[FR-2] scripts/gov/x.ps1: forks HttpListener'; fin "fleet reuse"; } >"$d/fr2"; { echo '[FR-5] x'; fin "fleet reuse"; } >"$d/fr5"
-  ok "fleet reuse: FR-2 is hard, another rule is soft" "$(sf 'fleet reuse' "$d/fr2")$(sf 'fleet reuse' "$d/fr5")" HARDSOFT
+  { echo '[FR-2] scripts/gov/x.ps1: forks HttpListener'; fin "fleet reuse"; } >"$d/fr2"; { echo '[FR-5] x'; echo '[FR-2-READ] x'; fin "fleet reuse"; } >"$d/fr5"
+  ok "fleet reuse: FR-2 is hard, a zip read and another rule are soft" "$(sf 'fleet reuse' "$d/fr2")$(sf 'fleet reuse' "$d/fr5")" HARDSOFT
   # Each row of tests/check_steps.txt: the mark is what soft_fail answers for a finding, in and out of GitHub Actions.
   local list="$here/../tests/check_steps.txt" mark scope want; missing=""; : >"$d/none"
   while read -r mark scope name; do

@@ -36,6 +36,10 @@ RE_PS_FLOW_ZIP_CTX = re.compile(
     r"definition\.json|apisMap\.json|connectionsMap\.json|Workflows[/\\]|"
     r"ImportSolution|ExportSolution|FlowPackage|FlowZip|Import\s+solution|Import\s+Package)"
 )
+# A file that only reads a flow zip: each ZipArchive opens in Read mode, and nothing makes, changes or unpacks one.
+RE_PS_ZIP_READ = re.compile(
+    r"New-Object\s+(?:System\.)?IO\.Compression\.ZipArchive\s*\([^\n;|'\"]*,\s*"
+    r"\[(?:System\.)?IO\.Compression\.ZipArchiveMode\]::Read\b", re.I)
 RE_PS_PII_MASKER = re.compile(
     r"(?im)^\s*function\s+(?:ConvertTo-Masked\w*|Mask-Pii\w*|Redact-Pii\w*|New-PiiMasker|Invoke-PiiScrub)\b"
 )
@@ -134,8 +138,9 @@ def _check_fr2_powershell_forks(root: pathlib.Path, role: str) -> list[str]:
             code = _strip_ps_comments(ps_file.read_text(encoding="utf-8", errors="replace"))
             if RE_PS_HTTPLISTENER.search(code):
                 findings.append(f"[FR-2] {rel}: forks HttpListener; wrap Anax Start-AnaxWebBridge (Anax-WebBridge.ps1)")
+            zip_rule = "FR-2" if RE_PS_ZIP.search(RE_PS_ZIP_READ.sub("", code)) else "FR-2-READ"   # a reader makes no package: it warns
             if RE_PS_ZIP.search(code) and RE_PS_FLOW_ZIP_CTX.search(code):
-                findings.append(f"[FR-2] {rel}: forks PS ZipArchive/ZipFile; use Anax-FlowZip.ps1 or schima_stub.py")
+                findings.append(f"[{zip_rule}] {rel}: forks PS ZipArchive/ZipFile; use Anax-FlowZip.ps1 or schima_stub.py")
             if RE_PS_PII_MASKER.search(code):
                 findings.append(f"[FR-2] {rel}: defines private PII masker function; use Anax-PnP.ps1 shared masker")
     return findings
@@ -395,6 +400,7 @@ def _assert_bad_repos(tmp: pathlib.Path, base: dict[str, str]) -> None:
         "scripts/gov/FlowZip3.ps1": "$m = 'Workflows/flow.json'\n[IO.Compression.ZipFile]::CreateFromDirectory($d, $z)\n",
     })
     _assert_findings(scan_repo(bad_zip3)[1], ("[FR-2]",), "forked [IO.Compression.ZipFile] flow context")
+    _assert_zip_read(tmp, base)
     bad_bundlers = tmp / "bad_bundlers"
     _write_tree(bad_bundlers, {
         **base,
@@ -408,6 +414,32 @@ def _assert_bad_repos(tmp: pathlib.Path, base: dict[str, str]) -> None:
     _write_tree(no_cat, {"README.md": "# demo\n"})
     _assert_findings(scan_repo(no_cat)[1], ("[FR-5]",), "missing fleet-modules.md")
     _assert_fr6(tmp, base)
+
+
+def _assert_zip_read(tmp: pathlib.Path, base: dict[str, str]) -> None:
+    """Assert that a zip read is still a finding (FR-2-READ, a warning), and that a read with a write is FR-2.
+
+    Args:
+        tmp: temporary directory root.
+        base: baseline files dict containing fleet-modules.md.
+
+    Returns:
+        None.
+    """
+    read = ("$m = 'Workflows/flow.json'\n$a = New-Object System.IO.Compression.ZipArchive((New-Object System.IO.MemoryStream(, $b)), "
+            "[System.IO.Compression.ZipArchiveMode]::Read)\n")
+    more = {
+        "read": ("", "[FR-2-READ]"),
+        "read_create": ("$z = New-Object System.IO.Compression.ZipArchive($s, [System.IO.Compression.ZipArchiveMode]::Create)\n", "[FR-2]"),
+        "read_update": ("$z = New-Object IO.Compression.ZipArchive($s, 'Update')\n", "[FR-2]"),
+        "read_new": ("$z = [System.IO.Compression.ZipArchive]::new($s, 1)\n", "[FR-2]"),
+        "read_file": ("[IO.Compression.ZipFile]::CreateFromDirectory($d, $z)\n", "[FR-2]"),
+        "read_mode": ("$mode = [IO.Compression.ZipArchiveMode]::Create\n", "[FR-2]"),
+        "read_twice": ("$z = New-Object IO.Compression.ZipArchive($s, 'Create'); $k = [IO.Compression.ZipArchiveMode]::Read\n", "[FR-2]"),
+    }
+    for name, (extra, tag) in more.items():
+        _write_tree(tmp / name, {**base, "scripts/gov/Zip.ps1": read + extra})
+        _assert_findings(scan_repo(tmp / name)[1], (tag,), f"flow zip: {name}")
 
 
 def _assert_fr6(tmp: pathlib.Path, base: dict[str, str]) -> None:
