@@ -56,6 +56,8 @@ checkin() {
 }
 
 if [ "${1:-}" = "--test" ]; then
+  # shellcheck disable=SC2046  # one name for each word
+  unset $(git rev-parse --local-env-vars)  # a Git hook sets GIT_DIR: with it the sample repos below would be the real one
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
   fail=0
   ok() {  # ok NAME RC: print the case result; any non-zero RC fails the self-test

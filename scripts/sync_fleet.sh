@@ -30,6 +30,8 @@ fetch_tag() {
 }
 # self_test: fetch_tag against a temporary origin (no network)
 self_test() {
+  # shellcheck disable=SC2046  # one name for each word
+  unset $(git rev-parse --local-env-vars)  # a Git hook sets GIT_DIR: with it the sample repos below would be the real one
   local d rc=0; d=$(mktemp -d) || return 1
   # g FOLDER ARGS: git in one of the sample repos, with a fixed identity
   g() { git -C "$1" -c user.email=t@t -c user.name=t -c commit.gpgsign=false -c tag.gpgsign=false "${@:2}"; }

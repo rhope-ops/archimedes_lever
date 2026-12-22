@@ -190,14 +190,14 @@ group_lint() {
   ok "no ruff.toml: no Python lint step" "$(c | grep -c 'python lint')" 0
   touch "$t/r/ruff.toml"
   ok "a missing linter is a SKIP line that names the install" \
-    "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  python lint (ruff is missing: pip install ruff==0.17.6)$')" 1
+    "$(cd "$t/r" && GITHUB_ACTIONS='' PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  python lint (ruff is missing: pip install ruff==0.17.6)$')" 1
   rm "$t/r/ruff.toml"
   # The shell lint: a missing tool is a SKIP line that names the install; findings are WARN lines and the step passes.
   ok "a missing shellcheck is a SKIP line that names the install" \
-    "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  shellcheck (shellcheck is missing: pip install shellcheck-py==0.9.0.6)$')" 1
+    "$(cd "$t/r" && GITHUB_ACTIONS='' PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  shellcheck (shellcheck is missing: pip install shellcheck-py==0.9.0.6)$')" 1
   # bandit: full lane only; a missing bandit is a SKIP line that names the install.
   ok "a missing bandit is a SKIP line that names the install (full lane)" \
-    "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
+    "$(cd "$t/r" && GITHUB_ACTIONS='' PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
   ok "CHECK_BANDIT_BY_WORKFLOW=1 in Actions: bandit is a SKIP line that names the workflow step" \
     "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=1 GITHUB_ACTIONS=true bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (the workflow step Bandit runs it (CHECK_BANDIT_BY_WORKFLOW=1))$')" 1
   ok "CHECK_BANDIT_BY_WORKFLOW=docs-only in Actions: the SKIP line says docs-only" \
@@ -209,6 +209,7 @@ group_lint() {
   touch "$t/r/ruff.toml"
   ok "in Actions a missing ruff, shellcheck or bandit is red" \
     "$(cd "$t/r" && GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -cE '^FAIL  (python lint|shellcheck|bandit)$')" 3
+  ok "in Actions a missing tool makes the run red" "$(cd "$t/r" && GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh >/dev/null 2>&1; echo $?)" 1
   ok "in Actions the workflow step can run gitleaks: a SKIP line that names it" \
     "$(cd "$t/r" && CHECK_GITLEAKS_BY_WORKFLOW=1 GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (the workflow step Gitleaks runs it')" 1
   rm "$t/r/ruff.toml"
@@ -219,7 +220,7 @@ group_lint() {
   rm -f "$t/r/scripts/schima.lock.json"
   ok "the fast lane runs no bandit" "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh --fast 2>&1 | grep -c 'bandit')" 0
   ok "a missing gitleaks is a SKIP line that names the install (full lane)" \
-    "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1)$')" 1
+    "$(cd "$t/r" && GITHUB_ACTIONS='' PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1)$')" 1
   ok "the fast lane runs no gitleaks" "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh --fast 2>&1 | grep -c 'gitleaks')" 0
   if command -v shellcheck >/dev/null; then
     # bad.sh holds an unquoted $1 on purpose: the finding under test
@@ -480,6 +481,8 @@ group_softfail() {
       sf "$name" "$d/${x%:*}" "$(case "$x" in *:*) echo "${x#*:}" ;; *) echo 1 ;; esac)"; done | sort -u | tr -d '\n') "
   done
   ok "a soft step warns only on its checker's own result line and exit code 1" "$(tr ' ' '\n' <<<"$missing" | sort -u | tr -d '\n')" SOFTHARD
+  echo 'USAF FAIL --app-root x is not a folder: nothing would be scanned' >"$d/noroot"
+  ok "soft_fail: usaf palette with no folder to scan is hard" "$(sf 'usaf palette' "$d/noroot")" HARD
   { echo '[FR-2] scripts/gov/x.ps1: forks HttpListener'; fin "fleet reuse"; } >"$d/fr2"; { echo '[FR-5] x'; fin "fleet reuse"; } >"$d/fr5"
   ok "fleet reuse: FR-2 is hard, another rule is soft" "$(sf 'fleet reuse' "$d/fr2")$(sf 'fleet reuse' "$d/fr5")" HARDSOFT
   # Each row of tests/check_steps.txt: the mark is what soft_fail answers for a finding, in and out of GitHub Actions.
@@ -596,6 +599,23 @@ group_anaxlock() {
   ok "locked: a fulcrum reference in the app is found" "$(st 'usaf palette' <<<"$out")" WARN
   ok "locked: a stale Teams card is found" "$(st 'teams card' <<<"$out")" WARN
   ok "locked: a retired tile name is found" "$(st 'app tiles' <<<"$out")" WARN
+  # Python on Windows: CR LF, and a second CR as a here-string can add. The steps read the same files and find the same faults.
+  local real cr="$t/crlock"; real="$(command -v python3)"; mkdir -p "$cr"
+  printf '#!/bin/bash\n"%s" "$@" | perl -pe "s/\\r?\\n/\\r\\r\\n/"\nexit "${PIPESTATUS[0]}"\n' "$real" >"$cr/python3"; chmod +x "$cr/python3"
+  out="$(cd "$t/r" && PATH="$cr:$PATH" bash scripts/check.sh 2>&1 | tr -d '\r')"
+  ok "locked, python3 output with CR: each step finds the fault in the same file" \
+    "$(st 'usaf palette' <<<"$out")$(st 'teams card' <<<"$out")$(st 'app tiles' <<<"$out"):$(grep -c "can't open file\|did not start\|is missing: in an app" <<<"$out")" "WARNWARNWARN:0"
+  ok "locked, python3 output with CR: the finding names the app file" "$(grep -c 'app/x.css' <<<"$out")" 1
+  # A path that is no file, or a list that is too short: the check did not start, and the step fails (never a WARN).
+  cp "$t/r/scripts/anax_warm.py" "$t/warm.bak"
+  printf 'import sys\nif "--path" in sys.argv:\n    print("\\n".join("/none/" + a for a in sys.argv[sys.argv.index("--path") + 1:]))\n' > "$t/r/scripts/anax_warm.py"
+  out="$(c)"
+  ok "locked: a path that is no file fails each of the 3 steps" \
+    "$(st 'usaf palette' <<<"$out")$(st 'teams card' <<<"$out")$(st 'app tiles' <<<"$out"):$(grep -c 'no such file, so the check did not start: /none/' <<<"$out")" "FAILFAILFAIL:3"
+  printf 'print("%s/README.md")\n' "$t/r" > "$t/r/scripts/anax_warm.py"; out="$(c)"
+  ok "locked: a short list of paths fails" "$(st 'usaf palette' <<<"$out")$(st 'teams card' <<<"$out"):$(grep -c 'anax_warm.py gave 1 paths for' <<<"$out")" "FAILFAIL:2"
+  cp "$t/warm.bak" "$t/r/scripts/anax_warm.py"
+  ok "tile_check with no tiles.json did not start: exit code 2" "$(cd "$t/r" && python3 scripts/tile_check.py --tiles /none/t.json >/dev/null 2>&1; echo $?)" 2
   # (d) a local leftover that always passes is never run, and is named
   printf 'import sys\nsys.exit(0)\n' > "$t/r/scripts/usaf_palette.py"; g add -A; g commit -q -m leftover
   out="$(c)"
