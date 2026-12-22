@@ -23,6 +23,7 @@ Hard checks (kit 3.0.0). What changed:
 - `reusable-ps51.yml`: the time limit of the job is 30 minutes. The longest measured run took 11 minutes, and the job now has more suites.
 - `reusable-ps51.yml`: a folder of `ps_paths` with a `+` at its end holds the parts of one script. They are joined in name order and linted as one.
 - `scripts/git-hooks/pre-push`: a guard self-test starts without the Git variables of the push, so in a linked worktree it cannot write to the repo that is pushed. The scans still read that repo. Each self-test that makes a repo clears these variables itself; `guard_exit_test.py` looks for one that does not.
+- `scripts/check.sh`, steps "usaf palette", "teams card" and "app tiles": on Windows they read the path of the locked file without its line-end characters. A path that is no file fails the step, because then the check did not start. Findings can appear that a Windows run did not show before; fix them in the sync PR.
 - Kit only: the workflow `kit-ps51` runs the kit's PowerShell tests and lint on Windows PowerShell 5.1.
 
 What a project must do:

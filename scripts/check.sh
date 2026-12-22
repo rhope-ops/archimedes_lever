@@ -754,7 +754,10 @@ locked_run() {
   local leftovers="$1" paths p arg; shift 2
   local rels=(); while [ "$1" != "--" ]; do rels+=("$1"); shift; done; shift
   paths="$(python3 scripts/anax_warm.py --app-root . --path "${rels[@]}")" || { echo "$paths"; return 3; }  # 3: the tool did not start, so this is never soft
+  # Every CR goes (Python on Windows ends a line with CR LF, and a here-string can add one more); then each path must be a file.
   local got=(); while IFS= read -r p; do got+=("$p"); done < <(tr -d '\r' <<<"$paths")
+  [ "${#got[@]}" = "${#rels[@]}" ] || { echo "FAIL  anax_warm.py gave ${#got[@]} paths for ${#rels[@]} files"; return 3; }
+  for p in "${got[@]}"; do [ -f "$p" ] || { printf 'FAIL  no such file, so the check did not start: %q\n' "$p"; return 3; }; done
   local args=(); for arg in "$@"; do
     if [[ "$arg" =~ ^\{([0-9]+)\}$ ]]; then args+=("${got[${BASH_REMATCH[1]}-1]}"); else args+=("$arg"); fi
   done
@@ -1016,7 +1019,7 @@ soft_fail() {  # soft_fail NAME OUTFILE RC: 0 when the failed step may only warn
     "skills well-formed") line='^FAIL skills/[^ ]*/SKILL\.md: ' ;;
     "site from README") line='^SITE FAIL' ;;
     "teams card") line='^TEAMS CARD FAIL: .* is out of date' ;;
-    "usaf palette") line='^USAF FAIL ' ;;
+    "usaf palette") line='^USAF FAIL '; hard='^USAF FAIL --app-root ' ;;   # no folder to scan: the check did not start
     "app tiles") line='^TILES FAIL: [1-9][0-9]* finding' ;;
     "generated marks") line='^MARKS CHECK FAIL: stale' ;;
     "readme scripts") line='^README SCRIPTS FAIL: [1-9][0-9]* findings' ;;

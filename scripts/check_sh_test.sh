@@ -481,6 +481,8 @@ group_softfail() {
       sf "$name" "$d/${x%:*}" "$(case "$x" in *:*) echo "${x#*:}" ;; *) echo 1 ;; esac)"; done | sort -u | tr -d '\n') "
   done
   ok "a soft step warns only on its checker's own result line and exit code 1" "$(tr ' ' '\n' <<<"$missing" | sort -u | tr -d '\n')" SOFTHARD
+  echo 'USAF FAIL --app-root x is not a folder: nothing would be scanned' >"$d/noroot"
+  ok "soft_fail: usaf palette with no folder to scan is hard" "$(sf 'usaf palette' "$d/noroot")" HARD
   { echo '[FR-2] scripts/gov/x.ps1: forks HttpListener'; fin "fleet reuse"; } >"$d/fr2"; { echo '[FR-5] x'; fin "fleet reuse"; } >"$d/fr5"
   ok "fleet reuse: FR-2 is hard, another rule is soft" "$(sf 'fleet reuse' "$d/fr2")$(sf 'fleet reuse' "$d/fr5")" HARDSOFT
   # Each row of tests/check_steps.txt: the mark is what soft_fail answers for a finding, in and out of GitHub Actions.
@@ -597,6 +599,23 @@ group_anaxlock() {
   ok "locked: a fulcrum reference in the app is found" "$(st 'usaf palette' <<<"$out")" WARN
   ok "locked: a stale Teams card is found" "$(st 'teams card' <<<"$out")" WARN
   ok "locked: a retired tile name is found" "$(st 'app tiles' <<<"$out")" WARN
+  # Python on Windows: CR LF, and a second CR as a here-string can add. The steps read the same files and find the same faults.
+  local real cr="$t/crlock"; real="$(command -v python3)"; mkdir -p "$cr"
+  printf '#!/bin/bash\n"%s" "$@" | perl -pe "s/\\r?\\n/\\r\\r\\n/"\nexit "${PIPESTATUS[0]}"\n' "$real" >"$cr/python3"; chmod +x "$cr/python3"
+  out="$(cd "$t/r" && PATH="$cr:$PATH" bash scripts/check.sh 2>&1 | tr -d '\r')"
+  ok "locked, python3 output with CR: each step finds the fault in the same file" \
+    "$(st 'usaf palette' <<<"$out")$(st 'teams card' <<<"$out")$(st 'app tiles' <<<"$out"):$(grep -c "can't open file\|did not start\|is missing: in an app" <<<"$out")" "WARNWARNWARN:0"
+  ok "locked, python3 output with CR: the finding names the app file" "$(grep -c 'app/x.css' <<<"$out")" 1
+  # A path that is no file, or a list that is too short: the check did not start, and the step fails (never a WARN).
+  cp "$t/r/scripts/anax_warm.py" "$t/warm.bak"
+  printf 'import sys\nif "--path" in sys.argv:\n    print("\\n".join("/none/" + a for a in sys.argv[sys.argv.index("--path") + 1:]))\n' > "$t/r/scripts/anax_warm.py"
+  out="$(c)"
+  ok "locked: a path that is no file fails each of the 3 steps" \
+    "$(st 'usaf palette' <<<"$out")$(st 'teams card' <<<"$out")$(st 'app tiles' <<<"$out"):$(grep -c 'no such file, so the check did not start: /none/' <<<"$out")" "FAILFAILFAIL:3"
+  printf 'print("%s/README.md")\n' "$t/r" > "$t/r/scripts/anax_warm.py"; out="$(c)"
+  ok "locked: a short list of paths fails" "$(st 'usaf palette' <<<"$out")$(st 'teams card' <<<"$out"):$(grep -c 'anax_warm.py gave 1 paths for' <<<"$out")" "FAILFAIL:2"
+  cp "$t/warm.bak" "$t/r/scripts/anax_warm.py"
+  ok "tile_check with no tiles.json did not start: exit code 2" "$(cd "$t/r" && python3 scripts/tile_check.py --tiles /none/t.json >/dev/null 2>&1; echo $?)" 2
   # (d) a local leftover that always passes is never run, and is named
   printf 'import sys\nsys.exit(0)\n' > "$t/r/scripts/usaf_palette.py"; g add -A; g commit -q -m leftover
   out="$(c)"
