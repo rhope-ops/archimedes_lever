@@ -1,0 +1,52 @@
+name: kit-ps51
+# The kit's own PowerShell on Windows PowerShell 5.1: PSScriptAnalyzer 1.23.0 on its scripts and each tests/ps/Test-*.ps1. Kit only.
+# An app calls reusable-ps51.yml. That workflow needs a .check.lock, which the kit does not have.
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  POWERSHELL_TELEMETRY_OPTOUT: '1'
+jobs:
+  kit-ps51:
+    name: kit-ps51
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Keep repository line endings
+        shell: powershell
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: PSScriptAnalyzer 1.23.0, the lint and the suites
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)" }
+          # The install and the SHA-256 pins have one home, reusable-ps51.yml: these lines of it run here, from "$ver" to the import.
+          $job = [IO.File]::ReadAllText((Join-Path (Get-Location).Path '.github/workflows/reusable-ps51.yml'))
+          $part = [regex]::Match($job, "(?s)\n( +\`$ver = '1\.23\.0'.*?\n +Import-Module -Name \(Join-Path \`$base [^\n]*)").Groups[1].Value -replace '(?m)^ {10}', ''
+          if ($part -notmatch '\$pins\.Count -ne 30') { throw 'the pinned install of PSScriptAnalyzer is not in reusable-ps51.yml' }
+          # Its own scope (& and not a dot): the lines set $file, $name and $bad themselves.
+          $pinScript = Join-Path (Get-Location).Path 'pssa-pin.ps1'
+          [IO.File]::WriteAllText($pinScript, $part, (New-Object System.Text.UTF8Encoding($false)))
+          & $pinScript
+          Remove-Item -LiteralPath $pinScript
+          $env:PATH = "$env:ProgramFiles\Git\bin;$env:PATH"
+          $fail = 0; $ran = 0
+          bash scripts/lint.sh scripts/Find-PnPCallFault.ps1 tests/ps
+          if ($LASTEXITCODE) { $fail = 1 }
+          foreach ($t in @(Get-ChildItem -LiteralPath tests/ps -Filter 'Test-*.ps1' -File)) {
+            & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $t.FullName
+            $ran++
+            if ($LASTEXITCODE) { Write-Host "FAIL $($t.Name)"; $fail = 1 } else { Write-Host "PASS $($t.Name)" }
+          }
+          python -I scripts/code_standard_test.py
+          if ($LASTEXITCODE) { $fail = 1 }
+          Write-Host "KIT PS51 suites=$ran"
+          if ($fail -or $ran -eq 0) { exit 1 }

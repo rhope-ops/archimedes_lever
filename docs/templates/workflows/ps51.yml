@@ -23,3 +23,4 @@ jobs:
       # non-bot. Every other run gets a GitHub-hosted runner. A public repo may pass '"windows-latest"' for all.
       runs_on: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot' && !endsWith(github.event.pull_request.user.login, '[bot]'))) && !endsWith(github.actor, '[bot]') && '["self-hosted","ps51"]' || '"windows-latest"' }}
       draft_fast: true
+      ps_paths: "scripts/gov,tests"  # each folder with PowerShell files; add app when it has some (docs/rules/powershell-tests.md)

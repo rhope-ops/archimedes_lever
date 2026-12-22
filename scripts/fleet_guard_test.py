@@ -13,6 +13,7 @@ Standard library only.
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -21,6 +22,10 @@ import tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from check_instructions import glob_regex  # noqa: E402 - the kit's one path-glob helper
 from fleet_guard import CONFIG, DUTIES, LESSONS, MARKING, OLD_MARKING, add_headers, check_header, header_block, move_into_block, scan  # noqa: E402 - the code under test
+
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
 
 
 def _write_repo(tmp: pathlib.Path, files: dict[str, bytes]) -> None:

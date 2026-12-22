@@ -17,9 +17,11 @@ export POWERSHELL_TELEMETRY_OPTOUT=1  # pwsh 7 sends usage data to a public host
 # lint: run the parser pass and PSScriptAnalyzer on the paths.
 lint() {   # $1 settings file; $2.. paths; prints the table and the LINT lines; returns 1 on a finding
   local settings=$1; shift
-  command -v pwsh > /dev/null || { echo "LINT FAIL: pwsh is missing"; return 1; }
+  # Windows: Windows PowerShell 5.1, the version of the gov computer; elsewhere pwsh 7 (a quick look).
+  local ps=pwsh; [ "${OS:-}" = Windows_NT ] && ps=powershell.exe
+  command -v "$ps" > /dev/null || { echo "LINT FAIL: $ps is missing"; return 1; }
   [ -f "$settings" ] || { echo "LINT FAIL: no $settings (the kit sync writes it)"; return 1; }
-  LINT_SETTINGS=$settings LINT_PATHS="$(printf '%s\n' "$@")" pwsh -NoProfile -NonInteractive -Command '
+  LINT_SETTINGS=$settings LINT_PATHS="$(printf '%s\n' "$@")" "$ps" -NoProfile -NonInteractive -Command '
 $ErrorActionPreference = "Stop"
 # The same choice as the check.sh gate: the $PSSA file when it is 1.23.0, else 1.23.0 from the module path.
 if ((Test-Path -LiteralPath $env:PSSA) -and "$((Import-PowerShellDataFile -LiteralPath $env:PSSA).ModuleVersion)" -eq "1.23.0") { Import-Module $env:PSSA }
@@ -51,6 +53,7 @@ if (@($all).Count -gt 0) { exit 1 }
 
 if [ "${1:-}" = --test ]; then
   t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+  if command -v cygpath > /dev/null; then t=$(cygpath -m "$t"); fi  # Windows: powershell.exe needs C:/..., not /tmp/...
   printf 'function Get-Thing {\n    param([string]$Name)\n    return "x$Name"\n}\n' > "$t/clean.ps1"
   printf 'function Get-Thing {\n    param([string]$Text)\n    Invoke-Expression $Text\n}\n' > "$t/finding.ps1"
   printf 'function Get-Thing {\n    param([string]$Name\n}\n' > "$t/parse.ps1"

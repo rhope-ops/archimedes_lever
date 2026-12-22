@@ -1,0 +1,2 @@
+# How each PowerShell suite of the kit runs on Windows PowerShell 5.1 (docs/rules/powershell-tests.md).
+by: .github/workflows/kit-ps51.yml tests/ps/Test-*.ps1

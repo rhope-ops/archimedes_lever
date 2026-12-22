@@ -27,10 +27,14 @@ Run: scripts/check.sh runs it in both lanes, and its self-test.
 from __future__ import annotations
 
 import bisect
+import contextlib
+import io
+import os
 import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_content_scan as cc  # noqa: E402 - the content check's own finders, allow forms and masking
@@ -286,6 +290,33 @@ def scan(root, words):
     return findings
 
 
+def command_codes(host):
+    """Run the whole command on a built value, then again with that value allowed in .check.
+
+    Args:
+        host: the host of the invented value.
+
+    Returns:
+        The two exit codes.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        root = pathlib.Path(d)
+        subprocess.run(["git", "init", "-q", d], check=True)
+        (root / "a.ps1").write_text(f"$m = 'u' + [char]64 + '{host}'\n", encoding="utf-8")
+        subprocess.run(["git", "-C", d, "add", "-A"], check=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            codes = [main([d])]
+            (root / ".check").write_text("u" + chr(64) + host + "\n", encoding="utf-8")
+            codes.append(main([d]))
+    return codes
+
+
+def clear_git_env():
+    """Clear the Git variables that a hook sets: with them "git init" and "git commit" of the self-test write to the real repo."""
+    for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+        os.environ.pop(name, None)
+
+
 def self_test():
     q = "'"
     host = "make.powerautomate.appsplatform.us"
@@ -332,12 +363,15 @@ def self_test():
     # Speed (final review, 2026-12-18: 47.8 s on a 263 KB paste line): a long line of strings, joins and formats is linear.
     import time
     long_line = "$a = " + " + ".join(f"<q>s{i}<q>.join(<q>x<q>) -f <q>{{0}}<q> -join <q>,<q>" for i in range(6000)).replace("<q>", q)
-    t0 = time.monotonic()
+    t0 = time.process_time()   # CPU time: other programs on a busy machine do not count
     check_line(long_line, words, True)
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     ok = took < 10  # under parallel load in check.sh it took 3.4 s (alone 0.3-1.8 s); the old O(N^2) code: 18.3 s here
     bad += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} speed: a {len(long_line) // 1000} KB line of 24,000 strings takes {took:.1f} s (limit 10 s)")
+    print(f"{'ok  ' if ok else 'FAIL'} speed: a {len(long_line) // 1000} KB line of 24,000 strings takes {took:.1f} s of CPU time (limit 10 s)")
+    codes = command_codes(host)
+    bad += (ok := codes == [1, 0]) is False
+    print(f"{'ok  ' if ok else 'FAIL'} the command: exit 1 for a built value, exit 0 when .check allows it: {codes}")
     ok = may_build("$m = '{0}' -F 'x'")
     bad += not ok
     print(f"{'ok  ' if ok else 'FAIL'} red: an uppercase -F is read")
@@ -346,8 +380,17 @@ def self_test():
 
 
 def main(argv=None):
+    """Run the self-test (--test) or scan one repo for built strings.
+
+    Args:
+        argv: the command line words after the script name; default: those of this process.
+
+    Returns:
+        The exit code: 0 with no finding, else 1.
+    """
     argv = sys.argv[1:] if argv is None else argv
     if "--test" in argv:
+        clear_git_env()
         return self_test()
     root = pathlib.Path(argv[0] if argv else ".").resolve()
     findings = scan(root, cc.load_denylist())

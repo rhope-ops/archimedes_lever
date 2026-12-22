@@ -225,6 +225,9 @@ def self_test() -> int:
     Returns:
         Exit code 0 when every case passes, else 1.
     """
+    # a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+    for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+        os.environ.pop(name, None)
     filled = "## Summary\nx\n\n## Acceptance criteria\n- [x] The guard fails a PR over 400 lines.\n\n## DoD\n- [ ] y\n"
     template = "## Acceptance criteria\n<!-- what must be true -->\n- [ ] <criterion>\n- [ ]\n\n## Definition of Done\n- [x] z\n"
     cases = [

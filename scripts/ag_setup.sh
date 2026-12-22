@@ -23,6 +23,7 @@ elif [ -e .agents/skills ] && [ ! -L .agents/skills ] && [ ! -f "$mark" ]; then
 else
   sha=""
   [ -f .check.lock ] && sha=$(python3 -c 'import json; print(json.load(open(".check.lock")).get("commit",""))' 2>/dev/null || true)
+  sha="${sha%$'\r'}"  # Python on Windows ends a line with CR LF
   cdir="${ARCHIMEDES_KIT_CACHE:-${HOME}/.cache/archimedes-kit}/${sha}"
   cached_skills=""
   if [ -n "$sha" ]; then
@@ -51,6 +52,7 @@ pt = d.get("python_tools", {})
 gl = d.get("go_tools", {}).get("gitleaks", {})
 print(pt.get("ruff","0.17.6"), pt.get("shellcheck-py","0.9.0.6"), pt.get("bandit","1.9.4"), gl.get("version","8.30.1"),
       pt.get("pytest","9.1.1"), pt.get("pytest-xdist","3.8.0"))')
+xd_v="${xd_v%$'\r'}"
 command -v bandit >/dev/null && command -v shellcheck >/dev/null && command -v ruff >/dev/null \
   || pip install -q "bandit==$bandit_v" "ruff==$ruff_v" "shellcheck-py==$sc_v" || echo "ag_setup: WARN pip install failed"
 # pytest-xdist (kit only: cli_tests needs scripts/sync_test.py): check.sh runs cli_tests in parallel with it.

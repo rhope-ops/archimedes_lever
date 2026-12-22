@@ -33,11 +33,13 @@ Writes: a temporary folder (removed at the end; --keep leaves it and prints its 
 Credentials: none. The personal-data guard reads a temporary invented denylist, never the person's own list.
 """
 import argparse
+import contextlib
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -69,8 +71,29 @@ CHECK_TIMEOUT_S = 900  # one check.sh run; the CI job has its own limit (release
 STEP_TIMEOUT_S = 600   # sync, clone, kit install, ag_setup.sh (ag_setup may pip-install or go-install a tool)
 
 
+# The watcher of one command (not on Windows): it waits until its stdin closes or the time is over, then ends the command's
+# whole process group. Its stdin closes when run() is done, and also when this script itself is killed.
+WATCH = "import os, select, signal, sys; select.select([0], [], [], float(sys.argv[2])); os.killpg(int(sys.argv[1]), signal.SIGKILL)"
+
+
+def end_tree(p):
+    """End a command and every process that it started.
+
+    Args:
+        p: the Popen object; not on Windows it leads its own process group.
+    """
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, check=False)
+    else:
+        with contextlib.suppress(OSError):
+            os.killpg(p.pid, signal.SIGKILL)
+    p.kill()
+
+
 def run(cmd, cwd, env, timeout=STEP_TIMEOUT_S, stdin_text=None):
     """Run a command and capture its output; a timeout or a missing program is an exit code, never an exception.
+
+    The command leaves no process behind: its whole process group ends with it, at the timeout, and when this script is killed.
 
     Args:
         cmd: the argument list.
@@ -82,14 +105,26 @@ def run(cmd, cwd, env, timeout=STEP_TIMEOUT_S, stdin_text=None):
     Returns:
         (exit code, stdout, stderr); 124 on a timeout, 127 when the program is missing.
     """
+    posix, watch, pipe = os.name != "nt", None, subprocess.PIPE
     try:
-        p = subprocess.run(cmd, cwd=str(cwd), env=env, input=stdin_text if stdin_text is not None else "",
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False)
-        return p.returncode, p.stdout, p.stderr
-    except subprocess.TimeoutExpired:
-        return 124, "", f"timeout after {timeout} s"
+        p = subprocess.Popen(cmd, cwd=str(cwd), env=env, stdin=pipe, stdout=pipe, stderr=pipe, text=True, encoding="utf-8",
+                             errors="replace", start_new_session=posix)
     except OSError as e:
         return 127, "", str(e)
+    try:
+        if posix:
+            watch = subprocess.Popen([sys.executable, "-I", "-c", WATCH, str(p.pid), str(timeout + 5)], stdin=pipe,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        out, err = p.communicate(stdin_text if stdin_text is not None else "", timeout=timeout)
+        return p.returncode, out, err
+    except subprocess.TimeoutExpired:
+        end_tree(p)
+        p.communicate()
+        return 124, "", f"timeout after {timeout} s"
+    finally:
+        if watch:
+            watch.stdin.close()
+            watch.wait()
 
 
 def last_line(text):
@@ -348,8 +383,36 @@ def smoke_env(tmp):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update({"ARCHIMEDES_KIT_CACHE": str(tmp / "kit-cache"), "PII_GUARD_DENYLIST": "",
                 "PII_GUARD_DENYLIST_FILE": str(deny), "CHECK_TERMS": "", "CHECK_TERMS_FILE": str(tmp / "no-terms.txt"),
-                "GIT_TERMINAL_PROMPT": "0", "PYTHONUTF8": "1"})
+                "GIT_TERMINAL_PROMPT": "0", "GIT_NO_LAZY_FETCH": "1", "PYTHONUTF8": "1"})
     return env
+
+
+def kit_source(kit, tmp, env):
+    """Make the repo that the install step reads: a plain copy of the kit commit, with a branch at it.
+
+    pip makes a partial clone (--filter=blob:none) of its source. In a partial clone git fetches each missing object from the
+    source, and that fetch can start the next one. The kit folder can be a shallow clone or a worktree that another program
+    fetches into, so the install reads this copy: it changes no more, and it has every file of its commit.
+
+    Args:
+        kit: the kit folder.
+        tmp: the temporary folder.
+        env: the environment.
+
+    Returns:
+        (the folder of the copy, a problem line or None).
+    """
+    copy, commit = tmp / "kit-source", run(["git", "rev-parse", "HEAD"], kit, env)[1].strip()
+    copy.mkdir()
+    for cmd in (["git", "init", "-q", "-b", "kit"], ["git", "fetch", "-q", "--depth", "1", kit.resolve().as_uri(), "HEAD"],
+                ["git", "reset", "-q", "--hard", "FETCH_HEAD"]):
+        rc, out, err = run(cmd, copy, env)
+        if rc != 0:
+            return copy, f"kit source: `{' '.join(cmd[:2])}` exit {rc}: {last_line(err) or last_line(out)}"
+    rc, out, err = run(["git", "rev-list", "--objects", "--missing=print", "HEAD"], copy, env)
+    if rc != 0 or "\n?" in "\n" + out or run(["git", "rev-parse", "HEAD"], copy, env)[1].strip() != commit:
+        return copy, f"kit source: the copy does not have every object of {commit[:8]}: {last_line(err)}"
+    return copy, None
 
 
 def make_fixture(kit, tmp, env):
@@ -377,7 +440,10 @@ def make_fixture(kit, tmp, env):
     lock = json.loads(lock_file.read_text(encoding="utf-8"))
     if lock.get("mode") != "cached":
         return proj, "fixture: the sync with --mode cached wrote a lock without \"mode\": \"cached\""
-    lock["kit_url"] = kit.resolve().as_uri()  # the install takes this kit tree, not GitHub
+    source, problem = kit_source(kit, tmp, env)
+    if problem:
+        return proj, problem
+    lock["kit_url"] = source.resolve().as_uri()  # the install takes this kit commit, not GitHub
     lock_file.write_text(json.dumps(lock, indent=1) + "\n", encoding="utf-8", newline="\n")
     for cmd in (["git", "add", "-A"], ["git", *GIT_ID, "commit", "-q", "-m", "Kit sync (cached mode)"]):
         rc, out, err = run(cmd, proj, env)
@@ -480,6 +546,83 @@ def smoke(kit, tmp, bash, runs):
     return problems
 
 
+def process_cases(ok):
+    """Self-test of run(): no process of a command stays, at the timeout, at a normal end and when this script is killed.
+
+    Args:
+        ok: the function that records a failed case (name, condition).
+    """
+    bash = shutil.which("bash")
+    loop = "while :; do echo x >> beat; sleep 0.1; done"   # a process that still lives makes the file longer
+
+    def stops(folder):
+        """True when the file has a first beat and then does not grow."""
+        time.sleep(0.5)
+        size = (folder / "beat").stat().st_size if (folder / "beat").is_file() else 0
+        time.sleep(1)
+        return size > 0 and (folder / "beat").stat().st_size == size
+
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        ok("a timeout is exit code 124", run([bash, "-c", f"({loop}) & {loop}"], d, None, timeout=2)[0] == 124)
+        ok("a timeout ends the children too", stops(d))
+        if os.name == "nt":
+            print("SKIP  a killed script ends its command: not on Windows (a CI job ends its own processes)")
+            return
+        (d / "beat").unlink()
+        ok("a normal end", run([bash, "-c", f"({loop}) >/dev/null 2>&1 & sleep 0.5"], d, None, timeout=20)[0] == 0)
+        ok("a normal end leaves no child", stops(d))
+        (d / "beat").unlink()
+        code = f"import sys; sys.path.insert(0, {str(KIT / 'scripts')!r}); import release_smoke as r; r.run([{bash!r}, '-c', '({loop}) & {loop}'], {t!r}, None)"
+        script = subprocess.Popen([sys.executable, "-c", code])
+        time.sleep(2)
+        script.kill()
+        script.wait()
+        ok("a killed script ends its command and the children", stops(d))
+
+
+def source_cases(ok):
+    """Self-test of kit_source(): from a shallow clone, the copy has each object, and a partial clone of it checks out.
+
+    Args:
+        ok: the function that records a failed case (name, condition).
+    """
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "GIT_NO_LAZY_FETCH": "1"}
+        (d / "full").mkdir()
+        run(["git", "init", "-q", "-b", "main"], d / "full", env)
+        for n in ("1", "2", "3"):
+            (d / "full/a.txt").write_text(n, encoding="utf-8")
+            run(["git", "add", "-A"], d / "full", env)
+            run(["git", *GIT_ID, "commit", "-q", "-m", n], d / "full", env)
+        run(["git", "clone", "-q", "--depth", "2", (d / "full").as_uri(), str(d / "shallow")], d, env)
+        run(["git", "checkout", "-q", "--detach", "HEAD~1"], d / "shallow", env)
+        want = run(["git", "rev-parse", "HEAD"], d / "shallow", env)[1].strip()
+        copy, problem = kit_source(d / "shallow", d, env)
+        ok("the kit source of a shallow clone at a detached commit", problem is None)
+        run(["git", "clone", "-q", "--filter=blob:none", copy.as_uri(), str(d / "pip")], d, env, timeout=30)
+        rc = run(["git", "checkout", "-q", want], d / "pip", env, timeout=30)[0]
+        ok("a partial clone of it, as pip makes", rc == 0 and (d / "pip/a.txt").read_text(encoding="utf-8") == "2")
+
+
+def judge_cases(ok):
+    """Self-test of judge(): what each answer of a hook counts as.
+
+    Args:
+        ok: the function that records a failed case (name, condition).
+    """
+    ok("judge: exit 2 fails open", "fails open" in (judge("x", "allow", 2, "", "can't open file") or ""))
+    ok("judge: allow", judge("x", "allow", 0, '{"decision":"allow"}', "") is None)
+    ok("judge: deny", judge("x", "deny", 0, '{"decision":"deny","reason":"1 finding(s) of personal data"}', "") is None)
+    ok("judge: another deny is no PII block", "personal-data" in (judge("x", "deny", 0, '{"decision":"deny","reason":"no"}', "") or ""))
+    ok("judge: guard error is no block", "personal-data" in (judge("x", "deny", 0, json.dumps(
+        {"decision": "deny", "reason": "agy_pretool_guard error (ImportError): x"}), "") or ""))
+    ok("judge: wrong decision", "wanted 'deny'" in (judge("x", "deny", 0, '{"decision":"allow"}', "") or ""))
+    ok("judge: not JSON", "None" in (judge("x", "allow", 0, "oops", "") or ""))
+    ok("judge: session start needs exit 0 only", judge("x", None, 0, "", "") is None)
+
+
 def self_test():
     """Check the parsers and the hook judge on invented inputs; print SMOKE TEST PASS or the failed cases.
 
@@ -538,16 +681,10 @@ def self_test():
         ok("rule and ag_setup paths need install", sorted(needs) == [".claude/skills/x/SKILL.md", "scripts/c.sh", "scripts/q.py"])
         ok("after install they fail", len(path_problems(root, "after install", [])) == 4)
         ok("matcher filters cases", [c[0] for c in hook_cases(root, "PreToolUse", "view_file")] == ["benign read"])
-    ok("judge: exit 2 fails open", "fails open" in (judge("x", "allow", 2, "", "can't open file") or ""))
-    ok("judge: allow", judge("x", "allow", 0, '{"decision":"allow"}', "") is None)
-    ok("judge: deny", judge("x", "deny", 0, '{"decision":"deny","reason":"1 finding(s) of personal data"}', "") is None)
-    ok("judge: another deny is no PII block", "personal-data" in (judge("x", "deny", 0, '{"decision":"deny","reason":"no"}', "") or ""))
-    ok("judge: guard error is no block", "personal-data" in (judge("x", "deny", 0, json.dumps(
-        {"decision": "deny", "reason": "agy_pretool_guard error (ImportError): x"}), "") or ""))
-    ok("judge: wrong decision", "wanted 'deny'" in (judge("x", "deny", 0, '{"decision":"allow"}', "") or ""))
-    ok("judge: not JSON", "None" in (judge("x", "allow", 0, "oops", "") or ""))
-    ok("judge: session start needs exit 0 only", judge("x", None, 0, "", "") is None)
+    judge_cases(ok)
     ok("PII text has the SSN shape", re.search(r"\d{3}-\d{2}-\d{4}", PII_TEXT) is not None)
+    process_cases(ok)
+    source_cases(ok)
     for name in bad:
         print(f"FAIL  {name}")
     print("SMOKE TEST PASS" if not bad else f"SMOKE TEST FAIL: {len(bad)} case(s)")

@@ -286,7 +286,8 @@ if __name__ == '__main__':
         if not rels or not (head == [] or (len(head) == 2 and head[0] == '--app-root' and head[1])):
             sys.exit('usage: python3 scripts/anax_warm.py [--app-root DIR] --path REL...')
         try:
-            print('\n'.join(str(p) for p in locked_paths(rels, head[-1] if head else None)))
+            text = '\n'.join(str(p) for p in locked_paths(rels, head[-1] if head else None))
+            sys.stdout.buffer.write(text.encode() + b'\n')   # bytes: on Windows print() ends a line with CR LF
         except ValueError as exc:
             sys.exit(f'FAIL {exc}')
         raise SystemExit(0)

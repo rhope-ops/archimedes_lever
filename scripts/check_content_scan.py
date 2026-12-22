@@ -24,10 +24,12 @@ Writes: none.
 Credentials: none; it reads the name denylist and the terms list from an environment variable or a file.
 """
 import bisect
+import collections
 import fnmatch
 import hashlib
 import importlib.util
 import itertools
+import math
 import os
 import pathlib
 import re
@@ -363,10 +365,37 @@ PHONE = [
 ]
 SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 SSN_KW = re.compile(r"(?i)\b(?:SSN|social security)\b\D{0,20}?(\d{3}[ -]?\d{2}[ -]?\d{4})\b")
-# Custom secret provider token regexes (GitHub, GitLab, AWS, Anthropic, OpenAI, Google, Slack, Stripe) were retired
-# as redundant with gitleaks (`security.yml`, `scripts/check.sh`). Keep private-key PEM headers for the PreToolUse hook
-# and pre-push scan, plus the `secret` extension point for project-local finders (`scripts/check_content_local.py`).
-SECRET = [re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")]
+# Secrets: a private-key header, and the token shapes of the providers. The provider rules are those of gitleaks 8.30.1
+# (config/gitleaks.toml: the same id, pattern and lowest entropy), so one list serves files, commits and the tool hook, and
+# the full gitleaks run of scripts/check.sh stays the wider net. check_content_test.py compares each rule with gitleaks.
+_END = r"""(?:[\x60'"\s;]|\\[nr]|$)"""   # what follows a token in gitleaks
+TOKENS = {   # rule id: (lowest Shannon entropy, or 0; the pattern: group 1, when there is one, is the token)
+    "github-pat": (3, r"(ghp_[0-9a-zA-Z]{36})"),
+    "github-oauth": (3, r"(gho_[0-9a-zA-Z]{36})"),
+    "github-app-token": (3, r"((?:ghu|ghs)_[0-9a-zA-Z]{36})"),
+    "github-refresh-token": (3, r"(ghr_[0-9a-zA-Z]{36})"),
+    "github-fine-grained-pat": (3, r"(github_pat_\w{82})"),
+    "gitlab-pat": (3, r"(glpat-[\w-]{20})"),
+    "aws-access-token": (3, r"\b((?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16})\b"),
+    "slack-bot-token": (3, r"(xoxb-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]*)"),
+    "slack-user-token": (2, r"(xox[pe](?:-[0-9]{10,13}){3}-[a-zA-Z0-9-]{28,34})"),
+    "slack-app-token": (2, r"(?i)(xapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+)"),
+    "slack-webhook-url": (0, r"((?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56})"),
+    "openai-api-key": (3, r"\b(sk-(?:proj|svcacct|admin)-(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})T3BlbkFJ"
+                          r"(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})\b|sk-[a-zA-Z0-9]{20}T3BlbkFJ[a-zA-Z0-9]{20})" + _END),
+    "anthropic-api-key": (0, r"\b(sk-ant-api03-[a-zA-Z0-9_\-]{93}AA)" + _END),
+    "anthropic-admin-api-key": (0, r"\b(sk-ant-admin01-[a-zA-Z0-9_\-]{93}AA)" + _END),
+    "gcp-api-key": (4, r"\b(AIza[\w-]{35})" + _END),
+    "npm-access-token": (2, r"(?i)\b(npm_[a-z0-9]{36})" + _END),
+    "pypi-upload-token": (3, r"(pypi-AgEIcHlwaS5vcmc[\w-]{50,1000})"),
+    "stripe-access-token": (2, r"\b((?:sk|rk)_(?:test|live|prod)_[a-zA-Z0-9]{10,99})" + _END),
+    "sendgrid-api-token": (2, r"\b(SG\.[a-zA-Z0-9=_\-\.]{66})" + _END),
+    "huggingface-access-token": (2, r"\b(hf_[a-zA-Z]{34})" + _END),
+    "azure-ad-client-secret": (3, r"""(?:^|[\\'"\x60\s>=:(,)])([a-zA-Z0-9_~.]{3}\dQ~[a-zA-Z0-9_~.-]{31,34})(?:$|[\\'"\x60\s<),])"""),
+    "jwt": (3, r"\b(ey[a-zA-Z0-9]{17,}\.ey[a-zA-Z0-9\/\\_-]{17,}\.(?:[a-zA-Z0-9\/\\_-]{10,}={0,2})?)" + _END),
+}
+SECRET = [(0, re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"))]
+SECRET += [(low, re.compile(rx)) for low, rx in TOKENS.values()]
 # DoD tier (`profile: dod`). MILHOST may not start inside a host name (after "x."): a match at every label was
 # quadratic ("a." * 10,000 took 0.8 s). The marks are split in the source so this file does not flag itself.
 MILHOST = re.compile(
@@ -411,10 +440,31 @@ def find_email(line):
 
 
 def find_secret(line):
-    """Yield (start, end, text) for each private-key header (SECRET)."""
-    for rx in SECRET:
+    """Yield (start, end, text) for each private-key header and provider token (SECRET).
+
+    As in gitleaks, a match whose entropy is not above the rule's limit is a placeholder, and so is an AWS key that ends
+    with EXAMPLE.
+
+    Args:
+        line: one line of text.
+
+    Yields:
+        (start, end, token) tuples.
+    """
+    for low, rx in SECRET:
         for m in rx.finditer(line):
-            yield m.start(), m.end(), m.group()
+            g = m.lastindex or 0
+            if (not low or entropy(m.group(g)) > low) and not (m.end(g) - m.start(g) == 20 and m.group(g).endswith("EXAMPLE")):
+                yield m.start(g), m.end(g), m.group(g)
+
+
+def entropy(text):
+    """Return the Shannon entropy of text in bits for each character (0 for an empty text).
+
+    Args:
+        text: the matched token.
+    """
+    return -sum(n / len(text) * math.log2(n / len(text)) for n in collections.Counter(text).values())
 
 
 def find_phone(line):
@@ -557,7 +607,8 @@ KIT_FINDERS = {"email": [find_email], "secret": [find_secret], "phone": [find_ph
 _DIGITS = r"\d{3}(?:\)?[-. ]\d{3}[-.]\d{4}|\) ?\d{3}[-. ]\d{4}|-\d{2}-\d{4}|\d{7})"   # PHONE 0, 1 and the last (1- prefix), SSN, DODID
 GATES = {
     "email": (["@"], []),
-    "secret": (["-----BEGIN "], []),
+    "secret": (["-----BEGIN ", "gh[pousr]_", "github_pat_", "glpat-", "A3T|A[KSB]IA|ACCA", "xox[bpe]-", r"hooks.slack.com/", "sk-",
+                "AIza", "pypi-AgE", "[sr]k_(?:test|live|prod)_", r"SG\.", "hf_", "Q~", r"\.ey"], ["xapp-", "npm_"]),
     "phone": ([_DIGITS, r"\+\d"], ["phone", "tel", "cell", "mobile", "fax", "call"]),
     "id": ([_DIGITS], ["ssn", "social security"]),
     "dodid": ([_DIGITS], []),

@@ -173,7 +173,7 @@ def case_check_fallback(mod, lines):
         (("gh", "api", runs_url), no_runs),
         (("git", "status", "--porcelain"), ""),
         (("git", "diff"), ""),
-        (("bash", "scripts/check.sh"), "CHECK PASS: 5 passed, 0 skipped, of 5\n"),
+        (("bash", "scripts/check.sh"), "CHECK PASS: 5 passed, 0 warned, 0 skipped, of 5\n"),
     ])
     ok = mod.main(["check-fallback", "7"], good, lines.append) == 0
     ok = ok and good.ran(("bash", "scripts/check.sh"))
@@ -189,7 +189,7 @@ def case_check_fallback(mod, lines):
         (("gh", "api", runs_url), stalled_runs),
         (("git", "status", "--porcelain"), ""),
         (("git", "diff"), ""),
-        (("bash", "scripts/check.sh"), "CHECK PASS: 5 passed, 0 skipped, of 5\n"),
+        (("bash", "scripts/check.sh"), "CHECK PASS: 5 passed, 0 warned, 0 skipped, of 5\n"),
     ])
     return ok and mod.main(["check-fallback", "7"], stalled, lines.append) == 0
 
@@ -269,7 +269,7 @@ def selfhosted_fake(runs, jobs_by_id):
         (("gh", "api", runs_url), json.dumps({"workflow_runs": runs})),
         (("git", "status", "--porcelain"), ""),
         (("git", "diff"), ""),
-        (("bash", "scripts/check.sh"), "CHECK PASS: 5 passed, 0 skipped, of 5\n"),
+        (("bash", "scripts/check.sh"), "CHECK PASS: 5 passed, 0 warned, 0 skipped, of 5\n"),
     ]
     for run_id, jobs in jobs_by_id.items():
         answers.append((("gh", "api", f"repos/example-owner/example-repo/actions/runs/{run_id}/jobs"), json.dumps({"jobs": jobs})))

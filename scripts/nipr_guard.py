@@ -50,6 +50,17 @@ may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
   FIPS (code NIPR-FIPS): zero explicit FIPS-unsafe .NET *Managed crypto classes (SHA1Managed, SHA256Managed,
      SHA384Managed, SHA512Managed, RIPEMD160Managed, AesManaged, RijndaelManaged) in PowerShell sources and paste
      bundles outside tests/ (::Create(), *CryptoServiceProvider and Get-FileHash are allowed).
+  HOST (code NIPR-HOST, AGENTS.md hard rule 2 "Hosts"): a request to a literal host that is not in ALLOWED_HOSTS, in
+     PowerShell, pastes, .cmd/.bat, .js, .html and .css outside tests/: web cmdlets, curl and wget, .NET and COM web
+     clients, PnP connections, fetch, XMLHttpRequest, WebSocket, workers, imports, and a file that a page loads by itself
+     (script, img, iframe, link, form action, CSS url and @import). Joined strings are read as one string. A variable
+     counts when its own scope (the function, else the file) assigns the host to it. A link that a person clicks, an XML
+     namespace and a comment are no request. No setting adds a host.
+     The rule reads the text of one file: a value known only at run time is checked by the app's own code.
+     It does not see: a literal host that the code passes to its own function, when that function makes the request (the
+     function checks its address itself). It stops although no such host is reached: "name => fetch(name)" with no braces,
+     when a constant with the same name holds an outside address (give the parameter another name).
+  RECON, ELEV and TAMPER also read .cmd and .bat files.
 There is no per-line exemption: a NIPR finding is fixed in the code (AGENTS.md hard rule 8; review of #395, 2026-12-07).
 
 Usage:
@@ -64,6 +75,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import functools
 import pathlib
 import re
 import subprocess
@@ -72,7 +84,9 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-SCAN_SUFFIXES = {".ps1", ".psm1", ".psd1", ".py", ".sh", ".yml", ".yaml", ".txt"}
+CMD_SUFFIXES = {".cmd", ".bat"}
+WEB_SUFFIXES = {".js", ".html", ".css"}
+SCAN_SUFFIXES = {".ps1", ".psm1", ".psd1", ".py", ".sh", ".yml", ".yaml", ".txt"} | CMD_SUFFIXES | WEB_SUFFIXES
 SKIP_PREFIXES = (
     ".git/",
     "docs/",
@@ -767,6 +781,8 @@ def _code_part(line: str, skip_prefix: int = 0) -> str:
     stack: list[str] = []
     pos, n = min(max(skip_prefix, 0), len(line)), len(line)
     prefix = " " * pos
+    if "#" not in line:  # no comment to cut: the same result as the loop below, about 4 times faster on a large paste
+        return prefix + line[skip_prefix:] if skip_prefix > 0 else line
     while pos < n:
         if not stack or stack[-1] in {"sub", "par"}:
             ch = line[pos]
@@ -1019,7 +1035,14 @@ def _scan_quoted_end(text: str, pos: int, quote: str) -> int:
     return n
 
 
-def _strip_ps_block_comments(text: str) -> str:
+# The characters before a "#" that starts a comment. PowerShell also starts one after an operator, but only where it reads
+# an expression ("$a=# note"), not inside a command argument ("a=#b"). No short rule tells the two apart, so the FIPS and
+# HOST rules read a file both ways and report what either way finds.
+COMMENT_STARTS = " \t\r\n;"
+COMMENT_STARTS_WIDE = COMMENT_STARTS + "(){}[],|&=+-*/%!<>:'\""
+
+
+def _strip_ps_block_comments(text: str, starts: str = COMMENT_STARTS) -> str:
     """Strip PowerShell <# ... #> block comments outside quoted strings, here-strings, and # comments.
 
     Preserves exact line numbers by replacing each stripped block comment with its newline count (or a space
@@ -1027,6 +1050,7 @@ def _strip_ps_block_comments(text: str) -> str:
 
     Args:
         text: raw PowerShell source text.
+        starts: the characters after which a "#" starts a line comment (COMMENT_STARTS or COMMENT_STARTS_WIDE).
 
     Returns:
         Text with only real PowerShell <# ... #> block comments blanked out.
@@ -1050,7 +1074,7 @@ def _strip_ps_block_comments(text: str) -> str:
             out.append(text[i:end])
             i = end
             continue
-        if ch == "#" and (i == 0 or text[i - 1] in {" ", "\t", "\r", "\n", ";"}):
+        if ch == "#" and (i == 0 or text[i - 1] in starts):
             nl = text.find("\n", i)
             end = n if nl == -1 else nl + 1
             out.append(text[i:end])
@@ -1068,18 +1092,35 @@ def _strip_ps_block_comments(text: str) -> str:
     return "".join(out)
 
 
-def _prepare_fips_lines(text: str, suffix: str) -> list[str]:
-    """Strip real <# ... #> block comments while keeping .txt embedded runs isolated from outer lines.
+@functools.lru_cache(maxsize=2)   # the FIPS and the HOST rule read the same file
+def _comment_readings(text: str, suffix: str) -> list[list[str]]:
+    """Return the lines of text with block comments blanked, once for each way to read a "#" (COMMENT_STARTS_WIDE).
 
     Args:
         text: raw file text.
         suffix: lower-case file extension.
 
     Returns:
+        One or two lists of lines.
+    """
+    first = _prepare_fips_lines(text, suffix)
+    second = _prepare_fips_lines(text, suffix, COMMENT_STARTS_WIDE) if "<#" in text else first
+    return [first] if first == second else [first, second]
+
+
+def _prepare_fips_lines(text: str, suffix: str, starts: str = COMMENT_STARTS) -> list[str]:
+    """Strip real <# ... #> block comments while keeping .txt embedded runs isolated from outer lines.
+
+    Args:
+        text: raw file text.
+        suffix: lower-case file extension.
+        starts: the characters after which a "#" starts a line comment.
+
+    Returns:
         List of lines with real PowerShell block comments stripped and original 1:1 line numbering preserved.
     """
     if suffix != ".txt":
-        return _strip_ps_block_comments(text).splitlines()
+        return _strip_ps_block_comments(text, starts).splitlines()
     raw_lines = text.splitlines()
     result = [""] * len(raw_lines)
     i, n = 0, len(raw_lines)
@@ -1092,7 +1133,7 @@ def _prepare_fips_lines(text: str, suffix: str) -> list[str]:
                 break
             chunk.append(m.group(1).replace("''", "'") if m else raw_lines[i])
             i += 1
-        cleaned = _strip_ps_block_comments("\n".join(chunk)).splitlines()
+        cleaned = _strip_ps_block_comments("\n".join(chunk), starts).splitlines()
         cleaned.extend([""] * (len(chunk) - len(cleaned)))
         result[start:i] = cleaned[: i - start]
     return result
@@ -1118,9 +1159,8 @@ def _check_fips(
     if not _amsi_in_scope(rel_path):
         return []
     suffix = pathlib.PurePosixPath(rel_path).suffix.lower()
-    stripped_lines = _prepare_fips_lines(text, suffix)
     findings: list[str] = []
-    for idx, line in enumerate(stripped_lines):
+    for idx, line in ((i, ln) for reading in _comment_readings(text, suffix) for i, ln in enumerate(reading)):
         in_here = idx in here_lines
         if is_comment_line(line, suffix, in_herestring=in_here):
             continue
@@ -1133,6 +1173,418 @@ def _check_fips(
             if finding not in findings:
                 findings.append(finding)
     return findings
+
+
+# ---- NIPR-HOST (AGENTS.md hard rule 2 "Hosts") ----
+# The only hosts that gov-device code may name in a request: DoD365 and the app's own window. A new host is wider access:
+# the Administrator approves it, and it is added here, never in a setting.
+ALLOWED_HOSTS = re.compile(
+    r"(?i)(?:localhost|127\.0\.0\.1|(?:[\w-]+\.)*dps\.mil|dod\.teams\.microsoft\.us|(?:[\w-]+\.)*appsplatform\.us"
+    r"|(?:[\w-]+\.)*logic\.azure\.us|login\.microsoftonline\.us|(?:dod-)?graph\.microsoft\.us)"
+)
+RE_CMD_COMMENT = re.compile(r"(?i)^\s*@?(?:rem\b|::)")
+_JOIN = r"['\"]\s*\+\s*['\"]"   # 'a' + "b"
+RE_STRING_JOIN = re.compile(r"'\s*\+\s*'|\"\s*\+\s*\"|`\s*\+\s*`")
+_AUTHORITY = rf"(?:{_JOIN})?([^/\\\s'\"`),;?#|]*)"
+RE_URL = re.compile(rf"(?i)\b(?:https?|wss?|ftp):(?:\\?[/\\]){{2}}{_AUTHORITY}")
+RE_URL_NO_SCHEME = re.compile(rf"(?<=['\"`(=])\s*//{_AUTHORITY}")
+RE_VARIABLE_PART = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)?|\$[\w:]+|\{[^}]*\}|<[^>]*>|%\w+%|\*|\[[^\]]*\]")
+# PowerShell: the whole statement around one of these is a request.
+RE_PS_REQUEST = re.compile(
+    r"(?i)\bInvoke-(?:WebRequest|RestMethod)\b|(?<![\w$./\\-])(?:iwr|irm|curl(?:\.exe)?|wget(?:\.exe)?)(?=\s)"
+    r"|WebRequest\]?\s*::\s*Create|\bHttpClient\b|\bWebClient\b|\bClientWebSocket\b|\bStart-BitsTransfer\b|\bbitsadmin\b"
+    r"|\.\s*(?:DownloadFile|UploadString|UploadFile|UploadData|OpenRead|OpenWrite)(?:Async|TaskAsync)?\s*\("
+    r"|\.\s*(?:Get|Post|Put|Delete|Patch|Send|Connect)(?:String|Stream|ByteArray)?Async\s*\(|\bBaseAddress\s*="
+    r"|\bInvoke-PnP(?:SPRest|Graph)\w*|\bConnect-PnPOnline\b|\bNew-WebServiceProxy\b|\bcertutil\b[^\n]*urlcache"
+)
+RE_CMD_REQUEST = re.compile(r"(?i)\b(?:curl|wget|bitsadmin|certutil|ftp|tftp|powershell|pwsh|mshta)\b")
+# A web command with a host and no scheme: "irm example/x" style.
+RE_BARE_HOST = re.compile(
+    r"(?i)(?:\bInvoke-(?:WebRequest|RestMethod)|(?<![\w$./\\-])(?:iwr|irm|curl(?:\.exe)?|wget(?:\.exe)?))\s+(?:-Ur[il]\s+)?"
+    r"['\"]?((?:[\w-]+\.)+[a-z]{2,})(?=[/\s:'\"]|$)"
+)
+# JavaScript: the arguments of one of these calls are a request; the value of one of these properties too.
+RE_JS_CALL = re.compile(
+    r"\bfetch\s*\(|\bnew\s+(?:WebSocket|EventSource|Worker|SharedWorker|Request)\s*\(|\bsendBeacon\s*\(|\bimportScripts\s*\("
+    r"|\bimport\s*\(|\.\s*[oO]pen\s*\(\s*(?=['\"](?i:GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)['\"])"
+    r"|\.\s*setAttribute\s*\(\s*(?=['\"](?i:src|srcset|action|data|poster)['\"])|\baxios(?:\.\w+)?\s*\("
+    r"|\$\.(?:ajax|get|post|getJSON|getScript)\s*\("
+)
+RE_JS_SET = re.compile(r"\.\s*(?:src|srcset|action|poster)\s*=(?!=)")
+# What a page loads by itself.
+RE_TAG_LOAD = re.compile(
+    r"(?i)<(?:script|img|image|iframe|frame|embed|source|video|audio|object|track|input|use|portal)\b[^>]*?"
+    r"\b(?:src|data|srcset|poster|href)\s*=\s*([^>]*)"
+    r"|<link\b(?![^>]*\brel\s*=\s*['\"]?canonical\b)[^>]*?\bhref\s*=\s*([^>]*)|<(?:form|button|input)\b[^>]*?\b(?:form)?action\s*=\s*([^>]*)"
+    r"|<base\b[^>]*?\bhref\s*=\s*([^>]*)|<meta\b[^>]*\bhttp-equiv\s*=\s*['\"]?refresh\b([^>]*)"
+)
+RE_CSS_LOAD = re.compile(r"(?i)\burl\s*\(\s*([^)]*)|@import\s+([^;\n]*)|\bimport\s+(?:[^;'\"()]*\bfrom\s*)?(['\"][^'\"\n]*)")
+# An assignment: a PowerShell variable, a declared JavaScript name, or a plain JavaScript name or property.
+RE_ASSIGN = re.compile(
+    r"(?i)(?P<ps>\$(?:[a-z]+:)?\w+(?:\.\w+)*)\s*\+?=(?!=)|\b(?:const|let|var)\s+(?P<js>[\w$]+)\s*=(?!=)"
+    r"|(?<![\w$.\-'\"])(?P<js2>[a-z_][\w$]*(?:\.\w+)*)\s*\+?=(?![=>])"
+)
+RE_CMD_SET = re.compile(r"(?i)^\s*@?set\s+(?:/\w\s+)?\"?(\w+)\s*=(.*)$")
+RE_XML_NAMESPACE = re.compile(r"(?i)\bxmlns(?::\w+)?\s*(?:=|%3D)\s*(?:\\?['\"]|%27|%22){1,2}(?:https?|urn):[^'\"%\s>]*")
+RE_STRING = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"|`[^`]*`")
+RE_FUNCTION = re.compile(r"(?i)\bfunction\b[^{};]*\{|=>\s*\{")
+RE_PARAM_LIST = re.compile(r"(?i)\s*(?:\[CmdletBinding\([^)]*\)\]\s*)?param\s*\(")
+# What a request carries but does not reach: the text of a PowerShell -Body, and the attributes of a tag that load nothing.
+RE_PS_BODY = re.compile(r"(?i)(?<=\s)-Body\s+(?=\S)")
+RE_TEXT_ATTRIBUTE = re.compile(r"(?i)(?<=\s)(?:placeholder|title|alt|value|aria-label|aria-description)\s*=\s*(\"[^\"]*\"|'[^']*')")
+
+
+def _outside_hosts(text: str) -> list[str]:
+    """Return the literal hosts in text that ALLOWED_HOSTS does not hold (a host known only at run time is left out).
+
+    Args:
+        text: one statement, argument list or attribute value.
+
+    Returns:
+        List of hosts as the code writes them.
+    """
+    out = []
+    for m in [*RE_URL.finditer(text), *RE_URL_NO_SCHEME.finditer(text)]:
+        raw = m.group(1)
+        host = re.sub(r":(?:\d|x)*$", "", RE_VARIABLE_PART.sub("x", raw))
+        if not host or ALLOWED_HOSTS.fullmatch(host) or (host != raw and "." not in host):
+            continue
+        out.append(raw)
+    return out
+
+
+def _span_end(text: str, pos: int, limit: int = 6000, args: bool = False) -> int:
+    """Return where the statement or argument list that starts at pos ends.
+
+    It ends at a line end or ";" outside brackets and quotes, or at the bracket that closes the one before pos. A line that
+    ends with a backtick, "|", "," or an operator goes on.
+
+    Args:
+        text: the file's text without comments.
+        pos: the first character.
+        limit: the most characters to read.
+        args: True when pos is inside a call's parentheses, where a line end or ";" does not end it.
+
+    Returns:
+        Index of the first character after it.
+    """
+    depth, quote, i, end = 0, "", pos, min(len(text), pos + limit)
+    while i < end:
+        ch = text[i]
+        if quote:
+            if ch == quote or (ch == "\n" and quote != "`"):
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth < 0:
+                return i
+        elif depth == 0 and not args and (ch == ";" or (ch == "\n" and not re.search(r"[`|,+=(\\^]\s*$", text[max(pos, i - 80):i]))):
+            return i
+        i += 1
+    return end
+
+
+def _function_spans(text: str) -> list[tuple[int, int, str]]:
+    """Return the (start, end, parameter names) of each function body in text, nested ones too.
+
+    Args:
+        text: the file's text without comments.
+
+    Returns:
+        List of (start, end, names) tuples.
+    """
+    ends = [(m, _span_end(text, m.end(), limit=len(text), args=True)) for m in RE_FUNCTION.finditer(text)]
+    return [(m.end(), end, _parameters(text, m, end)) for m, end in ends]
+
+
+def _parameters(text: str, m: re.Match[str], end: int) -> str:
+    """Return the parameter names of a function, in lower case, with a space around each; a name with a default value is left out.
+
+    Args:
+        text: the file's text without comments.
+        m: the match of RE_FUNCTION.
+        end: the end of the function body.
+
+    Returns:
+        " $a b " or " ".
+    """
+    head = m.group(0)
+    if head.startswith("="):  # an arrow function: its parameters come before "=>"
+        before = re.search(r"(?:\(([^()]*)\)|([\w$]+))\s*$", text[max(0, m.start() - 300):m.start()])
+        head = (before.group(1) or before.group(2) or "") if before else ""
+    else:
+        head = head.partition("(")[2].rpartition(")")[0]
+    block = RE_PARAM_LIST.match(text, m.end(), end)
+    if block:
+        head += "," + text[block.end():_span_end(text, block.end(), args=True)]
+    names = [re.sub(r"\[[^\]]*\]", "", p).strip().lower() for p in head.split(",")]
+    return " " + "".join(n + " " for n in names if re.fullmatch(r"\$?[\w$]+", n))
+
+
+def _own_parameter(name: str, low: int, pos: int, spans: list[tuple[int, int, str]]) -> bool:
+    """Return True when pos is in a function with a parameter of this name, and the assignment is outside that function.
+
+    Args:
+        name: the variable's name, in lower case.
+        low: where the scope of its assignment starts.
+        pos: the position of the request.
+        spans: the rows of _function_spans.
+
+    Returns:
+        True or False.
+    """
+    return any(start <= pos <= end and low < start and f" {name} " in params for start, end, params in spans)
+
+
+def _without_body(request: str) -> str:
+    """Return a PowerShell request without the value of -Body: a link in the text that it sends is no host that it reaches.
+
+    Args:
+        request: the statement.
+
+    Returns:
+        The statement without that value.
+    """
+    m = RE_PS_BODY.search(request)
+    if not m:
+        return request
+    pos = m.end()
+    if request[pos] in "'\"":
+        end = _scan_quoted_end(request, pos, request[pos])
+    elif re.match(r"[$@]?[({]", request[pos:]):
+        start = re.compile(r"[({]").search(request, pos).end()
+        end = _span_end(request, start, args=True) + 1
+    else:
+        end = re.compile(r"\s|$").search(request, pos).start()
+    return request[:m.start()] + request[end:]
+
+
+def _names_used(request: str, names: list[tuple[str, int, int, str]], pos: int,
+                spans: list[tuple[int, int, str]]) -> list[str]:
+    """Return the outside hosts of the variables that a request uses.
+
+    A PowerShell variable counts inside a string too; a JavaScript name only outside strings, or in "${...}".
+
+    Args:
+        request: the request's text.
+        names: the rows of _host_names.
+        pos: the position of the request in the file.
+        spans: the rows of _function_spans.
+
+    Returns:
+        List of hosts, one for each variable used.
+    """
+    code = RE_STRING.sub(lambda m: " " + " ".join(re.findall(r"\$\{([^}]*)\}", m.group(0))) + " ", request)
+    out = []
+    for name, low, high, host in names:
+        if not low <= pos <= high or _own_parameter(name, low, pos, spans):
+            continue
+        ps = name.startswith("$")
+        pattern = r"(?i)(?<![\w$.\-])" + (r"[$@]\{?(?:\w+:)?" if ps else "") + re.escape(name.lstrip("$")) + r"(?![\w$-])"
+        if re.search(pattern, request if ps else code):
+            out.append(host)
+    return out
+
+
+def _in_tag(text: str, pos: int) -> bool:
+    """Return True when pos is inside an HTML tag, so "href=" there is an attribute and no assignment.
+
+    Args:
+        text: the file's text.
+        pos: the position of the name.
+
+    Returns:
+        True or False.
+    """
+    before = text[max(0, pos - 400):pos]
+    return bool(re.search(r"<[A-Za-z!][^<>]*$", before))
+
+
+def _host_names(text: str, spans: list[tuple[int, int, str]]) -> list[tuple[str, int, int, str]]:
+    """Return (name, scope start, scope end, host) for each variable that gets a literal outside host.
+
+    Args:
+        text: the file's text without comments, with joined strings.
+        spans: the function bodies.
+
+    Returns:
+        List of rows, in the order of the file.
+    """
+    found: list[tuple[str, int, int, str]] = []
+    for m in RE_ASSIGN.finditer(text):
+        name = m.group("ps") or m.group("js") or m.group("js2")
+        value = text[m.end():_span_end(text, m.end())]
+        if m.group("js2") and _in_tag(text, m.start()):
+            continue
+        hosts = _outside_hosts(value)
+        if not hosts:  # "$b = $a + '/x'": the value starts with a name that holds an outside host
+            first = re.match(r"\s*(?:\[\w.]+\]\s*)?[\"'(`]*(?:\$\{)?(\$?[\w:.$]+)", value)
+            hosts = [f[3] for f in found if first and first.group(1).lower().split(".")[0] == f[0] and f[1] <= m.start() <= f[2]]
+        if hosts:
+            inside = [s for s in spans if s[0] <= m.start() <= s[1]]
+            wide = not inside or re.match(r"(?i)\$(?:script|global|env):", name)
+            low, high = (0, len(text)) if wide else max(inside)[:2]
+            found.append((re.sub(r"^\$\w+:", "$", name.lower()), low, high, hosts[0]))
+    return found
+
+
+def _first_argument(part: str) -> str:
+    """Return the first argument of a call: fetch reaches only that one, the rest are its options (method, body).
+
+    Args:
+        part: the text between the parentheses.
+
+    Returns:
+        The text before the first comma that is outside brackets and quotes.
+    """
+    depth, quote = 0, ""
+    for i, ch in enumerate(part):
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "'\"`":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            return part[:i]
+    return part
+
+
+def _request_spans(text: str, suffix: str) -> list[tuple[int, str]]:
+    """Return (position, request text) for each request in text.
+
+    Args:
+        text: the file's text without comments, with joined strings.
+        suffix: lower-case file extension.
+
+    Returns:
+        List of (position, request text) tuples.
+    """
+    out: list[tuple[int, str]] = []
+    if suffix not in WEB_SUFFIXES:
+        for m in RE_PS_REQUEST.finditer(text):
+            start = m.start()
+            while start > 0 and not (text[start - 1] == ";" or (text[start - 1] == "\n" and not text[:start - 1].endswith(("`", "|", ",")))):
+                start -= 1
+            out.append((m.start(), _without_body(text[start:max(m.end(), _span_end(text, m.end()))])))
+            bare = RE_BARE_HOST.match(text, m.start())
+            if bare:
+                out.append((m.start(), "https://" + bare.group(1)))
+    if suffix in WEB_SUFFIXES | {".txt"}:
+        for m in [*RE_JS_CALL.finditer(text), *RE_CSS_LOAD.finditer(text), *RE_TAG_LOAD.finditer(text)]:
+            value = next((g for g in m.groups() if g), None) if m.re.groups else None
+            if value:
+                out.append((m.start(), "=" + RE_TEXT_ATTRIBUTE.sub("", value)))
+            else:
+                part = text[m.end():_span_end(text, m.end(), args=True)]
+                out.append((m.start(), _first_argument(part) if m.group(0).startswith("fetch") else part))
+        out.extend((m.start(), text[m.end():_span_end(text, m.end())]) for m in RE_JS_SET.finditer(text))
+    elif suffix not in WEB_SUFFIXES:  # a COM XMLHTTP object in PowerShell
+        out.extend((m.start(), text[m.end():_span_end(text, m.end(), args=True)])
+                   for m in RE_JS_CALL.finditer(text) if m.group(0).lstrip(".").lstrip().lower().startswith("open"))
+    return out
+
+
+def _web_comments_blanked(text: str) -> str:
+    """Blank the JavaScript, CSS and HTML comments that start a line; the line count stays the same.
+
+    Args:
+        text: the file's text.
+
+    Returns:
+        The text without those comments.
+    """
+    def blank(m: re.Match[str]) -> str:
+        """Return the line ends of a comment."""
+        return "\n" * m.group(0).count("\n")
+    text = re.sub(r"(?m)^[ \t]*(?:/\*(?:[^*]|\*(?!/))*\*/|<!--(?:[^-]|-(?!->))*-->)", blank, text)
+    return re.sub(r"(?m)^[ \t]*//[^\n]*", "", text)
+
+
+def _cmd_host_findings(rel_path: str, text: str) -> list[str]:
+    """Return the NIPR-HOST findings of a .cmd or .bat file.
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        text: the file's text.
+
+    Returns:
+        List of finding strings.
+    """
+    names: dict[str, str] = {}
+    out, lines, i = [], text.splitlines(), 0
+    while i < len(lines):
+        first, line = i, lines[i]
+        while line.rstrip().endswith("^") and i + 1 < len(lines):
+            i += 1
+            line = line.rstrip()[:-1] + " " + lines[i]
+        i += 1
+        if RE_CMD_COMMENT.match(line):
+            continue
+        hosts = _outside_hosts(line)
+        given = RE_CMD_SET.match(line)
+        if given and hosts:
+            names[given.group(1).lower()] = hosts[0]
+        request = RE_CMD_REQUEST.search(line)
+        if request:
+            bare = RE_BARE_HOST.search(line)
+            hosts += _outside_hosts("https://" + bare.group(1)) if bare else []
+            hosts += [names[n.lower()] for n in re.findall(r"[%!](\w+)[%!]", line) if n.lower() in names]
+            out.extend(_host_finding(rel_path, first + 1, h) for h in dict.fromkeys(hosts))
+    return out
+
+
+def _host_finding(rel_path: str, lineno: int, host: str) -> str:
+    """Return the text of one NIPR-HOST finding.
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        lineno: 1-based line number of the request.
+        host: the host as the code writes it.
+
+    Returns:
+        The finding string.
+    """
+    return f"{rel_path}:{lineno}: NIPR-HOST request to a host outside DoD365 forbidden ({host})"
+
+
+def _check_hosts(rel_path: str, suffix: str, text: str) -> list[str]:
+    """Flag each request to a literal host outside ALLOWED_HOSTS (NIPR-HOST).
+
+    Args:
+        rel_path: relative path to the file being scanned.
+        suffix: lower-case file extension.
+        text: raw file text.
+
+    Returns:
+        List of NIPR-HOST finding strings (empty when clean or not a gov-device file type).
+    """
+    if suffix in CMD_SUFFIXES:
+        return _cmd_host_findings(rel_path, text)
+    if suffix not in AMSI_SUFFIXES | WEB_SUFFIXES or not re.search(r"//|\\\\|\\/|(?i:\b(?:iwr|irm|curl|wget|Invoke-(?:Web|Rest)))", text):
+        return []
+    readings = [text.splitlines()] if suffix in WEB_SUFFIXES else _comment_readings(text, suffix)
+    out: list[str] = []
+    for lines in readings:
+        if suffix not in WEB_SUFFIXES:
+            lines = ["" if is_comment_line(ln, suffix) else _code_part(ln) for ln in lines]
+        body = "\n".join(lines)
+        if suffix in WEB_SUFFIXES | {".txt"}:
+            body = _web_comments_blanked(body)
+        body = RE_STRING_JOIN.sub(lambda m: "\n" * m.group(0).count("\n"), body)
+        body = RE_XML_NAMESPACE.sub("", body)
+        spans = _function_spans(body)
+        names = _host_names(body, spans)
+        for pos, request in _request_spans(body, suffix):
+            hosts = _outside_hosts(request) + _names_used(request, names, pos, spans)
+            _extend_unique(out, [_host_finding(rel_path, body.count("\n", 0, pos) + 1, h) for h in dict.fromkeys(hosts)])
+    return out
 
 
 def _extend_unique(target: list[str], items: list[str]) -> None:
@@ -1184,6 +1636,8 @@ def scan_text(rel_path: str, text: str) -> list[str]:
             _extend_unique(findings, _scan_statement(rel_path, suffix, idx, stmt, lines, is_test, skip_prefix=skip))
     _extend_unique(findings, _check_amsi(rel_path, lines, here_lines, here_closers))
     _extend_unique(findings, _check_fips(rel_path, text, here_lines, here_closers))
+    if not is_test:
+        _extend_unique(findings, _check_hosts(rel_path, suffix, text))
     if not is_test and ps_like:
         _extend_unique(findings, _check_base64_blocks(rel_path, suffix, lines, here_lines))
         for idx, line in enumerate(lines):
@@ -1237,6 +1691,10 @@ def _scan_statement(
             findings.append(f"{rel_path}:{lineno}: NIPR-4 hardcoded tenant site URL forbidden ({match.group(0)})")
     if suffix in {".ps1", ".psm1", ".psd1", ".txt"}:
         findings.extend(_check_ps_invariants(rel_path, suffix, idx, statement, lines, skip_prefix=skip_prefix))
+    if suffix in CMD_SUFFIXES and not RE_CMD_COMMENT.match(statement):
+        for code, rules in (("NIPR-RECON", RECON_RULES), ("NIPR-ELEV", ELEV_RULES), ("NIPR-TAMPER", TAMPER_RULES)):
+            findings.extend(f"{rel_path}:{lineno}: {code} {kind} forbidden ({m.group(0)})"
+                            for kind, pattern in rules for m in pattern.finditer(statement))
     return findings
 
 
@@ -2074,6 +2532,7 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
         + _amsi_test_cases()
         + _recon_test_cases()
         + _fips_test_cases()
+        + _host_test_cases()
         + [
         ("NIPR-1 catches Bypass in workflow", ".github/workflows/ci.yml", ep_bad, "NIPR-1"),
         ("NIPR-1 allows defensive env clear", "engine/run.ps1", "Remove-Item Env:PSExecutionPolicyPreference", ""),
@@ -2094,6 +2553,142 @@ def _test_cases() -> list[tuple[str, str, str, str]]:
         ("NIPR-7 catches WebClient", "engine/net.ps1", webclient_bad, "NIPR-7"),
         ("NIPR-7 catches UseDefaultCredentials", "engine/net.ps1", creds_bad, "NIPR-7"),
     ])
+
+
+def _host_found() -> list[tuple[str, str, str]]:
+    """Return (label, file suffix, text) samples that NIPR-HOST must find.
+
+    Returns:
+        List of (label, file suffix, text) tuples.
+    """
+    out = "https://" + "files.example.org"
+    return [
+        ("web cmdlet", ".ps1", f'Invoke-RestMethod -Uri "{out}/x" -TimeoutSec 5'),
+        ("alias", ".ps1", f"irm {out}/x"),
+        ("web cmdlet, no scheme", ".ps1", "Invoke-WebRequest -Uri files.example.org/x"),
+        ("backtick continued", ".ps1", f"Invoke-WebRequest `\n  -Uri '{out}/x'"),
+        ("joined string", ".ps1", "irm ('ht' + 'tps://files.exa' + 'mple.org/x')"),
+        ("mixed quotes joined", ".ps1", "irm ('https://' + \"files.example.org\")"),
+        ("variable", ".ps1", f"$u = '{out}/x'\nWrite-Host a\nInvoke-RestMethod -Uri $u"),
+        ("variable of one letter", ".ps1", f"$x='{out}'\nirm $x"),
+        ("variable from a variable", ".ps1", f"$a = '{out}'\n$b = \"$a/x\"\nirm $b"),
+        ("variable in a string", ".ps1", f"$a = '{out}'\nirm \"$a/x\""),
+        ("script variable set in a function", ".ps1", f"function A {{ $script:u = '{out}' }}\nfunction B {{ irm $script:u }}"),
+        ("splat", ".ps1", f"$p = @{{\n  Uri = '{out}/x'\n  Method = 'Get'\n}}\nInvoke-RestMethod @p"),
+        ("pipeline", ".ps1", f"'{out}/x' | ForEach-Object {{ irm $_ }}"),
+        (".NET web request", ".ps1", f"$r = [Net.HttpWebRequest]::Create('{out}')"),
+        (".NET file download", ".ps1", f"$c.DownloadFile('{out}/a', $f)"),
+        ("HttpClient call", ".ps1", f"$c.GetAsync('{out}')"),
+        ("COM request", ".ps1", f"$h.Open('GET', '{out}/x', $false)"),
+        ("PnP connection", ".ps1", f"Connect-PnPOnline -Url '{out}'"),
+        ("allowed host as the user part", ".ps1", "irm 'https://usaf.dps.mil:443@files/x'"),
+        ("allowed host as a prefix", ".ps1", "irm 'https://usaf.dps.mil.example.org/x'"),
+        ("variable before a literal host", ".ps1", "irm \"https://$name.example.org/x\""),
+        ("after a comment that opens a block", ".ps1", f"foo(# <#\n)\nirm '{out}'"),
+        ("paste line", ".txt", f"    'Invoke-RestMethod -Uri \"{out}/x\"',"),
+        ("page in a paste", ".txt", f'<script src="{out}/x.js"></script>'),
+        ("fetch", ".js", f'fetch("{out}/x.js");'),
+        ("fetch over two lines", ".js", f'fetch(\n  "{out}/x.js"\n);'),
+        ("fetch of a name", ".js", f"const u = '{out}';\nfetch(u + '/x');"),
+        ("fetch of a template string", ".js", f"const u = '{out}';\nfetch(`${{u}}/x`);"),
+        ("fetch of a property", ".js", f"cfg.url = '{out}';\nfetch(cfg.url);"),
+        ("fetch, no scheme", ".js", 'fetch("//files.example.org/x.js");'),
+        ("fetch, escaped slashes", ".js", 'fetch("https:\\/\\/files.example.org/x.js");'),
+        ("XMLHttpRequest", ".js", f'x.open("GET", "{out}");'),
+        ("WebSocket", ".js", 'new WebSocket("wss://files.example.org");'),
+        ("beacon", ".js", f'navigator.sendBeacon("{out}", d);'),
+        ("module import", ".js", f'import a from "{out}/a.js";'),
+        ("image source", ".js", f'img.src = "{out}/a.png";'),
+        ("script", ".html", f'<script\n  src="{out}/x.js"></script>'),
+        ("script, no scheme", ".html", '<script src="//files.example.org/x.js"></script>'),
+        ("image", ".html", f"<img alt=a src='{out}/a.png'>"),
+        ("style sheet", ".html", f'<link rel="stylesheet" href="{out}/a.css">'),
+        ("form", ".html", f'<form method="post" action="{out}"></form>'),
+        ("page refresh", ".html", f'<meta http-equiv="refresh" content="0;url={out}">'),
+        ("style url", ".css", f"a {{ background: url({out}/a.png); }}"),
+        ("style import", ".css", f'@import "{out}/a.css";'),
+        ("curl", ".cmd", f"curl -o a.txt {out}/a.txt"),
+        ("curl of a variable", ".bat", f"set U={out}\r\ncurl %U%/a.txt"),
+        ("curl on a continued line", ".cmd", f"curl -o a.txt ^\n  {out}/a.txt"),
+    ]
+
+
+def _host_found_beside() -> list[tuple[str, str, str]]:
+    """Return samples that NIPR-HOST must find: an outside address beside a part that _host_clean lets pass.
+
+    Returns:
+        List of (label, file suffix, text) tuples.
+    """
+    out = "https://" + "files.example.org"
+    return [
+        ("address after a body", ".ps1", f"irm -Method Post -Body $b -Uri '{out}'"),
+        ("address after a body in brackets", ".ps1", f"irm -Body (@{{ a = '(' }} | ConvertTo-Json) -Uri '{out}'"),
+        ("address before the options of fetch", ".js", f"fetch(a + '{out}', {{ body: 1 }});"),
+        ("other name than the parameter", ".js", f"const link = '{out}';\nfunction go(a) {{ return fetch(link); }}"),
+        ("default value of a parameter", ".js", f"function go(link = '{out}') {{ return fetch(link); }}"),
+        ("default value of a script parameter", ".ps1", f"function Go {{ param([string]$Link = '{out}') irm $Link }}"),
+        ("new value of a parameter", ".js", f"function go(link) {{ link = '{out}'; return fetch(link); }}"),
+        ("srcset after a placeholder", ".html", f'<img src="a.png" alt="x" srcset="{out}/a.png">'),
+    ]
+
+
+def _host_clean() -> list[tuple[str, str, str]]:
+    """Return (label, file suffix, text) samples that NIPR-HOST must pass.
+
+    Returns:
+        List of (label, file suffix, text) tuples.
+    """
+    out = "https://" + "files.example.org"
+    return [
+        ("DoD365 site", ".ps1", "Connect-PnPOnline -Url 'https://usaf.dps.mil/sites/example' -UseWebLogin"),
+        ("own window", ".ps1", "irm \"http://127.0.0.1:$port/health\" -TimeoutSec 5"),
+        ("host known at run time", ".ps1", "irm \"https://$site/x\"\nirm $url"),
+        ("line comment", ".ps1", f"# irm {out}"),
+        ("block comment", ".ps1", f"<#\n  irm {out}\n#>\n$x = 1"),
+        ("trailing comment", ".ps1", f"irm $url  # see {out}"),
+        ("text with an address", ".ps1", f"Write-Host 'See {out}'"),
+        ("same name in another function", ".ps1", f"function A {{ $u = '{out}'; Write-Host $u }}\nfunction B {{ param($u) irm $u }}"),
+        ("same name in another script function", ".js", f"function a() {{ var u = '{out}'; show(u); }}\nfunction b(u) {{ fetch(u); }}"),
+        ("name inside a string", ".js", f"var u = '{out}';\nfetch('/u/x');"),
+        ("Ion's approved winget command", ".ps1",
+         "winget show -e --id Python.Python.3.15 --source winget --disable-interactivity"),
+        ("link that a person clicks", ".html", f'<a href="{out}">Form</a>'),
+        ("XML namespace", ".html", '<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+        ("image data with a namespace", ".css", "a { background: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E\"); }"),
+        ("page comment", ".html", f'<!-- <script src="{out}/x.js"></script> -->'),
+        ("script comment", ".js", f'// fetch("{out}")\n/* fetch("{out}") */'),
+        ("own path", ".js", 'fetch("/api/state"); x.open("GET", "./a.json");'),
+        ("command file comment", ".cmd", f"rem curl {out}\n:: curl {out}"),
+        ("link in a request body", ".ps1", f"Invoke-RestMethod -Uri $u -Method Post -Body (@{{ link = '{out}' }} | ConvertTo-Json) -TimeoutSec 5"),
+        ("link in a body text", ".ps1", f"irm $u -Body '{{\"link\":\"{out}\"}}'"),
+        ("variable in a body", ".ps1", f"$b = @{{ link = '{out}' }}\nirm -Uri $u -Body $b"),
+        ("link in the options of fetch", ".js", f"const LINK = '{out}';\nfetch(url, {{ method: 'POST', body: JSON.stringify({{ a: LINK, b: '{out}' }}) }});"),
+        ("parameter with the name of a link", ".js", f"const link = '{out}';\nfunction go(link) {{ return fetch(link); }}"),
+        ("arrow parameter with the name of a link", ".js", f"const link = '{out}';\nconst go = (link, n) => {{ return fetch(link); }};"),
+        ("script parameter with the name of a link", ".ps1", f"$Link = '{out}'\nfunction Go([string]$Link) {{ irm $Link }}"),
+        ("placeholder in an input", ".html", f'<input src="a.png" placeholder="{out}"><input formaction="/x" title="{out}">'),
+        ("command file, DoD365", ".cmd", "curl https://usaf.dps.mil/sites/example"),
+    ]
+
+
+def _host_test_cases() -> list[tuple[str, str, str, str]]:
+    """Build the NIPR-HOST cases, the comment readings of NIPR-FIPS and the .cmd/.bat cases of the other rules.
+
+    Returns:
+        List of (label, relative_path, content, expected_code) tuples; an empty code means a clean file.
+    """
+    cls = "SHA1" + "Managed"
+    return [
+        *((f"HOST found: {n} ({s})", f"app/zz{s}", t, "NIPR-HOST") for n, s, t in _host_found() + _host_found_beside()),
+        *((f"HOST clean: {n} ({s})", f"app/zz{s}", t, "") for n, s, t in _host_clean()),
+        ("HOST: a file under tests/ is exempt", "tests/zz.js", 'fetch("https://' + 'files.example.org")', ""),
+        *((f"FIPS after a comment that starts after {c!r}", "scripts/zz.ps1", f"foo{c}# <#\n[{cls}]::new()", "NIPR-FIPS")
+          for c in "({,|&=)}"),
+        ("FIPS name in a block comment is clean", "scripts/zz.ps1", f"<# {cls} #>\n$x = 1", ""),
+        ("RECON in a command file", "scripts/zz.cmd", "@echo off\n" + "pi" + "ng example", "NIPR-RECON"),
+        ("RECON in a batch file", "scripts/zz.bat", "net" + " user", "NIPR-RECON"),
+        ("RECON in a command file comment is clean", "scripts/zz.cmd", "rem pi" + "ng example", ""),
+    ]
 
 
 def self_test() -> int:

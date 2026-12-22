@@ -25,6 +25,7 @@ Credentials: none.
 import argparse
 import hashlib
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -160,6 +161,9 @@ def self_test():
     Returns:
         The exit code: 0 when every case passes.
     """
+    # a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+    for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+        os.environ.pop(name, None)
     marks = {"marks": {"t": {"name": "T"}},
              "tiles": {"roles": {"icon": {"tile": "app-element-blue"}, "light": {"tile": "app-white"}}, "retired": ["app-cream"]}}
     with tempfile.TemporaryDirectory() as tmp:
@@ -208,7 +212,7 @@ def main():
     """Parse the command line and run the chosen step.
 
     Returns:
-        The exit code: 0 on success, 1 on a finding.
+        The exit code: 0 on success, 1 on a finding, 2 when there is no tiles.json to check against (the check did not start).
     """
     ap = argparse.ArgumentParser(description="Check the app tiles of this repo against the kit.")
     ap.add_argument("--write", action="store_true", help="kit only: rebuild docs/brand/tiles.json")
@@ -223,6 +227,8 @@ def main():
         return 0
     found = check(ROOT, args.tiles)
     print("\n".join(found + ["TILES %s" % ("PASS" if not found else "FAIL: %d finding(s)" % len(found))]))
+    if args.tiles is not None and not pathlib.Path(args.tiles).is_file():
+        return 2
     return 1 if found else 0
 
 

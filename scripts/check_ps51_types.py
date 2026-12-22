@@ -28,6 +28,7 @@ Run: scripts/check.sh runs it in both lanes where the repository has PowerShell 
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 import subprocess
@@ -250,6 +251,12 @@ def scan(root: pathlib.Path) -> tuple[list[str], int]:
     return [f for p in repo.paths for f in repo.check_file(p)], len(repo.paths)
 
 
+def clear_git_env():
+    """Clear the Git variables that a hook sets: with them "git init" and "git commit" of the self-test write to the real repo."""
+    for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+        os.environ.pop(name, None)
+
+
 def self_test() -> int:
     import tempfile
     bad = "$z = [System.IO.Compression.ZipFile]::OpenRead($p)\n"
@@ -342,8 +349,17 @@ def self_test() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the self-test (--test) or scan one repo for types.
+
+    Args:
+        argv: the command line words after the script name; default: those of this process.
+
+    Returns:
+        The exit code: 0 with no finding, else 1.
+    """
     argv = sys.argv[1:] if argv is None else argv
     if "--test" in argv:
+        clear_git_env()
         return self_test()
     root = pathlib.Path(argv[0] if argv else ".").resolve()
     findings, n = scan(root)

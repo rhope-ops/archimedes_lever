@@ -32,6 +32,10 @@ from check_content_scan import (MAX_BYTES, OPTION_MAX, blocked, config_name, den
                                 max_bytes_of, parse_denylist, profile_of, push_revs, scan_commits, scan_files,
                                 scan_text, skipped, warn_mode)
 
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
+
 at, dot = "@", "."  # addresses and hosts are joined at run time, so this file does not flag itself
 x36 = "A1b2C3d4E5" * 3 + "F6g7H8"  # body of the sample secrets
 mil = "portal" + dot + "unit" + dot + "mi" + "l"  # a sample host in the military domain
@@ -147,6 +151,76 @@ def case_secrets_and_masks():
     expect("short name fully masked", "Sam", ["name"], deny=["Sam"])
     good = mask("name", "Sam") == "<3 chars>" and mask("email", "a" + at + "b" + dot + "io") == "***@****"
     check("masking hides names and email users", good)
+
+
+def token_samples(seed=5):
+    """Return {rule id: an invented token} for each rule of check_content_scan.TOKENS, made at run time from random letters.
+
+    Args:
+        seed: the start value of the random letters, so each run gives the same tokens.
+
+    Returns:
+        A dict with one token for each rule.
+    """
+    rnd = random.Random(seed)
+    letters = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    def some(n, chars=letters):
+        """Return n random characters of chars."""
+        return "".join(rnd.choice(chars) for _ in range(n))
+    digits = "23456789"
+    return {
+        "github-pat": "gh" + "p_" + some(36), "github-oauth": "gh" + "o_" + some(36), "github-app-token": "gh" + "s_" + some(36),
+        "github-refresh-token": "gh" + "r_" + some(36), "github-fine-grained-pat": "github" + "_pat_" + some(82),
+        "gitlab-pat": "gl" + "pat-" + some(20), "aws-access-token": "AK" + "IA" + some(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"),
+        "slack-bot-token": "xo" + "xb-" + some(11, digits) + "-" + some(12, digits) + "-" + some(24),
+        "slack-user-token": "xo" + "xp-" + "-".join(some(11, digits) for _ in range(3)) + "-" + some(32),
+        "slack-app-token": "xa" + "pp-1-A" + some(9, "BCDEFGHJKLMNP") + "-" + some(12, digits) + "-" + some(40).lower(),
+        "slack-webhook-url": "https://hooks." + "slack.com/services/T" + some(9) + "/B" + some(9) + "/" + some(24),
+        "openai-api-key": "sk" + "-proj-" + some(74) + "T3Blbk" + "FJ" + some(74),
+        "anthropic-api-key": "sk" + "-ant-api03-" + some(93) + "AA", "anthropic-admin-api-key": "sk" + "-ant-admin01-" + some(93) + "AA",
+        "gcp-api-key": "AI" + "za" + some(35), "npm-access-token": "np" + "m_" + some(36).lower(),
+        "pypi-upload-token": "pypi" + "-AgEIcHlwaS5vcmc" + some(80), "stripe-access-token": "sk" + "_live_" + some(32),
+        "sendgrid-api-token": "S" + "G." + some(22) + "." + some(43), "huggingface-access-token": "h" + "f_" + some(34, letters[:48]),
+        "azure-ad-client-secret": some(3) + "8" + "Q~" + some(33),
+        "jwt": "ey" + some(30) + "." + "ey" + some(60) + "." + some(43),
+    }
+
+
+def case_tokens():
+    """Each provider token rule finds its token in a file and stops the tool hook, and gives what the same rule of gitleaks gives."""
+    rules, good, flat = check_content_scan.TOKENS, token_samples(), {}
+    check(f"tokens: a sample for each of the {len(rules)} rules", set(good) == set(rules))
+    for rule, token in good.items():
+        expect("token: " + rule, f'key = "{token}"', ["secret"])
+        flat[rule] = re.sub(r"[A-Za-z0-9]{12,}$", lambda m: "x" * len(m.group()), token)   # a placeholder: the same length, one letter
+    ends = [r for r in ("github-pat", "gitlab-pat", "gcp-api-key", "npm-access-token") if kinds(f'key = "{flat[r]}"')]
+    check(f"tokens: a placeholder of one letter is no token {ends}", not ends)
+    expect("tokens: an AWS sample key", 'k = "AK' + 'IAIOSFODNN7EXAMPLE"', [])
+    expect("tokens: a word with a token prefix", "the ghp_ prefix, task-list, sk-learn and hf_model_name", [])
+    with tempfile.TemporaryDirectory() as d:
+        calls = (("a command that sends a token", "Bash", {"command": "gh api x -f body=" + good["github-pat"]}, 2),
+                 ("a file that gets a token", "Write", {"file_path": os.path.join(d, "a.txt"), "content": good["npm-access-token"]}, 2),
+                 ("a command that sends no token", "Bash", {"command": "gh api x -f body=ok"}, 0))
+        for label, tool, data, want in calls:
+            code, err, _ = run_hook_in_process(d, json.dumps({"tool_name": tool, "tool_input": data}), want)
+            check(f"tokens: the tool hook, {label}: exit {want}", code == want and not any(t in err for t in good.values()))
+        if not shutil.which("gitleaks"):
+            print("SKIP  tokens: gitleaks is missing, so the rules are not compared with it")
+            return
+        root = pathlib.Path(d, "scan")
+        root.mkdir()
+        for name, rows in (("good", good), ("flat", flat)):
+            for rule, token in rows.items():
+                (root / f"{name}-{rule}.txt").write_text(f'key = "{token}"\n', encoding="utf-8")
+        report = pathlib.Path(d, "report.json")
+        subprocess.run(["gitleaks", "detect", "--no-git", "--source", str(root), "--report-format", "json", "--report-path", str(report)],
+                       capture_output=True, check=False)
+        found = {(pathlib.Path(f["File"]).stem, f["RuleID"]) for f in json.loads(report.read_text(encoding="utf-8"))}
+        same = [r for r in rules if (f"good-{r}", r) in found]
+        check(f"tokens: gitleaks finds each sample with the same rule {sorted(set(rules) - set(same))}", len(same) == len(rules))
+        differ = [r for r in rules if bool(kinds(f'key = "{flat[r]}"')) != ((f"flat-{r}", r) in found)]
+        check(f"tokens: the placeholders give the same result as in gitleaks {differ}", not differ)
 
 
 def case_dod_patterns():
@@ -365,6 +439,15 @@ def case_cli_denylist(d, env):
     check("dod: no denylist blocks although the file says denylist: warn", good)
     r = guard(d, env, "--all")
     check("dod: no denylist fails without --require-denylist too", r.returncode == 1 and "no denylist" in r.stdout)
+    ci = dict(env, GITHUB_ACTIONS="true")
+    r = guard(d, ci, "--all", "--no-names")
+    check("dod: --no-names in Actions: passes and says that names are not checked", r.returncode == 0 and "names NOT checked" in r.stdout)
+    pathlib.Path(d, "a.txt").write_text("mail bob" + at + "corp" + dot + "io\n")
+    r = guard(d, ci, "--all", "--no-names")
+    check("dod: --no-names in Actions: an e-mail address still fails", r.returncode == 1 and "a.txt:1" in r.stdout)
+    pathlib.Path(d, "a.txt").write_text("clean\n")
+    codes = [guard(d, dict(env, GITHUB_ACTIONS=""), "--all", "--no-names").returncode, guard(d, ci, "--all", "--no-names", "--require-denylist").returncode]
+    check("--no-names is refused outside Actions and beside --require-denylist", codes == [2, 2])
     r = subprocess.run(ME + ["--hook"], env=dict(env, CLAUDE_PROJECT_DIR=d), capture_output=True, text=True,
                        input=json.dumps({"tool_name": "Write", "cwd": d, "tool_input": {"file_path": "b.txt", "content": "x"}}))
     check("dod: no denylist: the hook blocks (exit 2)", r.returncode == 2 and "no denylist" in r.stderr)
@@ -886,7 +969,8 @@ def case_hook_tools():
             for variant in ("Zorblaxq Quentarr", "Zorblaxq  Quentarr", "Zorblaxq\nQuentarr", "Quentarr, Zorblaxq", "Zorblaxq.Quentarr",
                             "Zorblaxq_Quentarr", "Zorblaxq-Quentarr", "Zorblaxq Q. Quentarr"):
                 check(f"names: the entry is found in {variant!r} (audit LEV-15)", bool(name_re.search(variant)))
-            found = check_content_scan.candidate_lines("x\nZorblaxq  Quentarr here\nQuentarr, Zorblaxq\ny", [], ("Zorblaxq Quentarr",), check_content_scan.FINDERS)
+            found = check_content_scan.candidate_lines(
+                "x\nZorblaxq  Quentarr here\nQuentarr, Zorblaxq\ny", [], ("Zorblaxq Quentarr",), check_content_scan.FINDERS)
             check("names: lines with another spacing or order pass the gate (audit LEV-15)", found is None or {1, 2} <= set(found))
             for variant in ("Zorblaxqs Quentarr", "a Quentarrx"):
                 check(f"names: the whole-word rule holds for {variant!r}", not name_re.search(variant))
@@ -942,7 +1026,7 @@ def gate_samples():
         "for official use " + "only", "NOF" + "ORN", "Top\u00a0Sec" + "ret", "TOP\tSEC" + "RET", "sec" + "ret/" + "/rel",
         "https://usaf" + dot + "dps" + dot + "mi" + "l/sites/realunit", "usaf" + dot + "dps" + dot + "mi" + "l/teams/<site>",
         "by JANE DOE", "\u212aim said", "o\u2019brien", "ZO\u00cb", "yu", "the BlueBird plan",
-    ] + [w + " 555 123 " + "4567" for w in ("Phone", "tel", "CELL", "mobile", "fax", "call")]
+    ] + ["k=" + t for t in token_samples().values()] + [w + " 555 123 " + "4567" for w in ("Phone", "tel", "CELL", "mobile", "fax", "call")]
 
 
 def case_gates():
@@ -1242,7 +1326,7 @@ def run():
     FAILED.clear()
     with tempfile.TemporaryDirectory() as kit:
         without_local(kit)
-        for case in (case_speed, case_minimum_patterns, case_secrets_and_masks, case_dod_patterns, case_sitepath, case_dod_split_lines,
+        for case in (case_speed, case_minimum_patterns, case_secrets_and_masks, case_tokens, case_dod_patterns, case_sitepath, case_dod_split_lines,
                      case_profile_lines, case_denylist_and_fingerprint, case_cli, case_commits, case_hook,
                      case_terms, case_block_lines, case_check_file, case_setting_lines, case_hook_tools,
                      case_gates, case_pool):
