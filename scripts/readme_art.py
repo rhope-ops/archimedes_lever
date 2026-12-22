@@ -131,7 +131,17 @@ def marker(tone):
 
 
 def art(repo):
-    """Return {file name: SVG text} for one repo of social-cards.json."""
+    """Return {file name: SVG text} for one repo of social-cards.json.
+
+    Args:
+        repo: the "repo" value of the entry.
+
+    Returns:
+        The six SVG texts by file name.
+
+    Raises:
+        SystemExit: the repo has no entry.
+    """
     source = json.loads(CARDS.read_text(encoding="utf-8"))
     card = next((c for c in source["banners"] + source["cards"] if c["repo"] == repo), None)
     if card is None:
@@ -150,6 +160,9 @@ def status_line(name, folder):
     Args:
         name: the app name as the README title shows it.
         folder: the repo folder.
+
+    Returns:
+        The Markdown line.
     """
     version = (folder / "VERSION").read_text(encoding="utf-8").strip()
     steps = folder / "go.md"
@@ -158,7 +171,15 @@ def status_line(name, folder):
 
 
 def status(folder, check):
-    """Write the "In testing" line of the README, or with check only compare it; return the exit code."""
+    """Write the "In testing" line of the README, or with check only compare it.
+
+    Args:
+        folder: the repo folder.
+        check: True to write nothing.
+
+    Returns:
+        The exit code: 1 when check finds an old line, else 0.
+    """
     readme = folder / "README.md"
     text = readme.read_text(encoding="utf-8")
     new = re.sub(r"^> \*\*In testing:\*\*.*$", lambda _m: status_line(re.search(r"^# (.+)$", text, re.M)[1], folder), text, count=1, flags=re.M)
@@ -169,7 +190,11 @@ def status(folder, check):
 
 
 def self_test():
-    """Check that Ion's art has only USAF colours (tokens and mark colours), no text element and no font."""
+    """Check that Ion's art has only USAF colours (tokens and mark colours), no text element and no font.
+
+    Returns:
+        The exit code: 0 when all cases pass, else 1.
+    """
     tokens = json.loads(TOKENS.read_text(encoding="utf-8"))
     allowed = {v.upper() for m in ("light", "dark") for v in tokens[m].values()} | {"#00308F", "#FFCD00", "#FFFFFF"}
     files = art("ion")
@@ -189,7 +214,11 @@ def self_test():
 
 
 def main():
-    """Parse the command line, then write or check the files; return the exit code."""
+    """Parse the command line, then write or check the files.
+
+    Returns:
+        The exit code: 1 when a file or the status line is out of date.
+    """
     ap = argparse.ArgumentParser(description="Build the README art of one repo (USAF colours).")
     ap.add_argument("--repo", help="the repo name in docs/brand/social-cards.json")
     ap.add_argument("--out", type=pathlib.Path, help="the folder for the files")
