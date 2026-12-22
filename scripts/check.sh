@@ -613,7 +613,9 @@ shell_lint() {
   [ "${#files[@]}" -gt 0 ] || return 0
   out="$(shellcheck -f gcc -- "${files[@]}" 2>&1)"; rc=$?
   [ "$rc" -le 1 ] || { echo "FAIL  shellcheck stopped with exit code $rc"; printf '%s\n' "$out"; return 1; }
-  [ -z "$out" ] || printf '%s\n' "$out" | sed 's/^/WARN  /; s/$/; a warning only (shellcheck, docs\/code-standard.md)/' | sed '/^WARN  [^ ]*:[0-9]*:[0-9]*: error: /{s/^WARN/FAIL/;s/; a warning only .*//;}'
+  [ -z "$out" ] || sed -E '/^[^ ]+:[0-9]+:[0-9]+: error: /{s/^/FAIL  /;b
+}
+s/^/WARN  /; s/$/; a warning only (shellcheck, docs\/code-standard.md)/' <<<"$out"
   ! grep -qE '^[^ ]+:[0-9]+:[0-9]+: error: ' <<<"$out"
 }
 # Every tracked shell file parses (bash -n), both lanes: no tool to install, so never a SKIP.

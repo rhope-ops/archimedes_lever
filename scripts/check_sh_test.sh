@@ -649,7 +649,7 @@ group_inner() {
   printf '%s\n' 'echo "test_x (a.B) ... skipped '"'no chromium'"'"' >"$t/r/scripts/check.local.sh"
   CHECK_PLAYWRIGHT_REQUIRED=1 c >/dev/null; ok "a unittest browser skip fails there too" "$?" 1
   printf '%s\n' 'echo ok' >"$t/r/scripts/check.local.sh"
-  # shellcheck: a finding of level error fails, a lower one is a WARN line, a crash fails.
+  # The step "shellcheck": a finding of level error fails, a lower one is a WARN line, a crash fails.
   printf '%s\n' 'import sys' 'sys.stdout.write("scripts/check.sh\0" if "--shell-files" in sys.argv else "")' >"$t/r/scripts/code_standard.py"; g add -A
   printf '#!/bin/sh\necho "a.sh:1:1: ${SC_LEVEL:-warning}: text [SC1]"; exit "${SC_RC:-1}"\n' >"$bin/shellcheck"; chmod +x "$bin/shellcheck"
   ok "shellcheck: a warning passes" "$(PATH="$bin:$PATH" c | grep -c '^PASS  shellcheck$')" 1
