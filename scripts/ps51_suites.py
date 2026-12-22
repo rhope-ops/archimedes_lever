@@ -281,7 +281,8 @@ def path_cases(root, case, flow):
         (root / rel).unlink()
     gov = {"scripts/gov/a.ps1": "1\n", "app/b.ps1": "1\n"}
     for value, want in (('"tests/ps"', ["PS51-PATHS"]), ('"scripts/gov,app"  # tests/ps later', ["PS51-PATHS"]), ('""', ["PS51-PATHS"]),
-                        ("scripts/gov,app,tests/psx", ["PS51-PATHS"]), ("scripts/gov,app+", ["PS51-PATHS"]), ("scripts/gov,app+,tests", []), ("scripts/gov, app, tests", [])):
+                        ("scripts/gov,app,tests/psx", ["PS51-PATHS"]), ("scripts/gov,app+", ["PS51-PATHS"]),
+                        ("scripts/gov,app+,tests", []), ("scripts/gov, app, tests", [])):
         case(f"ps_paths: {value}", want, files={**gov, ".github/workflows/ps51.yml": flow.replace("scripts/gov,tests", value)})
     case("ps_paths names each folder", [], files={".github/workflows/ps51.yml": flow.replace("scripts/gov,tests", "scripts/gov,app,tests")})
     flow = flow.replace("scripts/gov,tests", "scripts/gov,app,tests")
