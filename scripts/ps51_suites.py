@@ -9,10 +9,11 @@ The ps51 job (reusable-ps51.yml) runs: <test_dir>/Test-*.ps1, the smoke script, 
   by: .github/workflows/w.yml tests/*_unit.ps1   another workflow of this repo runs these on Windows PowerShell on each pull request:
                                            no event filter; the step that starts them names the pattern, and its "if:" and the one of its job
                                            may only compare an output of an earlier job or step with 'true' (or is always())
-  runs: tests/Run-Tests.ps1 tests/*.Tests.ps1    a suite that finds its test files by a pattern; its text holds the file part of it. A
-                                           line above or the ps51 job starts this suite; a .sh file: scripts/check.local.sh starts it, and it
-                                           starts the files with powershell.exe on Windows
 There is no line that leaves a file out: a tool or a timer is no test, so it is not under tests/ (move it to tools/).
+The text of a shell or Python test is no proof of a run: a test in it can be off in CI. Two guesses stay:
+  - a started .ps1 file that names another .ps1 file in its code counts as its runner; an "if" there can hide a run
+  - in a "by:" step, an "if", an early "exit" or "& $var" can hide a run, for example if ($false) { powershell.exe -File tests/x.ps1 };
+    and a condition such as "engine == 'true'" skips the suites on a pull request that does not change the engine
 Findings:
   PS51-NO-RUN   a tracked tests/**/*.ps1 file that nothing above runs, and that no such suite names (a helper is named by its suite;
                 a name in a comment or in a message is no run)
@@ -223,18 +224,17 @@ def starts(step, name):
     return name in step and bool(re.search(START_OF + r"(?:[^\s;|]*" + re.escape(name) + r"|\$)", step))
 
 
-def listed(root, files, suites):
+def listed(root, files):
     """Read tests/ps51_suites.txt.
 
     Args:
         root: The repo folder.
         files: The tracked files.
-        suites: The suites that the ps51 job finds by itself.
 
     Returns:
-        (suites, findings): the suites of the plain, "by:" and "runs:" lines, and the PS51-LIST findings.
+        (suites, findings): the suites of the plain and "by:" lines, and the PS51-LIST findings.
     """
-    more, bad, runs = [], [], []
+    suites, bad = [], []
     for n, line in enumerate(read(root / LIST).splitlines(), 1):
         words = line.split("#")[0].split()
         if not words:
@@ -243,35 +243,16 @@ def listed(root, files, suites):
             flow = COMMENT.sub("", read(root / words[1])) if len(words) > 2 else ""
             steps = starting_steps(flow)
             hits = [f for g in words[2:] for f in files if fnmatch.fnmatchcase(f, g) and any(starts(t, g.rsplit("/", 1)[-1]) for t in steps)]
-            if not hits or not every_pull_request(flow, conditions=True):
+            if hits and every_pull_request(flow, conditions=True):
+                suites += hits
+            else:
                 bad.append(f"PS51-LIST {LIST}:{n}: needs a workflow that runs on every pull request, with a step that names the pattern and "
                            "starts the files on Windows PowerShell with no other condition, and a pattern that finds a file")
-                hits = []
-            more += hits
-        elif words[0] == "runs:":
-            runs.append((n, words[1:2], words[2:]))
         elif words[0] in files and words[0].endswith(".ps1"):
-            more.append(words[0])
+            suites.append(words[0])
         else:
             bad.append(f"PS51-LIST {LIST}:{n}: no tracked file {words[0]}")
-    local = COMMENT.sub("", read(root / "scripts/check.local.sh"))
-    changed = True
-    while changed:   # a "runs:" line can start the suite of another one
-        changed, reached = False, covered(root, files, suites + more)
-        for item in list(runs):
-            _, runner, globs = item
-            text = COMMENT.sub("", read(root / runner[0])) if runner else ""
-            shell = bool(runner) and runner[0].endswith(".sh") and runner[0] in local and "powershell.exe" in text
-            if shell:   # only the lines that start a file count, not a list of names
-                text = "\n".join(x for x in text.splitlines() if re.search(r"\s-File\s", x))
-            hits = [f for g in globs for f in files if fnmatch.fnmatchcase(f, g) and g.rsplit("/", 1)[-1] in text]
-            if hits and (shell or runner[0] in reached):
-                more += hits
-                runs.remove(item)
-                changed = True
-    bad += [f"PS51-LIST {LIST}:{n}: needs a suite that a job starts and whose text holds the pattern, and a pattern that finds a file"
-            for n, _, _ in runs]
-    return more, bad
+    return suites, bad
 
 
 def covered(root, files, start):
@@ -311,7 +292,7 @@ def check(root):
     """
     files = tracked(root)
     has_caller, suites = job_suites(root, files)
-    more, bad = listed(root, files, suites)
+    more, bad = listed(root, files)
     bad += unread(root, files)
     if has_caller and not any(every_pull_request(t) for t in callers(root, files)):
         bad.append("PS51-CALLER the workflow that calls reusable-ps51.yml does not run on every pull request")
@@ -319,14 +300,11 @@ def check(root):
         bad.append("PS51-CALLER no workflow calls reusable-ps51.yml, so nothing checks the PowerShell files on Windows PowerShell 5.1")
     suites = sorted(set(suites) | set(more))
     programs = [f for f in files if f.startswith(("tests/", "tools/")) and f.endswith((".py", ".js"))]
-    proved = []
     for f in programs:
         text = read(root / f)
         starts = [n for n, line in enumerate(text.splitlines(), 1) if START.search(line.split("#")[0]) and "powershell.exe" not in line]
         if starts:
             bad.append(f"PS51-EXE {f}:{starts[0]}: starts pwsh {len(starts)} times; use powershell.exe on Windows (os.name == 'nt')")
-        elif re.search(r"""["']powershell\.exe["']""", text) and f.startswith("tests/"):
-            proved.append(f)
     for f in files:
         if f.endswith(".sh") and (f.startswith("tests/") or f == "scripts/check.local.sh"):
             text = read(root / f)
@@ -334,7 +312,7 @@ def check(root):
             if starts and "powershell.exe" not in text and "CHECK_PS_BY_PS51" not in text:
                 bad.append(f"PS51-EXE {f}:{starts[0]}: starts pwsh {len(starts)} times; use powershell.exe on Windows, "
                            "or skip when CHECK_PS_BY_PS51 is 1")
-    seen = covered(root, files, suites + proved)
+    seen = covered(root, files, suites)
     for f in files:
         if f.startswith("tests/") and f.endswith(".ps1") and not FIXTURE.match(f) and f not in seen:
             bad.append(f"PS51-NO-RUN {f}: no run on Windows PowerShell 5.1 found (add it to {LIST}; a tool goes to tools/)")
@@ -427,30 +405,26 @@ def list_cases(case):
         case(f"by: a workflow that {name}", want, files={LIST: by, ".github/workflows/w.yml": text})
 
 
-def runs_cases(case):
-    """The cases of the "runs:" lines: the runner must be started by a job, and its code must name the pattern.
+def text_cases(case):
+    """The text of a shell, Python or PowerShell program is no proof that a job starts a suite.
 
     Args:
         case: the case function of self_test().
     """
-    case("runs: a pattern that the runner does not hold", ["PS51-LIST", "PS51-NO-RUN"], files={
-        "tests/A.Tests.ps1": "1\n", "tests/Run.ps1": "1\n",
-        LIST: "tests/Batch.ps1\nruns: tests/Run.ps1 tests/*.Tests.ps1\n", "tests/ps/Test-A.ps1": ". ./Lib.ps1\n./Solo.ps1\n"})
-    both = {"tests/A.Tests.ps1": "1\n", "tests/Run.ps1": "gci -Filter '*.Tests.ps1'\n"}
-    runs = "runs: tests/Run.ps1 tests/*.Tests.ps1\n"
-    case("runs: a runner that nothing starts", ["PS51-LIST", "PS51-NO-RUN"], files={**both, LIST: "tests/Batch.ps1\n" + runs})
-    case("runs: a runner that the list starts", [], files={LIST: runs + "tests/Batch.ps1\ntests/Run.ps1 -All\n"})
-    for note in ("# *.Tests.ps1\n", "1   # *.Tests.ps1\n", "Write-Host '*.Tests.ps1'\n", "echo '*.Tests.ps1'\n"):
-        case(f"runs: the pattern only in a comment or a message: {note.strip()}", ["PS51-LIST", "PS51-NO-RUN"], files={"tests/Run.ps1": note})
-    case("runs: a runner that a suite starts", [], files={
-        **both, LIST: "tests/Batch.ps1\n" + runs, "tests/ps/Test-A.ps1": ". ./Lib.ps1\n./Solo.ps1\n./Run.ps1\n"})
-    shell = {"tests/ps/Test-A.ps1": ". ./Lib.ps1\n./Solo.ps1\n", "tests/go.sh": 'PS=powershell.exe\n"$PS" -File tests/A.Tests.ps1\n',
-             LIST: "tests/Batch.ps1\ntests/Run.ps1\nruns: tests/go.sh tests/A.Tests.ps1\n", "tests/Run.ps1": "1\n"}
-    case("runs: a shell runner that check.local.sh does not start", ["PS51-LIST", "PS51-NO-RUN"], files=shell)
-    case("runs: a shell runner that check.local.sh starts", [], files={"scripts/check.local.sh": "bash tests/go.sh\n"})
-    case("runs: a shell runner that only lists the name", ["PS51-LIST", "PS51-NO-RUN"],
-         files={"tests/go.sh": "PS=powershell.exe\ngrp 'tests/A.Tests.ps1'\n"})
-    case("runs: the pattern runner again", [], files={**both, LIST: "tests/Batch.ps1\ntests/Run.ps1\n" + runs})
+    red, mine = ["PS51-NO-RUN"], {"tests/ps/Test-A.ps1": ". ./Lib.ps1\n./Solo.ps1\n"}
+    case("text: a suite that nothing starts", red, files={**mine, "tests/Lost.ps1": "1\n"})
+    start = 'PS=powershell.exe\n"$PS" -File tests/Lost.ps1\n'
+    for name, text in (("starts it", start), ("skips it in CI", '[ "$CHECK_PS_BY_PS51" = 1 ] || {\n' + start + "}\n"),
+                       ("starts another file", "powershell.exe -File other.ps1\npwsh -File tests/Lost.ps1\n")):
+        for local in ("bash tests/go.sh\n", '[ "$CHECK_PS_BY_PS51" = 1 ] || bash tests/go.sh\n'):
+            case(f"text: a shell script {name}; {local.strip()}", red, files={"tests/go.sh": text, "scripts/check.local.sh": local})
+    case("text: a line of the old type for a shell script", ["PS51-LIST", "PS51-NO-RUN"], files={LIST: "tests/Batch.ps1\nruns: tests/go.sh tests/Lost.ps1\n"})
+    case("text: a line of the old type for a PowerShell script", ["PS51-LIST", "PS51-NO-RUN"], files={
+        "tests/Run.ps1": "gci -Filter 'L*.ps1'\n", LIST: "tests/Batch.ps1\ntests/Run.ps1\nruns: tests/Run.ps1 tests/L*.ps1\n"})
+    case("text: a Python test starts it", red, files={
+        LIST: "tests/Batch.ps1\ntests/Run.ps1\n",
+        "tests/test_a.py": 'PS = "powershell.exe" if os.name == "nt" else "pwsh"\nrun([PS, "-File", "tests/Lost.ps1"])\n'})
+    case("text: the list starts it", [], files={LIST: "tests/Batch.ps1\ntests/Run.ps1\ntests/Lost.ps1\n"})
 
 
 def self_test():
@@ -498,7 +472,9 @@ def self_test():
             "tests/ps/Test-A.ps1": ". ./Lib.ps1\n# left out: Solo.ps1\n", "tests/ps/Solo.ps1": "1\n", LIST: "tests/Batch.ps1\n"})
         case("a suite that is named only in a message", ["PS51-NO-RUN"],
              files={"tests/ps/Test-A.ps1": ". ./Lib.ps1\nWrite-Host 'run Solo.ps1 by hand'\n"})
-        runs_cases(case)
+        for note in ("1   # not Solo.ps1", "echo 'run Solo.ps1 by hand'"):
+            case(f"a suite that is named only in: {note}", ["PS51-NO-RUN"], files={"tests/ps/Test-A.ps1": f". ./Lib.ps1\n{note}\n"})
+        text_cases(case)
         ok = path_cases(root, case, flow) and ok
     print("PS51 SUITES SELF-TEST " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
