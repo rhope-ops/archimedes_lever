@@ -36,6 +36,9 @@ RE_PS_FLOW_ZIP_CTX = re.compile(
     r"definition\.json|apisMap\.json|connectionsMap\.json|Workflows[/\\]|"
     r"ImportSolution|ExportSolution|FlowPackage|FlowZip|Import\s+solution|Import\s+Package)"
 )
+# The one exception to the zip rule: an exact file, named in `.check` by the SHA-256 of its text (line ends as LF) and its path.
+RE_ZIP_READ_LINE = re.compile(r"(?i)^\s*fleet-zip-read\s*:\s*(.*?)\s*$")
+RE_ZIP_READ_VALUE = re.compile(r"([0-9a-f]{64}) (scripts/gov/[\w.-]+\.ps1)")
 RE_PS_PII_MASKER = re.compile(
     r"(?im)^\s*function\s+(?:ConvertTo-Masked\w*|Mask-Pii\w*|Redact-Pii\w*|New-PiiMasker|Invoke-PiiScrub)\b"
 )
@@ -109,6 +112,32 @@ def _check_fr1_html_and_zip(root: pathlib.Path, role: str) -> list[str]:
     return findings
 
 
+def _zip_read_files(root: pathlib.Path) -> tuple[set[str], list[str]]:
+    """Read the `fleet-zip-read: <SHA-256> <path>` lines of `.check`.
+
+    Args:
+        root: repository root Path.
+
+    Returns:
+        (the paths whose file has exactly that SHA-256, one FR-2 finding for each line that is not valid or not current).
+    """
+    exact: set[str] = set()
+    findings: list[str] = []
+    check = root / ".check"
+    for line in check.read_text(encoding="utf-8-sig", errors="replace").splitlines() if check.is_file() else []:
+        found = RE_ZIP_READ_LINE.match(line)
+        if not found:
+            continue
+        value = RE_ZIP_READ_VALUE.fullmatch(found.group(1))
+        file = root / value.group(2) if value else root
+        if value and file.is_file() and hashlib.sha256(file.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == value.group(1):
+            exact.add(value.group(2))
+        else:
+            findings.append("[FR-2] .check: `fleet-zip-read:` takes the current SHA-256 and the path of one file in scripts/gov; "
+                            f"this line does not match a file: {found.group(1)}")
+    return exact, findings
+
+
 def _check_fr2_powershell_forks(root: pathlib.Path, role: str) -> list[str]:
     """Check FR-2: app repos do not fork HttpListener, ZipFile, or PII maskers in PS.
 
@@ -121,7 +150,7 @@ def _check_fr2_powershell_forks(root: pathlib.Path, role: str) -> list[str]:
     """
     if role not in ("app", "packager"):
         return []
-    findings: list[str] = []
+    exact, findings = _zip_read_files(root)
     # The packager (schima) ships gov-device code too: its scripts/gov is checked (final review, 2026-12-18).
     for base_name in (("scripts/gov",) if role == "packager" else ("scripts", "app", "src")):
         base_dir = root / base_name
@@ -134,7 +163,9 @@ def _check_fr2_powershell_forks(root: pathlib.Path, role: str) -> list[str]:
             code = _strip_ps_comments(ps_file.read_text(encoding="utf-8", errors="replace"))
             if RE_PS_HTTPLISTENER.search(code):
                 findings.append(f"[FR-2] {rel}: forks HttpListener; wrap Anax Start-AnaxWebBridge (Anax-WebBridge.ps1)")
-            if RE_PS_ZIP.search(code) and RE_PS_FLOW_ZIP_CTX.search(code):
+            if RE_PS_ZIP.search(code) and RE_PS_FLOW_ZIP_CTX.search(code) and rel in exact:
+                findings.append(f"[FR-2-READ] {rel}: reads a flow zip; .check permits this exact file (a warning)")
+            elif RE_PS_ZIP.search(code) and RE_PS_FLOW_ZIP_CTX.search(code):
                 findings.append(f"[FR-2] {rel}: forks PS ZipArchive/ZipFile; use Anax-FlowZip.ps1 or schima_stub.py")
             if RE_PS_PII_MASKER.search(code):
                 findings.append(f"[FR-2] {rel}: defines private PII masker function; use Anax-PnP.ps1 shared masker")
@@ -395,6 +426,7 @@ def _assert_bad_repos(tmp: pathlib.Path, base: dict[str, str]) -> None:
         "scripts/gov/FlowZip3.ps1": "$m = 'Workflows/flow.json'\n[IO.Compression.ZipFile]::CreateFromDirectory($d, $z)\n",
     })
     _assert_findings(scan_repo(bad_zip3)[1], ("[FR-2]",), "forked [IO.Compression.ZipFile] flow context")
+    _assert_zip_read(tmp, base)
     bad_bundlers = tmp / "bad_bundlers"
     _write_tree(bad_bundlers, {
         **base,
@@ -408,6 +440,45 @@ def _assert_bad_repos(tmp: pathlib.Path, base: dict[str, str]) -> None:
     _write_tree(no_cat, {"README.md": "# demo\n"})
     _assert_findings(scan_repo(no_cat)[1], ("[FR-5]",), "missing fleet-modules.md")
     _assert_fr6(tmp, base)
+
+
+def _assert_zip_read(tmp: pathlib.Path, base: dict[str, str]) -> None:
+    """Assert that `fleet-zip-read:` permits one exact file, and nothing else.
+
+    Args:
+        tmp: temporary directory root.
+        base: baseline files dict containing fleet-modules.md.
+
+    Returns:
+        None.
+    """
+    code = "$m = 'Workflows/flow.json'\n$a = New-Object System.IO.Compression.ZipArchive($s)\n"
+    sha, path = hashlib.sha256(code.encode()).hexdigest(), "scripts/gov/Zip.ps1"
+    line = f"fleet-zip-read: {sha} {path}\n"
+    fork, listener = ("[FR-2] " + path + ": forks PS Zip",), "$h = [System.Net.HttpListener]::new()\n"
+    more_sha = hashlib.sha256((code + listener).encode()).hexdigest()
+    cases = {   # name: (.check, the files, the findings that must be there, the number of findings)
+        "exact": (line, {path: code}, ("[FR-2-READ] " + path,), 1),
+        "crlf": (line, {path: code.replace("\n", "\r\n")}, ("[FR-2-READ] " + path,), 1),
+        "no_line": ("", {path: code}, fork, 1),
+        "one_byte": (line, {path: code + " "}, (*fork, "[FR-2] .check"), 2),
+        "other_path": (line, {path: code, "scripts/gov/Copy.ps1": code}, ("[FR-2] scripts/gov/Copy.ps1", "[FR-2-READ] " + path), 2),
+        "moved": (line, {"scripts/gov/Copy.ps1": code}, ("[FR-2] scripts/gov/Copy.ps1", "[FR-2] .check"), 2),
+        "pattern": (f"fleet-zip-read: {sha} scripts/gov/*\n", {path: code}, (*fork, "[FR-2] .check"), 2),
+        "outside": (f"fleet-zip-read: {sha} scripts/gov/../gov/Zip.ps1\n", {path: code}, (*fork, "[FR-2] .check"), 2),
+        "no_sha": (f"fleet-zip-read: {path}\n", {path: code}, (*fork, "[FR-2] .check"), 2),
+        "other_rule": (f"fleet-zip-read: {more_sha} {path}\n", {path: code + listener}, ("[FR-2-READ] " + path, "forks HttpListener"), 2),
+    }
+    for name, (check, files, want, count) in cases.items():
+        folder = tmp / f"zip_{name}"
+        _write_tree(folder, {**base, ".check": check})
+        for rel, text in files.items():
+            (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            (folder / rel).write_bytes(text.encode())
+        found = scan_repo(folder)[1]
+        _assert_findings(found, want, f"fleet-zip-read: {name}")
+        if len(found) != count:
+            raise AssertionError(f"fleet-zip-read: {name}: expected {count} findings, got: {found}")
 
 
 def _assert_fr6(tmp: pathlib.Path, base: dict[str, str]) -> None:
