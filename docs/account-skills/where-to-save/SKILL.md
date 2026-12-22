@@ -28,7 +28,7 @@ Decide by what the Administrator does next with the deliverable, not by its leng
 
 A data file the Administrator imports later is a file, not text to paste, even when it is short. If the Administrator names another folder or tool, use theirs.
 
-Gate: exactly one row fits, and the `Saved:` line names it (text to paste: the reply holds the copy block). If two rows fit, ask the Administrator one question and do not save until the answer comes.
+Gate: exactly one row fits, and the reply's `Belongs in:` line names its destination (text to paste: the reply holds the copy block). If two rows fit, ask the Administrator one question and do not save until the answer comes.
 
 ## Step 2. Save it, or say where it must go
 
@@ -45,19 +45,25 @@ Gate: the `Saved:` line names one place and a path or link (text to paste: the c
 Open what you saved (Read the file, or fetch the doc or artifact) and check that it is complete: not empty, not cut off, the right file name and format. A copy block in the reply needs no read-back.
 
 Gate (text file, doc, artifact): the trace shows a Read or fetch of it after the write, with the full content; if not, fix it and read it again.
-Gate (binary file such as png, zip, pptx, xlsx, pdf): the trace shows a check after the write that the file exists with size > 0 and the right type (for example `ls -l` or `file` output, or a Glob that finds it). With no tool that can check it, the `Saved:` line says "not verified".
+Gate (binary file such as png, zip, pptx, xlsx, pdf): the trace shows a check after the write that the file exists with size > 0 and the right type (for example `ls -l` or `file` output, or a Glob that finds it). With no tool that can check it, `Checked:` says "not verified".
 
 ## Output contract
 
-Put one line in the report: `Saved: <place and link>, read back`. Add "belongs in <destination>: <reason>" only when that is another place. If the read-back did not run, write "not verified" in place of "read back".
+End the reply with these lines, in this order:
+
+1. `Saved:` the place and the path or link.
+2. `Belongs in:` the destination from step 1. When it differs from `Saved`, add the reason (for example "Google Drive is not connected in this session").
+3. `Checked:` what the read-back showed.
 
 Example (a json price list, Drive not connected):
 
 ```
-Saved: ./price-list.json, read back; belongs in Google Drive, Claude Projects/Fernway/: no Drive tool in this session, and this folder is lost when it ends
+Saved: ./price-list.json (working directory)
+Belongs in: Google Drive, Claude Projects/Fernway/ (no Drive tool in this session; move it there before the session ends)
+Checked: read back, 40 records, closing bracket present
 ```
 
-For text to paste, the reply holds the full text in one fenced code block (```), and this line is not needed.
+For text to paste, the reply holds the full text in one fenced code block (```), and these lines are not needed.
 
 ## Pressure does not change the destination
 

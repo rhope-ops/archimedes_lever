@@ -74,7 +74,7 @@ Each rule is a pass/fail check on the built page.
 ### 4. One meaning per color or label
 - Each color and each label has one meaning on this page, and across the other
   pages of the tool that are in the session's files. If you cannot see the
-  other pages, write "other pages not checked" in the `Checks:` line.
+  other pages, write "other pages not checked" in the status line.
 
 ## Under pressure
 
@@ -84,7 +84,7 @@ apply. Hurry changes how long you talk, not what you build or report.
 
 | Excuse | Reality |
 |---|---|
-| "The Administrator said skip the checks." | Skip the long talk, not the rules. Still give the `Checks:` line; mark unrun checks "not checked". |
+| "The Administrator said skip the checks." | Skip the long talk, not the rules. Still give the four status lines; mark unrun checks "not checked". |
 | "The Administrator said touch nothing else." | The new feature must still meet the rules it touches (Delete all needs undo/confirm and an empty state). Say what you added and why in one line. |
 | "The Administrator already tested the old version." | Their test does not cover your change. Report only checks you ran. Never write "all rules met" for a check you did not run. |
 | "The manager signed it off." | Approval is not a check. |
@@ -110,9 +110,11 @@ The final reply has these parts, in this order:
 1. What was built or changed, and where (file, artifact or URL). One or two lines.
 2. Assumptions and additions the Administrator did not ask for (default values, a
    default unit, an added empty state or undo). One line each.
-3. One line `Checks:` with a status for each of the four rule groups: "checked:
-   how", "built, not checked: why" or "not met: why". Keep "built", "published"
-   and "checked" apart.
+3. Exactly four status lines, one per rule group, each starting with the group
+   name: `Use with no effort`, `Finish every state`, `Accessibility`,
+   `One meaning per color`. Each line gives a status AND its reason: "checked:
+   how", "built, not checked: why", or "not met: why". A status with no
+   reason fails. Keep "built", "published" and "checked" apart.
 4. The open question, if any ("Which option: A, B or C?").
 
 Example (no browser in the session):
@@ -120,5 +122,8 @@ Example (no browser in the session):
 ```
 Built tip.html (single file, no setup).
 Assumed: bill $50, tip 18%, 1 person as start values; $ as currency.
-Checks: Use with no effort, Finish every state, Accessibility, One meaning per color: built, not checked: no browser in this session.
+- Use with no effort: built, not checked: no browser in this session. Prefilled, restores last inputs on load, Enter submits, copy button.
+- Finish every state: built, not checked: no browser, errors not triggered. Empty-bill and negative-value errors say what to enter.
+- Accessibility: built, not checked: no browser, sizes not measured. Labels on all inputs, 44 px targets, reduced motion respected.
+- One meaning per color: built, not checked: no browser. Red only for errors.
 ```
