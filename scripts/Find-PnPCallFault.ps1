@@ -157,8 +157,6 @@ function Test-ParamSet($Command, [string[]]$Used, [bool]$AllNamed) {
   The command name.
 .PARAMETER Where
   The place, as file:line.
-.PARAMETER Lines
-  The lines of the text that holds the call.
 #>
 function Test-PnpCall($Ast, [string]$Name, [string]$Where) {
   $script:calls++
