@@ -160,9 +160,15 @@ kit() {
     python3 -m archimedes_kit.kit_package "$@"
   fi
 }
+# ci_tools: in GitHub Actions, the pinned actionlint for the step "workflow files" and, on Linux, gitleaks (from github.com;
+# version and SHA-256 in toolchain.json). A failed download or a wrong hash prints its FAIL line here, and the step "workflow files" is then red (also "gitleaks").
+ci_tools() {
+  [ "${GITHUB_ACTIONS:-}" = true ] && [ -n "${RUNNER_TEMP:-}" ] && [ -d .github/workflows ] && [ -f scripts/workflow_check.py ] || return 0
+  python3 -I scripts/workflow_check.py --install "$RUNNER_TEMP/actionlint" || true
+}
 # --kit-install: in package/cached mode, install archimedes-kit into the isolated per-SHA cache and write the kit scripts.
 if [ "$kitinstall" = 1 ]; then
-  pkg_mode || { echo 'KIT PACKAGE: not used (.check.lock does not set "mode": "cached")'; exit 0; }
+  pkg_mode || { echo 'KIT PACKAGE: not used (.check.lock does not set "mode": "cached")'; ci_tools; exit 0; }
   read -r c kit_url < <(python3 -c 'import json, os
 lock = json.load(open(".check.lock"))
 url = lock.get("kit_url") or (json.load(open("kit.config.json")).get("kit_url") if os.path.isfile("kit.config.json") else None)
@@ -184,6 +190,7 @@ print(lock["commit"], url)') || exit 1
     mv -T "$ctmp" "$cdir" 2>/dev/null || rm -rf "$ctmp"
   fi
   kit --install || exit $?
+  ci_tools
   exit 0
 fi
 # A fresh clone in package mode (plan docs/plans/2026-12-18-content-last-and-auto-kit-install.md; the Administrator,
@@ -656,7 +663,7 @@ if [ "$lane" = full ] && [ -d scripts ]; then
   if [ "${CHECK_GITLEAKS_BY_WORKFLOW:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
     skip "gitleaks" "the workflow step Gitleaks runs it (CHECK_GITLEAKS_BY_WORKFLOW=1)"
   elif command -v gitleaks >/dev/null; then run "gitleaks" gitleaks_tracked
-  else skip "gitleaks" "gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1"; fi
+  else no_tool "gitleaks" "gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1"; fi
 fi
 
 # skills well-formed: every .claude/skills/*/SKILL.md starts with --- YAML frontmatter, has name: matching the folder, and has a non-empty description:
