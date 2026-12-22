@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 import plain_text
 
@@ -68,6 +69,8 @@ READER_CASES = [   # path, good text, bad text, the rule of the one finding
     ("README.md", "```\nIt doesn't matter here now.\n```\n<!-- It doesn't matter here. -->\n", "> It's not a good text.\n", "contraction"),
     ("go.md", "1. Click **A**.\n2. Click **B**.\n", "1. Click **A**, click **B**, click **C**, and click **D**.\n", "actions"),
     ("go.md", "1. The first fact.\n2. The second fact.\n", "1. The fact.\n2. The second.\n3. The third.\n\n1. Click **A**. Go on.\n", "filler"),
+    ("README.md", "```\n~~~\nIt doesn't matter here now.\n```\n", "```x```\n\nIt's not a good text.\n", "contraction"),   # one line is no block
+    ("README.md", "~~~\n```\n~~~\n", "```\n~~~\n```\n\nIt's not a good text.\n", "contraction"),   # only its own mark closes a block
     ("docs/guide.md", "It is short.\n", LONG, "long"),
     ("scripts/paste_bundles.json", '{"guide": ["1. Click New."], "_doc": "It doesn\'t count here."}',
      json.dumps({"guide": ["1. Click A, click B, click C, and click D."]}), "actions"),
@@ -78,6 +81,10 @@ READER_CASES = [   # path, good text, bad text, the rule of the one finding
     ("app/src/a.body.html", '<input title="Your name here">', '<input placeholder="The app doesn&rsquo;t start.">', "contraction"),
     ("scripts/gov/A.ps1", "# It doesn't count in a comment.\n$x = 'It is a good text.'\n", "Write-Host 'The app doesn''t start now.'\n", "contraction"),
     ("scripts/gov/A.ps1", '$x = "The file $($f.Name) is good."\n', f'throw "{LONG}"\n', "long"),
+    ("scripts/gov/A.ps1", "$x = ' a = b. '\n", "$x = ' The app doesn''t start {name} now; close it. '\n", "contraction"),
+    ("scripts/gov/A.ps1", "$x = @'\nIt is good.\nIt is short.\n'@\n", f"$x = @'\nGood day.\n\n{LONG.replace(' ', chr(10), 1)}\n'@\n", "long"),
+    ("app/src/a.js", "// It is `not\nconst a = `It is good.\nIt is short.`;\n", f"const a = `Good day.\n\n{LONG}`;\n", "long"),
+    ("app/src/a.js", "const a = `<p>\nIt is good.</p>`;\n", f"const a = `<p>\n{LONG}</p>`;\n", "long"),
     ("app/src/a.js", "// It doesn't count here.\nconst a = 'It is a good text.';\n", "say('The app doesn\\'t start now.');\n", "contraction"),
     ("flow/solution/defs/a.json", '{"Body": "<p>It is good.</p>", "expression": "it doesn\'t count here"}',
      json.dumps({"Body": f"<p>Hello.</p><p>{LONG}</p>"}), "long"),
@@ -158,6 +165,18 @@ def other_cases(root, ok):
     put(root, {"docs/new.md": "The app was started by a person, via the button.\n"})
     got = plain_text.check(root)
     ok("passive voice and a word with a simpler one only warn", got["fail"] == [] and got["warn"]["passive"] >= 1 and got["warn"]["word"] >= 1)
+    put(root, {"docs/new.md": "The app starts.\n"}, base=True)
+    put(root, {"docs/new.md": "The app doesn't start.\n"})   # only git diff knows that this text is new
+    real = plain_text.subprocess.run
+    for part in ("diff", "ls-files"):
+        def broken(args, *rest, part=part, **more):
+            """Git that fails for one command."""
+            return real(["git", "no-such-command"] if part in args else args, *rest, **more)
+        with mock.patch.object(plain_text.subprocess, "run", side_effect=broken):
+            ok(f"an error of git {part} fails", code() == 1)
+    with tempfile.TemporaryDirectory() as empty, contextlib.redirect_stdout(io.StringIO()):
+        none = plain_text.run(Path(empty))
+    ok("a folder with no Git fails", none == 1)
     git(root, "update-ref", "-d", "refs/remotes/origin/main")
     put(root, {"docs/new.md": LONG})
     was = os.environ.pop("CI", None)

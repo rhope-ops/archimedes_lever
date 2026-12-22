@@ -25,7 +25,8 @@ Old and new: the key of a finding is its rule and the text of the sentence or st
     a date, a round, a build) counts as one fixed word. The old path of a renamed or deleted file counts too.
 Quoted regulation text: `<!-- quote: SOURCE -->` ... `<!-- /quote -->` in Markdown, and `# quote: SOURCE` or `// quote: SOURCE` at the end of
     a code line. SOURCE names the publication and the paragraph. A mark with no source FAILs. The result line counts the marks.
-Known limits: a message that code joins from parts is read in parts. A message with no full stop at its end is not read.
+Known limits: a message that code joins from parts is read in parts. A message is not read when it has no capital letter at its start, fewer
+    than 4 words, no . ? or ! at its end, one of the signs { } = < >, or a backslash (it looks like code). A value of the code counts as one word.
 Outputs: one FAIL line for each new finding, one WARN line for each file with old ones, then the result line; exit 0 or 1.
     With no merge base: FAIL in CI, else every finding is a WARN.
 Prevents: new text that a reader cannot understand at the first read.
@@ -76,9 +77,11 @@ WORDS = re.compile(r"(?<![-\w])(?:utili[sz]e|leverage|via|prior to|in order to|o
 PS_STRING = re.compile(r"'((?:[^'\n]|'')*)'|\"((?:[^\"\n`]|`.|\"\")*)\"")
 JS_STRING = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`((?:[^`\\]|\\.)*)`")
 QUOTED = re.compile(r'"[^"]{1,600}"|“[^”]{1,600}”')   # a quote can hold more than one sentence
-VALUE = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)|\$\{?\w+(?:[.:]\w+)*\}?|\{\d+[^}]*\}")   # a value that code puts into a message: one word
+VALUE = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)|\$\{?\w+(?:[.:]\w+)*\}?|\{\d+[^}]*\}|\{\{?[A-Za-z][\w.]*\}\}?")   # a value that code puts into a message: one word
 FLOW_VALUE = re.compile(r"@\{(?:[^{}']|'(?:[^']|'')*')*\}")
-MESSAGE = re.compile(r"^[A-Z][^{};=<>\\]*[.?!]$")   # a message for a person, not code or a pattern
+MESSAGE = re.compile(r"^[A-Z][^{}=<>\\]*[.?!]$")   # a message for a person, not code or a pattern
+PS_BLOCK = re.compile(r"@(['\"])[ \t]*\n(.*?)\n\1@", re.S)   # a here-string
+JS_BLOCK = re.compile(r"/\*.*?\*/|//[^\n]*|'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"|`((?:[^`\\]|\\.)*)`", re.S)   # group 1: a template text
 PART = collections.namedtuple("PART", "line text step")   # step: "" a sentence, else the kind of the step (step, lead, action)
 
 
@@ -172,10 +175,9 @@ def list_blocks(text):
     Returns:
         [(line number of the first line, text)].
     """
-    blocks, fence = [(1, [])], False
-    for n, line in enumerate(text.splitlines(), 1):
-        fence = fence != bool(steps.FENCE.match(line))
-        if not fence and re.match(r"^#|^1[.)]\s", line):
+    blocks, all_lines = [(1, [])], text.splitlines()
+    for n, (line, mark) in enumerate(zip(all_lines, steps.fence_marks(all_lines), strict=True), 1):
+        if not mark and re.match(r"^#|^1[.)]\s", line):
             blocks.append((n, []))
         blocks[-1][1].append(line)
     return [(n, "\n".join(lines)) for n, lines in blocks]
@@ -197,13 +199,11 @@ def read_markdown(text, rules):
     out = []
     for first, block in list_blocks(text):
         out += [PART(first + n - 1, raw, kind) for n, raw, kind in steps.procedure_steps(steps.markdown_items(block), rules["verbs"])]
-    lines, start, fence = [], 0, False
-    for n, line in enumerate([*text.splitlines(), ""], 1):
-        mark = bool(steps.FENCE.match(line))
-        fence = fence != mark
+    lines, start, all_lines = [], 0, [*text.splitlines(), ""]
+    for n, (line, mark) in enumerate(zip(all_lines, steps.fence_marks(all_lines), strict=True), 1):
         line = re.sub(r"^\s*>\s?", "", line)
-        cells = [c for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))] if line.lstrip().startswith("|") else []
-        ends = mark or fence or not line.strip() or line.startswith("#") or cells
+        cells = [c for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))] if line.lstrip().startswith("|") and not mark else []
+        ends = mark or not line.strip() or line.startswith("#") or cells
         if lines and (ends or re.match(r"^\s*(?:[-*+]|\d+[.)])\s|^\s*<|^\s*\*\*[^*]+:\*\*", line)):
             out.append(PART(start, "\n".join(lines), ""))
             lines = []
@@ -332,29 +332,75 @@ def read_json(text, rules, keys=None, guide=False):
     return out
 
 
-def read_messages(text, script):
-    """The messages in a script: a text that starts with a capital letter, has 4 words or more and ends with . ? or !
+def said_text(said, script):
+    """A text of a script as a person sees it; each value that code puts into it is one word.
+
+    Args:
+        said: the text between its quotes.
+        script: True for JavaScript, False for PowerShell.
+
+    Returns:
+        The text, with no space at its ends.
+    """
+    if script:
+        said = re.sub(r"\\u([0-9a-fA-F]{4})", lambda c: chr(int(c.group(1), 16)), said).replace("\\'", "'").replace('\\"', '"').replace("\\n", " ")
+    else:
+        said = said.replace("''", "'").replace('""', '"').replace("`n", " ")
+    return VALUE.sub("**X**", said).strip()
+
+
+def is_message(said):
+    """True for a text that starts with a capital letter, has 4 words or more and ends with . ? or !"""
+    return len(said.split()) >= 4 and bool(MESSAGE.match(said))
+
+
+def read_blocks(text, script, rules):
+    """The messages in the texts of more than one line: here-strings of PowerShell and template texts of JavaScript.
 
     Args:
         text: the script.
         script: True for JavaScript, False for PowerShell.
+        rules: the word lists and limits.
+
+    Returns:
+        The PART items: the paragraphs that are messages; in a text with HTML tags, its visible messages.
+    """
+    out = []
+    for m in (JS_BLOCK if script else PS_BLOCK).finditer(text):
+        said = m.group(1 if script else 2)
+        if said is None or script and "\n" not in said:   # read_messages reads a template text of one line
+            continue
+        first = text.count("\n", 0, m.start(1 if script else 2)) + 1
+        if QUOTE_MARK.search(text.splitlines()[text.count("\n", 0, m.end())]):
+            continue
+        if re.search(r"</?[a-z]+[^>]*>", said):
+            parts = [PART(p.line, said_text(p.text, script), "") for p in read_page(said, rules) if not p.step]
+        else:
+            cuts = [0, *(c.end() for c in re.finditer(r"\n[ \t]*\n", said)), len(said)]
+            parts = [PART(said.count("\n", 0, a) + 1, " ".join(said_text(said[a:b], script).split()), "") for a, b in zip(cuts, cuts[1:], strict=False)]
+        out += [PART(first + p.line - 1, p.text, "") for p in parts if is_message(p.text)]
+    return out
+
+
+def read_messages(text, script, rules):
+    """The messages in a script (is_message). Each line is read, and then each text of more than one line.
+
+    Args:
+        text: the script.
+        script: True for JavaScript, False for PowerShell.
+        rules: the word lists and limits.
 
     Returns:
         The PART items.
     """
-    out = []
+    out = read_blocks(text, script, rules)
     pattern, comment = (JS_STRING, r"^\s*(?://|\*|/\*)") if script else (PS_STRING, r"^\s*#")
     for n, line in enumerate(text.splitlines(), 1):
         if re.search(comment, line) or QUOTE_MARK.search(line):
             continue
         for m in pattern.finditer(line):
-            said = next(g for g in m.groups() if g is not None)
-            if script:
-                said = re.sub(r"\\u([0-9a-fA-F]{4})", lambda c: chr(int(c.group(1), 16)), said).replace("\\'", "'").replace('\\"', '"').replace("\\n", " ")
-            else:
-                said = said.replace("''", "'").replace('""', '"').replace("`n", " ")
-            said = VALUE.sub("**X**", said)
-            if len(said.split()) >= 4 and MESSAGE.match(said):
+            said = said_text(next(g for g in m.groups() if g is not None), script)
+            if is_message(said):
                 out.append(PART(n, said, ""))
     return out
 
@@ -376,7 +422,7 @@ def read(kind, path, text, rules):
     if kind == "page":
         return read_page(text, rules)
     if kind == "message":
-        return read_messages(text, path.endswith(".js"))
+        return read_messages(text, path.endswith(".js"), rules)
     return read_json(text, rules, MAIL_KEYS if kind == "mail" else None, kind == "bundle")
 
 
@@ -407,17 +453,23 @@ def key(rule, text):
 
 # ---- The repository ----
 
-def git(root, *args):
+def git(root, *args, must=False):
     """Run one Git command. Its output is read as UTF-8 (Windows has another default).
 
     Args:
         root: the repo folder.
         args: the arguments.
+        must: True when an error of Git must stop the check.
 
     Returns:
         The text, or None when Git ends with an error.
+
+    Raises:
+        ValueError: Git ended with an error, and must is True.
     """
     done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if must and done.returncode:
+        raise ValueError(f"git {args[0]} failed: {done.stderr.strip()[:200]}")
     return done.stdout if done.returncode == 0 else None
 
 
@@ -435,8 +487,8 @@ def old_keys(root, rules):
     if base is None:
         return None
     base = base.strip()
-    changed = {p for p in ((git(root, "diff", "--name-only", "--no-renames", "-z", base) or "")
-                           + (git(root, "ls-files", "-o", "--exclude-standard", "-z") or "")).split("\0") if p}
+    changed = {p for p in (git(root, "diff", "--name-only", "--no-renames", "-z", base, must=True)
+                           + git(root, "ls-files", "-o", "--exclude-standard", "-z", must=True)).split("\0") if p}
     keys = set()
     for path in changed:
         kind = kind_of(path)
@@ -479,7 +531,7 @@ def check(root):
     out = {"fail": [], "old": collections.Counter(), "warn": collections.Counter(), "all": [], "sentences": collections.Counter(), "files": 0, "marks": 0}
     if before is None and os.environ.get("CI"):
         out["fail"].append("no merge base with origin/main: new text cannot be told from old text")
-    names = (git(root, "ls-files", "-co", "--exclude-standard", "-z") or "").split("\0")
+    names = git(root, "ls-files", "-co", "--exclude-standard", "-z", must=True).split("\0")
     for path in sorted({n for n in names if n and n not in owned and (root / n).is_file()}):
         kind = kind_of(path)
         if not kind:

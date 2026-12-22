@@ -42,6 +42,9 @@ import re
 import sys
 import tempfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from check_instructions import fence_marks  # noqa: E402 - the one reader of fenced code blocks
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECT = ".claude/skills/round/PROJECT.md"
 GO, NOTES = "go.md", "docs/ROUND.md"
@@ -49,7 +52,6 @@ MAX_MINUTES = 30
 MAX_STEPS = 40
 ROUND_HEAD = re.compile(r"^## Round\b")
 ROUND_NUMBER = re.compile(r"^## Round\s+R?0*(\d+)\b")
-FENCE = re.compile(r"^\s*(```|~~~)")
 QUOTE = re.compile(r"`([^`\n]+)`")
 # Keys, typed answers and build IDs: not screen text.
 SKIP = re.compile(
@@ -213,8 +215,8 @@ def round_lines(text):
     heads = [i for i, line in enumerate(lines) if ROUND_HEAD.match(line)]
     end = heads[1] if len(heads) > 1 else len(lines)
     out, fence, results_head, template_done = [], False, False, False
-    for i, line in enumerate(lines[:end]):
-        if FENCE.match(line):
+    for i, (line, mark) in enumerate(zip(lines[:end], fence_marks(lines[:end]), strict=True)):
+        if mark == "mark":
             if not fence and results_head and not template_done:
                 fence = "template"
             elif fence == "template":

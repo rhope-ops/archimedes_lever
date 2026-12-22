@@ -33,11 +33,14 @@ import sys
 import tempfile
 import urllib.parse
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from check_instructions import fence_marks  # noqa: E402 - the one reader of fenced code blocks
+
 STATUS_WORDS = ("draft", "approved", "in work", "paused", "done", "dropped", "replaced")
 STATUS = re.compile(r"(?i)^[\s*_>-]*status[*_]*\s*:[\s*_]*(?:" + "|".join(STATUS_WORDS) + r")\b")
 STATUS_LINES = 12
-FENCE = re.compile(r"(?ms)^[ \t>]*(`{3,}|~{3,}).*?(?:^[ \t>]*\1|\Z)")
-CODE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)", re.S)
+# `code` ends in its own paragraph, list item, heading or table row.
+CODE = re.compile(r"(`+)(?!`)(?:(?!\n[ \t>]*(?:\n|[-*+] |\d+[.)] |#|\|)).)+?(?<!`)\1(?!`)", re.S)
 LINK = re.compile(r"\]\(\s*(?:<([^>\n]*)>|([^)\s]+))(?:\s+[\"'][^\n]*?[\"'])?\s*\)|^\s{0,3}\[[^\]\n]+\]:\s*(\S+)"
                   r"|<(?:a|img|source)\b[^>]*?\b(?:href|src|srcset)=[\"']([^\"'\s]+)", re.M | re.I)
 OUTSIDE = re.compile(r"[A-Za-z][\w+.-]*:|#|//")
@@ -65,7 +68,8 @@ def links(text):
     def blank(m):
         """The same number of lines, with no text."""
         return "\n" * m.group(0).count("\n")
-    text = CODE.sub(blank, FENCE.sub(blank, text))
+    lines = text.splitlines()
+    text = CODE.sub(blank, "\n".join("" if mark else line for line, mark in zip(lines, fence_marks(lines), strict=True)))
     out = []
     for m in LINK.finditer(text):
         url = next(g for g in m.groups() if g is not None)
@@ -213,7 +217,8 @@ def self_test():
         put("docs/y.md", good)
         ok("good links, code and placeholders pass", found() == "")
         for bad in ("[a](no.md)", "![a](no.png)", "[a](<no file.md>)", "[a](../no/)", "[k]: no.md", "<img alt=\"\" src=\"no.png\">",
-                    "[a](/no.md#top)", "`x` [a](no.md)", "```\ncode\n```\n[a](no.md)"):
+                    "[a](/no.md#top)", "`x` [a](no.md)", "```\ncode\n```\n[a](no.md)", "```x```\n\n[a](no.md)", "```\n~~~\n```\n[a](no.md)",
+                    "One ` here.\n\n[a](no.md)\n\nOne ` there.", "- One ` here.\n- [a](no.md) `"):
             put("docs/y.md", bad + "\n")
             ok("a dead link is found: " + bad.replace("\n", " "), "DOC-LINK docs/y.md:" in found())
         put("docs/y.md", "\n\n```\nx\n```\n[a](no.md)\n")
