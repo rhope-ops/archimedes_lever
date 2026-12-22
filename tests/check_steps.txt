@@ -72,7 +72,7 @@ soft  kit      usaf palette
 mixed kit      fleet reuse
 soft  kit      app tiles
 soft  kit      generated marks
-soft  kit      readme art
+hard  kit      readme art
 soft  kit      release guard
 soft  kit      decisions approval quote
 hard  app      lessons checks
