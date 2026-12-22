@@ -18,7 +18,7 @@ Rules:
 - Read-only: never edit, write, commit, push, or change branches.
 - Extract every concrete requirement from the user's request.
 - For each requirement, verify BOTH:
-  1. **Live wired code:** locate the exact `file:line` implementation and confirm it is wired into the real entrypoint (not dead code, stubbed, or `TODO`/`NotImplemented`).
+  1. **Live wired code:** locate the exact `file:line` implementation and confirm it is wired into the real entrypoint (a real caller reaches it; not stubbed, or `TODO`/`NotImplemented`).
   2. **Live execution:** run the real test, CLI, or app entrypoint (no mocked-away core logic) and inspect the actual output.
 - Any requirement missing either live wired code or live execution proof is `MISSING` (hard block).
 
