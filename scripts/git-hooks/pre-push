@@ -491,6 +491,7 @@ refs/heads/y $c refs/heads/y $zero"
   # A real push from a linked worktree. The self-test stub makes a repo and a commit, as real self-tests do: this must not
   # change the repo that is pushed. The gitleaks and content stubs write the subjects of the commits that they read.
   w=$(mktemp -d); m="$w/m"; nr="1+octo@users"".noreply.github.com"; mkdir -p "$m/scripts/git-hooks" "$w/bin"
+  # wg DIR ARGS: git in DIR, with a test name and no signature
   wg() { git -c user.email="$nr" -c user.name=t -c commit.gpgsign=false -C "$@"; }
   cp "$self" "$m/scripts/git-hooks/pre-push"; chmod +x "$m/scripts/git-hooks/pre-push"; touch "$m/.check"
   printf '%s\n' 'def nipr_safe(r): return True' > "$m/scripts/check_settings.py"

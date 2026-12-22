@@ -311,10 +311,13 @@ def command_codes(host):
     return codes
 
 
-def self_test():
-    # a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+def clear_git_env():
+    """Clear the Git variables that a hook sets: with them "git init" and "git commit" of the self-test write to the real repo."""
     for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
         os.environ.pop(name, None)
+
+
+def self_test():
     q = "'"
     host = "make.powerautomate.appsplatform.us"
     red = [  # each line builds a blocked value from parts that are clean alone
@@ -377,8 +380,17 @@ def self_test():
 
 
 def main(argv=None):
+    """Run the self-test (--test) or scan one repo for built strings.
+
+    Args:
+        argv: the command line words after the script name; default: those of this process.
+
+    Returns:
+        The exit code: 0 with no finding, else 1.
+    """
     argv = sys.argv[1:] if argv is None else argv
     if "--test" in argv:
+        clear_git_env()
         return self_test()
     root = pathlib.Path(argv[0] if argv else ".").resolve()
     findings = scan(root, cc.load_denylist())
