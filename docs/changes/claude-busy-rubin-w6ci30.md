@@ -18,6 +18,7 @@ Hard checks (kit 3.0.0). What changed:
 - CI downloads the pinned actionlint (Linux jobs: also gitleaks) once for each runner (github.com and release-assets.githubusercontent.com; SHA-256 in `toolchain.json`). With no actionlint, the step "workflow files" fails in GitHub Actions.
 - Kit only: `scripts/release_smoke.py` installs from its own full copy of the kit commit. Each command it starts ends with its whole process group. Not covered: on Windows, a script that is killed (the time limit works there; a CI job ends its own processes).
 - `reusable-ps51.yml`: the time limit of the job is 30 minutes. The longest measured run took 11 minutes, and the job now has more suites.
+- `reusable-ps51.yml`: a folder of `ps_paths` with a `+` at its end holds the parts of one script. They are joined in name order and linted as one.
 - Kit only: the workflow `kit-ps51` runs the kit's PowerShell tests and lint on Windows PowerShell 5.1.
 
 What a project must do:
