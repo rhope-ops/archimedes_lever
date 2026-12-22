@@ -21,7 +21,7 @@ Updated: 2026-12-22. Release in this commit: `v3.0.0`. The tag comes from `relea
 - Plugin (`release.md` "Plugin skills"): copy `audit` `full-audit.md` item 3, and `instructions` without the "Pressure" table and with strict ASD-STE100. `delegate` waits: two versions of it would make sessions act in two ways.
 - Next MINOR, header transition: drop old `UNCLASSIFIED.` acceptance from FG-HEADER and C1 T3 (`scripts/code_standard.py`) after apps move to `UNCONTROLLED.`.
 - After the tag: make sure that `v3.0.0` and `v3.0` are on origin. Sync Schima first. When its jobs are green, sync Ion, Chrysos and Anax. Kanon waits for the result of its open round. Archon waits for its open round pull request. Nomos and Poros: the freeze ended on 2026-12-21, and the Administrator paused the work on them on 2026-12-22.
-- `scripts/sync_fleet.sh` turns on auto-merge and has no switch for that. Do not use it for this release. Open each sync pull request by hand (`kit-update` skill), and only when the project has no open round that it changes.
+- `scripts/sync_fleet.sh` turns on auto-merge; its switch `--no-auto-merge` does not. Do not use it for this release: each project also needs its own commit. Open each sync pull request by hand (`kit-update` skill), and only when the project has no open round that it changes.
 - Proposal, not approved: `.claude/skills/deliver/identity.md` names the new banner in place of the Fulcrum card, and the blue triangle in place of the red triangle emoji.
 - Audit item 17: `scripts/session_checkin.sh` currently prints a reminder to run `--kit-install`; auto-install runs in `scripts/check.sh`.
 - Gap: `POWERSHELL_UPDATECHECK=Off` is not set in `scripts/` or `.github/`.
