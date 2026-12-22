@@ -203,7 +203,13 @@ group_lint() {
   ok "CHECK_BANDIT_BY_WORKFLOW=1 outside Actions does not skip bandit" \
     "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=1 GITHUB_ACTIONS= PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
   ok "CHECK_BANDIT_BY_WORKFLOW other than 1 does not skip bandit" \
-    "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=yes GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
+    "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=yes GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^FAIL  bandit$')" 1
+  touch "$t/r/ruff.toml"
+  ok "in Actions a missing ruff, shellcheck, bandit or gitleaks is red" \
+    "$(cd "$t/r" && GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -cE '^FAIL  (python lint|shellcheck|bandit|gitleaks)$')" 4
+  ok "in Actions the workflow step can run gitleaks: a SKIP line that names it" \
+    "$(cd "$t/r" && CHECK_GITLEAKS_BY_WORKFLOW=1 GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (the workflow step Gitleaks runs it')" 1
+  rm "$t/r/ruff.toml"
   # A Schima lock with no stub FAILs (plan 2026-12-17-sync-skip-unused.md): the sync skips the stub only with no lock.
   : > "$t/r/scripts/schima.lock.json"
   ok "a Schima lock with no scripts/schima_stub.py: FAIL that names the sync" \
@@ -437,7 +443,7 @@ group_shard() {
 
 # soft_fail (in check.sh) must never turn a broken guard or a big lint failure into a warning (audit ION-4, SCH-3).
 group_softfail() {
-  local f="$base/softfail.sh" d="$base/softfail" name missing; mkdir -p "$d"
+  local x f="$base/softfail.sh" d="$base/softfail" name missing; mkdir -p "$d"
   { echo 'set -uo pipefail'; sed -n '/^soft_fail() {/,/^}/p' "$self"; } >"$f"
   # sf FILE-NAME OUT [RC]: HARD or SOFT, as soft_fail answers for that step name, output file and exit code (default 1)
   sf() { bash -c ". '$f'; soft_fail \"\$1\" \"\$2\" \"\$3\" && echo SOFT || echo HARD" _ "$1" "$2" "${3:-1}"; }
@@ -447,31 +453,45 @@ group_softfail() {
   ok "soft_fail: a lint failure with no rule code is hard" "$(sf 'python lint' "$d/cs")" HARD
   printf 'x.py:1:1: E501 long\n' >"$d/e5"
   ok "soft_fail: only E501 findings are soft" "$(sf 'python lint' "$d/e5")" SOFT
+  printf 'x.py:1:1: E501 long\nx.py:2:1: E502 y\n' >"$d/e52"
+  ok "soft_fail: E501 and another rule is hard" "$(sf 'python lint' "$d/e52")" HARD
   printf '  File "a"\nSyntaxError: bad\n' >"$d/se"
-  ok "soft_fail: a bare SyntaxError of the fleet guard is hard" "$(sf 'fleet guard' "$d/se")" HARD
-  : >"$d/em"
-  ok "soft_fail: empty fleet guard output is hard" "$(sf 'fleet guard' "$d/em")" HARD
-  printf 'FG-OTHER warn\n' >"$d/fo"
-  ok "soft_fail: another fleet guard warning is soft" "$(sf 'fleet guard' "$d/fo")" SOFT
-  # A tool that did not start is never soft: another exit code than 1, no output, or an "I cannot start" text.
-  printf 'python3: can%st open file: Invalid argument\n' "'" >"$d/noopen"; printf 'x: No module named y\n' >"$d/nomod"; printf 'FAIL  a finding\n' >"$d/plain"
-  missing=""; for name in "usaf palette" "teams card" "app tiles" "instructions" "readme scripts" "fleet reuse" "release guard" "project log"; do
-    missing+="$(sf "$name" "$d/plain" 1)$(sf "$name" "$d/plain" 2)$(sf "$name" "$d/plain" 3)$(sf "$name" "$d/plain" 127)$(sf "$name" "$d/em")$(sf "$name" "$d/noopen")$(sf "$name" "$d/nomod") "
+  # The result line of each soft checker, as its script prints it (fin NAME). A checker that did not do its work prints none: hard.
+  fin() {
+    case "$1" in
+      "instructions"*) echo "INSTRUCTIONS FAIL: 2 findings in 9 files" ;; "skills well-formed") echo "FAIL skills/x/SKILL.md: name" ;;
+      "site from README") echo "SITE FAIL" ;; "teams card") echo "TEAMS CARD FAIL: docs/TEAMS_CARD.md is out of date" ;;
+      "usaf palette") echo "USAF FAIL a colour" ;; "app tiles") echo "TILES FAIL: 1 finding(s)" ;;
+      "generated marks") echo "MARKS CHECK FAIL: stale, run --write: x" ;; "readme scripts") echo "README SCRIPTS FAIL: 1 findings" ;;
+      "release guard") echo "RELEASE GUARD FAIL: 1 findings" ;; "fleet reuse") echo "FLEET REUSE FAIL: 1 finding(s) (role=app)" ;;
+      "fleet guard") echo "FLEET GUARD FAIL (1 findings)" ;; "python lint") echo "x.py:1:1: E501 long" ;;
+      "project log"|"decisions approval quote"|"plan coverage"*) echo "LOG CHECK FAIL: 1 finding(s)" ;; *) echo "FAIL  a finding" ;;
+    esac
+  }
+  : >"$d/em"; printf 'python3: can%st open file: Invalid argument\n' "'" >"$d/noopen"; printf 'x: No module named y\n' >"$d/nomod"
+  printf 'x: No such file or directory\n' >"$d/nofile"; printf 'x: Permission denied\n' >"$d/noperm"; printf 'fatal: not a git repository\n' >"$d/nogit"
+  printf 'FAIL  a finding\n' >"$d/plain"
+  missing=""; for name in "usaf palette" "teams card" "app tiles" "instructions" "readme scripts" "fleet reuse" "release guard" "project log" \
+      "skills well-formed" "site from README" "generated marks" "decisions approval quote" "plan coverage x" "fleet guard" "python lint"; do
+    fin "$name" >"$d/fin"; { fin "$name"; echo 'Traceback (most recent call last):'; } >"$d/trace"
+    missing+="$(sf "$name" "$d/fin")$(for x in fin:2 fin:3 fin:127 trace em noopen nomod nofile noperm nogit se plain; do
+      sf "$name" "$d/${x%:*}" "$(case "$x" in *:*) echo "${x#*:}" ;; *) echo 1 ;; esac)"; done | sort -u | tr -d '\n') "
   done
-  ok "a soft step is hard when its tool did not start" "$(tr ' ' '\n' <<<"$missing" | sort -u | tr -d '\n')" SOFTHARDHARDHARDHARDHARDHARD
-  printf '[FR-2] scripts/gov/x.ps1: forks HttpListener\n' >"$d/fr2"; printf '[FR-5] x\n' >"$d/fr5"
+  ok "a soft step warns only on its checker's own result line and exit code 1" "$(tr ' ' '\n' <<<"$missing" | sort -u | tr -d '\n')" SOFTHARD
+  { echo '[FR-2] scripts/gov/x.ps1: forks HttpListener'; fin "fleet reuse"; } >"$d/fr2"; { echo '[FR-5] x'; fin "fleet reuse"; } >"$d/fr5"
   ok "fleet reuse: FR-2 is hard, another rule is soft" "$(sf 'fleet reuse' "$d/fr2")$(sf 'fleet reuse' "$d/fr5")" HARDSOFT
-  # Each row of tests/check_steps.txt: the mark is what soft_fail answers for a plain finding, in and out of GitHub Actions.
+  # Each row of tests/check_steps.txt: the mark is what soft_fail answers for a finding, in and out of GitHub Actions.
   local list="$here/../tests/check_steps.txt" mark scope want; missing=""; : >"$d/none"
   while read -r mark scope name; do
     case "$mark" in ''|'#'*|mixed) continue ;; esac
     want=HARD; [ "$mark" = soft ] && want=SOFT
-    [ "$(GITHUB_ACTIONS='' sf "$name" "$d/plain")" = "$want" ] || missing+="$name ($mark, scope $scope); "
-    [ "$mark" = soft ] || [ "$(GITHUB_ACTIONS=true sf "$name" "$d/plain")" = HARD ] || missing+="$name (in Actions); "
+    fin "$name" >"$d/fin"
+    [ "$(GITHUB_ACTIONS='' sf "$name" "$d/fin")" = "$want" ] || missing+="$name ($mark, scope $scope); "
+    [ "$mark" = soft ] || [ "$(GITHUB_ACTIONS=true sf "$name" "$d/fin")" = HARD ] || missing+="$name (in Actions); "
   done <"$list"
   ok "each step is hard or soft as tests/check_steps.txt says" "$missing" ""
   ok "a mixed step with no output, or with a safety finding, is hard" \
-    "$(sf 'fleet guard' "$d/none"; sf 'python lint' "$d/none"; echo 'FG-ASCII x' >"$d/fa"; sf 'fleet guard' "$d/fa"; echo 'x.py:1:1: F821 y' >"$d/f8"; sf 'python lint' "$d/f8")" \
+    "$(sf 'fleet guard' "$d/none"; sf 'python lint' "$d/none"; { echo 'FG-ASCII x'; fin "fleet guard"; } >"$d/fa"; sf 'fleet guard' "$d/fa"; echo 'x.py:1:1: F821 y' >"$d/f8"; sf 'python lint' "$d/f8")" \
     "$(printf 'HARD\nHARD\nHARD\nHARD')"
   # Each step name that check.sh writes as a plain word is a row of the list (also one that only an app runs).
   missing=""
@@ -502,7 +522,7 @@ group_steplist() {
   out="$(c --fast)"; ok "a step removed from check.sh fails the fast lane and names it" "$?:$(grep -c 'the step "timeline self-test" did not start' <<<"$out")" 1:1
   mv "$t/check.sh" "$t/r/scripts/check.sh"
   # A soft step that finds something: WARN, counted apart from the passed steps and named on the WARNED line.
-  printf '%s\n' 'import sys' 'sys.exit("FAIL a finding" if "--decisions" in sys.argv else 0)' >"$t/r/scripts/log_check.py"
+  printf '%s\n' 'import sys' 'sys.exit("LOG CHECK FAIL: 1 finding(s)" if "--decisions" in sys.argv else 0)' >"$t/r/scripts/log_check.py"
   rm "$t/r/kit.config.json"; out="$(c)"; rc=$?
   ok "a soft finding: exit 0, one WARN line, named on the WARNED line" \
     "$rc:$(grep -c '^WARN  decisions approval quote' <<<"$out"):$(grep -c '^WARNED: decisions approval quote$' <<<"$out")" 0:1:1

@@ -160,8 +160,8 @@ kit() {
     python3 -m archimedes_kit.kit_package "$@"
   fi
 }
-# ci_tools: in GitHub Actions, the pinned actionlint for the step "workflow files" (from github.com; version and SHA-256 in
-# toolchain.json). A failed download or a wrong hash prints its FAIL line here, and the step "workflow files" is then red.
+# ci_tools: in GitHub Actions, the pinned actionlint for the step "workflow files" and, on Linux, gitleaks (from github.com;
+# version and SHA-256 in toolchain.json). A failed download or a wrong hash prints its FAIL line here, and the step "workflow files" is then red (also "gitleaks").
 ci_tools() {
   [ "${GITHUB_ACTIONS:-}" = true ] && [ -n "${RUNNER_TEMP:-}" ] && [ -d .github/workflows ] && [ -f scripts/workflow_check.py ] || return 0
   python3 -I scripts/workflow_check.py --install "$RUNNER_TEMP/actionlint" || true
@@ -384,6 +384,10 @@ run() { mine "$1" || return 0; start "$@"; }
 skips=()
 # skip NAME REASON: record a SKIP line for the summary (when this run owns the step)
 skip() { mine "$1" || return 0; skips+=("SKIP  $1 ($2)"); skip=$((skip + 1)); }
+# no_tool NAME WHY: the program of a step is missing: a SKIP line on a person's computer, red in GitHub Actions
+no_tool() {
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then run "$1" bash -c 'echo "FAIL  $1"; exit 2' _ "$2"; else skip "$1" "$2"; fi
+}
 # selftest NAME FILE [MORE FILES IT DEPENDS ON...] -- COMMAND...: run a script's self-test when the lane needs it
 selftest() {
   local name="$1" file="$2" deps=(); shift
@@ -595,7 +599,7 @@ PY
 }
 if [ -n "$ruff_cfg" ]; then
   if command -v ruff >/dev/null; then run "python lint" python_lint
-  else skip "python lint" "ruff is missing: pip install ruff==0.17.6"; fi
+  else no_tool "python lint" "ruff is missing: pip install ruff==0.17.6"; fi
 fi
 
 # The shell lint on the files the code standard covers: a finding of level "error" fails, every other one is a WARN line;
@@ -629,11 +633,11 @@ shell_syntax() {
 run "shell syntax" shell_syntax
 if [ -f scripts/code_standard.py ]; then
   if command -v shellcheck >/dev/null; then run "shellcheck" shell_lint
-  else skip "shellcheck" "shellcheck is missing: pip install shellcheck-py==0.9.0.6"; fi
+  else no_tool "shellcheck" "shellcheck is missing: pip install shellcheck-py==0.9.0.6"; fi
 fi
 # bandit (medium severity and higher) on the tracked Python files outside tests/ and gitleaks on the working tree, full lane only: the scans of
 # .github/workflows/security.yml, which skips pull requests in a private repo. Never a silent pass: a missing tool is a
-# SKIP line that names the install.
+# SKIP line that names the install, and red in GitHub Actions (no_tool).
 # bandit_tracked: scripts/ with the kit scripts in it, and each other tracked Python file outside tests/ (engine/, tools/, a package).
 bandit_tracked() {
   local files=() f
@@ -653,9 +657,11 @@ if [ "$lane" = full ] && [ -d scripts ]; then
   if [ "${CHECK_BANDIT_BY_WORKFLOW:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
     skip "bandit" "the workflow step Bandit runs it (CHECK_BANDIT_BY_WORKFLOW=1)"
   elif command -v bandit >/dev/null; then run "bandit" bandit_tracked
-  else skip "bandit" "bandit is missing: pip install bandit==1.9.4"; fi
-  if command -v gitleaks >/dev/null; then run "gitleaks" gitleaks_tracked
-  else skip "gitleaks" "gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1"; fi
+  else no_tool "bandit" "bandit is missing: pip install bandit==1.9.4"; fi
+  if [ "${CHECK_GITLEAKS_BY_WORKFLOW:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+    skip "gitleaks" "the workflow step Gitleaks runs it (CHECK_GITLEAKS_BY_WORKFLOW=1)"
+  elif command -v gitleaks >/dev/null; then run "gitleaks" gitleaks_tracked
+  else no_tool "gitleaks" "gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1"; fi
 fi
 
 # skills well-formed: every .claude/skills/*/SKILL.md starts with --- YAML frontmatter, has name: matching the folder, and has a non-empty description:
@@ -994,32 +1000,35 @@ fi
 
 # Soft steps (the owner, 2026-12-08, blocker audit docs: fleet-audit/2026-12-08-blocker-audit.md): a step about wording, style,
 # size, generated copies or review paperwork warns and never fails the lane. A step that mixes those with a safety finding
-# (fleet guard, python lint) is soft only when its output holds no safety finding; a Python traceback is never soft.
+# (fleet guard, python lint) is soft only when its output holds no safety finding.
 # NIPR, secrets and personal data, git safety, PS 5.1 parse and ASCII, and app tests are not listed here: they stay hard.
 soft_fail() {  # soft_fail NAME OUTFILE RC: 0 when the failed step may only warn
-  local name="$1" out="$2" hard="" o=""
-  # Only exit 1 with output is a tool's own "findings" result. Any other exit (2: python cannot open the script or bad arguments;
-  # 3: locked_run; 126, 127: no such command) or no output means that the tool did not do its work: never soft.
-  [ "$3" = 1 ] && [ -s "$out" ] || return 1
-  grep -qE "No module named|can't open file|command not found" "$out" && return 1
-  grep -q '^TIMEOUT: .* (CHECK_DEADLINE)' "$out" 2>/dev/null && return 1  # a step that timed out is never soft
-  grep -q 'Traceback (most recent call last)' "$out" 2>/dev/null && return 1
+  local name="$1" out="$2" line="" hard=""
+  # Exit 1 with the checker's own result line is a finding. All else means that the tool did not do its work: another exit code
+  # (2: python cannot open the script; 3: locked_run; 126, 127: no such command), a syntax error, a missing file, no output.
+  [ "$3" = 1 ] || return 1
+  grep -qE '^TIMEOUT: .* \(CHECK_DEADLINE\)|^Traceback \(most recent call last\)' "$out" 2>/dev/null && return 1
   case "$name" in
-    "instructions"*|"skills well-formed"|"site from README"|"teams card") return 0 ;;
-    "usaf palette"|"app tiles"|"generated marks"|"readme scripts"|"release guard") return 0 ;;
-    "fleet reuse") hard='\[FR-2\]' ;;   # FR-2: a second copy of an engine part in gov-device code
-    "project log"|"decisions approval quote"|"plan coverage"*) return 0 ;;
-    "fleet guard") hard='NIPR|FG-(HEADER|ASCII|PARSE)|SyntaxError|Error:' ;;  # a broken guard or empty output is hard
-    "python lint")  # no pipe: grep -q would end the first grep early and pipefail would then read that as "no findings"
-      o=$(grep -E '(^|: )[A-Z]+[0-9]+ |invalid-syntax|SyntaxError' "$out" 2>/dev/null || true)
-      [ -n "$o" ] || return 1   # a failure with no rule code is hard
-      grep -qvE '(^|: )E501 ' <<<"$o" && return 1
-      return 0 ;;
+    "instructions"*) line='^INSTRUCTIONS FAIL: [1-9][0-9]* findings' ;;
+    "skills well-formed") line='^FAIL skills/[^ ]*/SKILL\.md: ' ;;
+    "site from README") line='^SITE FAIL' ;;
+    "teams card") line='^TEAMS CARD FAIL: .* is out of date' ;;
+    "usaf palette") line='^USAF FAIL ' ;;
+    "app tiles") line='^TILES FAIL: [1-9][0-9]* finding' ;;
+    "generated marks") line='^MARKS CHECK FAIL: stale' ;;
+    "readme scripts") line='^README SCRIPTS FAIL: [1-9][0-9]* findings' ;;
+    "release guard") line='^RELEASE GUARD FAIL: [1-9][0-9]* findings' ;;
+    "project log"|"decisions approval quote"|"plan coverage"*) line='^LOG CHECK FAIL: [1-9][0-9]* finding' ;;
+    "fleet reuse") line='^FLEET REUSE FAIL: [1-9][0-9]* finding'; hard='\[FR-2\]' ;;   # FR-2: a second copy of an engine part
+    "fleet guard") line='^FLEET GUARD FAIL \([1-9][0-9]* findings\)'; hard='NIPR|FG-(HEADER|ASCII|PARSE)|SyntaxError|Error:' ;;
+    "python lint")  # soft when each finding is a long line (E501). A count, no grep -q: with pipefail an early end reads as "none"
+      [ "$(grep -vE '(^|: )E501 ' "$out" | grep -cE '(^|: )[A-Z]+[0-9]+ |invalid-syntax|SyntaxError')" = 0 ] || return 1
+      line='(^|: )E501 ' ;;
     *) return 1 ;;
   esac
-  ! grep -Eq "$hard" "$out" 2>/dev/null
+  grep -qE "$line" "$out" 2>/dev/null || return 1
+  [ -z "$hard" ] || ! grep -Eq "$hard" "$out"
 }
-
 # The kit's own step list (tests/check_steps.txt, kit only): a step that starts here only when its script exists would go
 # away with the script. So every step the list expects in the kit is noted by mine() in each lane and shard, and every noted
 # step is in the list, with its hard or soft mark (scripts/check_sh_test.sh compares the marks with soft_fail).

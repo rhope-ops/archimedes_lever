@@ -4,7 +4,7 @@
 Usage:
     python3 scripts/workflow_check.py                check this repository
     python3 scripts/workflow_check.py --test         self-test in temporary folders
-    python3 scripts/workflow_check.py --install DIR  download the pinned actionlint into DIR (CI), check its SHA-256, and
+    python3 scripts/workflow_check.py --install DIR  download the pinned actionlint (Linux: gitleaks too) into DIR (CI), check its SHA-256, and
                                                      add DIR to the PATH of the next steps ($GITHUB_PATH)
 Rules (each finding starts with its code):
     WF-LINT  actionlint (version: toolchain.json) reports an error: a key, an expression or a reference that is not valid.
@@ -129,10 +129,10 @@ def soft_findings(rel, lines):
     return out
 
 
-def pinned(root):
-    """Return the actionlint entry of toolchain.json ({} when the file or the entry is missing)."""
+def pinned(root, tool="actionlint"):
+    """Return the entry of a tool in toolchain.json ({} when the file or the entry is missing)."""
     try:
-        return json.loads((root / "toolchain.json").read_text(encoding="utf-8"))["go_tools"]["actionlint"]
+        return json.loads((root / "toolchain.json").read_text(encoding="utf-8"))["go_tools"][tool]
     except (OSError, ValueError, KeyError, TypeError):
         return {}
 
@@ -215,10 +215,11 @@ class HttpsRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def cached(name, want):
+def cached(tool, name, want):
     """Return the release file from the runner's tool cache, or None. Its hash is checked against toolchain.json each time.
 
     Args:
+        tool: the program, a key of go_tools.
         name: the file name of the release file.
         want: its SHA-256 in toolchain.json.
 
@@ -226,7 +227,7 @@ def cached(name, want):
         (the path in the cache or None with no tool cache, the bytes or None).
     """
     root = os.environ.get("RUNNER_TOOL_CACHE")
-    path = pathlib.Path(root, "actionlint", name) if root else None
+    path = pathlib.Path(root, tool, name) if root else None
     data = path.read_bytes() if path and path.is_file() else None
     return path, data if data is not None and hashlib.sha256(data).hexdigest() == want else None
 
@@ -243,23 +244,38 @@ def download(url):
 
 
 def install(root, folder):
-    """Download the pinned actionlint, check its hash, and unpack it into folder.
+    """Install the pinned programs into folder: actionlint, and on Linux gitleaks (the Windows job has its own gitleaks step).
 
     Args:
         root: the repo root (toolchain.json).
         folder: the target folder.
 
     Returns:
+        The exit code: 0 all installed, 1 not.
+    """
+    return max([install_tool(root, folder, tool) for tool in (["actionlint"] if os.name == "nt" else ["actionlint", "gitleaks"])])
+
+
+def install_tool(root, folder, tool):
+    """Download one pinned program, check its hash, and unpack it into folder.
+
+    Args:
+        root: the repo root (toolchain.json).
+        folder: the target folder.
+        tool: "actionlint" or "gitleaks".
+
+    Returns:
         The exit code: 0 installed, 1 not.
     """
-    entry, windows = pinned(root), os.name == "nt"
-    name = f"actionlint_{entry.get('version')}_" + ("windows_amd64.zip" if windows else "linux_amd64.tar.gz")
+    entry, windows = pinned(root, tool), os.name == "nt"
+    owner, cpu = {"actionlint": ("rhysd", "amd64"), "gitleaks": ("gitleaks", "x64")}[tool]
+    name = f"{tool}_{entry.get('version')}_" + (f"windows_{cpu}.zip" if windows else f"linux_{cpu}.tar.gz")
     want = entry.get("sha256", {}).get(name)
     if not want:
         print(f"FAIL  toolchain.json has no sha256 for {name}")
         return 1
-    url = f"https://github.com/rhysd/actionlint/releases/download/v{entry['version']}/{name}"
-    keep, data = cached(name, want)
+    url = f"https://github.com/{owner}/{tool}/releases/download/v{entry['version']}/{name}"
+    keep, data = cached(tool, name, want)
     source = "tool cache" if data is not None else "download"
     try:
         data = download(url) if data is None else data
@@ -274,7 +290,7 @@ def install(root, folder):
         part = keep.with_name(f"{name}.{os.getpid()}")
         part.write_bytes(data)
         part.replace(keep)
-    exe = "actionlint.exe" if windows else "actionlint"
+    exe = tool + (".exe" if windows else "")
     if windows:
         program = zipfile.ZipFile(io.BytesIO(data)).read(exe)
     else:
@@ -287,7 +303,7 @@ def install(root, folder):
     if os.environ.get("GITHUB_PATH"):
         with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as fh:
             fh.write(str(target.parent) + "\n")
-    print(f"actionlint {entry['version']}: {target} ({source}, SHA-256 as in toolchain.json)")
+    print(f"{tool} {entry['version']}: {target} ({source}, SHA-256 as in toolchain.json)")
     return 0
 
 
@@ -305,9 +321,9 @@ def install_cases():
     for label, stand_in, says in (("a wrong hash", lambda _url: b"another file", "SHA-256"), ("a failed download", broken, "github.com")):
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as tools, contextlib.redirect_stdout(out):
-            for name in pinned(ROOT)["sha256"]:   # a changed file in the cache is not used
-                pathlib.Path(tools, "actionlint").mkdir(exist_ok=True)
-                pathlib.Path(tools, "actionlint", name).write_bytes(b"changed")
+            for tool, name in ((t, n) for t in ("actionlint", "gitleaks") for n in pinned(ROOT, t)["sha256"]):
+                pathlib.Path(tools, tool).mkdir(exist_ok=True)
+                pathlib.Path(tools, tool, name).write_bytes(b"changed")   # a changed file in the cache is not used
             globals()["download"], saved = stand_in, os.environ.get("RUNNER_TOOL_CACHE")
             os.environ["RUNNER_TOOL_CACHE"] = tools
             try:
@@ -318,7 +334,8 @@ def install_cases():
                 if saved is not None:
                     os.environ["RUNNER_TOOL_CACHE"] = saved
             left = os.listdir(d)
-        ok = code == 1 and not left and out.getvalue().startswith("FAIL") and says in out.getvalue()
+        says_all = [says in x and x.startswith("FAIL") for x in out.getvalue().splitlines()]
+        ok = code == 1 and not left and all(says_all) and len(says_all) == (1 if os.name == "nt" else 2)
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} --install: {label}: exit {code}, files left {len(left)}")
     return fails

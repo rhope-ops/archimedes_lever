@@ -364,6 +364,7 @@ jobs:
           CHECK_DEADLINE: "1080"
           # The "Bandit" step below runs bandit (hash-pinned, own venv, runs when this step fails too): check.sh skips its copy.
           CHECK_BANDIT_BY_WORKFLOW: "1"
+          CHECK_GITLEAKS_BY_WORKFLOW: "1"   # the step "Gitleaks (working tree)" above
           # A draft PR with draft_fast runs the fast lane (step "Draft PR?"); the full lane runs when it is marked ready.
           # A docs-only change runs the full lane in docs mode, also on a draft.
           DRAFT_FAST: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast }}
