@@ -225,8 +225,8 @@ def write(repo, path, text):
 
 
 def run_case(block, tmp, files, event="pull_request", base=True, rename=None, base_detector=REAL_DETECTOR,
-             head_detector=None, lock=None, kit_detector=None):
-    """files: paths the PR adds; rename: (old, new) the PR renames; base_detector: the base's scripts/docs_only.sh (None:
+             head_detector=None, lock=None, kit_detector=None, suite=None):
+    """suite: the text of tests/Go.Tests.ps1 on the base; files: paths the PR adds; rename: (old, new) the PR renames; base_detector: the base's scripts/docs_only.sh (None:
     none); head_detector: the PR's new copy; lock: the base's .check.lock text; kit_detector: a local kit repo holds this
     detector and the base .check.lock names its commit (git fetches it in place of the kit URL; no network). Returns the
     docs_only value."""
@@ -247,6 +247,8 @@ def run_case(block, tmp, files, event="pull_request", base=True, rename=None, ba
         write(repo, DETECTOR, base_detector)
     if lock is not None:
         write(repo, ".check.lock", lock)
+    if suite is not None:
+        write(repo, "tests/Go.Tests.ps1", suite)
     git(repo, "add", "-A")
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "base")
     if rename:
@@ -295,6 +297,13 @@ CASES = [
     ("an image outside docs/", ["app/logo.png"], {}, "false"),
     ("an image under docs/brand/", ["docs/brand/logo.png"], {}, "false"),
     ("README.md and a script", ["README.md", "scripts/x.py"], {}, "false"),
+    # A document that a PowerShell suite reads starts the job ps51: no other job runs the suites.
+    ("go.md that a suite reads", ["go.md"], {"suite": "$t = Get-Content (Join-Path $root '..\\go.md') -Raw\n"}, "false"),
+    ("README.md that a suite reads, no quotes", ["README.md"], {"suite": "Get-Content $root/readme.md\n"}, "false"),
+    ("a docs file that a suite reads", ["docs/a.md", "docs/b.md"], {"suite": "Test-Path 'docs/b.md'\n"}, "false"),
+    ("a suite reads all .md files", ["docs/a.md"], {"suite": "Get-ChildItem docs -Filter *.md\n"}, "false"),
+    ("a suite names go.md only in a comment", ["go.md"], {"suite": "  # see go.md\n$x = 1\n"}, "true"),
+    ("a suite reads another document", ["go.md"], {"suite": "Get-Content 'README.md', 'cargo.md'\n"}, "true"),
     ("a rename of code into docs/", [], {"rename": ("x.py", "docs/x.md")}, "false"),
     ("no changed files", [], {}, "false"),
     ("not a pull request event", ["docs/a.md"], {"event": "push"}, "false"),
@@ -447,14 +456,14 @@ def main():
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: draft gate on exactly the draft skip list"
               + ("" if ok else f" (extra {sorted(fast - DRAFT_SKIPPED[path])}, missing {sorted(DRAFT_SKIPPED[path] - fast)})"))
-    # check.sh's docs-only rule is the detector's rule (plan 2026-12-17, PRs 1 and 3); the workflows hold no copy.
+    # check.sh's docs-only path rule is the detector's rule (plan 2026-12-17, PRs 1 and 3); the workflows hold no copy.
     with open(os.path.join(ROOT, "scripts/check.sh"), encoding="utf-8") as fh:
         sh = fh.read()
     rules = ["'^((docs/|\\.agents/rules/).*\\.md|docs/.*\\.(png|jpe?g|gif|webp)|README\\.md|LICENSE|go\\.md)$'",
              "'^docs/(brand|account-skills|templates|rules)/'"]
     ok = all(r in sh and r in REAL_DETECTOR for r in rules) and not any(r in b for r in rules for b in blocks)
     fails += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} check.sh and scripts/docs_only.sh hold the same rule; the workflows hold no copy")
+    print(f"{'ok  ' if ok else 'FAIL'} check.sh and scripts/docs_only.sh hold the same path rule; the workflows hold no copy")
     # The step runs the trusted copy ("$det"), never the PR's scripts/docs_only.sh.
     for path, block in zip(WORKFLOWS, blocks, strict=True):
         runs_pr_copy = re.search(r"(bash|sh|source|\.)\s+[\"']?\.?/?scripts/docs_only\.sh", block)
