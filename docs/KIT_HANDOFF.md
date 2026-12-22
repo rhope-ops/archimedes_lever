@@ -20,7 +20,9 @@ Updated: 2026-12-22. Release in this commit: `v3.0.0`. The tag comes from `relea
 
 - Plugin (`release.md` "Plugin skills"): copy `audit` `full-audit.md` item 3, and `instructions` without the "Pressure" table and with strict ASD-STE100. `delegate` waits: two versions of it would make sessions act in two ways.
 - Next MINOR, header transition: drop old `UNCLASSIFIED.` acceptance from FG-HEADER and C1 T3 (`scripts/code_standard.py`) after apps move to `UNCONTROLLED.`.
-- After the tag `v3.0.0`: sync Schima first, then Ion, Chrysos and Anax. Kanon waits for the result of its open round. Archon waits for its open round pull request. Nomos and Poros: the Administrator paused the work on them on 2026-12-22.
+- After the tag: make sure that `v3.0.0` and `v3.0` are on origin. Sync Schima first. When its jobs are green, sync Ion, Chrysos and Anax. Kanon waits for the result of its open round. Archon waits for its open round pull request. Nomos and Poros: the freeze ended on 2026-12-21, and the Administrator paused the work on them on 2026-12-22.
+- `scripts/sync_fleet.sh` turns on auto-merge and has no switch for that. Do not use it for this release. Open each sync pull request by hand (`kit-update` skill): each one needs the word of the Administrator, and no open round that it changes.
+- Proposal, not approved: `.claude/skills/deliver/identity.md` names the new banner in place of the Fulcrum card, and the blue triangle in place of the red triangle emoji.
 - Audit item 17: `scripts/session_checkin.sh` currently prints a reminder to run `--kit-install`; auto-install runs in `scripts/check.sh`.
 - Gap: `POWERSHELL_UPDATECHECK=Off` is not set in `scripts/` or `.github/`.
 - Unverified from 2026-12-14 (other repos): anax `fetch_file` SHA-256 (item 9) and lane speed (item 13); kanon weekly ps51/local-checks (item 14), T21/D4 tests (item 16), round e-mail rule exception after 2026-12-24 (item 11); branch-cleanup re-enablement (item 15).
@@ -30,6 +32,6 @@ Updated: 2026-12-22. Release in this commit: `v3.0.0`. The tag comes from `relea
 
 1. Runner VM: add vCPUs when home (audit item 1, option B).
 2. Confirm whether `rhope-ops/logs` central log row for `v2.4.0` is logged.
-3. Frozen repos (`nomos`, `poros`, `chrysos`), when ready: add `RHOPE_READ_TOKEN` secret (`ps51` fails without it after the engine relock) and `local-checks.yml` (after the VM upgrade).
+3. `nomos`, `poros` (paused) and `chrysos`: add `RHOPE_READ_TOKEN` secret (`ps51` fails without it after the engine relock) and `local-checks.yml` (after the VM upgrade).
 4. Open choices from 2026-12-14: anax clean-up round key (`Y` moves items, `Enter` keeps them); schima DECISIONS row "Round id stays R03" superseded by R04 (confirm).
 5. Older open check: Incident column of `docs/reviews/2026-12-10-check-incident-map.md`; drift check between account and kit skill copies.
