@@ -15,10 +15,11 @@ Rules (each finding starts with its code):
              the job. The PR guard step warns by decision (the owner, 2026-12-08), so it is not in GUARDS.
 Inputs: .github/workflows/*.yml and *.yaml, action.yml files under .github/actions/, docs/templates/workflows/*.yml;
     toolchain.json (the actionlint version and hashes).
-Outputs: one FAIL line for each finding, then the result line; exit 0 or 1. With no actionlint: a FAIL in the kit's own
-    GitHub Actions run, else a SKIP line for WF-LINT only.
+Outputs: one FAIL line for each finding, then the result line; exit 0 or 1. With no actionlint: a FAIL in GitHub
+    Actions, else a SKIP line for WF-LINT only.
 Prevents: a workflow that GitHub refuses, an action that changes under its tag, and a guard whose failure stays green.
-Network: github.com, only with --install (one release file).
+Network: github.com and its file host release-assets.githubusercontent.com, only with --install (one release file). When a
+    runner cannot reach them, --install prints which host failed, and the check fails in GitHub Actions.
 Writes: with --install the program in DIR and one line in $GITHUB_PATH; else temporary folders only.
 Credentials: none.
 Standard library only.
@@ -26,6 +27,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import io
 import json
@@ -43,6 +45,7 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GLOBS = (".github/workflows/*.yml", ".github/workflows/*.yaml", ".github/actions/**/action.yml", ".github/actions/**/action.yaml",
          "docs/templates/workflows/*.yml")
+HOSTS = "github.com, then release-assets.githubusercontent.com"   # where --install downloads from
 CONFIG = "self-hosted-runner:\n  labels: [ps51]\n"   # the runner labels of the fleet, for actionlint
 KIT = "rhope-ops/archimedes_lever/.github/workflows/"
 USES = re.compile(r"""^\s*(?:-\s+)?(?:\{(?:.*?[\s,{])?)?["']?uses["']?\s*:\s*["']?([^\s"'#,}]+)""")
@@ -144,14 +147,14 @@ def lint(root, paths):
     Returns:
         (WF-LINT lines, a SKIP reason or "").
     """
-    want, exe = pinned(root).get("version"), shutil.which("actionlint")
+    want, exe = pinned(root).get("version"), find()
     if not want:
         return ["WF-LINT toolchain.json has no go_tools.actionlint version"], ""
-    has = subprocess.run([exe, "-version"], capture_output=True, text=True, check=False).stdout.split("\n")[0].strip() if exe else ""
-    if has.lstrip("v") != want:
-        why = f"actionlint {want} is not on PATH" + (f" (found {has})" if has else "") + ": python3 scripts/workflow_check.py --install DIR"
-        if os.environ.get("GITHUB_ACTIONS") == "true" and (root / "kit.config.json").is_file():
-            return ["WF-LINT " + why], ""
+    has = version(exe)
+    if has != want:
+        why = f"actionlint {want} is not on this computer" + (f" (found {has})" if has else "") + ": python3 scripts/workflow_check.py --install DIR"
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            return [f"WF-LINT {why}. The step with check.sh --kit-install downloads it from {HOSTS}; its FAIL line says why it did not"], ""
         return [], why
     names = [str(p.relative_to(root)) for p in paths if p.name not in ("action.yml", "action.yaml")]
     if not names:
@@ -165,6 +168,19 @@ def lint(root, paths):
     if done.returncode and not out:
         out = [f"WF-LINT actionlint stopped with exit code {done.returncode}: {done.stderr.strip()[:300]}"]
     return out, ""
+
+
+def find():
+    """Return the path of actionlint: the folder that --install fills in CI, else PATH, else None."""
+    temp = os.environ.get("RUNNER_TEMP")
+    return (shutil.which("actionlint", path=os.path.join(temp, "actionlint")) if temp else None) or shutil.which("actionlint")
+
+
+def version(exe):
+    """Return the version that the program exe prints, or "" with no program."""
+    if not exe:
+        return ""
+    return subprocess.run([exe, "-version"], capture_output=True, text=True, check=False).stdout.split("\n")[0].strip().lstrip("v")
 
 
 def check(root):
@@ -199,6 +215,17 @@ class HttpsRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def download(url):
+    """Return the bytes of url (https, https redirects only); one more try after a network error."""
+    opener = urllib.request.build_opener(HttpsRedirects)
+    try:
+        with opener.open(url, timeout=60) as reply:
+            return reply.read()
+    except OSError:
+        with opener.open(url, timeout=60) as reply:
+            return reply.read()
+
+
 def install(root, folder):
     """Download the pinned actionlint, check its hash, and unpack it into folder.
 
@@ -217,13 +244,12 @@ def install(root, folder):
         return 1
     url = f"https://github.com/rhysd/actionlint/releases/download/v{entry['version']}/{name}"
     try:
-        with urllib.request.build_opener(HttpsRedirects).open(url, timeout=60) as reply:
-            data = reply.read()
+        data = download(url)
     except OSError as err:
-        print(f"FAIL  {name}: the download failed: {err}")
+        print(f"FAIL  {name}: the download failed (hosts: {HOSTS}): {err}")
         return 1
     if hashlib.sha256(data).hexdigest() != want:
-        print(f"FAIL  {name}: the SHA-256 is not the one of toolchain.json")
+        print(f"FAIL  {name}: the SHA-256 is not the one of toolchain.json; the file is not unpacked and not run")
         return 1
     exe = "actionlint.exe" if windows else "actionlint"
     if windows:
@@ -238,8 +264,34 @@ def install(root, folder):
     if os.environ.get("GITHUB_PATH"):
         with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as fh:
             fh.write(str(target.parent) + "\n")
-    print(f"actionlint {entry['version']}: {target}")
+    print(f"actionlint {entry['version']}: {target} (SHA-256 as in toolchain.json)")
     return 0
+
+
+def install_cases():
+    """Self-test of --install: a wrong hash and a failed download end with 1 and leave no program.
+
+    Returns:
+        The number of failed cases.
+    """
+    def broken(_url):
+        """Stand in for a host that the runner cannot reach."""
+        raise OSError("no route")
+
+    fails, real = 0, globals()["download"]
+    for label, stand_in, says in (("a wrong hash", lambda _url: b"another file", "SHA-256"), ("a failed download", broken, "github.com")):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(out):
+            globals()["download"] = stand_in
+            try:
+                code = install(ROOT, d)
+            finally:
+                globals()["download"] = real
+            left = os.listdir(d)
+        ok = code == 1 and not left and out.getvalue().startswith("FAIL") and says in out.getvalue()
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} --install: {label}: exit {code}, files left {len(left)}")
+    return fails
 
 
 def redirect_cases():
@@ -279,20 +331,20 @@ def lint_cases(workflow):
         ok = bool(skipped) or any("steps" in f or "none" in f for f in found)
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} actionlint finds a dead reference" + (" (SKIP: " + skipped + ")" if skipped else ""))
-        saved = {k: os.environ.get(k) for k in ("PATH", "GITHUB_ACTIONS")}
+        saved = {k: os.environ.get(k) for k in ("PATH", "GITHUB_ACTIONS", "RUNNER_TEMP")}
         try:
-            os.environ.update(PATH=d, GITHUB_ACTIONS="true")
-            app = lint(root, [flow])
-            (root / "kit.config.json").write_text("{}", encoding="utf-8")
-            kit = lint(root, [flow])
+            os.environ.update(PATH=d, GITHUB_ACTIONS="true", RUNNER_TEMP=d)
+            in_ci = lint(root, [flow])
+            del os.environ["GITHUB_ACTIONS"]
+            local = lint(root, [flow])
         finally:
             for k, v in saved.items():
                 os.environ.pop(k, None)
                 if v is not None:
                     os.environ[k] = v
-        ok = not app[0] and bool(app[1]) and len(kit[0]) == 1
+        ok = not local[0] and bool(local[1]) and len(in_ci[0]) == 1 and not in_ci[1]
         bad += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} no actionlint: a SKIP in a project, a FAIL in the kit's CI")
+        print(f"{'ok  ' if ok else 'FAIL'} no actionlint: a FAIL in GitHub Actions, a SKIP on a person's computer")
     return bad
 
 
@@ -333,7 +385,7 @@ def self_test():
         ok = [g.split()[0] for g in got] == ([want] if want else [])
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {label}: {got}")
-    bad += lint_cases(head + step) + redirect_cases()
+    bad += lint_cases(head + step) + redirect_cases() + install_cases()
     print("WORKFLOW CHECK SELF-TEST " + ("FAIL" if bad else "PASS"))
     return 1 if bad else 0
 

@@ -39,10 +39,7 @@ jobs:
           # shellcheck disable=SC2086  # the specs are split on purpose
           pip install -q $specs
       - name: Kit package (package mode only; else it prints "not used")
-        run: |
-          scripts/check.sh --kit-install
-          # The pinned actionlint for the step "workflow files" (toolchain.json: version and SHA-256).
-          if [ -f scripts/workflow_check.py ]; then python3 -I scripts/workflow_check.py --install "$RUNNER_TEMP/actionlint" || echo "::warning::actionlint is not installed: see the step line \"workflow files\""; fi
+        run: scripts/check.sh --kit-install   # and, in Actions, the pinned actionlint
       - name: Repo checks (self-tests, project log in the full tier, project tests)
         env:
           CHECK_SHARD: ${{ matrix.shard }}/3
