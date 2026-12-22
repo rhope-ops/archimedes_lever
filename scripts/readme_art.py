@@ -30,7 +30,7 @@ TOKENS = ROOT / "docs/brand/usaf.json"
 MARKS = ROOT / "docs/brand/marks"
 FONT_DIR = pathlib.Path("/usr/share/fonts/opentype/inter")
 WIDTH, HEIGHT, PANEL, PAD, RULE = 1280, 320, 400, 56, 6
-TILE = 330          # the whole mark fits in its panel; the tile and the panel have the same blue
+TILE = 290          # the whole mark fits in its panel; the tile and the panel have the same blue
 TEXT_MAX = WIDTH - PANEL - PAD - 40
 
 
@@ -106,6 +106,7 @@ def banner(card, tone):
         at = tile.index('<path transform="translate(')
         tile = tile[:at] + '<path fill="#00308F" d="%s"/>' % card["cover"] + tile[at:]
     tile = re.sub(r"<svg\b[^>]*>", '<svg x="%g" y="%g" width="%d" height="%d" viewBox="0 0 512 512">' % (left, top, TILE, TILE), tile, count=1)
+    parts.append('<path fill="#00308F" d="M%d 0H%dV%dH%dZ"/>' % (WIDTH - PANEL, WIDTH, HEIGHT, WIDTH - PANEL))
     label = html.escape("%s: %s" % (name, line), quote=True)
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="%s">'
             '<clipPath id="p"><path d="M%d 0H%dV%dH%dZ"/></clipPath><path fill="%s" d="M0 0H%dV%dH0Z"/>%s'
