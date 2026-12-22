@@ -497,12 +497,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if ($PSVersionTable.PSVersion.Major -ne 5) { throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)" }
           $fail = 0; $ran = 0
-          # The other suites of this repo (docs/rules/powershell-tests.md): each "path arguments" line of tests/ps51_suites.txt. The lines
-          # "by:" and "runs:" are for scripts/ps51_suites.py, which fails for a suite with no run.
+          # The other suites of this repo (docs/rules/powershell-tests.md): each "path arguments" line of tests/ps51_suites.txt. A line
+          # "by:" is for scripts/ps51_suites.py, which fails for a suite with no run.
           if (Test-Path -LiteralPath 'tests/ps51_suites.txt') {
             foreach ($line in @(Get-Content -LiteralPath 'tests/ps51_suites.txt')) {
               $words = @(($line -split '#')[0].Trim() -split '\s+' | Where-Object { $_ })
-              if (-not $words.Count -or $words[0] -match ':$') { continue }
+              if (-not $words.Count -or $words[0] -eq 'by:') { continue }
               Write-Host "Running suite $($words -join ' ') ..."
               & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File @words
               $ran++

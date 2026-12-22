@@ -7,9 +7,13 @@ A run of pwsh 7 on Linux is a quick look and no proof.
 The ps51 job (reusable-ps51.yml) runs: <test_dir>/Test-*.ps1, the smoke script, and each line of tests/ps51_suites.txt:
   tests/x.ps1 ARG ...                      one more suite with its arguments
   by: .github/workflows/w.yml tests/*_unit.ps1   another workflow of this repo runs these on Windows PowerShell on each pull request:
-                                           no event filter, and an "if:" may only read the output of an earlier job or step (or is always())
-  runs: tests/Run-Tests.ps1 tests/*.Tests.ps1    a suite that finds its test files by a pattern; its text holds the file part of it
+                                           no event filter; the step that starts them names the pattern, and its "if:" and the one of its job
+                                           may only compare an output of an earlier job or step with 'true' (or is always())
 There is no line that leaves a file out: a tool or a timer is no test, so it is not under tests/ (move it to tools/).
+The text of a shell or Python test is no proof of a run: a test in it can be off in CI. Two guesses stay:
+  - a started .ps1 file that names another .ps1 file in its code counts as its runner; an "if" there can hide a run
+  - in a "by:" step, an "if", an early "exit" or "& $var" can hide a run, for example if ($false) { powershell.exe -File tests/x.ps1 };
+    and a condition such as "engine == 'true'" skips the suites on a pull request that does not change the engine
 Findings:
   PS51-NO-RUN   a tracked tests/**/*.ps1 file that nothing above runs, and that no such suite names (a helper is named by its suite;
                 a name in a comment or in a message is no run)
@@ -42,8 +46,12 @@ CALLER = re.compile(r"uses:\s*\S*/\.github/workflows/reusable-ps51\.yml(?:@|\s|$
 START = re.compile(r"""(?:[\[(]|(?<![=!<>])=(?!=))\s*["']pwsh["']""")
 SHELL_START = re.compile(r"(?:^|[\s(;&|])pwsh\s+-")
 FIXTURE = re.compile(r"^tests/(?:fake-pnp/|(?:[^/]+/)*[^/]*fixture)")   # a stand-in module or sample files, no suite
-COMMENT = re.compile(r"<#.*?#>|(?m:^[ \t]*#[^\n]*$)|\b(?i:Write-(?:Host|Output|Warning|Error|Verbose)|throw)\b[^\n;|}]*", re.S)
+COMMENT = re.compile(r"<#.*?#>|(?m:(?:^|(?<=\s))#[^\n]*$)|\b(?i:Write-(?:Host|Output|Warning|Error|Verbose|Information)|throw|echo|printf)\b[^\n;|}]*", re.S)
 CONDITION = re.compile(r"^\s+(?:- )?if:\s*(.*)$", re.M)
+# The conditions that a step with suites, and its job, may have.
+TRUE_OR_ALWAYS = re.compile(r"(?:\$\{\{\s*)?(?:always\(\)|(?:needs|steps)\.[\w-]+\.outputs\.[\w-]+\s*==\s*'true')(?:\s*\}\})?")
+# A start in the text of a step: powershell.exe -File, a call with & or a dot-source; then the file, or a variable that holds it.
+START_OF = r"""(?:\bpowershell(?:\.exe)?\b[^\n]*\s-File|(?m:^|(?<=[\s;{(=]))[&.])\s+["']?"""
 
 
 def tracked(root):
@@ -143,6 +151,79 @@ def job_suites(root, files):
     return True, suites + ([smoke] if smoke else [s for s in SMOKES if s in files])
 
 
+def part(text, start, indent):
+    """Return the lines of a text from a line on, up to the next line that is not deeper than indent.
+
+    Args:
+        text: The lines.
+        start: The index of the first line.
+        indent: The indent of that first line.
+
+    Returns:
+        A list of lines.
+    """
+    end = start + 1
+    while end < len(text) and (not text[end].strip() or len(text[end]) - len(text[end].lstrip()) > indent):
+        end += 1
+    return text[start:end]
+
+
+def starting_steps(flow):
+    """Return the text of each workflow step that starts a program on Windows PowerShell and cannot be skipped or ignored.
+
+    Args:
+        flow: The text of a workflow with no comments and no messages.
+
+    Returns:
+        A list with the text of the "run:" of each such step.
+    """
+    lines, found = flow.splitlines(), []
+    jobs = next((n for n, line in enumerate(lines) if re.match(r"jobs:\s*$", line)), len(lines))
+    top = re.search(r"^defaults:\n\s+run:\n\s+shell:\s*powershell\b", "\n".join(lines[:jobs]), re.M)
+    deep = next((len(x) - len(x.lstrip()) for x in lines[jobs + 1:] if x.strip()), 0)
+    for n in range(jobs + 1, len(lines)):
+        if len(lines[n]) - len(lines[n].lstrip()) != deep or not re.match(r"\s+[\w-]+:\s*$", lines[n]):
+            continue
+        job = part(lines, n, deep)
+        at = next((k for k, line in enumerate(job) if re.match(r"\s+steps:\s*$", line)), len(job))
+        # A "-" of a step can stand at the indent of "steps:" itself.
+        first = next((k for k in range(at + 1, len(job)) if job[k].lstrip().startswith("- ")), len(job))
+        if first == len(job):
+            continue
+        indent = len(job[first]) - len(job[first].lstrip())
+        end = next((k for k in range(first, len(job)) if job[k].strip() and len(job[k]) - len(job[k].lstrip()) < indent), len(job))
+        head = "\n".join(job[1:at] + job[end:])
+        shell = top or re.search(r"defaults:\n\s+run:\n\s+shell:\s*powershell\b", head)
+        for k in range(first, end):
+            if not re.match(r"\s{%d}- " % indent, job[k]):
+                continue
+            step = part(job[:end], k, indent)
+            step[0] = step[0].replace("- ", "  ", 1)
+            keys = "\n".join(x for x in step if re.match(r"\s{%d}[\w-]+:" % (indent + 2), x))
+            run = next((m for m, x in enumerate(step) if re.match(r"\s{%d}run:" % (indent + 2), x)), None)
+            if run is None or re.search(r"^\s+continue-on-error:(?!\s*false\b)", head + "\n" + keys, re.M):
+                continue
+            text = "\n".join(part(step, run, indent + 2)).replace("run:", "", 1)
+            windows = re.search(r"\bpowershell\.exe\b", text) or re.search(r"^\s+shell:\s*powershell\b", keys, re.M) \
+                or (shell and not re.search(r"^\s+shell:", keys, re.M))
+            if windows and all(TRUE_OR_ALWAYS.fullmatch(c.strip()) for c in CONDITION.findall(head + "\n" + keys)):
+                found.append(text)
+    return found
+
+
+def starts(step, name):
+    """Say whether the text of a step starts a file: by its name, or by a variable when the text also holds the name.
+
+    Args:
+        step: The text of the "run:" of a step.
+        name: The file name or pattern.
+
+    Returns:
+        True or False.
+    """
+    return name in step and bool(re.search(START_OF + r"(?:[^\s;|]*" + re.escape(name) + r"|\$)", step))
+
+
 def listed(root, files):
     """Read tests/ps51_suites.txt.
 
@@ -151,7 +232,7 @@ def listed(root, files):
         files: The tracked files.
 
     Returns:
-        (suites, findings): suites from plain, "by:" and "runs:" lines, and the PS51-LIST findings.
+        (suites, findings): the suites of the plain and "by:" lines, and the PS51-LIST findings.
     """
     suites, bad = [], []
     for n, line in enumerate(read(root / LIST).splitlines(), 1):
@@ -160,17 +241,13 @@ def listed(root, files):
             continue
         if words[0] == "by:":
             flow = COMMENT.sub("", read(root / words[1])) if len(words) > 2 else ""
-            hits = [f for g in words[2:] for f in files if fnmatch.fnmatchcase(f, g) and g.rsplit("/", 1)[-1] in flow]
-            if not hits or not every_pull_request(flow, conditions=True) or not re.search(r"shell: powershell\b|\bpowershell\.exe\b", flow):
-                bad.append(f"PS51-LIST {LIST}:{n}: needs a workflow that runs on every pull request, on Windows PowerShell, and whose text "
-                           "holds the pattern, and a pattern that finds a file")
-                hits = []
-            suites += hits
-        elif words[0] == "runs:":
-            hits = [f for g in words[2:] for f in files if fnmatch.fnmatchcase(f, g) and g.rsplit("/", 1)[-1] in read(root / words[1])]
-            if not hits:
-                bad.append(f"PS51-LIST {LIST}:{n}: needs a suite whose text holds the pattern, and a pattern that finds a file")
-            suites += words[1:2] + hits
+            steps = starting_steps(flow)
+            hits = [f for g in words[2:] for f in files if fnmatch.fnmatchcase(f, g) and any(starts(t, g.rsplit("/", 1)[-1]) for t in steps)]
+            if hits and every_pull_request(flow, conditions=True):
+                suites += hits
+            else:
+                bad.append(f"PS51-LIST {LIST}:{n}: needs a workflow that runs on every pull request, with a step that names the pattern and "
+                           "starts the files on Windows PowerShell with no other condition, and a pattern that finds a file")
         elif words[0] in files and words[0].endswith(".ps1"):
             suites.append(words[0])
         else:
@@ -223,14 +300,11 @@ def check(root):
         bad.append("PS51-CALLER no workflow calls reusable-ps51.yml, so nothing checks the PowerShell files on Windows PowerShell 5.1")
     suites = sorted(set(suites) | set(more))
     programs = [f for f in files if f.startswith(("tests/", "tools/")) and f.endswith((".py", ".js"))]
-    proved = []
     for f in programs:
         text = read(root / f)
         starts = [n for n, line in enumerate(text.splitlines(), 1) if START.search(line.split("#")[0]) and "powershell.exe" not in line]
         if starts:
             bad.append(f"PS51-EXE {f}:{starts[0]}: starts pwsh {len(starts)} times; use powershell.exe on Windows (os.name == 'nt')")
-        elif re.search(r"""["']powershell\.exe["']""", text) and f.startswith("tests/"):
-            proved.append(f)
     for f in files:
         if f.endswith(".sh") and (f.startswith("tests/") or f == "scripts/check.local.sh"):
             text = read(root / f)
@@ -238,7 +312,7 @@ def check(root):
             if starts and "powershell.exe" not in text and "CHECK_PS_BY_PS51" not in text:
                 bad.append(f"PS51-EXE {f}:{starts[0]}: starts pwsh {len(starts)} times; use powershell.exe on Windows, "
                            "or skip when CHECK_PS_BY_PS51 is 1")
-    seen = covered(root, files, suites + proved)
+    seen = covered(root, files, suites)
     for f in files:
         if f.startswith("tests/") and f.endswith(".ps1") and not FIXTURE.match(f) and f not in seen:
             bad.append(f"PS51-NO-RUN {f}: no run on Windows PowerShell 5.1 found (add it to {LIST}; a tool goes to tools/)")
@@ -314,8 +388,43 @@ def list_cases(case):
             ("names the suite only in a comment", "on: pull_request\n" + run.replace("run: ", "run: x\n        # "), red),
             ("asks an earlier job", "on: pull_request\n" + run.replace("    steps:", "    if: needs.changes.outputs.engine == 'true'\n    steps:"), []),
             ("has a step that always runs", "on: pull_request\n" + run.replace("    steps:", "    if: always()\n    steps:"), []),
+            ("compares with another word", "on: pull_request\n" + run.replace("      - ", "      - if: steps.x.outputs.y == 'never'\n        "), red),
+            ("has a job that compares with another word",
+             "on: pull_request\n" + run.replace("    steps:", "    if: needs.x.outputs.y == 'never'\n    steps:"), red),
+            ("runs the file in pwsh", "on: pull_request\n" + run.replace("shell: powershell", "shell: pwsh").replace("powershell.exe -File ", "& ./"), red),
+            ("asks an earlier step", "on: pull_request\n" + run.replace("      - ", "      - if: steps.x.outputs.y == 'true'\n        "), []),
+            ("only prints the name", "on: pull_request\n" + run.replace("powershell.exe -File", "echo"), red),
+            ("names it beside another start", "on: pull_request\n" + run.replace("powershell.exe -File", "& git status; $x ="), red),
+            ("starts it by a variable", "on: pull_request\n" + run.replace(
+                "run: powershell.exe -File tests/Batch.ps1", "run: |\n          foreach ($f in 'tests/Batch.ps1') { & powershell.exe -File $f }"), []),
+            ("starts another file", "on: pull_request\n" + run.replace("Batch", "Other") + "      - run: ls tests/Batch.ps1\n", red),
+            ("cannot fail", "on: pull_request\n" + run.replace("      - ", "      - continue-on-error: true\n        "), red),
+            ("has powershell as the default shell", "on: pull_request\ndefaults:\n  run:\n    shell: powershell\n" + run.replace(
+                "shell: powershell\n        run: powershell.exe -File ", "run: |\n          & ./"), []),
             ("runs on powershell", "on: pull_request\n" + run, [])):
         case(f"by: a workflow that {name}", want, files={LIST: by, ".github/workflows/w.yml": text})
+
+
+def text_cases(case):
+    """The text of a shell, Python or PowerShell program is no proof that a job starts a suite.
+
+    Args:
+        case: the case function of self_test().
+    """
+    red, mine = ["PS51-NO-RUN"], {"tests/ps/Test-A.ps1": ". ./Lib.ps1\n./Solo.ps1\n"}
+    case("text: a suite that nothing starts", red, files={**mine, "tests/Lost.ps1": "1\n"})
+    start = 'PS=powershell.exe\n"$PS" -File tests/Lost.ps1\n'
+    for name, text in (("starts it", start), ("skips it in CI", '[ "$CHECK_PS_BY_PS51" = 1 ] || {\n' + start + "}\n"),
+                       ("starts another file", "powershell.exe -File other.ps1\npwsh -File tests/Lost.ps1\n")):
+        for local in ("bash tests/go.sh\n", '[ "$CHECK_PS_BY_PS51" = 1 ] || bash tests/go.sh\n'):
+            case(f"text: a shell script {name}; {local.strip()}", red, files={"tests/go.sh": text, "scripts/check.local.sh": local})
+    case("text: a line of the old type for a shell script", ["PS51-LIST", "PS51-NO-RUN"], files={LIST: "tests/Batch.ps1\nruns: tests/go.sh tests/Lost.ps1\n"})
+    case("text: a line of the old type for a PowerShell script", ["PS51-LIST", "PS51-NO-RUN"], files={
+        "tests/Run.ps1": "gci -Filter 'L*.ps1'\n", LIST: "tests/Batch.ps1\ntests/Run.ps1\nruns: tests/Run.ps1 tests/L*.ps1\n"})
+    case("text: a Python test starts it", red, files={
+        LIST: "tests/Batch.ps1\ntests/Run.ps1\n",
+        "tests/test_a.py": 'PS = "powershell.exe" if os.name == "nt" else "pwsh"\nrun([PS, "-File", "tests/Lost.ps1"])\n'})
+    case("text: the list starts it", [], files={LIST: "tests/Batch.ps1\ntests/Run.ps1\ntests/Lost.ps1\n"})
 
 
 def self_test():
@@ -363,10 +472,9 @@ def self_test():
             "tests/ps/Test-A.ps1": ". ./Lib.ps1\n# left out: Solo.ps1\n", "tests/ps/Solo.ps1": "1\n", LIST: "tests/Batch.ps1\n"})
         case("a suite that is named only in a message", ["PS51-NO-RUN"],
              files={"tests/ps/Test-A.ps1": ". ./Lib.ps1\nWrite-Host 'run Solo.ps1 by hand'\n"})
-        case("runs: a pattern that the runner does not hold", ["PS51-LIST", "PS51-NO-RUN"], files={
-            "tests/A.Tests.ps1": "1\n", "tests/Run.ps1": "1\n",
-            LIST: "tests/Batch.ps1\nruns: tests/Run.ps1 tests/*.Tests.ps1\n", "tests/ps/Test-A.ps1": ". ./Lib.ps1\n./Solo.ps1\n"})
-        case("runs: a pattern that the runner holds", [], files={"tests/Run.ps1": "gci -Filter '*.Tests.ps1'\n"})
+        for note in ("1   # not Solo.ps1", "echo 'run Solo.ps1 by hand'"):
+            case(f"a suite that is named only in: {note}", ["PS51-NO-RUN"], files={"tests/ps/Test-A.ps1": f". ./Lib.ps1\n{note}\n"})
+        text_cases(case)
         ok = path_cases(root, case, flow) and ok
     print("PS51 SUITES SELF-TEST " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
