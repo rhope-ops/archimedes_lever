@@ -19,6 +19,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
+
 KIT_ROOT = Path(__file__).resolve().parent.parent
 GUARD_SCRIPT = KIT_ROOT / "scripts" / "agy_pretool_guard.py"
 HOOKS_JSON = KIT_ROOT / ".agents" / "hooks.json"

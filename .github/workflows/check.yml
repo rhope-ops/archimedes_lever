@@ -35,7 +35,7 @@ jobs:
       # from it. The pins below are the fallback for a repo synced before that; scripts/toolchain_check.py checks them.
       - name: Install linters (versions from toolchain.json when present)
         run: |
-          specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; print(" ".join(f"{k}=={t[k]}" for k in ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if k in t))')"
+          specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6", "bandit": "1.9.4"}; print(" ".join(f"{k}=={t[k]}" for k in ("ruff", "shellcheck-py", "bandit", "pytest", "pytest-xdist") if k in t))')"
           # shellcheck disable=SC2086  # the specs are split on purpose
           pip install -q $specs
       - name: Kit package (package mode only; else it prints "not used")

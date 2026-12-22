@@ -69,6 +69,7 @@ print(u)
 if a and b and a != b:
     print("TOKEN LOG DRIFT: installed %s, kit %s; publish a kit release tag so new sessions install the new target." % (a, b))' \
     "$d/kit.config.json" 2>/dev/null)
+  info="${info//$'\r'/}"  # Python on Windows ends a line with CR LF
   url=${TOKEN_LOG_REPO:-$(printf '%s\n' "$info" | head -n 1)}
   drift=$(printf '%s\n' "$info" | tail -n +2)
   [ -n "$drift" ] && echo "$drift"
@@ -98,6 +99,7 @@ try:
 except (OSError, ValueError, AttributeError):
     t = ""
 print(t if re.fullmatch(r"engine-v[1-9][0-9]*", str(t)) else "")' "$lock" 2>/dev/null)
+  have="${have%$'\r'}"
   if [ -z "$have" ]; then echo "lock age: unknown (scripts/anax.lock.json names no engine-vNN tag)"; return 0; fi
   command -v timeout >/dev/null && tmo="timeout 30"  # macOS has no timeout
   newest=$(GIT_TERMINAL_PROMPT=0 $tmo git ls-remote --tags --refs "$url" 'engine-v*' 2>/dev/null \
@@ -152,7 +154,8 @@ ag_vm_line() {
 
 if [ "${1:-}" = "--test" ]; then
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1  # the host's git config must not change the cases
-  unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+  # shellcheck disable=SC2046  # one name for each word
+  unset $(git rev-parse --local-env-vars)  # a Git hook sets GIT_DIR: with it the sample repos below would be the real one
   # A failed mktemp must stop here: "cd ''" succeeds, and the trap below would then delete the current folder.
   t=$(mktemp -d) && [ -n "$t" ] || { echo "CHECKIN TEST FAIL: no temporary folder"; exit 1; }
   t=$(cd "$t" && pwd -P) && [ -n "$t" ] || { echo "CHECKIN TEST FAIL: no temporary folder"; exit 1; }

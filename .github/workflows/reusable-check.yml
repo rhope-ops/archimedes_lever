@@ -45,7 +45,7 @@ jobs:
       # pytest and pytest-xdist only where the kit's own CLI tests are (scripts/sync_test.py): apps do not use them.
       - name: Install linters (versions from toolchain.json when present)
         run: |
-          specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; names = ("ruff", "shellcheck-py", "pytest", "pytest-xdist") if os.path.isfile("scripts/sync_test.py") else ("ruff", "shellcheck-py"); print(" ".join(f"{k}=={t[k]}" for k in names if k in t))')"
+          specs="$(python3 -I -c 'import json, os; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6", "bandit": "1.9.4"}; names = ("ruff", "shellcheck-py", "bandit", "pytest", "pytest-xdist") if os.path.isfile("scripts/sync_test.py") else ("ruff", "shellcheck-py", "bandit"); print(" ".join(f"{k}=={t[k]}" for k in names if k in t))')"
           # shellcheck disable=SC2086  # the specs are split on purpose
           pip install -q $specs
       - name: Install PSScriptAnalyzer 1.23.0 (when repo has PowerShell files)
@@ -69,7 +69,10 @@ jobs:
           fi
       # Before the Playwright install: in package mode it writes scripts/playwright-requirements.txt (final review, 2026-12-18).
       - name: Kit package (cached/package mode)
-        run: scripts/check.sh --kit-install
+        run: |
+          scripts/check.sh --kit-install
+          # jsonschema for the step "app manifest" (an app with an Anax lock): hash-pinned; a failed install fails that step.
+          if [ -f scripts/anax.lock.json ] && [ -f scripts/manifest-requirements.txt ]; then python3 -I -m pip install -q --require-hashes -r scripts/manifest-requirements.txt || echo "::warning::jsonschema is not installed: see the step line \"app manifest\""; fi
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         if: matrix.shard == 1
         with:

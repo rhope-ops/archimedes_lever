@@ -17,7 +17,7 @@ on:
         type: boolean
         default: false
       ps_by_ps51:
-        description: "true: the caller's repo also runs the ps51 workflow on each pull request, so check.local.sh may skip the pwsh 7 copy of the suites that job runs (scripts/check.sh CHECK_PS_BY_PS51)"
+        description: "No effect since 3.0.0: this job never starts a PowerShell suite and has no pwsh 7; the ps51 workflow runs each suite on Windows PowerShell 5.1. Kept so that a caller that passes it does not fail"
         type: boolean
         default: false
       pr_guard_max_lines:
@@ -46,23 +46,20 @@ env:
   POWERSHELL_TELEMETRY_OPTOUT: '1'
 
 jobs:
-  # Light job first (plan docs/plans/2026-12-19-docs-only-job-skip.md): on every pull request it runs the docs-only
-  # detector, gitleaks and the PR guard; on a docs-only change also the Repo checks (check.sh docs mode). The job
-  # local-checks is then skipped: a skipped job reports success under its own name, so the required check
-  # "runner / local-checks" is green and the runner is free. The venv, kit package, Playwright and Repo checks steps are copies of the
-  # steps in local-checks (scripts/docs_only_ci_test.py FAILs when they differ).
-  # Merge rule while app rulesets are not enforced (GitHub Free; the coordinator, 2026-12-19): merge only when each heavy
-  # job is "success", or it is "skipped" AND its light job is "success" (a cancelled light job is not).
-  local-checks-light:
-    name: local-checks-light
+  # One job (plan of kit 3.0.0): it runs on every pull request and has no job-level if:, so the required check
+  # "runner / local-checks" never passes because its job was skipped. The order is the guard: gitleaks and the PR guard run
+  # first, before any step that runs code of the pull request. A step after them runs also when an earlier step failed
+  # (!cancelled()), so one run shows every finding; the failed step keeps the job red. Only the PR guard warns
+  # (continue-on-error). On a docs-only change "Repo checks" runs check.sh in docs mode, and the two heavy last steps do not
+  # run. scripts/docs_only_ci_test.py checks this layout.
+  local-checks:
+    name: local-checks
     runs-on: ${{ fromJSON(inputs.runs_on) }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       PYTHONUTF8: "1"
       NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe or python.exe from the PR checkout
-    outputs:
-      docs_only: ${{ steps.docs.outputs.docs_only }}
     steps:
       - name: Keep repository line endings
         run: git config --global core.autocrlf false
@@ -80,9 +77,9 @@ jobs:
           [System.IO.File]::AppendAllText($env:GITHUB_PATH, $bin + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
       # Docs only (plans docs/plans/2026-12-16-docs-only-ci.md, 2026-12-17-simple-fleet-checks.md PR 3 and
       # 2026-12-19-docs-only-job-skip.md; the one detector is scripts/docs_only.sh): when every changed file is a .md under
-      # docs/ or .agents/rules/ (not docs/brand, docs/account-skills, docs/templates or docs/rules), this job runs the
-      # Repo checks (check.sh docs mode) and the job local-checks is skipped. Fail safe: not a pull request, no base, a git
-      # error or no files = full run.
+      # docs/ or .agents/rules/ (not docs/brand, docs/account-skills, docs/templates or docs/rules), the step
+      # Repo checks runs check.sh in docs mode and the two heavy last steps do not run. Fail safe: not a pull request, no
+      # base, a git error, a failed step or no files = full run.
       - name: Docs only?
         id: docs
         shell: bash
@@ -117,10 +114,11 @@ jobs:
           fi
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
-          if [ "$flag" = true ]; then echo "SKIP: docs-only change: the job local-checks (it reports success; this job runs the Repo checks in docs mode, gitleaks and the PR guard)"; fi
+          if [ "$flag" = true ]; then echo "SKIP: docs-only change: the steps Playwright WebUI matrix and Bandit (gitleaks, the PR guard and the Repo checks in docs mode run)"; fi
       # Gitleaks and the PR guard call python3. Windows has no python3 name: a small script of that name calls the base
-      # Python (no venv). On a docs-only run the venv step below puts its own python3 first on PATH.
+      # Python (no venv). The venv step below puts its own python3 first on PATH.
       - name: The python3 name
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
@@ -137,105 +135,6 @@ jobs:
           printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$(command -v "$py")" > "$d/python3"
           chmod +x "$d/python3"
           echo "$d" >> "$GITHUB_PATH"
-      # A venv per run keeps pip off the machine Python. Windows has no `python3`: a small script of that name calls the venv Python.
-      - name: Python venv, pinned tools and the python3 name
-        if: ${{ steps.docs.outputs.docs_only == 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # One pip cache per runner (its tool cache), not the shared one in the service profile: runners of several repos on
-          # one computer built the same wheel at once and one rename failed with "[WinError 5] Access is denied" (2026-12-10).
-          export PIP_CACHE_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/pip-cache"
-          echo "PIP_CACHE_DIR=$PIP_CACHE_DIR" >> "$GITHUB_ENV"
-          py=""
-          for c in python py; do
-            if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' 2>/dev/null; then py="$c"; break; fi
-          done
-          if [ -z "$py" ]; then echo "ERROR: no Python 3 on this runner" >&2; exit 1; fi
-          venv="$RUNNER_TEMP/venv"
-          rm -rf "$venv"
-          "$py" -m venv "$venv"
-          vbin="$venv/Scripts"; [ -d "$vbin" ] || vbin="$venv/bin"
-          vpy="$(cygpath -u "$vbin/python.exe" 2>/dev/null || echo "$vbin/python")"
-          printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$vpy" > "$vbin/python3"
-          chmod +x "$vbin/python3"
-          echo "$vbin" >> "$GITHUB_PATH"
-          export PATH="$vbin:$PATH"
-          # Versions come from toolchain.json when the repo has it; else these pins (as reusable-check.yml).
-          # A toolchain.json value must look like a version: it becomes a pip argument.
-          specs="$(python3 -I -c 'import json, os, re; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; names = [k for k in (("ruff", "shellcheck-py", "pytest", "pytest-xdist") if os.path.isfile("scripts/sync_test.py") else ("ruff", "shellcheck-py")) if k in t]; assert all(re.fullmatch(r"[0-9][0-9A-Za-z.]*", str(t[k])) for k in names), "bad version in toolchain.json"; print(" ".join(f"{k}=={t[k]}" for k in names))')"
-          # shellcheck disable=SC2086  # the specs are split on purpose
-          python3 -I -m pip install -q $specs
-          # The repo's own hash-pinned packages (jsonschema, markdown-it, python-docx ...) go in the same venv, as on the hosted lane.
-          # requirements.txt is made on Linux; bandit needs colorama on Windows (hash checked on PyPI 26-12-08, wheel 0.4.6).
-          if [ -f requirements.txt ]; then
-            cp requirements.txt "$RUNNER_TEMP/requirements-main.txt"
-            if ! grep -qi '^colorama' requirements.txt; then
-              printf '\ncolorama==0.4.6 \\\n    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6\n' >> "$RUNNER_TEMP/requirements-main.txt"
-            fi
-            python3 -I -m pip install -q --require-hashes -r "$RUNNER_TEMP/requirements-main.txt"
-          fi
-      - name: Kit package (package mode only; else it prints "not used")
-        if: ${{ steps.docs.outputs.docs_only == 'true' }}
-        shell: bash
-        run: bash scripts/check.sh --kit-install
-      # A repo whose tests drive a browser names the Python Playwright version in tests/playwright.lock (one line, e.g. 1.65.2).
-      # It is installed with its chromium before "Repo checks", so those tests run there instead of skipping. Browsers stay in
-      # the runner's tool cache. A repo without the file installs nothing.
-      - name: Playwright for the repo tests (only a repo with tests/playwright.lock)
-        if: ${{ steps.docs.outputs.docs_only == 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ ! -f tests/playwright.lock ]; then echo "not used: no tests/playwright.lock"; exit 0; fi
-          ver="$(tr -d '[:space:]' < tests/playwright.lock)"
-          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tests/playwright.lock must hold one version like 1.65.2, not '$ver'"; exit 1; }
-          # Every wheel hash-pinned (plan docs/plans/2026-12-17-ci-load.md K9): the kit's lock names the one version.
-          lock=scripts/playwright-requirements.txt
-          [ -f "$lock" ] || { echo "::error::$lock is missing: run the kit sync"; exit 1; }
-          want="$(grep -Eo '^playwright==[0-9.]+' "$lock" | cut -d= -f3)"
-          [ "$ver" = "$want" ] || { echo "::error::tests/playwright.lock names $ver, the kit's hashed lock $lock names $want"; exit 1; }
-          export PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/ms-playwright"
-          echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
-          python3 -I -m pip install -q --require-hashes -r "$lock"
-          # Playwright is installed, so a skipped browser test is a failure in "Repo checks" (K9): the app tests read this.
-          echo "CHECK_PLAYWRIGHT_REQUIRED=1" >> "$GITHUB_ENV"
-          python3 -I -m playwright install chromium
-      # One runner runs the steps one at a time: no shards (check.sh runs its own steps in parallel, CHECK_JOBS).
-      # CHECK_DEADLINE (18 min) names a step that is still running before the 20-minute step limit stops the job without a name
-      # (2026-12-10: the anax engine tests waited on a window that a service account cannot show).
-      # stdin from /dev/null: a script or test that waits for a prompt fails at once instead of freezing.
-      - name: Repo checks
-        if: ${{ (!cancelled()) && steps.docs.outputs.docs_only == 'true' }}
-        shell: bash
-        timeout-minutes: 20
-        env:
-          GH_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
-          # No git call may wait for a sign-in window: on this Windows service account Git Credential Manager waits for a
-          # prompt nobody can answer (GIT_TERMINAL_PROMPT does not stop it), and the step ran to its time limit with no output.
-          GCM_INTERACTIVE: never
-          GIT_TERMINAL_PROMPT: "0"
-          CHECK_DEADLINE: "1080"
-          # The "Bandit" step below runs bandit (hash-pinned, own venv, runs when this step fails too): check.sh skips its copy.
-          CHECK_BANDIT_BY_WORKFLOW: "1"
-          # A draft PR with draft_fast runs the fast lane (step "Draft PR?"); the full lane runs when it is marked ready.
-          DRAFT_FAST: ${{ steps.draft.outputs.fast }}
-          # ps_by_ps51 (caller input) on a pull request: the ps51 job of the same pull request runs the PowerShell suites
-          # under Windows PowerShell 5.1, so check.local.sh may skip its pwsh 7 copy of exactly those suites
-          # (scripts/check.sh "CHECK_PS_BY_PS51" computes the list; plan K6).
-          CHECK_PS_BY_PS51: ${{ (inputs.ps_by_ps51 && github.event_name == 'pull_request') && '1' || '' }}
-        # The credential helper list is emptied (no Git Credential Manager) and one helper answers a sign-in request with the
-        # read token from this process's environment (nothing on disk). Git asks only on HTTP 401, so a script that sends its
-        # own Authorization header is not changed. The helper answers for https://github.com only. A git call signs in or fails at once.
-        run: |
-          set -euo pipefail
-          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
-          if [ -n "${GH_TOKEN:-}" ]; then
-            # shellcheck disable=SC2016  # $GH_TOKEN is read by the helper when git calls it, not here
-            export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1=credential.https://github.com.helper \
-              GIT_CONFIG_VALUE_1='!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
-          fi
-          if [ "${DRAFT_FAST:-}" = true ]; then bash scripts/check.sh --fast < /dev/null; else bash scripts/check.sh < /dev/null; fi
       # gitleaks: the release zip is checked against the release checksums file before use; the copy is cached per version.
       - name: Gitleaks (working tree)
         if: ${{ !cancelled() }}
@@ -330,36 +229,9 @@ jobs:
           if [[ "$help" == *--review-env* ]]; then python3 -I "$script" --review-env PR_BODY || rc=1
           else echo "::notice::this kit commit has no PR-REVIEW check yet"; fi
           exit "$rc"
-  local-checks:
-    name: local-checks
-    needs: local-checks-light
-    # Skipped only when local-checks-light passed and found a docs-only change. A local-checks-light that failed (a
-    # gitleaks finding, a failed Repo checks step, a git error) or gave no output = a full run, and the last step makes
-    # this job red.
-    if: ${{ !cancelled() && (needs.local-checks-light.result != 'success' || needs.local-checks-light.outputs.docs_only != 'true') }}
-    runs-on: ${{ fromJSON(inputs.runs_on) }}
-    timeout-minutes: 45
-    env:
-      PIP_DISABLE_PIP_VERSION_CHECK: "1"
-      PYTHONUTF8: "1"
-      NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe or python.exe from the PR checkout
-    steps:
-      - name: Keep repository line endings
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # The runner account has Git\cmd on PATH but not Git\bin: add the bash that ships with Git for Windows (as reusable-ps51.yml does).
-      - name: Put Git for Windows bash on PATH
-        shell: powershell
-        run: |
-          $git = (Get-Command git.exe -ErrorAction Stop).Source
-          $bin = Join-Path (Split-Path (Split-Path $git -Parent) -Parent) 'bin'
-          if (-not (Test-Path (Join-Path $bin 'bash.exe'))) { throw 'bash.exe not found next to git.exe' }
-          [System.IO.File]::AppendAllText($env:GITHUB_PATH, $bin + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
       # A venv per run keeps pip off the machine Python. Windows has no `python3`: a small script of that name calls the venv Python.
       - name: Python venv, pinned tools and the python3 name
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
@@ -385,7 +257,7 @@ jobs:
           # A toolchain.json value must look like a version: it becomes a pip argument.
           specs="$(python3 -I -c 'import json, os, re; t = json.load(open("toolchain.json"))["python_tools"] if os.path.isfile("toolchain.json") else {"ruff": "0.17.6", "shellcheck-py": "0.9.0.6"}; names = [k for k in (("ruff", "shellcheck-py", "pytest", "pytest-xdist") if os.path.isfile("scripts/sync_test.py") else ("ruff", "shellcheck-py")) if k in t]; assert all(re.fullmatch(r"[0-9][0-9A-Za-z.]*", str(t[k])) for k in names), "bad version in toolchain.json"; print(" ".join(f"{k}=={t[k]}" for k in names))')"
           # shellcheck disable=SC2086  # the specs are split on purpose
-          python3 -I -m pip install -q $specs
+          python3 -I -m pip install -q ${specs%$'\r'}
           # The repo's own hash-pinned packages (jsonschema, markdown-it, python-docx ...) go in the same venv, as on the hosted lane.
           # requirements.txt is made on Linux; bandit needs colorama on Windows (hash checked on PyPI 26-12-08, wheel 0.4.6).
           if [ -f requirements.txt ]; then
@@ -396,6 +268,7 @@ jobs:
             python3 -I -m pip install -q --require-hashes -r "$RUNNER_TEMP/requirements-main.txt"
           fi
       - name: Tool versions (one line each; a missing tool is a SKIP, not a failure)
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           for t in "python3 --version" "ruff --version" "shellcheck --version" "node --version" "gh --version"; do
@@ -404,10 +277,11 @@ jobs:
           done
       # Draft PR (plan docs/plans/2026-12-17-ci-load.md K5; freeze exception 2026-12-17): when the caller passes
       # draft_fast: true and the pull request is a draft, the heavy steps below are skipped. The checks that guard every
-      # push (gitleaks and the PR guard in local-checks-light, Repo checks in its fast lane) still run. The caller must also list ready_for_review in its pull_request
-      # types, so marking the PR ready starts a full run on the same head (scripts/workflow_pins.py and check.sh "kit
+      # push (gitleaks, the PR guard, Repo checks in its fast lane) still run. The caller must also list
+      # ready_for_review in its pull_request types, so marking the PR ready starts a full run on the same head (scripts/workflow_pins.py and check.sh "kit
       # workflow pins" FAIL a caller with draft_fast and no ready_for_review). A draft cannot be merged.
       - name: Draft PR?
+        if: ${{ !cancelled() }}
         id: draft
         shell: bash
         env:
@@ -445,12 +319,17 @@ jobs:
           echo "draft fast lane: $fast"
           if [ "$fast" = true ]; then echo "SKIP: draft PR: Repo checks full lane (fast lane runs), Playwright WebUI matrix, Bandit (full run when the PR is marked ready for review)"; fi
       - name: Kit package (package mode only; else it prints "not used")
+        if: ${{ !cancelled() }}
         shell: bash
-        run: bash scripts/check.sh --kit-install
+        run: |
+          bash scripts/check.sh --kit-install
+          # jsonschema for the step "app manifest" (an app with an Anax lock): hash-pinned; a failed install fails that step.
+          if [ -f scripts/anax.lock.json ] && [ -f scripts/manifest-requirements.txt ]; then python3 -I -m pip install -q --require-hashes -r scripts/manifest-requirements.txt || echo "::warning::jsonschema is not installed: see the step line \"app manifest\""; fi
       # A repo whose tests drive a browser names the Python Playwright version in tests/playwright.lock (one line, e.g. 1.65.2).
       # It is installed with its chromium before "Repo checks", so those tests run there instead of skipping. Browsers stay in
       # the runner's tool cache. A repo without the file installs nothing.
       - name: Playwright for the repo tests (only a repo with tests/playwright.lock)
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
@@ -473,6 +352,7 @@ jobs:
       # (2026-12-10: the anax engine tests waited on a window that a service account cannot show).
       # stdin from /dev/null: a script or test that waits for a prompt fails at once instead of freezing.
       - name: Repo checks
+        if: ${{ !cancelled() }}
         shell: bash
         timeout-minutes: 20
         env:
@@ -483,13 +363,14 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
           CHECK_DEADLINE: "1080"
           # The "Bandit" step below runs bandit (hash-pinned, own venv, runs when this step fails too): check.sh skips its copy.
-          CHECK_BANDIT_BY_WORKFLOW: "1"
+          CHECK_BANDIT_BY_WORKFLOW: ${{ steps.docs.outputs.docs_only == 'true' && 'docs-only' || '1' }}
+          CHECK_GITLEAKS_BY_WORKFLOW: "1"   # the step "Gitleaks (working tree)" above
           # A draft PR with draft_fast runs the fast lane (step "Draft PR?"); the full lane runs when it is marked ready.
-          DRAFT_FAST: ${{ steps.draft.outputs.fast }}
-          # ps_by_ps51 (caller input) on a pull request: the ps51 job of the same pull request runs the PowerShell suites
-          # under Windows PowerShell 5.1, so check.local.sh may skip its pwsh 7 copy of exactly those suites
-          # (scripts/check.sh "CHECK_PS_BY_PS51" computes the list; plan K6).
-          CHECK_PS_BY_PS51: ${{ (inputs.ps_by_ps51 && github.event_name == 'pull_request') && '1' || '' }}
+          # A docs-only change runs the full lane in docs mode, also on a draft.
+          DRAFT_FAST: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast }}
+          # The ps51 job runs each PowerShell suite on Windows PowerShell 5.1, so this job starts none, also in a manual
+          # run (docs/rules/powershell-tests.md; scripts/ps51_suites.py fails for a suite with no such run).
+          CHECK_PS_BY_PS51: '1'
         # The credential helper list is emptied (no Git Credential Manager) and one helper answers a sign-in request with the
         # read token from this process's environment (nothing on disk). Git asks only on HTTP 401, so a script that sends its
         # own Authorization header is not changed. The helper answers for https://github.com only. A git call signs in or fails at once.
@@ -501,9 +382,19 @@ jobs:
             export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1=credential.https://github.com.helper \
               GIT_CONFIG_VALUE_1='!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
           fi
+          # No PowerShell 7 in this job: its folder leaves PATH, and a "pwsh" that says why takes its place. A test that starts
+          # PowerShell uses powershell.exe; one that still starts pwsh fails here and does not pass on the wrong version.
+          if [ "${CHECK_PS_BY_PS51:-}" = 1 ]; then
+            stop="$RUNNER_TEMP/no-pwsh"; mkdir -p "$stop"; clean="$stop"
+            printf '#!/bin/sh\necho "pwsh is off in CI: use powershell.exe (docs/rules/powershell-tests.md)" >&2\nexit 97\n' > "$stop/pwsh"; chmod +x "$stop/pwsh"
+            while IFS= read -r d; do
+              if [ -n "$d" ] && [ ! -e "$d/pwsh.exe" ] && [ ! -e "$d/pwsh" ]; then clean="$clean:$d"; fi
+            done < <(tr ':' '\n' <<<"$PATH")
+            export PATH="$clean"
+          fi
           if [ "${DRAFT_FAST:-}" = true ]; then bash scripts/check.sh --fast < /dev/null; else bash scripts/check.sh < /dev/null; fi
       - name: Playwright WebUI matrix and stress gate (only a repo that has the gate)
-        if: ${{ (!cancelled()) && steps.draft.outputs.fast != 'true' }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -527,7 +418,7 @@ jobs:
           fi
       # bandit in its own venv: hash-pinned requirements.txt, and `pip check` must not see the linters.
       - name: Bandit (medium severity and higher)
-        if: ${{ (!cancelled()) && steps.draft.outputs.fast != 'true' }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -571,10 +462,6 @@ jobs:
           # A repo whose requirements.txt has no bandit (anax) gets the version check.sh names (GAP: not hash-locked until that repo adds it).
           if ! "$vpy" -I -c 'import bandit' 2>/dev/null; then pipv install -q bandit==1.9.4 colorama==0.4.6; fi
           if [ -f .check.lock ]; then bash scripts/check.sh --kit-install; fi
-          "$vpy" -I -m bandit -r scripts/ -ll
-      - name: Fail the job when local-checks-light failed
-        if: ${{ !cancelled() && needs.local-checks-light.result != 'success' }}
-        shell: bash
-        run: |
-          echo 'FAIL the job local-checks-light (see that job: gitleaks, or the PR checkout or Repo checks on a docs-only change)'
-          exit 1
+          # scripts/ with the kit scripts in it, and each other tracked Python file outside tests/ (engine/, tools/, src/, a package).
+          more=(); while IFS= read -r -d '' f; do more+=("$f"); done < <(git ls-files -z -- '*.py' ':!tests/' ':!scripts/')
+          "$vpy" -I -m bandit -ll -r scripts/ "${more[@]}"

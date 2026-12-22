@@ -11,8 +11,10 @@ Network: none (the baseline is this checkout, a local folder).
 Writes: temporary folders only.
 Credentials: none.
 """
+import fnmatch
 import hashlib
 import json
+import os
 import random
 import shutil
 import subprocess
@@ -25,6 +27,10 @@ KIT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KIT / "scripts"))
 import check_blocks  # noqa: E402
 import sync_merge  # noqa: E402
+
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
 TABLE = ("# D\n\n## Decisions\n\nNewest first.\n\n| Date | Decision | By |\n|---|---|---|\n"
          "| 2026-11-22 | Newest row | the Administrator |\n| 2026-11-21 | Older row | the Administrator |\n")
 GIT = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
@@ -457,6 +463,20 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertIn(".pylintrc", p.stdout)
         lock = json.loads((self.path / ".check.lock").read_text())
         self.assertNotIn(".pylintrc", lock["files"])
+
+
+class PackageData(unittest.TestCase):
+    """The kit package holds each scripts/ file that a sync names: a project in cached mode gets its kit scripts from the package."""
+
+    def test_each_synced_script_is_in_the_package(self):
+        """pyproject.toml package-data (or .py) matches every scripts/ path of COPY_FILES and ADVANCED_FILES."""
+        import sync_baseline
+        line = next(x for x in (KIT / "pyproject.toml").read_text(encoding="utf-8").splitlines() if x.startswith("archimedes_kit = ["))
+        patterns = ["*.py", *json.loads(line.split("=", 1)[1])]
+        names = [f[len("scripts/"):] for f in (*sync_baseline.COPY_FILES, *sync_baseline.ADVANCED_FILES) if f.startswith("scripts/")]
+        lost = [n for n in names if not any(p.count("/") == n.count("/") and fnmatch.fnmatch(n, p) for p in patterns)]
+        self.assertGreater(len(names), 20)
+        self.assertEqual(lost, [], "add these files to package-data in pyproject.toml")
 
 
 class PluginSkills(unittest.TestCase):

@@ -8,11 +8,49 @@
 # result is shown in the pull request (app checks that fail before and after a sync are common). An app already at the version, or with an
 # open sync PR for it, is skipped. A pull request over the pr-guard size limit needs the large-change label (you).
 # Usage: scripts/sync_fleet.sh <tag vX.Y.Z> [--dry-run]   (FLEET_APPS overrides the active app list)
+#        scripts/sync_fleet.sh --test   (self-test of the tag check)
 # Prevents: a session per app per release doing the sync, pin and relock by hand (133 such PRs, 2026-12-06 to 12-10).
 # Network: github.com (git clone and push of each app) and api.github.com through the gh CLI, REST only.
 # Writes: one branch claude/kit-sync-<tag> and one pull request in each app; temporary clones under a mktemp folder.
 # Credentials: the gh CLI's and git's own sign-in (push access to the apps).
 set -uo pipefail
+# fetch_tag REPO TAG: the local tag is the one on origin; else print why and return 1. A tag of the same name that this
+# clone holds from before (for example a deleted and remade tag) stops the sync: it is never moved and never used.
+fetch_tag() {
+  local want have out
+  out=$(git -C "$1" ls-remote --tags origin "refs/tags/$2" 2>&1) || { echo "sync_fleet: cannot read the tags of origin: $out" >&2; return 1; }
+  want=$(awk -v r="refs/tags/$2" '$2 == r {print $1}' <<<"$out")
+  [ -n "$want" ] || { echo "sync_fleet: tag $2 is not on origin: release it first" >&2; return 1; }
+  have=$(git -C "$1" rev-parse -q --verify "refs/tags/$2" || true)
+  if [ -n "$have" ] && [ "$have" != "$want" ]; then
+    echo "sync_fleet: the local tag $2 (${have:0:8}) is not the tag on origin (${want:0:8}): run git tag -d $2, then try again" >&2; return 1
+  fi
+  [ -n "$have" ] || git -C "$1" fetch -q --no-tags origin "refs/tags/$2:refs/tags/$2" || { echo "sync_fleet: cannot fetch tag $2" >&2; return 1; }
+  git -C "$1" rev-parse -q --verify "refs/tags/$2^{commit}" >/dev/null || { echo "sync_fleet: tag $2 names no commit" >&2; return 1; }
+}
+# self_test: fetch_tag against a temporary origin (no network)
+self_test() {
+  # shellcheck disable=SC2046  # one name for each word
+  unset $(git rev-parse --local-env-vars)  # a Git hook sets GIT_DIR: with it the sample repos below would be the real one
+  local d rc=0; d=$(mktemp -d) || return 1
+  # g FOLDER ARGS: git in one of the sample repos, with a fixed identity
+  g() { git -C "$1" -c user.email=t@t -c user.name=t -c commit.gpgsign=false -c tag.gpgsign=false "${@:2}"; }
+  git init -q "$d/o" && g "$d/o" commit -q --allow-empty -m a && g "$d/o" tag -a v1.0.0 -m one
+  git clone -q "$d/o" "$d/k" && git -C "$d/k" tag -d v1.0.0 >/dev/null
+  # want NAME RC TAG: fetch_tag returns RC (0 or 1) for TAG
+  want() { local r=0; fetch_tag "$d/k" "$3" >"$d/out" 2>&1 || r=1; if [ "$r" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: $(cat "$d/out")"; rc=1; fi; }
+  want "a tag that only origin has is fetched" 0 v1.0.0
+  want "the same tag again passes" 0 v1.0.0
+  want "a tag that origin does not have stops" 1 v9.9.9
+  g "$d/k" tag v2.0.0
+  want "a tag that only this clone has stops" 1 v2.0.0
+  g "$d/o" commit -q --allow-empty -m b; g "$d/o" tag -d v1.0.0 >/dev/null; g "$d/o" tag v1.0.0
+  want "a local tag that differs from origin stops" 1 v1.0.0
+  git -C "$d/k" remote set-url origin "$d/none"
+  want "an origin that cannot be read stops" 1 v1.0.0
+  rm -rf "$d"; [ "$rc" = 0 ] && echo "SYNC-FLEET SELF-TEST PASS"; return "$rc"
+}
+[ "${1:-}" = --test ] && { self_test; exit $?; }
 KIT=$(cd "$(dirname "$0")/.." && pwd)
 APPS=${FLEET_APPS:-"anax archon ion kanon schima"}   # active apps; nomos, poros, chrysos are frozen (26-12-08)
 OWNER=rhope-ops
@@ -20,8 +58,7 @@ TAG=${1:-}; DRY=0; [ "${2:-}" = --dry-run ] && DRY=1
 [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: $0 <tag vX.Y.Z> [--dry-run]" >&2; exit 2; }
 VER=${TAG#v}
 command -v gh >/dev/null || { echo "sync_fleet: the gh CLI is missing" >&2; exit 2; }
-git -C "$KIT" fetch -q origin "refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null || true
-git -C "$KIT" rev-parse -q --verify "$TAG^{commit}" >/dev/null || { echo "sync_fleet: tag $TAG not found: release it first" >&2; exit 2; }
+fetch_tag "$KIT" "$TAG" || exit 2
 EMAIL=$(git -C "$KIT" config user.email || true); NAME=$(git -C "$KIT" config user.name || true)
 case "${EMAIL,,}" in *@users.noreply.github.com|noreply@github.com|noreply@anthropic.com) ;; *) false ;; esac \
   || { echo "sync_fleet: git user.email must be a GitHub noreply address (AGENTS.md hard rule 3)" >&2; exit 2; }
@@ -70,7 +107,7 @@ for app in $APPS; do
   fi
   git clone -q --depth 50 "https://github.com/$repo" "$d" || { echo "$app: FAIL clone"; bad=1; continue; }
   have=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$d/.check.lock" 2>/dev/null || true)
-  [ "$have" = "$VER" ] && { echo "$app: skip (already $VER)"; continue; }
+  [ "${have%$'\r'}" = "$VER" ] && { echo "$app: skip (already $VER)"; continue; }
   (
     cd "$d" || exit 1
     git checkout -q -b "$BR"
@@ -82,7 +119,8 @@ for app in $APPS; do
     git add -A && git commit -q -m "Kit sync to $TAG" -m "scripts/sync_fleet.sh in the kit" || { echo "nothing to commit"; exit 1; }
   ) > "$WORK/$app.log" 2>&1 || { echo "$app: FAIL $(tail -1 "$WORK/$app.log")"; bad=1; continue; }
   fast=$(grep -E '^CHECK (PASS|FAIL)' "$WORK/$app.fast.txt" | tail -1); fast=${fast:-no CHECK line}
-  lockv=" "; [ "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$d/.check.lock" 2>/dev/null)" = "$VER" ] && lockv=x
+  have="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$d/.check.lock" 2>/dev/null)"
+  lockv=" "; [ "${have%$'\r'}" = "$VER" ] && lockv=x
   pins=x; grep -hE 'uses:.*rhope-ops/archimedes_lever/\.github/workflows/' "$d"/.github/workflows/*.y*ml 2>/dev/null \
     | grep -vqE "@v${VER%.*}([\"' ]|$)" && pins=" "
   if [ "$DRY" = 1 ]; then echo "$app: dry run (local: $fast; would open a PR with auto-merge)"; continue; fi

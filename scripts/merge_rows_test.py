@@ -17,6 +17,10 @@ import subprocess
 import sys
 import tempfile
 
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRIVER = os.path.join(HERE, "merge_rows.py")
 HEAD = "| Date | Decision |\n|---|---|\n"
@@ -182,8 +186,6 @@ def case_fuzz():
 def git(repo, *args, env=None):
     """Run git in `repo` with the host config off; return the completed process."""
     full = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", **(env or {}))
-    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
-        full.pop(key, None)
     return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
                           capture_output=True, text=True, check=False, env=full)
 

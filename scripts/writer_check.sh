@@ -107,7 +107,7 @@ if [ "${1:-}" = "--fleet" ]; then
   [ -f "$config" ] || { echo "writer check: --fleet needs kit.config.json: run it in the kit clone, or name OWNER/REPO"; exit 0; }
   fleet=$(python3 -I -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1], encoding="utf-8")).get("fleet_repos", [])))' "$config" 2>/dev/null) \
     || { echo "writer check: cannot read fleet_repos from $config (python3 and a JSON list are needed)"; exit 0; }
-  for r in $fleet; do
+  for r in ${fleet//$'\r'/}; do  # Python on Windows ends a line with CR LF
     if [ "$r" = "$self" ]; then report "$r" "$(mine_files)"; else report "$r"; fi
   done
 elif [ $# -gt 0 ]; then

@@ -17,6 +17,8 @@ case $RUN in 1|2|3) ;; *) echo "RUN must be 1, 2 or 3" >&2; exit 64;; esac
 command -v claude >/dev/null || { echo "claude not on PATH" >&2; exit 2; }
 case $TASK in dod-t1|dod-t2|dod-h1|dod-h2) command -v pwsh >/dev/null || { echo "pwsh not on PATH: the dod-t1, dod-t2, dod-h1 and dod-h2 graders need it; no run started" >&2; exit 2; };; esac
 
+# shellcheck disable=SC2046  # one name for each word
+unset $(git rev-parse --local-env-vars)  # started from a Git hook: "git init" below would write to the real repo
 W=$(mktemp -d); OUT=$(mktemp)
 cleanup() { [ "${EVAL_KEEP:-0}" = 1 ] || rm -rf "$W" "$OUT" "$OUT.err" "$OUT.grade"; }
 trap cleanup EXIT

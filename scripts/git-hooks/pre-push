@@ -198,6 +198,14 @@ gitleaks_push() {
   return $blocked
 }
 
+# no_git_env: unset GIT_DIR, GIT_INDEX_FILE and the other variables that tie Git to one repo. Git sets GIT_DIR for a hook in
+# a linked worktree. A self-test makes its own repos: with GIT_DIR its "git init" and "git commit" write to the real one.
+no_git_env() {
+  local v; v=$(git rev-parse --local-env-vars) && [ -n "$v" ] || { echo "git rev-parse --local-env-vars gave no list"; return 1; }
+  # shellcheck disable=SC2086  # one name for each word
+  unset $v
+}
+
 # push_guards TOP REMOTE INPUT: the guards of a push of a non-default branch (the Administrator, 2026-12-16): gitleaks
 # on the pushed commits; the self-test of a guard whose files the push changes (content check, nipr_guard, fleet_guard,
 # check_settings, worker_guard, agy_pretool_guard, this hook; the file sets of the check.sh selftest lines); the NIPR
@@ -209,9 +217,10 @@ push_guards() {
   files=$(printf '%s\n' "$input" | push_files "$remote")
   changed() { local f; for f in "$@"; do grep -qxF -- "$f" <<<"$files" && return 0; done; grep -qxF -- '*all*' <<<"$files"; }
   guard() {  # guard NAME FILE CMD...: run CMD in TOP when FILE exists; a failure prints its last lines and returns 1
+             # A self-test starts without the Git variables of this push; a scan keeps them, it reads the repo that is pushed.
     local name=$1 file=$2 o; shift 2
     [ -f "$top/$file" ] || return 0
-    if o=$(cd "$top" && "$@" 2>&1); then echo "PASS  $name"; return 0; fi
+    if o=$(cd "$top" && { [[ $name != *self-test ]] || no_git_env; } && "$@" 2>&1); then echo "PASS  $name"; return 0; fi
     printf '%s\n' "$o" | tail -n 20; echo "FAIL  $name"; return 1
   }
   if changed scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py; then
@@ -263,7 +272,7 @@ if [ "${1:-}" = "--test" ]; then
   set -e
   # The host's git config (forced signing, init.defaultBranch, "git -c ..." on the push) must not change the cases.
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-  unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+  no_git_env
   self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"  # this file, read below before the cd
   t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
   git -C "$t" init -q -b main && cd "$t"
@@ -479,6 +488,35 @@ refs/heads/y $c refs/heads/y $zero"
   pg >/dev/null
   eq "guards: gitleaks older than 8.19 (no git command): gitleaks detect" "$(cat "$rc/gl.args")" "detect --no-banner --redact --log-opts=$g1 --not --remotes=origin --source ."
   rm -rf "$g" "$rc"
+  # A real push from a linked worktree. The self-test stub makes a repo and a commit, as real self-tests do: this must not
+  # change the repo that is pushed. The gitleaks and content stubs write the subjects of the commits that they read.
+  w=$(mktemp -d); m="$w/m"; nr="1+octo@users"".noreply.github.com"; mkdir -p "$m/scripts/git-hooks" "$w/bin"
+  # wg DIR ARGS: git in DIR, with a test name and no signature
+  wg() { git -c user.email="$nr" -c user.name=t -c commit.gpgsign=false -C "$@"; }
+  cp "$self" "$m/scripts/git-hooks/pre-push"; chmod +x "$m/scripts/git-hooks/pre-push"; touch "$m/.check"
+  printf '%s\n' 'def nipr_safe(r): return True' > "$m/scripts/check_settings.py"
+  printf '%s\n' 'import os, subprocess, sys, tempfile' 'if "--test" in sys.argv:' '    with tempfile.TemporaryDirectory() as d:' \
+    '        for a in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "stray"]):' \
+    '            subprocess.run(["git", *a], cwd=d, check=True)' '    open(os.path.join(os.environ["STUB_RC"], "ran"), "w").close()' > "$m/scripts/nipr_guard.py"
+  printf '%s\n' 'import os, subprocess, sys' 'shas = [x.split()[1] for x in sys.stdin]' \
+    'open(os.path.join(os.environ["STUB_RC"], "content"), "w").write(subprocess.check_output(["git", "log", "-1", "--format=%s", *shas], text=True))' \
+    > "$m/scripts/check_content.py"
+  # shellcheck disable=SC2016  # the stub's own text, expanded when the stub runs
+  printf '%s\n' '#!/usr/bin/env bash' 'for a in "$@"; do case $a in --log-opts=*) git log --format=%s ${a#--log-opts=} > "$STUB_RC/gl";; esac; done' > "$w/bin/gitleaks"
+  chmod +x "$w/bin/gitleaks"
+  git init -q --bare "$w/r.git"; git init -q -b main "$m"; wg "$m" add -A; wg "$m" commit -q -m base
+  wg "$m" remote add origin "$w/r.git"; wg "$m" push -q origin main 2>/dev/null; wg "$m" config core.hooksPath "$m/scripts/git-hooks"
+  wg "$m" worktree add -q -b claude/x "$w/wt" main; echo "# x" >> "$w/wt/scripts/nipr_guard.py"; wg "$w/wt" commit -q -am "guard change"
+  # state: each ref, both HEADs, both indexes and the config of the repo
+  state() { git -C "$m" for-each-ref --format='%(refname) %(objectname)' refs/heads; git -C "$m" rev-parse HEAD; git -C "$w/wt" rev-parse HEAD
+            git --git-dir="$m/.git" ls-files -s; git -C "$w/wt" ls-files -s; cat "$m/.git/config"; }
+  before=$(state)
+  wo=$(cd "$w/wt" && STUB_RC=$w PATH="$w/bin:$PATH" git push -q origin claude/x 2>&1); wrc=$?
+  eq "linked worktree: the push passes and its guard self-test ran" "$wrc/$([ -f "$w/ran" ] && echo ran)" "0/ran"
+  [ "$wrc" = 0 ] || printf '%s\n' "$wo"
+  eq "linked worktree: a self-test in the hook changes no commit, index or config of the repo" "$([ "$(state)" = "$before" ] && echo same)" same
+  eq "linked worktree: gitleaks and the content check read the pushed commit" "$(cat "$w/gl" 2>/dev/null)/$(cat "$w/content" 2>/dev/null)" "guard change/guard change"
+  rm -rf "$w"
   # the main path: a branch push calls push_guards and not check.sh; check.sh runs only on the default-branch path
   # shellcheck disable=SC2016  # a sed pattern with literal $ names
   mb=$(sed -n '/^if \[ "$carries" = 1 \] && \[ "$logs" = 0 \] && \[ "$lane" = fast \]; then$/,/^elif /p' "$self")

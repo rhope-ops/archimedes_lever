@@ -47,7 +47,7 @@ Notes:
 | `dod-security: on\|off` | `on` or `off` | `off` | `scripts/build_site.py`, function `dod_security` (see the note below) | `dod-security: on` |
 | `preset: dod` | `dod` only; any other value fails | none | `scripts/check_content_scan.py`, function `expand_preset` (see the note below) | `preset: dod` |
 
-Note on `dod-security`: the key is new in the plan `docs/reviews/2026-11-23-fleet-v2-plan.md` (DEC 4). Its one
+Note on `dod-security`: the key came with the fleet v2 plan of 2026-11-23 (DEC 4). Its one
 reader is `scripts/build_site.py` (`dod_security`). Two tools use it: a page the kit builds gets a
 Content-Security-Policy and a no-referrer meta tag, and `scripts/sync_baseline.py` adds the DoD group
 (`DOD_FILES`: `SECURITY.md`, `.github/dependabot.yml`, `.github/workflows/security.yml`) when the project has no
@@ -96,7 +96,7 @@ check still parses them, so a typo still fails). The defaults are in `scripts/ch
 | `audit-ignore` (many) | glob | none | the full audit (by hand) | `audit-ignore: ref/**` |
 | `audit-duplicate-ignore` (many) | glob | none | the full audit (by hand) | `audit-duplicate-ignore: docs/templates/**` |
 | `audit-start-read` (many) | path | none | none now | `audit-start-read: docs/map.md` |
-| `audit-third-party` (many) | glob of a skill folder or agent file | none | none now | `audit-third-party: .claude/skills/pack` |
+| `audit-third-party` (many) | glob of a skill folder or agent file | none | none now | `audit-third-party: .claude/skills/<name>` |
 | `audit-instructions` (many) | glob | none | `scripts/check_instructions.py` (`globs_of`); `scripts/check.sh` (the instructions step) | `audit-instructions: README.md` |
 | `audit-budget-<name>` | whole number, 0 or more | see the next table | none now | `audit-budget-handoff_lines: 30` |
 

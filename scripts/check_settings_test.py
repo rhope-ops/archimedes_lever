@@ -15,6 +15,7 @@ Credentials: none.
 import contextlib
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -26,6 +27,10 @@ from check_settings import (AUDIT_DEFAULTS, CHECK, CODE_DEFAULTS, HEADER_BLOCK, 
                             OLD_CHECK, OLD_CODE, OLD_HEADERS, STATE, STATE_PARTS, STRICT, audit_config,
                             audit_lines, audit_settings, code_base, code_config, code_from_old, code_lines,
                             code_settings, load_state, migrate, nipr_safe, pairs, save_part, state_text)
+
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
 
 
 def fails(call, *args):

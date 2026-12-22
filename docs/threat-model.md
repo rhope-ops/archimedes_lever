@@ -23,19 +23,13 @@ A short STRIDE model. It covers the kit (this repo) and the project repos that r
 | Spoofing | A comment that claims to be the Administrator | AGENTS.md "Order of authority"; only the Administrator's own message counts |
 | Tampering | A pull request that weakens a guard or the settings | `.check.lock`; the Action reads `.check` from the base branch; guard files change only on the Administrator's request, or by a fix or tightening that the fresh review confirms weakens no guard |
 | Repudiation | An unknown author of a change | Git history without rewrite (AGENTS.md "Git history"); commit trailers name the session |
-| Information disclosure | A secret or personal data in a commit | `scripts/check_content.py` on push and pull request; gitleaks in `security.yml` |
+| Information disclosure | A secret or personal data in a commit | `scripts/check_content.py` on push, pull request and outgoing tool calls (personal data, private keys and provider tokens); gitleaks in `security.yml` |
 | Denial of service | A slow or hung check | `timeout-minutes` in each workflow; timing baselines in `.check.state.json` |
 | Elevation of privilege | Text that becomes a shell command | See "Command injection in timed commands" below; bandit in `security.yml` |
 
 ## Command injection in timed commands (CWE-78)
 
-`scripts/bloat_check.py` ran each command in the "timings" list of `.check.state.json` with `shell=True`. The fix:
-
-- The function `timing_argv` refuses a command that holds a shell character (`; | & ` $ ( ) < >` or a new line).
-- It refuses a command that does not start with `python3 scripts/` or `bash scripts/`.
-- The command then runs with `shlex.split` and no shell.
-
-This is defense in depth. The input is a committed file, so it has the same trust as `scripts/check.sh`: a person who can change it can already change the scripts. The fix limits the damage of a bad merge or a generated edit.
+No kit script runs a command that it reads from a settings file: the script that ran the "timings" commands is gone (2026-12-14), and no Python script here uses `shell=True`. A new script that must run a command from a file splits it with `shlex.split`, starts no shell, and accepts only `python3 scripts/` and `bash scripts/` commands.
 
 ## Known gaps
 

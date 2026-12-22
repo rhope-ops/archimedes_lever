@@ -1,0 +1,114 @@
+# The steps of scripts/check.sh (kit only; read by its step list check and by scripts/check_sh_test.sh).
+# Each row: MARK SCOPE NAME. A step that is not here, and a kit row whose step does not start, fails the kit's run.
+# MARK  hard: a finding fails the run. soft: a finding is a WARN line. mixed: soft_fail reads the output and decides.
+# SCOPE kit: the step starts, or prints a SKIP line, in each lane of the kit. kit-full: the full lane only. app: a repo with that part.
+hard  kit      cli_tests self-test
+hard  kit      check.sh self-test
+hard  kit      stop_check self-test
+hard  kit      worker_guard self-test
+hard  kit      log_check self-test
+hard  kit      check_settings self-test
+hard  kit      token_log self-test
+hard  kit      skill_slice_guard self-test
+hard  kit      preview_guard self-test
+hard  kit      agy_pretool_guard self-test
+hard  kit      agy_stop_guard self-test
+hard  kit      deliver_gate self-test
+hard  kit      docs_only_ci self-test
+hard  kit      fleet_base_sync self-test
+hard  kit      lint self-test
+hard  kit      toolchain_check self-test
+hard  kit      workflow_check self-test
+hard  kit      check_ps51_types self-test
+hard  kit      ps51_suites self-test
+hard  kit      check_built_strings self-test
+hard  kit      merge_rows self-test
+hard  kit      synced_hooks self-test
+hard  kit      code_standard self-test
+hard  kit      timeline self-test
+hard  kit      check_content self-test
+hard  kit      nipr_guard self-test
+hard  kit      fleet_guard self-test
+hard  kit      pr_guard self-test
+hard  kit      paste_lane self-test
+hard  kit      check_instructions self-test
+hard  kit      skill_use self-test
+hard  kit      deliver self-test
+hard  kit      fleet_harvest self-test
+hard  kit      check_blocks self-test
+hard  kit      check_lock self-test
+hard  kit      fulcrum_palette self-test
+hard  kit      tile_check self-test
+hard  kit      readme_script_check self-test
+hard  kit      check_round self-test
+hard  kit      release_guard self-test
+hard  kit      release_smoke self-test
+hard  kit      usaf_palette self-test
+hard  kit      svg_optimize self-test
+hard  kit      build_teams_card self-test
+hard  kit      check_fleet_reuse self-test
+hard  kit      anax_stub self-test
+hard  kit      anax_warm self-test
+hard  kit      schima_stub self-test
+hard  kit      new_app self-test
+hard  kit      stage_teams_bundles self-test
+hard  kit      build_site self-test
+hard  kit      first_use_check self-test
+hard  kit      drift self-test
+hard  kit      pre-push self-test
+hard  kit      session_checkin self-test
+hard  kit      checkin_clones self-test
+hard  kit      kit_config self-test
+hard  kit      workflow_pins self-test
+hard  kit      code standard
+mixed kit      python lint
+hard  kit      shellcheck
+hard  kit-full bandit
+hard  kit-full gitleaks
+soft  kit      skills well-formed
+hard  kit      deny rules
+soft  kit      usaf palette
+mixed kit      fleet reuse
+soft  kit      app tiles
+soft  kit      generated marks
+soft  kit      release guard
+soft  kit      decisions approval quote
+hard  app      lessons checks
+hard  kit      content check
+hard  kit      toolchain pins
+hard  kit      workflow files
+hard  kit      shell syntax
+hard  kit      ps51 types
+hard  kit      ps51 suites
+hard  kit      pnp calls
+hard  kit      built strings
+hard  kit      workflow pins
+soft  kit      instructions
+soft  kit      project log
+hard  kit      project checks
+hard  kit      guard_exit self-test
+hard  kit      sync_fleet self-test
+hard  kit      marks self-test
+hard  kit      kit_package self-test
+hard  kit      move_kit_pins self-test
+hard  kit      social_preview self-test
+hard  kit      grader self-test
+hard  kit      step list
+hard  app      app html build
+hard  app      app manifest
+hard  app      app ui checks
+hard  app      build_site_local self-test
+hard  app      check_content_local self-test
+hard  app      check_instructions_local self-test
+hard  app      code_standard_gate self-test
+hard  app      fleet format
+mixed kit      fleet guard
+hard  app      kit lock
+hard  app      kit package
+hard  app      kit workflow pins
+hard  kit      nipr guard
+soft  app      readme scripts
+hard  app      round
+hard  app      schima stub
+soft  app      site from README
+soft  app      teams card

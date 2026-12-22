@@ -36,7 +36,9 @@ jobs:
       - name: Kit package (package mode only; else it prints "not used"), so bandit also scans the package scripts
         run: if [ -f .check.lock ]; then bash scripts/check.sh --kit-install; fi
       - name: Scan scripts (medium severity and higher)
-        run: bandit -r scripts/ -ll
+        run: |
+          more=(); while IFS= read -r -d '' f; do more+=("$f"); done < <(git ls-files -z -- '*.py' ':!tests/' ':!scripts/')
+          bandit -ll -r scripts/ "${more[@]}"
   gitleaks:
     name: gitleaks
     if: ${{ (github.event_name != 'schedule' && !github.event.repository.private) || github.repository == 'rhope-ops/archimedes_lever' }}

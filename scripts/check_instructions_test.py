@@ -10,6 +10,7 @@ Credentials: none.
 """
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,10 @@ import unittest
 from pathlib import Path
 
 import check_instructions as ci
+
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
 
 GOOD = """# Restore the backup
 

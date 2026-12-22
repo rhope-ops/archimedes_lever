@@ -21,6 +21,7 @@ Network: none.
 Writes: none (the self-test writes temporary files only).
 Credentials: none.
 """
+import hashlib
 import json
 import os
 import pathlib
@@ -98,6 +99,18 @@ OUTBOUND = [
     "mcp__00000000-0000-4000-8000-000000000000__update_doc",
     "mcp__claude_ai_Gmail__create_draft",
 ]
+# The kit's hook entries of .claude/settings.json: (name, SHA-256 of the event, the matcher and the hook object as JSON).
+# A project may add hooks of its own; a kit hook that is changed or gone fails `--settings`. The self-test compares this list
+# with the kit's own settings.json, so a change there needs a change here.
+HOOKS = [
+    ("PreToolUse: content check", "8a37dfbf93c1c9821282fc9bc0cc41eee6b10cd6570273810869cff8bf59c54e"),
+    ("PreToolUse: preview guard", "cf93dd1355e5929df3dc314d68c4c2bc57717d7911ac3a8ad93b1bb0f5e3bcc6"),
+    ("Stop: stop check", "ab68cd4b14d84430a6e27908e14f20cf0eae784eb028c6c254d609fbb0a455ce"),
+    ("Stop: stop guard", "794beadc70d33fbdaf12d66657d85927bfc465a015c31027843b15111c126e9e"),
+    ("SessionStart: first-use check", "099fdc5b6cd9b0940fd3096981aad0556008c40a70bfe4a15d776e613e2296d9"),
+    ("SessionStart: kit install", "011eb5f1d57b7a6bf551c6c89e16083446b7cc9a22c081c7d75090daf7a28ff9"),
+    ("SessionStart: session check-in", "561daaa121af8e2dd793da4aca79ae99807befe35cefc8a50f4689ad597ce66a"),
+]
 CONTENT_HOOK = "check.sh --hook"  # the command of the content-check hook entry
 PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}")
 # Kit tools and docs that name placeholders on purpose (they fill or explain them).
@@ -133,6 +146,31 @@ def unmatched_outbound(settings_path):
     except (OSError, ValueError, KeyError, TypeError, AttributeError, re.error):
         return list(OUTBOUND)
     return [n for n in OUTBOUND if not any(p.fullmatch(n) for p in patterns)]
+
+
+def hook_hashes(settings_path):
+    """Return the SHA-256 of each hook entry of a settings.json, in the form of HOOKS, in the order of the file.
+
+    Args:
+        settings_path: the path of a .claude/settings.json.
+
+    Returns:
+        The hashes; an empty list when the file cannot be read or turns all hooks off.
+    """
+    try:
+        data = json.loads(pathlib.Path(settings_path).read_text(encoding="utf-8"))
+        if data.get("disableAllHooks"):
+            return []
+        return [hashlib.sha256(json.dumps([event, entry.get("matcher"), hook], sort_keys=True).encode()).hexdigest()
+                for event, entries in data["hooks"].items() for entry in entries for hook in entry["hooks"]]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
+def missing_hooks(settings_path):
+    """Return the names of the kit hooks that a settings.json does not hold exactly as the kit writes them."""
+    have = hook_hashes(settings_path)
+    return [name for name, digest in HOOKS if digest not in have]
 
 
 def missing_script_hooks(settings_path):
@@ -276,6 +314,34 @@ def missing_hook_cases(folder, ok):
     ok("missing-script hook: one that fails is reported", len(missing_script_hooks(s)) == 1)
 
 
+def changed_hook_cases(settings_path, ok):
+    """The self-test cases of missing_hooks: a changed command, a changed limit, a hook that is gone, all hooks off, an own hook.
+
+    Args:
+        settings_path: this repo's settings.json.
+        ok: the function that prints one result.
+    """
+    text = pathlib.Path(settings_path).read_text(encoding="utf-8")
+    first = HOOKS[0][0]
+    with tempfile.TemporaryDirectory() as d:
+        copy = pathlib.Path(d, "settings.json")
+
+        def names(change):
+            """Return missing_hooks() of the settings after change(data)."""
+            data = json.loads(text)
+            change(data)
+            copy.write_text(json.dumps(data), encoding="utf-8")
+            return missing_hooks(copy)
+        entry = next(e for e, m in enumerate(json.loads(text)["hooks"]["PreToolUse"]) if CONTENT_HOOK in str(m))
+        ok("kit hooks: a changed command is reported",
+           names(lambda x: x["hooks"]["PreToolUse"][entry]["hooks"][0].update(command="bash scripts/check.sh --hook || true")) == [first])
+        ok("kit hooks: a changed matcher is reported", names(lambda x: x["hooks"]["PreToolUse"][entry].update(matcher="^Bash$")) == [first])
+        ok("kit hooks: a hook that is gone is reported", names(lambda x: x["hooks"]["PreToolUse"].pop(entry)) == [first])
+        ok("kit hooks: all hooks off: each one is reported", names(lambda x: x.update(disableAllHooks=True)) == [n for n, _ in HOOKS])
+        ok("kit hooks: a project's own hook is allowed",
+           names(lambda x: x["hooks"]["Stop"].append({"hooks": [{"type": "command", "command": "true"}]})) == [])
+
+
 def self_test():
     """Check the deny comparison and the placeholder scan on temporary files.
 
@@ -323,6 +389,10 @@ def self_test():
         gaps = unmatched_outbound(here)
         ok("this repo's content-check matcher matches every outbound tool" + (f" (missing: {gaps})" if gaps else ""),
            gaps == [])
+        ok("this repo's settings.json holds every kit hook of HOOKS", missing_hooks(here) == [])
+        if (here.parent.parent / "kit.config.json").is_file():
+            ok("HOOKS lists every hook of the kit's settings.json, in order", hook_hashes(here) == [h for _, h in HOOKS])
+        changed_hook_cases(here, ok)
         bad = missing_script_hooks(here)
         ok("a hook whose script is missing says so in one line and does not block" + (f" (failing: {bad})" if bad else ""),
            not bad)
@@ -348,9 +418,13 @@ def main(argv):
         gaps = unmatched_outbound(".claude/settings.json")
         for n in gaps:
             print("FAIL  the content-check hook matcher in .claude/settings.json does not match: " + n)
-        bad = gone or gaps
+        off = missing_hooks(".claude/settings.json")
+        for n in off:
+            print(f"FAIL  the kit hook \"{n}\" in .claude/settings.json is changed or gone: restore it (the kit sync writes it)")
+        bad = gone or gaps or off
         print(f"BLOCKS {'FAIL' if bad else 'PASS'}: {len(DENY) - len(gone)} of {len(DENY)} deny rules, "
-              f"{len(OUTBOUND) - len(gaps)} of {len(OUTBOUND)} outbound tools in .claude/settings.json")
+              f"{len(OUTBOUND) - len(gaps)} of {len(OUTBOUND)} outbound tools, "
+              f"{len(HOOKS) - len(off)} of {len(HOOKS)} kit hooks in .claude/settings.json")
         return 1 if bad else 0
     if argv[:1] == ["--placeholders"]:
         found = placeholders(argv[1:] or tracked())

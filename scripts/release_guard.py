@@ -37,6 +37,7 @@ Credentials: none.
 """
 import argparse
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -545,7 +546,6 @@ def _no_notes_folder(r):
 
 def _pace_selftest():
     """Check the release pace refusal in a temporary repo; return a list of failure strings."""
-    import os
     import tempfile
     bad = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -580,7 +580,6 @@ def _pace_selftest():
 
 def _ci_fix_selftest():
     """Check the PATCH CI-fix pace exemption (ci_fix_reason) in temporary repos; return a list of failure strings."""
-    import os
     bad = []
     env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@users.noreply.github.com",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@users.noreply.github.com", GIT_CONFIG_GLOBAL="/dev/null",
@@ -704,6 +703,9 @@ def selftest():
     Returns:
         0 and the line RELEASE GUARD TEST PASS when every case gives the expected result, else 1.
     """
+    # a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+    for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+        os.environ.pop(name, None)
     rel_ok = [("KIT_VERSION", "1.1.0\n"), ("docs/CHANGELOG.md", "| 1.1.0 | x, y |\n| 1.0.0 | first |\n"),
               ("toolchain.json", json.dumps({"kit_version": "1.1.0"}) + "\n")]
     rel_major = [("KIT_VERSION", "2.0.0\n"), ("docs/CHANGELOG.md", "| 2.0.0 | x, y |\n| 1.0.0 | first |\n"),
