@@ -1,5 +1,5 @@
 {
-  "_about": "Social preview cards (1280x640) for the kit and the fleet. scripts/social_preview.py builds each card's HTML (and PNG) from this file. Format (approved 2026-11-26): name; line 2 = source + bullet + label, or a label alone, or none; purpose; motto. source: the official publication number with .Z, or null when the app has none.",
+  "_about": "Social preview cards (1280x640) for the kit and the fleet. scripts/social_preview.py builds each card's HTML (and PNG) from this file. Format (approved 2026-11-26): name; line 2 = source + bullet + label, or a label alone, or none; purpose; motto. banners: the README banners of scripts/readme_art.py (name, label, purpose) where the repo has no card, or needs a plainer line than its card. source: the official publication number with .Z, or null when the app has none.",
   "cards": [
     {"repo": "kanon", "file": "kanon-social-preview", "mark": "delta-fulcrum.svg",
      "name": "KANON", "source": "DAFI 90-161", "label": "Publications and Forms Management",
@@ -29,5 +29,23 @@
      "name": "archimedes_lever", "source": null, "label": null,
      "purpose": "Central project management to help you leverage agentic workflows.",
      "motto": "Beautiful things are difficult."}
+  ],
+  "banners": [
+    {"repo": "ion", "mark": "gamma", "cover": "M255 212H279V234H255Z", "name": "ION", "label": "Privacy Act Management",
+     "purpose": "Find PII in the files you can already open."},
+    {"repo": "kanon", "mark": "delta", "name": "KANON", "label": "Publications and Forms Management",
+     "purpose": "Track each publication from draft to publish."},
+    {"repo": "schima", "mark": "sigma", "name": "SCHIMA", "label": "Power Automate Configurator",
+     "purpose": "Build a flow from plain-English blocks."},
+    {"repo": "anax", "mark": "rho", "name": "ANAX", "label": "Application Deployment Engine",
+     "purpose": "Install and look after your Rhope-Ops apps from one window."},
+    {"repo": "chrysos", "mark": "core", "name": "CHRYSOS", "label": "Central Resource Management",
+     "purpose": "One desk for fund requests. A preview with sample data."},
+    {"repo": "nomos", "mark": "core", "name": "NOMOS", "label": "SharePoint Access and Group Workspace",
+     "purpose": "See the groups of your SharePoint site, and who owns them."},
+    {"repo": "poros", "mark": "core", "name": "POROS", "label": "Leave Management Desk",
+     "purpose": "One desk for leave requests. A preview with sample data."},
+    {"repo": "archimedes_lever", "mark": "core", "name": "ARCHIMEDES LEVER", "label": "Fleet maintainer kit",
+     "purpose": "Shared rules, checks and skills for the rhope-ops apps."}
   ]
 }

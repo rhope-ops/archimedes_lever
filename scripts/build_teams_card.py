@@ -381,11 +381,12 @@ def build_header_meta(version, authority):
     return f"**Version:** `{version}`"
 
 
-def build_requirements(bundle_name):
+def build_requirements(bundle_name, app_name=""):
     """Build plain-English Before You Start requirements list.
 
     Args:
         bundle_name: resolved Teams Files bundle filename or empty string.
+        app_name: the app name for the execution-policy line.
 
     Returns:
         Markdown bullet list string of end-user workstation requirements.
@@ -394,12 +395,12 @@ def build_requirements(bundle_name):
         return "\n".join([
             "- Windows PowerShell ISE (built-in on your work computer)",
             "- CAC sign-in for DoD365 SharePoint or Teams",
-            "- No admin rights",
-            "- No execution-policy change",
+            "- You do not need admin rights.",
+            "- %s does not change the execution policy." % (app_name or "The app"),
         ])
     return "\n".join([
         "- Standard DoD365 or workstation access",
-        "- No admin rights",
+        "- You do not need admin rights.",
     ])
 
 
@@ -515,7 +516,7 @@ def render_teams_card(repo_root, template_path=None, support_override=None):
         "{{PURPOSE}}": extract_purpose(readme_text, agents_meta["purpose"]),
         "{{HIGHLIGHTS}}": extract_highlights(readme_text),
         "{{PREVIEWS}}": build_previews(root, app_name),
-        "{{REQUIREMENTS}}": build_requirements(bundle_name),
+        "{{REQUIREMENTS}}": build_requirements(bundle_name, app_name),
         "{{QUICK_START}}": build_quick_start(bundle_name),
         "{{SUPPORT_NOTE}}": (support_override or "").strip() or extract_support_note(readme_text),
     }

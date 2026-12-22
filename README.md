@@ -1,6 +1,6 @@
-# archimedes_lever
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/banner-dark.svg"><img alt="Archimedes Lever. Shared rules, checks and skills for the rhope-ops apps." src="docs/assets/readme/banner-light.svg" width="100%"></picture>
 
-![archimedes_lever: Central project management to help you leverage agentic workflows.](docs/assets/social-preview.png)
+# archimedes_lever
 
 Maintainer command repo for the rhope-ops fleet. It holds the shared rules, guards, checks and skills that each fleet repo takes by a kit sync.
 
@@ -8,7 +8,7 @@ This is not a starter kit or a template. It is built for one maintainer's own re
 
 The name comes from Archimedes: "Give me a place to stand, and I will move the world." Here, the place to stand is a set of files that every agent in the fleet reads, so the rules, decisions and history stay put instead of disappearing with each chat.
 
-## What is here
+### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/marker-dark.svg"><img alt="" src="docs/assets/readme/marker-light.svg" width="16"></picture> What is here
 
 | Part | Files |
 |---|---|
@@ -24,7 +24,7 @@ The name comes from Archimedes: "Give me a place to stand, and I will move the w
 
 Every file and what it does: [docs/FILES.md](docs/FILES.md). Maintainer setup and release steps: [docs/MAINTAINER_RUNBOOK.md](docs/MAINTAINER_RUNBOOK.md).
 
-## Why the rules exist
+### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/marker-dark.svg"><img alt="" src="docs/assets/readme/marker-light.svg" width="16"></picture> Why the rules exist
 
 Each rule here comes from a thing that went wrong in a real project. The reason for every preference rule is in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists); distilled kit and NIPR/platform lessons are in [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md); recorded project decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); active project-log entries live in the private central log `rhope-ops/logs` (historical public entries remain in git history).
 
@@ -46,7 +46,7 @@ Each rule here comes from a thing that went wrong in a real project. The reason 
 
 Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867). The other numbers come from internal project logs, which are private.
 
-## Update a fleet repo
+### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/marker-dark.svg"><img alt="" src="docs/assets/readme/marker-light.svg" width="16"></picture> Update a fleet repo
 
 A fleet repo takes a kit release as one pull request. The kit files in a project are locked (`.check.lock` holds their hashes and the kit version, and the check fails when one differs); a project adds its own rules, commands, checks and skill additions in the places that [the kit-update skill](.claude/skills/kit-update/SKILL.md) lists, and a sync does not touch those. The sync command takes these options:
 
@@ -92,7 +92,7 @@ The sync replaces every kit file, so a project keeps its own code in its own fil
 
 A kit file that the project owner wants different in one project is recorded with `python3 scripts/check_lock.py --relock <file>` on request, and each check run lists it. The steps, the approval of changed rule lines and the before and after proof: [.claude/skills/kit-update/SKILL.md](.claude/skills/kit-update/SKILL.md).
 
-## Limits
+### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/marker-dark.svg"><img alt="" src="docs/assets/readme/marker-light.svg" width="16"></picture> Limits
 
 - A project does not update when the kit does: someone runs the sync and merges its pull request. What each kit version changes, and what a MAJOR version asks of a project: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 - The hooks run on your computer or in the agent's container. Server-side protection (a ruleset on main, secret scanning) is a GitHub setting that only you can turn on: [docs/github/](docs/github/README.md).

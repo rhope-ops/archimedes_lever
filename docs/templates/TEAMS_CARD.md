@@ -18,7 +18,7 @@
 
 ## Data Boundary
 
-Keep government data and personal data inside DoD365 and GenAI.mil. Do not paste unit names, office symbols, site addresses, or real records into public repositories or outside tools.
+Keep government data and personal data inside DoD365 and GenAI.mil. Do not paste unit names, site addresses, or real records into public repositories or outside tools.
 
 ## Need Help?
 
