@@ -1,6 +1,6 @@
 ---
 name: worker
-description: Sonnet worker: one briefed task on its own branch with checks/report. No design/merges.
+description: Worker: one briefed task on its own branch with checks/report. No design/merges.
 model: sonnet
 tools: Read, Edit, Write, Bash, Grep, Glob
 hooks:
