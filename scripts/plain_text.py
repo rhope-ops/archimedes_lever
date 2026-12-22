@@ -27,6 +27,7 @@ Quoted regulation text: `<!-- quote: SOURCE -->` ... `<!-- /quote -->` in Markdo
     a code line. SOURCE names the publication and the paragraph. A mark with no source FAILs. The result line counts the marks.
 Known limits: a message that code joins from parts is read in parts. A message is not read when it has no capital letter at its start, fewer
     than 4 words, no . ? or ! at its end, one of the signs { } = < >, or a backslash (it looks like code). A value of the code counts as one word.
+    JavaScript: a template text in the ${value} of a template text cuts the outer text in two parts, and a part can be missed.
 Outputs: one FAIL line for each new finding, one WARN line for each file with old ones, then the result line; exit 0 or 1.
     With no merge base: FAIL in CI, else every finding is a WARN.
 Prevents: new text that a reader cannot understand at the first read.
@@ -81,7 +82,9 @@ VALUE = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)|\$\{?\w+(?:[.:]\w+)*\}?|\{\d+[^}]*\
 FLOW_VALUE = re.compile(r"@\{(?:[^{}']|'(?:[^']|'')*')*\}")
 MESSAGE = re.compile(r"^[A-Z][^{}=<>\\]*[.?!]$")   # a message for a person, not code or a pattern
 PS_BLOCK = re.compile(r"@(['\"])[ \t]*\n(.*?)\n\1@", re.S)   # a here-string
-JS_BLOCK = re.compile(r"/\*.*?\*/|//[^\n]*|'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"|`((?:[^`\\]|\\.)*)`", re.S)   # group 1: a template text
+JS_BLOCK = re.compile(r"/\*.*?\*/|//[^\n]*|'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\""
+    r"|[=(,:!&|?;{}\[]\s*/(?![*/])(?:\[(?:[^\]\\\n]|\\.)*\]|[^/\\\n\[]|\\.)+/"   # a pattern: a quote mark in it opens nothing
+    r"|`((?:[^`\\]|\\.)*)`", re.S)   # group 1: a template text
 PART = collections.namedtuple("PART", "line text step")   # step: "" a sentence, else the kind of the step (step, lead, action)
 
 

@@ -84,6 +84,7 @@ READER_CASES = [   # path, good text, bad text, the rule of the one finding
     ("scripts/gov/A.ps1", "$x = ' a = b. '\n", "$x = ' The app doesn''t start {name} now; close it. '\n", "contraction"),
     ("scripts/gov/A.ps1", "$x = @'\nIt is good.\nIt is short.\n'@\n", f"$x = @'\nGood day.\n\n{LONG.replace(' ', chr(10), 1)}\n'@\n", "long"),
     ("app/src/a.js", "// It is `not\nconst a = `It is good.\nIt is short.`;\n", f"const a = `Good day.\n\n{LONG}`;\n", "long"),
+    ("app/src/a.js", "const b = a / 2; const c = `It is good.\nIt is ok.`;\n", f"const b = x.replace(/`/g, '');\nconst a = `Good day.\n\n{LONG}`;\n", "long"),
     ("app/src/a.js", "const a = `<p>\nIt is good.</p>`;\n", f"const a = `<p>\n{LONG}</p>`;\n", "long"),
     ("app/src/a.js", "// It doesn't count here.\nconst a = 'It is a good text.';\n", "say('The app doesn\\'t start now.');\n", "contraction"),
     ("flow/solution/defs/a.json", '{"Body": "<p>It is good.</p>", "expression": "it doesn\'t count here"}',
