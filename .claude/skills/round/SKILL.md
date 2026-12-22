@@ -49,15 +49,6 @@ The Administrator approved this section word for word (2026-12-18; item 6 last s
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
 
-## Pass values (before you build)
-
-A round is the scarcest test: it costs the Administrator's time. For each row of the test table, write two answers in the pull request, one line each:
-
-1. Which broken case still passes? Name the most likely one. When the round's check can run here, break the feature that way in a temp copy: the value must change to FAIL. When the check cannot run here (SharePoint, Word, a sign-in), write the broken case and the expected value in one line and mark it "not proved here".
-2. Which correct run fails? Name one normal state of the work computer (slow sign-in, empty list, second run) and say why the value still passes.
-
-A row that passes with the feature broken proves nothing. Change the value, or mark the row "observe only". A value that only says that a step ran ("done", a count with no expected number) has this fault. A result that the app does not print is NOT TESTED in the intake.
-
 ## Build a round bundle
 
 1. Change the source files, never the bundle. Build it with the command in `PROJECT.md` or AGENTS.md "Commands".

@@ -9,7 +9,7 @@ AGENTS.md "Two lanes", "Commands" and "Fresh review" hold the rules. This file h
 
 ## Plan first
 
-AGENTS.md "Save in repo" says which code needs a plan and what the plan holds. Its test part names, for each pass value, the broken case that the value must catch.
+AGENTS.md "Save in repo" says which code needs a plan and what the plan holds.
 
 ## Small change (fast path)
 

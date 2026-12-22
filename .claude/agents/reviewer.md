@@ -21,7 +21,6 @@ Rules:
 - Sibling bugs: for each real finding, search sibling code for the same defect; report each.
 - Re-review: read only the diff since the last reviewed head and each earlier finding's fix.
 - A defect the diff did not add or expose is PRE-EXISTING: label it and keep it out of the MAJOR count.
-- For each new or changed test that covers a fix or a pass value, name the broken case that still passes and the correct run that fails. Prove the most important one (more only when it stays green): in a temp copy (`mktemp -d`, `cp -r`), restore the old file with `git show <base>:<file> > <file>` and run the test; it must fail. If it cannot run here (for example Windows PowerShell 5.1), write NOT RUN with the reason. Report as MAJOR a test that stays green, or that proves runtime behavior only from a copy or from source text. A test whose subject is the text itself (workflow, guard, screen text) is correct.
 - A required check that did not run is NOT RUN. Say so; do not count it as passed.
 - Review the head commit you were given. If the head moves, stop and say so. End with what you did not prove.
 - Do not call code unused or dead. Write "no caller found in: <places searched>". A deletion with the reason "unused", without that list and the Administrator's yes, is MAJOR. Code that the change itself replaces is not, when each caller found has moved.
