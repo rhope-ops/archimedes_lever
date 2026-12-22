@@ -13,12 +13,12 @@ The name comes from Archimedes: "Give me a place to stand, and I will move the w
 | Part | Files |
 |---|---|
 | Rules for each agent in a fleet repo | [AGENTS.md](AGENTS.md) (a template: a sync writes the header of each repo) and `.agents/rules/` |
-| Guards | `scripts/git-hooks/pre-push`, the deny rules and hooks in `.claude/settings.json`, the content check (`scripts/check_content.py`), the NIPR code-safety guard (`scripts/nipr_guard.py`; its rule `DEC-NIPR` stops Base64 programs), the fleet guard (`scripts/fleet_guard.py` and `scripts/git-hooks/pre-commit`: header block, pure ASCII, PS 5.1 parse), and the ASD-STE100 check (`scripts/check_instructions.py`) |
+| Guards | `scripts/git-hooks/pre-push`, the deny rules and hooks in `.claude/settings.json`, the content check (`scripts/check_content.py`), the NIPR code-safety guard (`scripts/nipr_guard.py`), the fleet guard (`scripts/fleet_guard.py` and `scripts/git-hooks/pre-commit`), and the ASD-STE100 check (`scripts/check_instructions.py`) |
 | Checks | `scripts/check.sh` (full lane: self-tests, `code_standard.py`, `ruff`, `shellcheck`, `bandit`, `gitleaks`, guards), `scripts/check.sh --fast` (fast lane), and `scripts/check.sh --kit-install` (cached package mode) |
 | Procedures | the skills in `.claude/skills/` and `scripts/ag_setup.sh` |
 | The sync to the fleet | `scripts/sync_baseline.py`, `scripts/drift.py`, `scripts/check_lock.py`, the fleet list in `kit.config.json` |
 | Account preferences | [PREFERENCES.md](PREFERENCES.md) and `docs/account-skills/` |
-| Shared design tokens and marks | `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `workspace-shell.md`, `marks/`, `tiles.json`); the app shell, page assembler, UI checks and UI standards (`app-ui-standard.md`, `app-layout-rules.md`) are in Anax (`python3 scripts/anax_stub.py html` and `ui`) |
+| Shared design tokens and marks | `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `workspace-shell.md`, `marks/`, `tiles.json`). Anax has the app shell, the page assembler, the UI checks and the UI standards (`app-ui-standard.md`, `app-layout-rules.md`) (`python3 scripts/anax_stub.py html` and `ui`) |
 | Teams Start Here card | [docs/templates/TEAMS_CARD.md](docs/templates/TEAMS_CARD.md) and `scripts/build_teams_card.py` (`--repo-root`, `--output`, `--check`). The script makes the Start Here card for Microsoft Teams or SharePoint from the `README.md` and the `VERSION` of a fleet repo |
 | Records | [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md), `docs/reviews/` |
 
@@ -36,7 +36,7 @@ Each rule comes from a fault in a real project. You can find the reasons and the
 | Lesson | What happened | Where the rule is |
 |---|---|---|
 | Ask all questions at the start, with options and a recommendation | A design review found 34 decisions that the agent made without a question | PREFERENCES.md "Decisions" |
-| A review in a new context finds faults that a self-review does not find | A self-review found that 39 notes were there. It did not find that 30 of them said the opposite of the source | PREFERENCES.md "Reporting"; the kit's `reviewer` agent |
+| A review in a new context finds faults that a self-review does not find | A self-review found that 39 notes were there. It did not find that 30 of them said the opposite of the source | PREFERENCES.md "Reporting", and the kit's `reviewer` agent |
 | Use a hook for safety, not only a written rule | A rule said "never force-push". Only one tool obeyed it | The kit's `scripts/git-hooks/pre-push` |
 | Do not push to main until the checks pass | A commit went to main when a check was red | The kit's pre-push hook runs `scripts/check.sh`: the full lane before main, a fast lane on other branches |
 | Write each rule one time. Rules that do not agree cause more problems than long rules | Three preference rules did not agree, and the agent did different things each time | One rule set in PREFERENCES.md and the kit's AGENTS.md |
@@ -73,11 +73,11 @@ Before you update a project, commit all changes in its repo.
 7. Run `git switch main`. You see `Switched to branch 'main'`, or `Already on 'main'`.
 8. Run `git pull`. You see the new commits, or `Already up to date.`
 9. Run `git switch -c kit-sync-$(cat ../archimedes_lever/KIT_VERSION)`. You see `Switched to a new branch 'kit-sync-` and the kit version.
-10. Run this command, with the options that you wrote down. You see the diff of each file that the sync changes. Nothing is written yet.
+10. Run this command, with the options that you wrote down. You see the diff of each file that the sync changes. The command writes no file yet.
     ```
     python3 ../archimedes_lever/scripts/sync_baseline.py --baseline ../archimedes_lever
     ```
-11. Read the diff. You see each change of the sync. If a change is not what you want, do not go on. No file is written yet, so the project stays as it is.
+11. Read the diff. You see each change of the sync. If a change is not what you want, do not go on. The project stays as it is, because the command wrote no file.
 12. Run the same command again, with `--apply` at the end. You see the line `Written, with the kit lock`, or `No changes: the project already matches the baseline.` After `No changes`, the task is complete.
 13. Run `git --no-pager diff`. You see the changes in the terminal.
 14. Run `git add -A`.
@@ -93,7 +93,7 @@ The sync replaces each kit file. Thus, a project has its own code in its own fil
 - `scripts/check.local.sh`: the project's own tests (`scripts/check.sh` runs it last).
 - `scripts/check_content_local.py`: its own patterns for the content check (the interface: the header of `scripts/check_content_scan.py`).
 - `scripts/check_instructions_local.py`: its own words, lower limits, more file types and more checks for the steps that a person follows (the interface: the header of `scripts/check_instructions.py`).
-- `scripts/code_standard_gate.py`: its own stricter code-standard rules (the interface: the header of `scripts/code_standard.py`; [docs/code-standard.md](docs/code-standard.md) "A project's own gate").
+- `scripts/code_standard_gate.py`: its own stricter code-standard rules (the interface: the header of `scripts/code_standard.py`, and [docs/code-standard.md](docs/code-standard.md) "A project's own gate").
 
 The project owner can ask for a different kit file in one project. The command `python3 scripts/check_lock.py --relock <file>` records it, and each check run lists it. The steps, the approval of changed rule lines, and the proof: [.claude/skills/kit-update/SKILL.md](.claude/skills/kit-update/SKILL.md).
 
