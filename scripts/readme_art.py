@@ -212,20 +212,22 @@ def art(repo):
     return out
 
 
-def status_line(name, folder):
+def status_line(name, folder, build=False):
     """Return the README line "In testing" from the VERSION file and the "Updated:" line of go.md; no round when go.md has none.
 
     Args:
         name: the app name as the README title shows it.
         folder: the repo folder.
+        build: True to add the script build of the "Updated:" line, for a README whose test asks for it (Ion).
 
     Returns:
         The Markdown line.
     """
     version = (folder / "VERSION").read_text(encoding="utf-8").strip()
     steps = folder / "go.md"
-    found = re.search(r"^\W*Updated:.*?\(Round R?0*(\d+)", steps.read_text(encoding="utf-8"), re.M) if steps.is_file() else None
-    return "> **In testing:** %s `%s`%s" % (name, version, ", [Round %s](go.md)" % found[1] if found else "")
+    found = re.search(r"^\W*Updated:.*?\(Round R?0*(\d+)(?:.*?\bbuild ([0-9a-f]{8})\b)?", steps.read_text(encoding="utf-8"), re.M) if steps.is_file() else None
+    line = "> **In testing:** %s `%s`%s" % (name, version, ", [Round %s](go.md)" % found[1] if found else "")
+    return line + ", script build `%s`" % found[2] if build and found and found[2] else line
 
 
 def status(folder, check):
@@ -241,7 +243,9 @@ def status(folder, check):
     readme = folder / "README.md"
     text = readme.read_text(encoding="utf-8")
     title = re.search(r"^# (.+)$", text, re.M)
-    new, found = re.subn(r"^> \*\*In testing:\*\*.*$", lambda _m: status_line(title[1], folder), text, count=1, flags=re.M) if title else (text, 0)
+    new, found = text, 0
+    if title:
+        new, found = re.subn(r"^> \*\*In testing:\*\*.*$", lambda m: status_line(title[1], folder, "script build" in m[0]), text, count=1, flags=re.M)
     if not found:
         print('README STATUS FAIL: README.md has no "# " title or no line that starts with "> **In testing:**": add it by hand')
         return 1
@@ -262,8 +266,8 @@ def self_test():
         folder = pathlib.Path(tmp)
         (folder / "VERSION").write_text("0.9.0\n", encoding="utf-8")
         lines = [status_line("Demo", folder)]
-        (folder / "go.md").write_text("# Demo\n\nUpdated: 2026-01-02 (Round R07, engine).\n", encoding="utf-8")
-        lines.append(status_line("Demo", folder))
+        (folder / "go.md").write_text("# Demo\n\nUpdated: 2026-01-02 (Round R07, engine, build 0a1b2c3d).\n", encoding="utf-8")
+        lines += [status_line("Demo", folder), status_line("Demo", folder, True)]
         readme, codes = folder / "README.md", []
         with quiet:
             readme.write_text("# Demo\n\nNo status here.\n", encoding="utf-8")
@@ -279,7 +283,8 @@ def self_test():
         (folder / "marker-dark.svg").write_text('<svg fill="#FF0000"/>', encoding="utf-8")
         (folder / "marker-light.svg").unlink()
         plain.append(plain_faults(card, folder))
-    if lines != ["> **In testing:** Demo `0.9.0`", "> **In testing:** Demo `0.9.0`, [Round 7](go.md)"]:
+    if lines != ["> **In testing:** Demo `0.9.0`", "> **In testing:** Demo `0.9.0`, [Round 7](go.md)",
+                 "> **In testing:** Demo `0.9.0`, [Round 7](go.md), script build `0a1b2c3d`"]:
         print("README ART TEST FAIL: %s" % lines)
         return 1
     if codes != [1, 1, 1, 0, 0] or [len(p) for p in plain] != [0, 2, 2]:
