@@ -201,10 +201,12 @@ def git_env_case():
         (True when there is none, the result line).
     """
     init = re.compile(r"""["']init["'], *["']-|\bgit\b[^\n#]* init -q""")
-    clear = re.compile(r"""--local-env-vars|startswith\(\(?[^\n)]*["']GIT_["']|^unset GIT_DIR """, re.M)
+    clear = re.compile(r"--local-env-vars|^unset GIT_DIR ", re.M)
     paths = [p for d in ("scripts", "scripts/git-hooks", "tests", "evals") for p in (ROOT / d).glob("*") if p.is_file()]
     texts = {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8", errors="replace") for p in paths}
-    makes = [name for name, text in texts.items() if init.search(text)]
+    # These give each Git command its own environment with no GIT_ name; token_log.py: its self-test is token_log_test.py.
+    own_env = {"scripts/release_smoke.py", "scripts/stop_check.py", "scripts/token_log.py"}
+    makes = [name for name, text in texts.items() if init.search(text) and name not in own_env]
     keeps = sorted(name for name in makes if not clear.search(texts[name]))
     return bool(len(makes) > 20 and not keeps), f"git variables: {len(makes)} scripts make a repo; these keep GIT_DIR of a hook: {keeps}"
 
