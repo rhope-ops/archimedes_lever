@@ -513,11 +513,10 @@ group_steplist() {
     "$(tail -n 1 <<<"$out" | sed -E 's/.*: ([0-9]+) passed, ([0-9]+) warned.*/\1 \2/')" "$(grep -c '^PASS  ' <<<"$out") 1"
 }
 
-# Test the locked UI checks of kit v2.2.0 (plan docs/plans/2026-12-17-ui-move-locked-checks.md): an app runs the copies
-# its Anax lock pins, each checked by SHA-256; a leftover is never run; nothing skips without a line. Offline: a fake
-# locked tools/anax_app.py whose fetch does nothing, and the real kit files as the "Anax" copies.
-group_anaxlock() {
-  local cm=cccccccccccccccccccccccccccccccccccccccc cache out f all good
+# Make a fake Anax cache with the real kit files, a fake tools/anax_app.py and the function lock (it writes the lock file).
+# The caller declares cm and cache as local; both are set here.
+anax_cache() {
+  local f; cm=cccccccccccccccccccccccccccccccccccccccc
   cache="$t/r/.anax-cache/$cm"
   for f in anax_warm.py anax_stub.py tile_check.py; do cp "$here/$f" "$t/r/scripts/$f"; done
   for f in scripts/usaf_palette.py docs/brand/usaf.json docs/brand/usaf.css scripts/build_teams_card.py \
@@ -546,6 +545,12 @@ if __name__ == '__main__':  # the fake manifest command: a round id must start w
     done
     printf '{"repo": "rhope-ops/anax", "commit": "%s", "files": [%s]}\n' "$cm" "$rows" > "$t/r/scripts/anax.lock.json"
   }
+}
+# Test the locked UI checks of kit v2.2.0 (plan docs/plans/2026-12-17-ui-move-locked-checks.md): an app runs the copies
+# its Anax lock pins, each checked by SHA-256; a leftover is never run; nothing skips without a line. Offline: a fake
+# locked tools/anax_app.py whose fetch does nothing, and the real kit files as the "Anax" copies.
+group_anaxlock() {
+  local cm cache out all good; anax_cache
   all="scripts/usaf_palette.py docs/brand/usaf.json docs/brand/usaf.css scripts/build_teams_card.py docs/templates/TEAMS_CARD.md docs/brand/tiles.json"
   # shellcheck disable=SC2086
   lock $all
@@ -601,15 +606,6 @@ if __name__ == '__main__':  # the fake manifest command: a round id must start w
   ok "a lock that lists none of the files fails (relock)" "$(c | grep -c 'does not list scripts/usaf_palette.py, docs/brand/usaf.json')" 1
   # shellcheck disable=SC2086
   lock $all; g add -A; g commit -q -m full
-  # (h) the paste manifest: a bad round id fails; jsonschema missing is a SKIP by hand and never one in CI
-  mkdir -p "$t/js" "$t/nojs"; : > "$t/js/jsonschema.py"; echo 'raise ImportError("none")' > "$t/nojs/jsonschema.py"
-  printf '{"bundles": [{"round": "R12"}]}\n' > "$t/r/scripts/paste_bundles.json"; g add -A; g commit -q -m manifest
-  ok "app manifest: a good manifest passes" "$(PYTHONPATH="$t/js" c | st 'app manifest')" PASS
-  ok "app manifest: no jsonschema is a SKIP line by hand" "$(PYTHONPATH="$t/nojs" GITHUB_ACTIONS='' c | grep -c '^SKIP  app manifest (jsonschema is missing')" 1
-  printf '{"bundles": [{"round": "X12"}]}\n' > "$t/r/scripts/paste_bundles.json"; g add -A; g commit -q -m badmanifest
-  ok "app manifest: a bad round id fails, in both lanes" "$(PYTHONPATH="$t/js" c | st 'app manifest')$(PYTHONPATH="$t/js" c --fast | st 'app manifest')" FAILFAIL
-  ok "app manifest: no jsonschema in CI is no SKIP" "$(PYTHONPATH="$t/nojs" GITHUB_ACTIONS=true c | st 'app manifest')" FAIL
-  g rm -q scripts/paste_bundles.json; g commit -q -m nomanifest
   # (f) ANAX_DIR is read without a hash, with a WARNING; a missing file there fails
   out="$(cd "$t/r" && ANAX_DIR="$cache" bash scripts/check.sh 2>&1)"
   ok "ANAX_DIR: the step reads there and passes" "$(st 'usaf palette' <<<"$out")" PASS
@@ -625,8 +621,22 @@ if __name__ == '__main__':  # the fake manifest command: a round id must start w
     "$(c | grep -c 'FAIL this repo has app pages or a Teams card but no scripts/anax.lock.json')" 2
 }
 
+# The step "app manifest": a bad round id fails; a missing jsonschema is a SKIP line by hand and a FAIL in CI.
+group_manifest() {
+  local cm cache; anax_cache; lock
+  # st NAME: the PASS, WARN or FAIL word of step NAME in the run output on stdin
+  st() { sed -En "s/^(PASS|WARN|FAIL)  $1( .*)?\$/\\1/p" | head -n 1; }
+  mkdir -p "$t/js" "$t/nojs"; : > "$t/js/jsonschema.py"; echo 'raise ImportError("none")' > "$t/nojs/jsonschema.py"
+  printf '{"bundles": [{"round": "R12"}]}\n' > "$t/r/scripts/paste_bundles.json"; g add -A; g commit -q -m manifest
+  ok "app manifest: a good manifest passes" "$(PYTHONPATH="$t/js" c | st 'app manifest')" PASS
+  ok "app manifest: no jsonschema is a SKIP line by hand" "$(PYTHONPATH="$t/nojs" GITHUB_ACTIONS='' c | grep -c '^SKIP  app manifest (jsonschema is missing')" 1
+  printf '{"bundles": [{"round": "X12"}]}\n' > "$t/r/scripts/paste_bundles.json"; g add -A; g commit -q -m badmanifest
+  ok "app manifest: a bad round id fails, in both lanes" "$(PYTHONPATH="$t/js" c | st 'app manifest')$(PYTHONPATH="$t/js" c --fast | st 'app manifest')" FAILFAIL
+  ok "app manifest: no jsonschema in CI is no SKIP" "$(PYTHONPATH="$t/nojs" GITHUB_ACTIONS=true c | st 'app manifest')" FAIL
+}
+
 # ---- Run the groups: at most the core count at once ----
-groups=(lanes fail lint env package docs shard softfail steplist anaxlock)
+groups=(lanes fail lint env package docs shard softfail steplist anaxlock manifest)
 max="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
 case "$max" in ''|*[!0-9]*) max=2 ;; esac
 (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )) || max=1
@@ -643,7 +653,7 @@ for name in "${groups[@]}"; do
       lanes) group_lanes ;; fail) group_fail ;; lint) group_lint ;; env) group_env ;;
       package) group_package ;; docs) group_docs ;; shard) group_shard ;; softfail) group_softfail ;;
       steplist) group_steplist ;;
-      anaxlock) group_anaxlock ;;
+      anaxlock) group_anaxlock ;; manifest) group_manifest ;;
       *) echo "FAIL unknown group $name"; fails=1 ;;
     esac
     echo "$fails" >"$t.rc"
