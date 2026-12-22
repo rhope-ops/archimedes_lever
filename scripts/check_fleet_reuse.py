@@ -36,10 +36,10 @@ RE_PS_FLOW_ZIP_CTX = re.compile(
     r"definition\.json|apisMap\.json|connectionsMap\.json|Workflows[/\\]|"
     r"ImportSolution|ExportSolution|FlowPackage|FlowZip|Import\s+solution|Import\s+Package)"
 )
-# A file that only reads a flow zip: each ZipArchive opens in Read mode, and nothing makes, changes or unpacks one.
+# The one read-only form: a ZipArchive on bytes in memory, in Read mode. It makes, changes and unpacks nothing.
 RE_PS_ZIP_READ = re.compile(
-    r"New-Object\s+(?:System\.)?IO\.Compression\.ZipArchive\s*\([^\n;|'\"]*,\s*"
-    r"\[(?:System\.)?IO\.Compression\.ZipArchiveMode\]::Read\b", re.I)
+    r"New-Object\s+System\.IO\.Compression\.ZipArchive\(\(New-Object\s+System\.IO\.MemoryStream\(,\s*\$\w+\)\),\s*"
+    r"\[System\.IO\.Compression\.ZipArchiveMode\]::Read\)", re.I)
 RE_PS_PII_MASKER = re.compile(
     r"(?im)^\s*function\s+(?:ConvertTo-Masked\w*|Mask-Pii\w*|Redact-Pii\w*|New-PiiMasker|Invoke-PiiScrub)\b"
 )
@@ -138,9 +138,11 @@ def _check_fr2_powershell_forks(root: pathlib.Path, role: str) -> list[str]:
             code = _strip_ps_comments(ps_file.read_text(encoding="utf-8", errors="replace"))
             if RE_PS_HTTPLISTENER.search(code):
                 findings.append(f"[FR-2] {rel}: forks HttpListener; wrap Anax Start-AnaxWebBridge (Anax-WebBridge.ps1)")
-            zip_rule = "FR-2" if RE_PS_ZIP.search(RE_PS_ZIP_READ.sub("", code)) else "FR-2-READ"   # a reader makes no package: it warns
             if RE_PS_ZIP.search(code) and RE_PS_FLOW_ZIP_CTX.search(code):
-                findings.append(f"[{zip_rule}] {rel}: forks PS ZipArchive/ZipFile; use Anax-FlowZip.ps1 or schima_stub.py")
+                if RE_PS_ZIP.search(RE_PS_ZIP_READ.sub("", code)):
+                    findings.append(f"[FR-2] {rel}: forks PS ZipArchive/ZipFile; use Anax-FlowZip.ps1 or schima_stub.py")
+                else:
+                    findings.append(f"[FR-2-READ] {rel}: reads a flow zip in memory and makes none (a warning)")
             if RE_PS_PII_MASKER.search(code):
                 findings.append(f"[FR-2] {rel}: defines private PII masker function; use Anax-PnP.ps1 shared masker")
     return findings
@@ -430,6 +432,8 @@ def _assert_zip_read(tmp: pathlib.Path, base: dict[str, str]) -> None:
             "[System.IO.Compression.ZipArchiveMode]::Read)\n")
     more = {
         "read": ("", "[FR-2-READ]"),
+        "read_from_file": ("$z = New-Object System.IO.Compression.ZipArchive($s, [System.IO.Compression.ZipArchiveMode]::Read)\n", "[FR-2]"),
+        "read_unpack": ("[System.IO.Compression.ZipFileExtensions]::ExtractToDirectory($a, $d)\n", "[FR-2]"),
         "read_create": ("$z = New-Object System.IO.Compression.ZipArchive($s, [System.IO.Compression.ZipArchiveMode]::Create)\n", "[FR-2]"),
         "read_update": ("$z = New-Object IO.Compression.ZipArchive($s, 'Update')\n", "[FR-2]"),
         "read_new": ("$z = [System.IO.Compression.ZipArchive]::new($s, 1)\n", "[FR-2]"),
