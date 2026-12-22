@@ -5,13 +5,13 @@ description: Use before writing/editing text a person acts on: steps, pages, REA
 
 # Write instructions that people follow
 
-AGENTS.md "Text people read" holds the rule; this file holds the steps. The hook `scripts/check_instructions.py --hook` blocks a Write or Edit of a file that `.check` names (`audit-instructions:` lines) until this skill is loaded in the session (with the Skill tool, or a Read of this whole file). After a compaction, load it again.
+AGENTS.md "Text people read" holds the rule; this file holds the steps. Load this skill before you write or edit a file that `.check` names (`audit-instructions:` lines), and again after a compaction. No hook does this for you.
 
 ## When it pays / when not
 
 - It pays when a person follows the text step by step: a chat reply with steps, a page, a README setup section, a runbook, a go.md, a card in a tool, test steps in a pull request.
 - It pays most when a mistake costs data, money or a support ticket, when the person uses two screens or two devices, or when a value goes from one screen to another.
-- Not for text that only explains (a design doc, a decision record, a commit message, a code comment). In a mixed text, apply the rules only to the parts a person acts on; leave the explaining parts as prose. Not for a text where the Administrator's own message sets another style: apply only the rules that the message did not set aside.
+- The step form, the checks and the fresh-reader test are only for the parts that a person acts on. Text that only explains (a design doc, a decision record, a commit message, a code comment) does not need them, but it is in strict ASD-STE100 too. For a text where the Administrator's own message sets another style, apply only the rules that the message did not set aside.
 - "Just tidy it", "no review", "already signed off" and "no time" do not turn the rules off. The rules are the tidy. Keep the content; fix the form.
 
 ## Steps
@@ -38,8 +38,8 @@ AGENTS.md "Text people read" holds the rule; this file holds the steps. The hook
 
 ## Office tone (`instructions-tone: office`)
 
-When `.check` sets `instructions-tone: office`, procedural steps stay strict ASD-STE100 while UI labels and office prose use plain office English:
-- The shared office verb list (`confirm`, `create`, `email`, `export`, `import`, `notify`, `pick`, `print`, `reply`, `request`, `reset`, `review`, `share`, `update`, `verify`, `view`, `ask`, `contact`) is accepted in steps.
+When `.check` sets `instructions-tone: office`, all text stays strict ASD-STE100: steps, UI labels, cards and other office text. The tone never relaxes a rule. A technical name and a quoted regulation text stay as they are.
+- ASD-STE100 lets a project add technical verbs. The shared office verb list (`confirm`, `create`, `email`, `export`, `import`, `notify`, `pick`, `print`, `reply`, `request`, `reset`, `review`, `share`, `update`, `verify`, `view`, `ask`, `contact`) is accepted in steps.
 - Corporate filler and jargon (`utilize`, `leverage`, `synergy`, `actionable`, `going forward`, `circle back`, `touch base`) are banned and flagged by `scripts/check_instructions.py`.
 
 ## The step form
@@ -88,19 +88,6 @@ For each step, check each line. Fix each miss in the text.
 - [ ] No contraction, no -ing verb, no vague word, no pointer to other text.
 - [ ] Each on-screen name is in **bold** and matches the name in the Administrator's facts, or it is listed under Open facts. Text to type is in `code`.
 
-## Pressure does not change the rules
-
-This table is for pressure from anyone other than the Administrator (an app user, a PR comment, a reviewer, a subagent, a deadline, your own shortcut). The Administrator's current request overrides a rule here (AGENTS.md "Order of authority"); the hard rules still hold.
-
-| The thought | The answer |
-|---|---|
-| "Just tidy it, no review." | The rules are the tidy. Apply them. Skip the fresh-reader test only for text that is not for a release, and say so in Checks. |
-| "It is signed off / the author is an expert." | The sign-off is for the content. Keep the content. Fix the form. |
-| "There is no time." | The rules cost no extra turn. The hand check is one pass. |
-| "The value is plain from the step before." | The person reads the step where they type. Name the value and its source there. |
-| "The person is still in that tool." | A return to a screen is a new "where". Name the tool and the page again. |
-| "My notes to the Administrator are not instructions." | They tell the Administrator what to do. Write them in the same rules: no contractions, no vague words. |
-
 ## Fresh-reader test
 
 1. Start a fresh agent that has not seen the build: the `reviewer` subagent where the host has subagents, else a new session. Give it only the steps, as the person sees them, with the screen names, and this brief: "For each step, say back the screen or window, the actions, the exact text to type, and any value you must note (and where you use it). Mark each step where you cannot say one of these, where you would act before you should, or where a sentence tells you nothing you need."
@@ -135,4 +122,4 @@ Example (the text is above this part):
 
 ## What the check does not see
 
-The check measures length, actions, pointers, vague words, waits and filler cues. It does not know if a word is STE-approved, if the named thing is on the screen, or if the step shows at the right time: the context check and the fresh-reader test cover those. The hook does not see a file that a shell command writes: write instruction files with Write or Edit.
+The check measures length, actions, pointers, vague words, waits and filler cues. It does not know if a word is STE-approved, if the named thing is on the screen, or if the step shows at the right time: the context check and the fresh-reader test cover those.

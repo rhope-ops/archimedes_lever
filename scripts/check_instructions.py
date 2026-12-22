@@ -353,7 +353,7 @@ def _jargon_findings(own_raw, rules, dev_doc):
     hits = sorted({m.group(0) for p in rules["jargon"] for m in re.finditer(p, own_raw, re.IGNORECASE)})
     if not hits:
         return []
-    return [f"jargon: {', '.join(hits)}: replace developer/protocol token with plain-English UI text"]
+    return [f"jargon: {', '.join(hits)}: replace developer/protocol token with ASD-STE100 UI text"]
 
 
 def step_findings(raw, kind, rules, dev_doc=False):

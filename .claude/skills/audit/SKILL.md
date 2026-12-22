@@ -42,7 +42,7 @@ When the cause is spread over many files (layers of small additions), stop and p
 ### Time a new repeatable process
 
 - A command people or hooks run: add a timing with its `cmd` to `timings` in `.check.state.json`, then record it.
-- An agent procedure (deliver, a review, an audit): write its phase times in the report when the Administrator or an audit asks (deliver step 8). Deliver steps 5 and 8 say when a delivery step gets a Suggest item for a script; a review or an audit lists its hand steps in its report the same way, and uses the same test against the latest report of the same kind in docs/reviews/. A proposal for a script goes under Suggest.
+- An agent procedure (deliver, a review, an audit): write its phase times (request, fix proven, first push, review done, merged) in the report when the Administrator or an audit asks. A review or an audit lists its hand steps in its report. A hand step with the same program and subcommand as in the latest report of the same kind in docs/reviews/ gets a Suggest item for a script, unless a docs/DECISIONS.md row declined it. A proposal for a script goes under Suggest.
 
 ## The full audit
 
