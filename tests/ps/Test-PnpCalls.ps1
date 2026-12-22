@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-  Tests scripts/check_pnp_calls.ps1: each planted fault gives its finding, and correct calls give none.
+  Tests scripts/Find-PnPCallFault.ps1: each planted fault gives its finding, and correct calls give none.
 .DESCRIPTION
   Prevents: a check that lets through a PnP call that always stops on the gov computer, or a permanent delete with no reason.
   Network: none. Writes: a temporary folder. Credentials: none.
 #>
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
-$check = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'scripts/check_pnp_calls.ps1'
+$check = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'scripts/Find-PnPCallFault.ps1'
 $engine = (Get-Process -Id $PID).Path
 $dir = Join-Path ([IO.Path]::GetTempPath()) ('pnp-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $dir)

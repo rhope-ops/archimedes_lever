@@ -33,7 +33,7 @@ jobs:
           Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.23.0 -Repository PSGallery -Scope CurrentUser -Force -AllowClobber
           $env:PATH = "$env:ProgramFiles\Git\bin;$env:PATH"
           $fail = 0; $ran = 0
-          bash scripts/lint.sh scripts/check_pnp_calls.ps1 tests/ps
+          bash scripts/lint.sh scripts/Find-PnPCallFault.ps1 tests/ps
           if ($LASTEXITCODE) { $fail = 1 }
           foreach ($t in @(Get-ChildItem -LiteralPath tests/ps -Filter 'Test-*.ps1' -File)) {
             & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $t.FullName

@@ -12,8 +12,8 @@
     PNP-RECYCLE   a remove command that can use the Recycle Bin has no -Recycle (or a value that is not $true), the call clears
                   the Recycle Bin, or the code calls DeleteObject(). A delete that must be permanent (a permission grant has
                   no Recycle Bin) has the comment "# permanent-delete: <reason>" on its line or the line above.
-  Script text in a string (a child script) is read too. Splatted hashtables are read where the same function builds them from literal keys. A place that it cannot read is a NOT READ line
-  and a count, never a pass.
+  Script text in a string (a child script) is read too. A splatted hashtable is read where the same function builds it from
+  literal keys. A place that it cannot read is a NOT READ line and a count, never a pass.
   The list is made from the PnP.PowerShell source at the tag v1.12.0, not from the published package. -Prove compares it with
   the installed module 1.12.0 (Get-Command: names, parameters, sets, mandatory); it installs and downloads nothing.
   Network: none. Writes: none. Credentials: none.
@@ -76,11 +76,19 @@ function Resolve-ParamName($Command, [string]$Name) {
   return $null
 }
 
-<# .SYNOPSIS Read the keys that a splatted variable gets in its function. Returns @{ Keys; Complete }: Complete is false when a part cannot be read. #>
+<#
+.SYNOPSIS
+  Read the keys that a splatted variable gets in its function.
+  Returns @{ Keys; Complete }.
+  Complete is false when a part cannot be read.
+.PARAMETER VarAst
+  The splatted variable in the call.
+#>
 function Get-SplatKey($VarAst) {
   $name = $VarAst.VariablePath.UserPath
   $scope = $VarAst.Parent
   while ($scope.Parent -and $scope -isnot [Management.Automation.Language.FunctionDefinitionAst]) { $scope = $scope.Parent }
+  # True for a use of the splatted variable itself.
   $isVar = { param($a) $a -is [Management.Automation.Language.VariableExpressionAst] -and $a.VariablePath.UserPath -eq $name }
   $keys = @{}; $whole = 0; $complete = $true; $optional = $false; $recycleOn = $true
   foreach ($as in $scope.FindAll({ param($n) $n -is [Management.Automation.Language.AssignmentStatementAst] }, $true)) {
@@ -121,7 +129,16 @@ function Get-SplatKey($VarAst) {
   return @{ Keys = @($keys.Keys); Complete = $complete; Certain = ($complete -and $whole -eq 1 -and -not $optional); RecycleOn = $recycleOn }
 }
 
-<# .SYNOPSIS Say whether one parameter set of the command takes all the named parameters. #>
+<#
+.SYNOPSIS
+  Say whether one parameter set of the command takes all the named parameters.
+.PARAMETER Command
+  The entry of the command in the list.
+.PARAMETER Used
+  The real names of the parameters in the call.
+.PARAMETER AllNamed
+  True when every value of the call has a name, so a missing mandatory parameter counts.
+#>
 function Test-ParamSet($Command, [string[]]$Used, [bool]$AllNamed) {
   $sets = @{}
   foreach ($p in $Command.Params.Values) { foreach ($s in $p.Sets.Split('|')) { if ($s.TrimEnd('!') -ne '*') { $sets[$s.TrimEnd('!')] = 1 } } }
@@ -138,7 +155,18 @@ function Test-ParamSet($Command, [string[]]$Used, [bool]$AllNamed) {
   return $false
 }
 
-<# .SYNOPSIS Check one call of a PnP command. #>
+<#
+.SYNOPSIS
+  Check one call of a PnP command.
+.PARAMETER Ast
+  The syntax tree of the call.
+.PARAMETER Name
+  The command name.
+.PARAMETER Where
+  The place, as file:line.
+.PARAMETER Lines
+  The lines of the text that holds the call.
+#>
 function Test-PnpCall($Ast, [string]$Name, [string]$Where, [string[]]$Lines) {
   $script:calls++
   if (-not $surface.ContainsKey($Name)) { Add-Finding 'PNP-COMMAND' $Where "PnP.PowerShell 1.12.0 has no command $Name"; return }
@@ -192,7 +220,12 @@ function Test-Tree($Tree, [string]$File, [int]$LineOffset, [string[]]$Lines) {
   }
 }
 
-<# .SYNOPSIS Compare the list with the installed PnP.PowerShell 1.12.0. Returns the differences as text lines. #>
+<#
+.SYNOPSIS
+  Compare the list with the installed PnP.PowerShell 1.12.0. Returns the differences as text lines.
+.PARAMETER Module
+  The module to compare with (Get-Module -ListAvailable).
+#>
 function Compare-Surface($Module) {
   $real = @{}
   foreach ($c in Get-Command -Module $Module.Name -CommandType Cmdlet) { $real[$c.Name] = $c }

@@ -109,7 +109,7 @@ DRAFT_SKIPPED = {
         "Verify FIPS-banned *Managed classes throw (NIPR-FIPS)",
         "Fill the Anax engine cache",
         "Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests",
-        "Check PnP calls (Windows PowerShell 5.1)",
+        "Check the suite list and the PnP calls (Windows PowerShell 5.1)",
         "Fail the job when the Anax cache step failed",
     },
 }

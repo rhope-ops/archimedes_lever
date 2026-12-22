@@ -373,6 +373,15 @@ jobs:
           }
           if (-not $targets.Count) { throw "FAIL PSSA: zero target PS files in ps_paths '$paths' (set the ps_paths input to the gov code folders; an empty lint proves nothing)" }
           $fail = 0
+          # Each tracked .ps1 and .psm1 file parses on 5.1, also one outside ps_paths (tests, rounds); a fixture can be wrong on purpose.
+          $tracked = @(git ls-files -- '*.ps1' '*.psm1' | Where-Object { $_ -notmatch 'fixture' -and (Test-Path -LiteralPath $_) })
+          if ($LASTEXITCODE) { throw 'git ls-files failed' }
+          foreach ($rel in $tracked) {
+            $errs = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $rel).Path, [ref]$null, [ref]$errs)
+            if (@($errs).Count -gt 0) { Write-Host "FAIL parse ${rel}: $($errs[0].Message)"; $fail = 1 }
+          }
+          Write-Host "PS 5.1 parse: $($tracked.Count) tracked files"
           $settings = if (Test-Path -LiteralPath 'PSScriptAnalyzerSettings.psd1') { @{ Settings = 'PSScriptAnalyzerSettings.psd1' } } else { @{ Severity = @('Error', 'Warning') } }
           foreach ($f in $targets) {
             $errs = $null
@@ -500,30 +509,38 @@ jobs:
           Write-Host "PS51 SUITES RUN $ran"
           if ($ran -eq 0) { Write-Host 'FAIL no PowerShell suite ran: set test_dir or smoke_script, or add tests/ps51_suites.txt'; exit 1 }
           if ($fail -ne 0) { exit 1 }
-      # The PnP calls of the gov-device scripts against PnP.PowerShell 1.12.0. The check and its list come from the kit
-      # commit of this repo's .check.lock when git does not track them here. -Prove compares the list with the installed
-      # module; with no module on the runner it prints NOT PROVED (it installs and downloads nothing).
-      - name: Check PnP calls (Windows PowerShell 5.1)
+      # Two kit checks run in this job, because it is the required one: scripts/ps51_suites.py (a renamed or new suite that this
+      # job would not run is red here) and scripts/Find-PnPCallFault.ps1 (PnP calls against PnP.PowerShell 1.12.0). They come from
+      # the kit commit of this repo's .check.lock when git does not track them here. -Prove compares the PnP list with the
+      # installed module; with no module on the runner it prints NOT PROVED (it installs and downloads nothing).
+      - name: Check the suite list and the PnP calls (Windows PowerShell 5.1)
         if: ${{ !cancelled() && steps.draft.outputs.fast != 'true' }}
         shell: powershell
+        env:
+          NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe or python.exe from the PR checkout
         run: |
           $ErrorActionPreference = 'Stop'
-          $check = 'scripts/check_pnp_calls.ps1'
-          if (-not (Test-Path -LiteralPath $check)) {
+          $dir = 'scripts'
+          if (-not (Test-Path -LiteralPath 'scripts/Find-PnPCallFault.ps1') -or -not (Test-Path -LiteralPath 'scripts/ps51_suites.py')) {
             $commit = [string](Get-Content -LiteralPath '.check.lock' -Raw | ConvertFrom-Json).commit
             if ($commit -notmatch '^[0-9a-f]{40}$') { throw 'the .check.lock names no kit commit' }
-            $kit = Join-Path $env:RUNNER_TEMP 'kit-pnp'
+            $kit = Join-Path $env:RUNNER_TEMP 'kit-ps51'
             if (Test-Path -LiteralPath $kit) { Remove-Item -LiteralPath $kit -Recurse -Force }
             git init -q $kit; if ($LASTEXITCODE) { throw 'git init failed' }
             git -C $kit fetch -q --depth 1 'https://github.com/rhope-ops/archimedes_lever.git' $commit; if ($LASTEXITCODE) { throw 'git fetch of the kit failed' }
             git -C $kit checkout -q FETCH_HEAD; if ($LASTEXITCODE) { throw 'git checkout of the kit failed' }
-            $check = Join-Path $kit 'scripts/check_pnp_calls.ps1'
-            if (-not (Test-Path -LiteralPath $check)) { throw 'the locked kit has no scripts/check_pnp_calls.ps1' }
+            $dir = Join-Path $kit 'scripts'
           }
-          & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $check -Root (Get-Location).Path
-          $rc = $LASTEXITCODE
-          & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $check -Prove
-          if ($rc -or $LASTEXITCODE) { exit 1 }
+          $fail = 0
+          $py = @('python', 'py' | Where-Object { Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue })[0]
+          if (-not $py) { throw 'no Python 3 on this runner, so the suite list is not checked' }
+          & $py -I (Join-Path $dir 'ps51_suites.py') --root (Get-Location).Path
+          if ($LASTEXITCODE) { $fail = 1 }
+          & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File (Join-Path $dir 'Find-PnPCallFault.ps1') -Root (Get-Location).Path
+          if ($LASTEXITCODE) { $fail = 1 }
+          & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File (Join-Path $dir 'Find-PnPCallFault.ps1') -Prove
+          if ($LASTEXITCODE) { $fail = 1 }
+          if ($fail) { exit 1 }
       - name: Fail the job when the Anax cache step failed
         if: ${{ (!cancelled() && steps.anax_cache.outcome == 'failure') && steps.draft.outputs.fast != 'true' }}
         shell: powershell

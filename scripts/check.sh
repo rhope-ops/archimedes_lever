@@ -31,7 +31,7 @@
 #   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
 #       needs its Add-Type in the file, an imported file or the bundle (both lanes),
 #   1h. PowerShell suites (scripts/ps51_suites.py): each one has a run on Windows PowerShell 5.1 (both lanes),
-#   1i. PnP calls (scripts/check_pnp_calls.ps1): the ps51 job runs it; here a quick look with pwsh, outside GitHub Actions,
+#   1i. PnP calls (scripts/Find-PnPCallFault.ps1): the ps51 job runs it; here a quick look with pwsh, outside GitHub Actions,
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
 #      workflow's content step does it; with --no-content the caller does it: the pre-push hook scans files and pushed
@@ -956,29 +956,28 @@ if [ -f scripts/check_instructions.py ]; then
 fi
 
 # PowerShell suites (docs/rules/powershell-tests.md): each one runs once, on Windows PowerShell 5.1, in the ps51 job.
-# scripts/ps51_suites.py fails for a suite that no such run has. CHECK_PS_BY_PS51=1 (the local-checks workflow sets it on a
-# pull request; it counts only in GitHub Actions, and only when this repo's ps51 caller runs on every pull request): the
-# project's check.local.sh starts no PowerShell suite, and check.sh exports the names in CHECK_PS51_SUITES.
+# scripts/ps51_suites.py fails for a suite that no such run has. In CI (GITHUB_ACTIONS or CI set; a manual run too)
+# this script exports CHECK_PS_BY_PS51=1: the project's check.local.sh starts no PowerShell suite. CHECK_PS51_SUITES has their names.
 suites=""
 if [ -f scripts/ps51_suites.py ]; then
   run "ps51 suites" python3 scripts/ps51_suites.py
-  if [ "${CHECK_PS_BY_PS51:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+  if [ "${GITHUB_ACTIONS:-}" = true ] || [ -n "${CI:-}" ]; then
     suites="$(python3 scripts/ps51_suites.py --list)" || suites=""; suites="${suites//$'\r'/}"
   fi
 fi
-if [ -n "$suites" ]; then
+if [ "${GITHUB_ACTIONS:-}" = true ] || [ -n "${CI:-}" ]; then
   export CHECK_PS_BY_PS51=1 CHECK_PS51_SUITES="$suites"
-  echo "NOTE  the ps51 job runs these PowerShell suites on Windows PowerShell 5.1, so this run starts none: $suites"
+  echo "NOTE  the ps51 job runs these PowerShell suites on Windows PowerShell 5.1, so this run starts none: ${suites:-(none found)}"
 else
   unset CHECK_PS_BY_PS51 CHECK_PS51_SUITES
   if [ "${OS:-}" != Windows_NT ] && command -v pwsh >/dev/null 2>&1 && [ -n "$(git ls-files 'tests/*.ps1' | head -n 1)" ]; then
     echo "NOTE  PowerShell suites here run on pwsh 7: a quick look, not proof. The proof is the ps51 job (Windows PowerShell 5.1)."
   fi
 fi
-# PnP calls (scripts/check_pnp_calls.ps1): the ps51 job runs it on 5.1; here it is a quick look, where pwsh is installed.
-if [ -f scripts/check_pnp_calls.ps1 ] && [ -n "$(git ls-files '*.ps1' '*.psm1' | grep -vE '(^|/)tests/' | head -n 1)" ]; then
+# PnP calls (scripts/Find-PnPCallFault.ps1): the ps51 job runs it on 5.1; here it is a quick look, where pwsh is installed.
+if [ -f scripts/Find-PnPCallFault.ps1 ] && [ -n "$(git ls-files '*.ps1' '*.psm1' | grep -vE '(^|/)tests/' | head -n 1)" ]; then
   if [ "${GITHUB_ACTIONS:-}" = true ]; then skip "pnp calls" "the ps51 job runs it on Windows PowerShell 5.1"
-  elif command -v pwsh >/dev/null 2>&1; then run "pnp calls" pwsh -NoProfile -NonInteractive -File scripts/check_pnp_calls.ps1
+  elif command -v pwsh >/dev/null 2>&1; then run "pnp calls" pwsh -NoProfile -NonInteractive -File scripts/Find-PnPCallFault.ps1
   else skip "pnp calls" "pwsh is not installed; the ps51 job runs it"; fi
 fi
 if [ -f scripts/check.local.sh ]; then

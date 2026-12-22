@@ -17,7 +17,7 @@ on:
         type: boolean
         default: false
       ps_by_ps51:
-        description: "true: the caller's repo also runs the ps51 workflow on each pull request, which runs each PowerShell suite on Windows PowerShell 5.1; this job then starts no PowerShell suite and has no pwsh 7"
+        description: "No effect since 3.0.0: this job never starts a PowerShell suite and has no pwsh 7; the ps51 workflow runs each suite on Windows PowerShell 5.1. Kept so that a caller that passes it does not fail"
         type: boolean
         default: false
       pr_guard_max_lines:
@@ -367,9 +367,9 @@ jobs:
           # A draft PR with draft_fast runs the fast lane (step "Draft PR?"); the full lane runs when it is marked ready.
           # A docs-only change runs the full lane in docs mode, also on a draft.
           DRAFT_FAST: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast }}
-          # ps_by_ps51 (caller input) on a pull request: the ps51 job of the same pull request runs each PowerShell suite
-          # on Windows PowerShell 5.1, so this job starts none (docs/rules/powershell-tests.md; scripts/ps51_suites.py).
-          CHECK_PS_BY_PS51: ${{ (inputs.ps_by_ps51 && github.event_name == 'pull_request') && '1' || '' }}
+          # The ps51 job runs each PowerShell suite on Windows PowerShell 5.1, so this job starts none, also in a manual
+          # run (docs/rules/powershell-tests.md; scripts/ps51_suites.py fails for a suite with no such run).
+          CHECK_PS_BY_PS51: '1'
         # The credential helper list is emptied (no Git Credential Manager) and one helper answers a sign-in request with the
         # read token from this process's environment (nothing on disk). Git asks only on HTTP 401, so a script that sends its
         # own Authorization header is not changed. The helper answers for https://github.com only. A git call signs in or fails at once.

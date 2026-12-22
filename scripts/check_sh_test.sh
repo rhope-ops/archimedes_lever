@@ -209,26 +209,6 @@ group_lint() {
   ok "a Schima lock with no scripts/schima_stub.py: FAIL that names the sync" \
     "$(cd "$t/r" && bash scripts/check.sh --fast 2>&1 | grep -c 'scripts/schima.lock.json exists but scripts/schima_stub.py is missing: run the kit sync')" 1
   rm -f "$t/r/scripts/schima.lock.json"
-  # CHECK_PS_BY_PS51 (plan K6): only in Actions, only with one ps51 caller; the suite list as reusable-ps51.yml finds it.
-  ok "CHECK_PS_BY_PS51=1 with no ps51 caller: no skip" \
-    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
-  mkdir -p "$t/r/.github/workflows" "$t/r/tests/ps"
-  printf 'on: [push]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n' > "$t/r/.github/workflows/ps51-test.yml"
-  ok "CHECK_PS_BY_PS51=1 with a ps51 caller that does not run on pull requests: no skip" \
-    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
-  printf 'on:\n  pull_request:\n    types: [closed]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n' \
-    > "$t/r/.github/workflows/ps51-test.yml"
-  ok "CHECK_PS_BY_PS51=1 with a ps51 caller whose types lack opened and synchronize: no skip" \
-    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
-  printf 'on:\n  pull_request:\n    types: [opened, synchronize]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n    with:\n      smoke_script: "tests/smoke.ps1"\n' \
-    > "$t/r/.github/workflows/ps51-test.yml"
-  : > "$t/r/tests/ps/Test-A.ps1"; : > "$t/r/tests/smoke.ps1"; g add -A
-  ok "CHECK_PS_BY_PS51=1 in Actions with a ps51 caller: the NOTE names test_dir Test-*.ps1 and the smoke_script" \
-    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 \
-      | grep -c '^NOTE  the ps51 job runs these PowerShell suites on Windows PowerShell 5.1, so this run starts none: tests/ps/Test-A.ps1 tests/smoke.ps1$')" 1
-  ok "CHECK_PS_BY_PS51=1 outside Actions: no skip" \
-    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS= bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
-  rm -rf "$t/r/.github/workflows/ps51-test.yml" "$t/r/tests"; g add -A
   ok "the fast lane runs no bandit" "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh --fast 2>&1 | grep -c 'bandit')" 0
   ok "a missing gitleaks is a SKIP line that names the install (full lane)" \
     "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1)$')" 1
@@ -629,6 +609,33 @@ group_anaxlock() {
 }
 
 # The step "app manifest": a bad round id fails; a missing jsonschema is a SKIP line by hand and a FAIL in CI.
+# PowerShell suites: none starts in CI, and the step "ps51 suites" reads the caller of reusable-ps51.yml.
+group_ps51() {
+  # In CI no PowerShell suite starts here (docs/rules/powershell-tests.md), also in a manual run; the step "ps51 suites" is
+  # red when the ps51 job would not run one.
+  for v in GITHUB_ACTIONS=true CI=1; do
+    ok "$v and no ps51 caller: no suite starts here" \
+      "$(cd "$t/r" && env -u CI GITHUB_ACTIONS= $v bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none: (none found)')" 1
+  done
+  mkdir -p "$t/r/.github/workflows" "$t/r/tests/ps"
+  printf 'on: [push]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n' > "$t/r/.github/workflows/ps51-test.yml"
+  ok "a ps51 caller that does not run on pull requests: red" \
+    "$(cd "$t/r" && git add -A && GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c '^      PS51-CALLER ')" 1
+  printf 'on:\n  pull_request:\n    types: [closed]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n' \
+    > "$t/r/.github/workflows/ps51-test.yml"
+  ok "a ps51 caller whose types lack opened and synchronize: red" \
+    "$(cd "$t/r" && git add -A && GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c '^      PS51-CALLER ')" 1
+  printf 'on:\n  pull_request:\n    types: [opened, synchronize]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n    with:\n      smoke_script: "tests/smoke.ps1"\n' \
+    > "$t/r/.github/workflows/ps51-test.yml"
+  : > "$t/r/tests/ps/Test-A.ps1"; : > "$t/r/tests/smoke.ps1"; g add -A
+  ok "in Actions with a ps51 caller: the NOTE names test_dir Test-*.ps1 and the smoke_script" \
+    "$(cd "$t/r" && GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 \
+      | grep -c '^NOTE  the ps51 job runs these PowerShell suites on Windows PowerShell 5.1, so this run starts none: tests/ps/Test-A.ps1 tests/smoke.ps1$')" 1
+  ok "CHECK_PS_BY_PS51=1 on a person's computer: no skip" \
+    "$(cd "$t/r" && env -u CI CHECK_PS_BY_PS51=1 GITHUB_ACTIONS= bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
+  rm -rf "$t/r/.github/workflows/ps51-test.yml" "$t/r/tests"; g add -A
+}
+# Skips inside a passed step, shellcheck levels and the bandit file list.
 group_inner() {
   local out bin="$t/bin"; mkdir -p "$bin" "$t/r/pkg" "$t/r/tests"
   # A part that a passed step left out: its line is printed and counted by name on one line at the end.
@@ -669,7 +676,7 @@ group_manifest() {
 
 # ---- Run the groups: at most the core count at once ----
 # ONLY="inner fail": those groups, for a person at work.
-read -r -a groups <<<"${ONLY:-lanes fail lint env package docs shard softfail steplist anaxlock manifest inner}"
+read -r -a groups <<<"${ONLY:-lanes fail lint env package docs shard softfail steplist anaxlock manifest inner ps51}"
 max="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
 case "$max" in ''|*[!0-9]*) max=2 ;; esac
 (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )) || max=1
@@ -686,7 +693,7 @@ for name in "${groups[@]}"; do
       lanes) group_lanes ;; fail) group_fail ;; lint) group_lint ;; env) group_env ;;
       package) group_package ;; docs) group_docs ;; shard) group_shard ;; softfail) group_softfail ;;
       steplist) group_steplist ;;
-      anaxlock) group_anaxlock ;; manifest) group_manifest ;; inner) group_inner ;;
+      anaxlock) group_anaxlock ;; manifest) group_manifest ;; inner) group_inner ;; ps51) group_ps51 ;;
       *) echo "FAIL unknown group $name"; fails=1 ;;
     esac
     echo "$fails" >"$t.rc"
