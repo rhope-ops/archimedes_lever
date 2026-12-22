@@ -226,7 +226,9 @@ def write(repo, path, text):
 
 def run_case(block, tmp, files, event="pull_request", base=True, rename=None, base_detector=REAL_DETECTOR,
              head_detector=None, lock=None, kit_detector=None, suite=None):
-    """suite: the text of tests/Go.Tests.ps1 on the base; files: paths the PR adds; rename: (old, new) the PR renames; base_detector: the base's scripts/docs_only.sh (None:
+    """suite: the text of tests/Go.Tests.ps1 on the base.
+
+    files: paths the PR adds; rename: (old, new) the PR renames; base_detector: the base's scripts/docs_only.sh (None:
     none); head_detector: the PR's new copy; lock: the base's .check.lock text; kit_detector: a local kit repo holds this
     detector and the base .check.lock names its commit (git fetches it in place of the kit URL; no network). Returns the
     docs_only value."""
@@ -302,6 +304,9 @@ CASES = [
     ("README.md that a suite reads, no quotes", ["README.md"], {"suite": "Get-Content $root/readme.md\n"}, "false"),
     ("a docs file that a suite reads", ["docs/a.md", "docs/b.md"], {"suite": "Test-Path 'docs/b.md'\n"}, "false"),
     ("a suite reads all .md files", ["docs/a.md"], {"suite": "Get-ChildItem docs -Filter *.md\n"}, "false"),
+    ("a suite asks for the extension .md", ["docs/a.md"], {"suite": "gci docs | ? { $_.Extension -eq '.md' }\n"}, "false"),
+    ("a suite asks for \\.md at the end", ["docs/a.md"], {"suite": "gci docs | ? { $_.Name -match '\\.md$' }\n"}, "false"),
+    ("a docs name that git prints in quotes", ["docs/caf\u00e9.md"], {}, "false"),
     ("a suite names go.md only in a comment", ["go.md"], {"suite": "  # see go.md\n$x = 1\n"}, "true"),
     ("a suite reads another document", ["go.md"], {"suite": "Get-Content 'README.md', 'cargo.md'\n"}, "true"),
     ("a rename of code into docs/", [], {"rename": ("x.py", "docs/x.md")}, "false"),
