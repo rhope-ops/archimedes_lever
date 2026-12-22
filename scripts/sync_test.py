@@ -49,6 +49,9 @@ def py(script, *args, cwd):
 def new_repo(path):
     """Make a temporary git repo with one empty commit."""
     run(["git", "init", "-q", "-b", "main"], path)
+    # No automatic maintenance: "git commit" starts it, and it can write in .git while a test copies the repo.
+    run(["git", "config", "maintenance.auto", "false"], path)
+    run(["git", "config", "gc.auto", "0"], path)
     run(GIT + ["commit", "-q", "--allow-empty", "-m", "init"], path)
 
 

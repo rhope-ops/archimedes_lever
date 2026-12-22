@@ -107,7 +107,9 @@ def template(folder):
         folder: the new folder.
     """
     env = environment()
-    subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", str(ROOT), str(folder)], env=env, check=True)
+    # No automatic maintenance in this repo: "git commit" starts it, and it can write in .git while a case copies the folder.
+    subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+                    str(ROOT), str(folder)], env=env, check=True)
     out = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     for rel in sorted({r for r in out.split("\0") if r and (ROOT / r).is_file()}):
         (folder / rel).parent.mkdir(parents=True, exist_ok=True)
