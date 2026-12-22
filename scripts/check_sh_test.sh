@@ -200,6 +200,8 @@ group_lint() {
     "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
   ok "CHECK_BANDIT_BY_WORKFLOW=1 in Actions: bandit is a SKIP line that names the workflow step" \
     "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=1 GITHUB_ACTIONS=true bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (the workflow step Bandit runs it (CHECK_BANDIT_BY_WORKFLOW=1))$')" 1
+  ok "CHECK_BANDIT_BY_WORKFLOW=docs-only in Actions: the SKIP line says docs-only" \
+    "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=docs-only GITHUB_ACTIONS=true bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (docs-only change')" 1
   ok "CHECK_BANDIT_BY_WORKFLOW=1 outside Actions does not skip bandit" \
     "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=1 GITHUB_ACTIONS= PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
   ok "CHECK_BANDIT_BY_WORKFLOW other than 1 does not skip bandit" \
@@ -491,7 +493,8 @@ group_softfail() {
   done <"$list"
   ok "each step is hard or soft as tests/check_steps.txt says" "$missing" ""
   ok "a mixed step with no output, or with a safety finding, is hard" \
-    "$(sf 'fleet guard' "$d/none"; sf 'python lint' "$d/none"; { echo 'FG-ASCII x'; fin "fleet guard"; } >"$d/fa"; sf 'fleet guard' "$d/fa"; echo 'x.py:1:1: F821 y' >"$d/f8"; sf 'python lint' "$d/f8")" \
+    "$(sf 'fleet guard' "$d/none"; sf 'python lint' "$d/none"; { echo 'FG-ASCII x'; fin "fleet guard"; } >"$d/fa"; sf 'fleet guard' "$d/fa"
+       echo 'x.py:1:1: F821 y' >"$d/f8"; sf 'python lint' "$d/f8")" \
     "$(printf 'HARD\nHARD\nHARD\nHARD')"
   # Each step name that check.sh writes as a plain word is a row of the list (also one that only an app runs).
   missing=""
@@ -665,9 +668,18 @@ group_ps51() {
     "$(cd "$t/r" && env -u CI CHECK_PS_BY_PS51=1 GITHUB_ACTIONS= bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
   rm -rf "$t/r/.github/workflows/ps51-test.yml" "$t/r/tests"; g add -A
 }
-# Skips inside a passed step, shellcheck levels and the bandit file list.
+# Skips inside a passed step, shellcheck levels, the bandit file list and the content check in CI.
 group_inner() {
   local out bin="$t/bin"; mkdir -p "$bin" "$t/r/pkg" "$t/r/tests"
+  # In GitHub Actions the content check always runs. With no name list it does every other check, and says so.
+  ci_content() { (cd "$t/r" && env -u PII_GUARD_DENYLIST PII_GUARD_DENYLIST_FILE="$t/none" GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1); }
+  cp "$here/check_content.py" "$here/check_content_scan.py" "$here/check_settings.py" "$t/r/scripts/"
+  echo 'profile: dod' >"$t/r/.check"; g add -A; out="$(ci_content)"
+  ok "in Actions the content check runs without the name list, and a NOTE says so" \
+    "$(grep -c '^PASS  content check$' <<<"$out"):$(grep -c '^NOTE  content check in this job: every check but the names' <<<"$out")" 1:1
+  printf 'mail sam.lee%sexample-unit.org\n' '@' >"$t/r/note.txt"; g add -A
+  ok "in Actions an e-mail address in a tracked file is red" "$(ci_content | grep -c '^FAIL  content check$')" 1
+  g rm -qf --cached note.txt .check; rm "$t/r/note.txt" "$t/r/.check" "$t/r"/scripts/check_content*.py "$t/r/scripts/check_settings.py"; g add -A
   # A part that a passed step left out: its line is printed and counted by name on one line at the end.
   printf '%s\n' 'echo "SKIP  part A: no tool"' 'echo "OK (skipped=2)"' 'echo "5 passed, 3 skipped in 0.1s"' 'echo "ok   case prints SKIP  x"' >"$t/r/scripts/check.local.sh"
   out="$(c)"; ok "a skip inside a passed step: printed, counted, and the run passes" \

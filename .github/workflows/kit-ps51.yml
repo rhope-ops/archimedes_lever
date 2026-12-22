@@ -14,7 +14,6 @@ env:
 jobs:
   kit-ps51:
     name: kit-ps51
-    if: ${{ github.repository == 'rhope-ops/archimedes_lever' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

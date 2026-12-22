@@ -437,6 +437,15 @@ def case_cli_denylist(d, env):
     check("dod: no denylist blocks although the file says denylist: warn", good)
     r = guard(d, env, "--all")
     check("dod: no denylist fails without --require-denylist too", r.returncode == 1 and "no denylist" in r.stdout)
+    ci = dict(env, GITHUB_ACTIONS="true")
+    r = guard(d, ci, "--all", "--no-names")
+    check("dod: --no-names in Actions: passes and says that names are not checked", r.returncode == 0 and "names NOT checked" in r.stdout)
+    pathlib.Path(d, "a.txt").write_text("mail bob" + at + "corp" + dot + "io\n")
+    r = guard(d, ci, "--all", "--no-names")
+    check("dod: --no-names in Actions: an e-mail address still fails", r.returncode == 1 and "a.txt:1" in r.stdout)
+    pathlib.Path(d, "a.txt").write_text("clean\n")
+    codes = [guard(d, dict(env, GITHUB_ACTIONS=""), "--all", "--no-names").returncode, guard(d, ci, "--all", "--no-names", "--require-denylist").returncode]
+    check("--no-names is refused outside Actions and beside --require-denylist", codes == [2, 2])
     r = subprocess.run(ME + ["--hook"], env=dict(env, CLAUDE_PROJECT_DIR=d), capture_output=True, text=True,
                        input=json.dumps({"tool_name": "Write", "cwd": d, "tool_input": {"file_path": "b.txt", "content": "x"}}))
     check("dod: no denylist: the hook blocks (exit 2)", r.returncode == 2 and "no denylist" in r.stderr)
