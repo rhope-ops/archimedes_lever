@@ -60,17 +60,16 @@ env:
   POWERSHELL_TELEMETRY_OPTOUT: '1'
 
 jobs:
-  # Light job first (plan docs/plans/2026-12-19-docs-only-job-skip.md): it holds the runner for a checkout, the docs-only
-  # detector and the content check. On a docs-only pull request the job ps51 is then skipped: a skipped job reports
-  # success under its own name, so the required check "runner / ps51" is green and the runner is free.
-  # Merge rule while app rulesets are not enforced (GitHub Free; the coordinator, 2026-12-19): merge only when each heavy
-  # job is "success", or it is "skipped" AND its light job is "success" (a cancelled light job is not).
-  ps51-light:
-    name: ps51-light
+  # One job: it runs on every pull request and has no job-level if:, so the required check "runner / ps51" never passes
+  # because its job was skipped. The docs-only detector and the content check run first. A content finding keeps the job
+  # red, and the later steps still run (the Administrator, 2026-12-18), except the step that has a token. On a docs-only
+  # change, or a draft with draft_fast, the heavy steps do not run. scripts/docs_only_ci_test.py checks this layout.
+  ps51:
+    name: ps51
     runs-on: ${{ fromJSON(inputs.runs_on) }}
-    timeout-minutes: 10
-    outputs:
-      docs_only: ${{ steps.docs.outputs.docs_only }}
+    # The longest measured run of the PowerShell part took 11 minutes (one app, 2026-12-21, two jobs at a time on the runner). Since
+    # 3.0.0 it also lints the tests and runs the suites that ran only on PowerShell 7. 30 stops a job that hangs, not a slow one.
+    timeout-minutes: 30
     steps:
       - name: Keep repository line endings
         run: git config --global core.autocrlf false
@@ -89,7 +88,7 @@ jobs:
           [System.IO.File]::AppendAllText($env:GITHUB_PATH, $bin + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
       # Docs only (plans docs/plans/2026-12-16-docs-only-ci.md, 2026-12-17-simple-fleet-checks.md PR 3 and
       # 2026-12-19-docs-only-job-skip.md; the one detector is scripts/docs_only.sh): when every changed file is a .md under
-      # docs/ or .agents/rules/ (not docs/brand, docs/account-skills, docs/templates or docs/rules), the job ps51 is skipped.
+      # docs/ or .agents/rules/ (not docs/brand, docs/account-skills, docs/templates or docs/rules), the heavy steps do not run.
       # Fail safe: not a pull request, no base, a git error or no files = full run.
       - name: Docs only?
         id: docs
@@ -126,12 +125,11 @@ jobs:
           fi
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
-          if [ "$flag" = true ]; then echo "SKIP: docs-only change: the job ps51 (it reports success; this job ran the content check)"; fi
+          if [ "$flag" = true ]; then echo "SKIP: docs-only change: the heavy steps of ps51 (the content check runs)"; fi
       # Name check on the runner (the Administrator, 26-12-08, option B), on every pull request: the content check runs in
-      # this light job and fails when the name denylist is missing (--require-denylist). The scripts come from the kit commit
+      # this job and fails when the name denylist is missing (--require-denylist). The scripts come from the kit commit
       # that the PR base .check.lock names, never from the pull request (a PR cannot change its own check). A finding makes
-      # this job red; then the job ps51 runs in full (the Defender scan, PSScriptAnalyzer and the PS 5.1 tests still run, the
-      # Administrator, 2026-12-18) and its last step makes the required check red.
+      # the job red; the Defender scan, PSScriptAnalyzer and the PS 5.1 tests still run (the Administrator, 2026-12-18).
       - name: Content check of files and commits (fails when the name denylist is missing)
         id: content
         shell: bash
@@ -179,38 +177,13 @@ jobs:
           else
             "$py" -Es "$cc" --require-denylist --all
           fi
-  ps51:
-    name: ps51
-    needs: ps51-light
-    # Skipped only when ps51-light passed and found a docs-only change. A ps51-light that failed (a content finding, a
-    # git error) or gave no output = a full run, and the last step makes this job red.
-    if: ${{ !cancelled() && (needs.ps51-light.result != 'success' || needs.ps51-light.outputs.docs_only != 'true') }}
-    runs-on: ${{ fromJSON(inputs.runs_on) }}
-    # The longest measured run of this job took 11 minutes (one app, 2026-12-21, two jobs at a time on the runner). Since 3.0.0 it
-    # also lints the tests and runs the suites that ran only on PowerShell 7. 30 stops a job that hangs, not a slow one.
-    timeout-minutes: 30
-    steps:
-      - name: Keep repository line endings
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # The runner account (NETWORK SERVICE) has Git\cmd on PATH but not Git\bin, so `shell: bash` fails with "command not found".
-      # Add the bash that ships with Git for Windows to PATH for the next steps (found from the git on PATH; no download).
-      - name: Put Git for Windows bash on PATH
-        shell: powershell
-        run: |
-          $git = (Get-Command git.exe -ErrorAction Stop).Source
-          $bin = Join-Path (Split-Path (Split-Path $git -Parent) -Parent) 'bin'
-          if (-not (Test-Path (Join-Path $bin 'bash.exe'))) { throw 'bash.exe not found next to git.exe; the content check needs it' }
-          [System.IO.File]::AppendAllText($env:GITHUB_PATH, $bin + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
       # Draft PR (plan docs/plans/2026-12-17-ci-load.md K5; freeze exception 2026-12-17): when the caller passes
       # draft_fast: true and the pull request is a draft, the heavy steps below are skipped. The checks that guard every
-      # push (the content check in ps51-light) still run. The caller must also list ready_for_review in its pull_request
+      # push (the content check) still run. The caller must also list ready_for_review in its pull_request
       # types, so marking the PR ready starts a full run on the same head (scripts/workflow_pins.py and check.sh "kit
       # workflow pins" FAIL a caller with draft_fast and no ready_for_review). A draft cannot be merged.
       - name: Draft PR?
+        if: ${{ !cancelled() }}
         id: draft
         shell: bash
         env:
@@ -248,7 +221,7 @@ jobs:
           echo "draft fast lane: $fast"
           if [ "$fast" = true ]; then echo "SKIP: draft PR: Defender paste scan, PSScriptAnalyzer, NIPR-FIPS proof, Anax cache, PS 5.1 unit and WebBridge tests (full run when the PR is marked ready for review)"; fi
       - name: Scan paste bundles with Windows Defender and PS 5.1 parser
-        if: ${{ steps.draft.outputs.fast != 'true' }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         env:
           PASTE_DIR: ${{ inputs.paste_dir }}
         shell: powershell
@@ -278,7 +251,7 @@ jobs:
           }
           Write-Host "PASS Defender + PS 5.1 parse ($($bundles.Count) bundle(s))"
       - name: Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0
-        if: ${{ steps.draft.outputs.fast != 'true' }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         env:
           PS_PATHS: ${{ inputs.ps_paths }}
         shell: powershell
@@ -425,7 +398,7 @@ jobs:
           if ($fail -ne 0) { exit 1 }
           Write-Host "PASS PS 5.1 parse + PSSA $ver ($($targets.Count) file(s))"
       - name: Verify FIPS-banned *Managed classes throw (NIPR-FIPS)
-        if: ${{ steps.draft.outputs.fast != 'true' }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -465,9 +438,9 @@ jobs:
       # Schima package itself does not run while the token is in the environment.
       - name: Fill the Anax engine cache
         id: anax_cache
-        # Not after a content finding (ps51-light red): this is the one step that runs repo code with a token (as before the content step
+        # Not after a content finding : this is the one step that runs repo code with a token (as before the content step
         # got continue-on-error); the PS 5.1 tests below still run.
-        if: ${{ (hashFiles('scripts/anax_stub.py') != '' || (hashFiles('scripts/schima_stub.py') != '' && hashFiles('scripts/schima.lock.json') != '')) && steps.draft.outputs.fast != 'true' && needs.ps51-light.result == 'success' }}
+        if: ${{ !cancelled() && (hashFiles('scripts/anax_stub.py') != '' || (hashFiles('scripts/schima_stub.py') != '' && hashFiles('scripts/schima.lock.json') != '')) && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' && steps.content.outcome == 'success' }}
         continue-on-error: true
         shell: bash
         env:
@@ -488,7 +461,7 @@ jobs:
           if [ -f scripts/anax_stub.py ]; then "$py" -B scripts/anax_stub.py build --check || rc=1; fi
           exit "$rc"
       - name: Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests
-        if: ${{ steps.draft.outputs.fast != 'true' }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         env:
           TEST_DIR: ${{ inputs.test_dir }}
           SMOKE_SCRIPT: ${{ inputs.smoke_script }}
@@ -540,7 +513,7 @@ jobs:
       # the kit commit of this repo's .check.lock when git does not track them here. -Prove compares the PnP list with the
       # installed module; with no module on the runner it prints NOT PROVED (it installs and downloads nothing).
       - name: Check the suite list and the PnP calls (Windows PowerShell 5.1)
-        if: ${{ !cancelled() && steps.draft.outputs.fast != 'true' }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         shell: powershell
         env:
           NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe or python.exe from the PR checkout
@@ -568,14 +541,8 @@ jobs:
           if ($LASTEXITCODE) { $fail = 1 }
           if ($fail) { exit 1 }
       - name: Fail the job when the Anax cache step failed
-        if: ${{ (!cancelled() && steps.anax_cache.outcome == 'failure') && steps.draft.outputs.fast != 'true' }}
+        if: ${{ !cancelled() && steps.anax_cache.outcome == 'failure' }}
         shell: powershell
         run: |
           Write-Host 'FAIL Fill the Anax engine cache (see that step: stale bundles, Schima fetch failed, or no RHOPE_READ_TOKEN)'
-          exit 1
-      - name: Fail the job when the content check failed
-        if: ${{ !cancelled() && needs.ps51-light.result != 'success' }}
-        shell: bash
-        run: |
-          echo 'FAIL Content check of files and commits in the job ps51-light (see that job: a finding, or the name denylist is missing)'
           exit 1

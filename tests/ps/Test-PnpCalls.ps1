@@ -2,7 +2,7 @@
 .SYNOPSIS
   Tests scripts/Find-PnPCallFault.ps1: each planted fault gives its finding, and correct calls give none.
 .DESCRIPTION
-  Prevents: a check that lets through a PnP call that always stops on the gov computer, or a permanent delete.
+  Prevents: a check that lets through a PnP call that always stops on the gov computer, or a permanent delete with no reason.
   Network: none. Writes: a temporary folder. Credentials: none.
 #>
 Set-StrictMode -Version 2
@@ -31,8 +31,12 @@ $cases = @(
   @('a remove with -Recycle in a splat', '$p = @{ List = "A"; Identity = 1; Recycle = $true }; Remove-PnPListItem @p', ''),
   @('a remove with Recycle off in a splat', '$p = @{ List = "A"; Identity = 1; Recycle = $false }; Remove-PnPListItem @p', 'PNP-RECYCLE'),
   @('a remove with a splat that cannot be read', 'function F($p) { Remove-PnPListItem @p }', 'NOT PNP-RECYCLE'),
+  @('a permanent delete with a reason', "# permanent-delete: test row of this run`nRemove-PnPListItem -List A -Identity 1", ''),
+  @('a reason of one word', 'Remove-PnPListItem -List A -Identity 1 # permanent-delete: yes', 'PNP-RECYCLE'),
+  @('two deletes, one reason', "Remove-PnPListItem -List A -Identity 1 # permanent-delete: test row`nRemove-PnPListItem -List A -Identity 2", 'PNP-RECYCLE', 1),
   @('DeleteObject()', '$file.DeleteObject()', 'PNP-RECYCLE'),
   @('Recycle() of an item', '$null = $file.Recycle()', ''),
+  @('DeleteObject() of a grant, with the reason', '$grant.DeleteObject() # permanent-delete: a grant has no Recycle Bin', ''),
   @('an empty Recycle Bin command', 'Clear-PnPRecycleBinItem -All -Force', 'PNP-RECYCLE'),
   @('a file that does not parse', 'function {', 'PNP-PARSE')
 )
@@ -44,8 +48,10 @@ try {
     $rc = $LASTEXITCODE
     $got = (@($out | Where-Object { $_ -match '^(PNP-|NOT READ)' } | ForEach-Object { ($_ -split ' ')[0] } | Sort-Object -Unique) -join ' ')
     $want = [int]($c[2] -match 'PNP-')
-    if ($got -eq $c[2] -and $rc -eq $want) { Write-Output "ok   $($c[0])" }
-    else { $fail++; Write-Output "FAIL $($c[0]): got '$got' exit $rc, want '$($c[2])' exit $want" }
+    $kept = if ($c.Count -gt 3) { $c[3] } else { [int]($c[2] -eq '' -and $c[1] -match 'permanent-delete:') }   # each permanent delete that passes is printed
+    $seen = @($out | Where-Object { $_ -match '^WARN  permanent delete at a\.ps1:\d+: \S' }).Count
+    if ($got -eq $c[2] -and $rc -eq $want -and $seen -eq $kept) { Write-Output "ok   $($c[0])" }
+    else { $fail++; Write-Output "FAIL $($c[0]): got '$got' exit $rc, want '$($c[2])' exit $want; $seen of $kept WARN lines" }
   }
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
 Write-Output "PNP-CALLS pass=$($cases.Count - $fail) fail=$fail"
