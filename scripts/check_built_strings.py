@@ -356,12 +356,12 @@ def self_test():
     # Speed (final review, 2026-12-18: 47.8 s on a 263 KB paste line): a long line of strings, joins and formats is linear.
     import time
     long_line = "$a = " + " + ".join(f"<q>s{i}<q>.join(<q>x<q>) -f <q>{{0}}<q> -join <q>,<q>" for i in range(6000)).replace("<q>", q)
-    t0 = time.monotonic()
+    t0 = time.process_time()   # CPU time: other programs on a busy machine do not count
     check_line(long_line, words, True)
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     ok = took < 10  # under parallel load in check.sh it took 3.4 s (alone 0.3-1.8 s); the old O(N^2) code: 18.3 s here
     bad += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} speed: a {len(long_line) // 1000} KB line of 24,000 strings takes {took:.1f} s (limit 10 s)")
+    print(f"{'ok  ' if ok else 'FAIL'} speed: a {len(long_line) // 1000} KB line of 24,000 strings takes {took:.1f} s of CPU time (limit 10 s)")
     codes = command_codes(host)
     bad += (ok := codes == [1, 0]) is False
     print(f"{'ok  ' if ok else 'FAIL'} the command: exit 1 for a built value, exit 0 when .check allows it: {codes}")
