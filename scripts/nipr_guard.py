@@ -57,6 +57,9 @@ may hold negative fixtures (invariants 2 to 7 skip them; invariant 1 does not).
      counts when its own scope (the function, else the file) assigns the host to it. A link that a person clicks, an XML
      namespace and a comment are no request. No setting adds a host.
      The rule reads the text of one file: a value known only at run time is checked by the app's own code.
+     It does not see: a literal host that the code passes to its own function, when that function makes the request (the
+     function checks its address itself). It stops although no such host is reached: "name => fetch(name)" with no braces,
+     when a constant with the same name holds an outside address (give the parameter another name).
   RECON, ELEV and TAMPER also read .cmd and .bat files.
 There is no per-line exemption: a NIPR finding is fixed in the code (AGENTS.md hard rule 8; review of #395, 2026-12-07).
 
@@ -1225,6 +1228,10 @@ RE_CMD_SET = re.compile(r"(?i)^\s*@?set\s+(?:/\w\s+)?\"?(\w+)\s*=(.*)$")
 RE_XML_NAMESPACE = re.compile(r"(?i)\bxmlns(?::\w+)?\s*(?:=|%3D)\s*(?:\\?['\"]|%27|%22){1,2}(?:https?|urn):[^'\"%\s>]*")
 RE_STRING = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"|`[^`]*`")
 RE_FUNCTION = re.compile(r"(?i)\bfunction\b[^{};]*\{|=>\s*\{")
+RE_PARAM_LIST = re.compile(r"(?i)\s*(?:\[CmdletBinding\([^)]*\)\]\s*)?param\s*\(")
+# What a request carries but does not reach: the text of a PowerShell -Body, and the attributes of a tag that load nothing.
+RE_PS_BODY = re.compile(r"(?i)(?<=\s)-Body\s+(?=\S)")
+RE_TEXT_ATTRIBUTE = re.compile(r"(?i)(?<=\s)(?:placeholder|title|alt|value|aria-label|aria-description)\s*=\s*(\"[^\"]*\"|'[^']*')")
 
 
 def _outside_hosts(text: str) -> list[str]:
@@ -1281,19 +1288,83 @@ def _span_end(text: str, pos: int, limit: int = 6000, args: bool = False) -> int
     return end
 
 
-def _function_spans(text: str) -> list[tuple[int, int]]:
-    """Return the (start, end) of each function body in text, nested ones too.
+def _function_spans(text: str) -> list[tuple[int, int, str]]:
+    """Return the (start, end, parameter names) of each function body in text, nested ones too.
 
     Args:
         text: the file's text without comments.
 
     Returns:
-        List of (start, end) tuples.
+        List of (start, end, names) tuples.
     """
-    return [(m.end(), _span_end(text, m.end(), limit=len(text), args=True)) for m in RE_FUNCTION.finditer(text)]
+    ends = [(m, _span_end(text, m.end(), limit=len(text), args=True)) for m in RE_FUNCTION.finditer(text)]
+    return [(m.end(), end, _parameters(text, m, end)) for m, end in ends]
 
 
-def _names_used(request: str, names: list[tuple[str, int, int, str]], pos: int) -> list[str]:
+def _parameters(text: str, m: re.Match[str], end: int) -> str:
+    """Return the parameter names of a function, in lower case, with a space around each; a name with a default value is left out.
+
+    Args:
+        text: the file's text without comments.
+        m: the match of RE_FUNCTION.
+        end: the end of the function body.
+
+    Returns:
+        " $a b " or " ".
+    """
+    head = m.group(0)
+    if head.startswith("="):  # an arrow function: its parameters come before "=>"
+        before = re.search(r"(?:\(([^()]*)\)|([\w$]+))\s*$", text[max(0, m.start() - 300):m.start()])
+        head = (before.group(1) or before.group(2) or "") if before else ""
+    else:
+        head = head.partition("(")[2].rpartition(")")[0]
+    block = RE_PARAM_LIST.match(text, m.end(), end)
+    if block:
+        head += "," + text[block.end():_span_end(text, block.end(), args=True)]
+    names = [re.sub(r"\[[^\]]*\]", "", p).strip().lower() for p in head.split(",")]
+    return " " + "".join(n + " " for n in names if re.fullmatch(r"\$?[\w$]+", n))
+
+
+def _own_parameter(name: str, low: int, pos: int, spans: list[tuple[int, int, str]]) -> bool:
+    """Return True when pos is in a function with a parameter of this name, and the assignment is outside that function.
+
+    Args:
+        name: the variable's name, in lower case.
+        low: where the scope of its assignment starts.
+        pos: the position of the request.
+        spans: the rows of _function_spans.
+
+    Returns:
+        True or False.
+    """
+    return any(start <= pos <= end and low < start and f" {name} " in params for start, end, params in spans)
+
+
+def _without_body(request: str) -> str:
+    """Return a PowerShell request without the value of -Body: a link in the text that it sends is no host that it reaches.
+
+    Args:
+        request: the statement.
+
+    Returns:
+        The statement without that value.
+    """
+    m = RE_PS_BODY.search(request)
+    if not m:
+        return request
+    pos = m.end()
+    if request[pos] in "'\"":
+        end = _scan_quoted_end(request, pos, request[pos])
+    elif re.match(r"[$@]?[({]", request[pos:]):
+        start = re.compile(r"[({]").search(request, pos).end()
+        end = _span_end(request, start, args=True) + 1
+    else:
+        end = re.compile(r"\s|$").search(request, pos).start()
+    return request[:m.start()] + request[end:]
+
+
+def _names_used(request: str, names: list[tuple[str, int, int, str]], pos: int,
+                spans: list[tuple[int, int, str]]) -> list[str]:
     """Return the outside hosts of the variables that a request uses.
 
     A PowerShell variable counts inside a string too; a JavaScript name only outside strings, or in "${...}".
@@ -1302,6 +1373,7 @@ def _names_used(request: str, names: list[tuple[str, int, int, str]], pos: int) 
         request: the request's text.
         names: the rows of _host_names.
         pos: the position of the request in the file.
+        spans: the rows of _function_spans.
 
     Returns:
         List of hosts, one for each variable used.
@@ -1309,7 +1381,7 @@ def _names_used(request: str, names: list[tuple[str, int, int, str]], pos: int) 
     code = RE_STRING.sub(lambda m: " " + " ".join(re.findall(r"\$\{([^}]*)\}", m.group(0))) + " ", request)
     out = []
     for name, low, high, host in names:
-        if not low <= pos <= high:
+        if not low <= pos <= high or _own_parameter(name, low, pos, spans):
             continue
         ps = name.startswith("$")
         pattern = r"(?i)(?<![\w$.\-])" + (r"[$@]\{?(?:\w+:)?" if ps else "") + re.escape(name.lstrip("$")) + r"(?![\w$-])"
@@ -1332,7 +1404,7 @@ def _in_tag(text: str, pos: int) -> bool:
     return bool(re.search(r"<[A-Za-z!][^<>]*$", before))
 
 
-def _host_names(text: str, spans: list[tuple[int, int]]) -> list[tuple[str, int, int, str]]:
+def _host_names(text: str, spans: list[tuple[int, int, str]]) -> list[tuple[str, int, int, str]]:
     """Return (name, scope start, scope end, host) for each variable that gets a literal outside host.
 
     Args:
@@ -1355,9 +1427,33 @@ def _host_names(text: str, spans: list[tuple[int, int]]) -> list[tuple[str, int,
         if hosts:
             inside = [s for s in spans if s[0] <= m.start() <= s[1]]
             wide = not inside or re.match(r"(?i)\$(?:script|global|env):", name)
-            low, high = (0, len(text)) if wide else max(inside)
+            low, high = (0, len(text)) if wide else max(inside)[:2]
             found.append((re.sub(r"^\$\w+:", "$", name.lower()), low, high, hosts[0]))
     return found
+
+
+def _first_argument(part: str) -> str:
+    """Return the first argument of a call: fetch reaches only that one, the rest are its options (method, body).
+
+    Args:
+        part: the text between the parentheses.
+
+    Returns:
+        The text before the first comma that is outside brackets and quotes.
+    """
+    depth, quote = 0, ""
+    for i, ch in enumerate(part):
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "'\"`":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            return part[:i]
+    return part
 
 
 def _request_spans(text: str, suffix: str) -> list[tuple[int, str]]:
@@ -1376,14 +1472,18 @@ def _request_spans(text: str, suffix: str) -> list[tuple[int, str]]:
             start = m.start()
             while start > 0 and not (text[start - 1] == ";" or (text[start - 1] == "\n" and not text[:start - 1].endswith(("`", "|", ",")))):
                 start -= 1
-            out.append((m.start(), text[start:max(m.end(), _span_end(text, m.end()))]))
+            out.append((m.start(), _without_body(text[start:max(m.end(), _span_end(text, m.end()))])))
             bare = RE_BARE_HOST.match(text, m.start())
             if bare:
                 out.append((m.start(), "https://" + bare.group(1)))
     if suffix in WEB_SUFFIXES | {".txt"}:
         for m in [*RE_JS_CALL.finditer(text), *RE_CSS_LOAD.finditer(text), *RE_TAG_LOAD.finditer(text)]:
             value = next((g for g in m.groups() if g), None) if m.re.groups else None
-            out.append((m.start(), "=" + value if value else text[m.end():_span_end(text, m.end(), args=True)]))
+            if value:
+                out.append((m.start(), "=" + RE_TEXT_ATTRIBUTE.sub("", value)))
+            else:
+                part = text[m.end():_span_end(text, m.end(), args=True)]
+                out.append((m.start(), _first_argument(part) if m.group(0).startswith("fetch") else part))
         out.extend((m.start(), text[m.end():_span_end(text, m.end())]) for m in RE_JS_SET.finditer(text))
     elif suffix not in WEB_SUFFIXES:  # a COM XMLHTTP object in PowerShell
         out.extend((m.start(), text[m.end():_span_end(text, m.end(), args=True)])
@@ -1479,9 +1579,10 @@ def _check_hosts(rel_path: str, suffix: str, text: str) -> list[str]:
             body = _web_comments_blanked(body)
         body = RE_STRING_JOIN.sub(lambda m: "\n" * m.group(0).count("\n"), body)
         body = RE_XML_NAMESPACE.sub("", body)
-        names = _host_names(body, _function_spans(body))
+        spans = _function_spans(body)
+        names = _host_names(body, spans)
         for pos, request in _request_spans(body, suffix):
-            hosts = _outside_hosts(request) + _names_used(request, names, pos)
+            hosts = _outside_hosts(request) + _names_used(request, names, pos, spans)
             _extend_unique(out, [_host_finding(rel_path, body.count("\n", 0, pos) + 1, h) for h in dict.fromkeys(hosts)])
     return out
 
@@ -2512,6 +2613,25 @@ def _host_found() -> list[tuple[str, str, str]]:
     ]
 
 
+def _host_found_beside() -> list[tuple[str, str, str]]:
+    """Return samples that NIPR-HOST must find: an outside address beside a part that _host_clean lets pass.
+
+    Returns:
+        List of (label, file suffix, text) tuples.
+    """
+    out = "https://" + "files.example.org"
+    return [
+        ("address after a body", ".ps1", f"irm -Method Post -Body $b -Uri '{out}'"),
+        ("address after a body in brackets", ".ps1", f"irm -Body (@{{ a = '(' }} | ConvertTo-Json) -Uri '{out}'"),
+        ("address before the options of fetch", ".js", f"fetch(a + '{out}', {{ body: 1 }});"),
+        ("other name than the parameter", ".js", f"const link = '{out}';\nfunction go(a) {{ return fetch(link); }}"),
+        ("default value of a parameter", ".js", f"function go(link = '{out}') {{ return fetch(link); }}"),
+        ("default value of a script parameter", ".ps1", f"function Go {{ param([string]$Link = '{out}') irm $Link }}"),
+        ("new value of a parameter", ".js", f"function go(link) {{ link = '{out}'; return fetch(link); }}"),
+        ("srcset after a placeholder", ".html", f'<img src="a.png" alt="x" srcset="{out}/a.png">'),
+    ]
+
+
 def _host_clean() -> list[tuple[str, str, str]]:
     """Return (label, file suffix, text) samples that NIPR-HOST must pass.
 
@@ -2539,6 +2659,14 @@ def _host_clean() -> list[tuple[str, str, str]]:
         ("script comment", ".js", f'// fetch("{out}")\n/* fetch("{out}") */'),
         ("own path", ".js", 'fetch("/api/state"); x.open("GET", "./a.json");'),
         ("command file comment", ".cmd", f"rem curl {out}\n:: curl {out}"),
+        ("link in a request body", ".ps1", f"Invoke-RestMethod -Uri $u -Method Post -Body (@{{ link = '{out}' }} | ConvertTo-Json) -TimeoutSec 5"),
+        ("link in a body text", ".ps1", f"irm $u -Body '{{\"link\":\"{out}\"}}'"),
+        ("variable in a body", ".ps1", f"$b = @{{ link = '{out}' }}\nirm -Uri $u -Body $b"),
+        ("link in the options of fetch", ".js", f"const LINK = '{out}';\nfetch(url, {{ method: 'POST', body: JSON.stringify({{ a: LINK, b: '{out}' }}) }});"),
+        ("parameter with the name of a link", ".js", f"const link = '{out}';\nfunction go(link) {{ return fetch(link); }}"),
+        ("arrow parameter with the name of a link", ".js", f"const link = '{out}';\nconst go = (link, n) => {{ return fetch(link); }};"),
+        ("script parameter with the name of a link", ".ps1", f"$Link = '{out}'\nfunction Go([string]$Link) {{ irm $Link }}"),
+        ("placeholder in an input", ".html", f'<input src="a.png" placeholder="{out}"><input formaction="/x" title="{out}">'),
         ("command file, DoD365", ".cmd", "curl https://usaf.dps.mil/sites/example"),
     ]
 
@@ -2551,7 +2679,7 @@ def _host_test_cases() -> list[tuple[str, str, str, str]]:
     """
     cls = "SHA1" + "Managed"
     return [
-        *((f"HOST found: {n} ({s})", f"app/zz{s}", t, "NIPR-HOST") for n, s, t in _host_found()),
+        *((f"HOST found: {n} ({s})", f"app/zz{s}", t, "NIPR-HOST") for n, s, t in _host_found() + _host_found_beside()),
         *((f"HOST clean: {n} ({s})", f"app/zz{s}", t, "") for n, s, t in _host_clean()),
         ("HOST: a file under tests/ is exempt", "tests/zz.js", 'fetch("https://' + 'files.example.org")', ""),
         *((f"FIPS after a comment that starts after {c!r}", "scripts/zz.ps1", f"foo{c}# <#\n[{cls}]::new()", "NIPR-FIPS")
