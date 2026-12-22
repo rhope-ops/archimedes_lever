@@ -11,7 +11,7 @@ AGENTS.md "Text people read" holds the rule; this file holds the steps. Load thi
 
 - It pays when a person follows the text step by step: a chat reply with steps, a page, a README setup section, a runbook, a go.md, a card in a tool, test steps in a pull request.
 - It pays most when a mistake costs data, money or a support ticket, when the person uses two screens or two devices, or when a value goes from one screen to another.
-- Not for text that only explains (a design doc, a decision record, a commit message, a code comment). In a mixed text, apply the rules only to the parts a person acts on; leave the explaining parts as prose. Not for a text where the Administrator's own message sets another style: apply only the rules that the message did not set aside.
+- The step form, the checks and the fresh-reader test are only for the parts that a person acts on. Text that only explains (a design doc, a decision record, a commit message, a code comment) does not need them, but it is in strict ASD-STE100 too. For a text where the Administrator's own message sets another style, apply only the rules that the message did not set aside.
 - "Just tidy it", "no review", "already signed off" and "no time" do not turn the rules off. The rules are the tidy. Keep the content; fix the form.
 
 ## Steps
@@ -38,8 +38,8 @@ AGENTS.md "Text people read" holds the rule; this file holds the steps. Load thi
 
 ## Office tone (`instructions-tone: office`)
 
-When `.check` sets `instructions-tone: office`, procedural steps stay strict ASD-STE100 while UI labels and office prose use plain office English:
-- The shared office verb list (`confirm`, `create`, `email`, `export`, `import`, `notify`, `pick`, `print`, `reply`, `request`, `reset`, `review`, `share`, `update`, `verify`, `view`, `ask`, `contact`) is accepted in steps.
+When `.check` sets `instructions-tone: office`, all text stays strict ASD-STE100: steps, UI labels, cards and other office text. The tone never relaxes a rule. A technical name and a quoted regulation text stay as they are.
+- ASD-STE100 lets a project add technical verbs. The shared office verb list (`confirm`, `create`, `email`, `export`, `import`, `notify`, `pick`, `print`, `reply`, `request`, `reset`, `review`, `share`, `update`, `verify`, `view`, `ask`, `contact`) is accepted in steps.
 - Corporate filler and jargon (`utilize`, `leverage`, `synergy`, `actionable`, `going forward`, `circle back`, `touch base`) are banned and flagged by `scripts/check_instructions.py`.
 
 ## The step form

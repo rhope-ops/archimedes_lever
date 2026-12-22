@@ -10,7 +10,7 @@ Never export, copy to clipboard, email, or write to logs any host-policy or netw
 - Strip PowerShell `LanguageMode` values.
 - Strip TLS, proxy, and socket inner exception codes or stack details.
 
-Keep local prerequisite checks functional on screen for the user, and replace any exported or logged posture details with plain-English functional pass/fail states (for example: `Script execution: PASSED`, `Script execution: BLOCKED — contact your ISSM`, or `Network: not reached — verify in Edge`). Outbound round summaries contain app-step results and layout defects only (omit workstation-check rows/counts, local folder inventories, and raw `WINDOW`/`SCALE` host lines). On NIPR, do not export diagnostic logs; describe symptoms in plain English.
+Keep local prerequisite checks functional on screen for the user, and replace any exported or logged posture details with functional pass/fail states in ASD-STE100 (for example: `Script execution: PASSED`, `Script execution: BLOCKED — contact your ISSM`, or `Network: not reached — verify in Edge`). Outbound round summaries contain app-step results and layout defects only (omit workstation-check rows/counts, local folder inventories, and raw `WINDOW`/`SCALE` host lines). On NIPR, do not export diagnostic logs; describe symptoms in ASD-STE100.
 
 ## 2. Zero Standalone Diagnostic / Probe Scripts
 

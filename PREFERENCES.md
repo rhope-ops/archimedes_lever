@@ -12,7 +12,7 @@ The Administrator's answers to these fill-ins stay in the account, not in the re
 |---|---|---|---|
 | 1 | `[[FIELD]]` | Which topics should Claude explain at a professional level, without the basics? | A few words (for example "finance", "non-mathematical topics") · none |
 | 2 | `[[TIME_ZONE]]` | Which time zone are you in? | A city or IANA name, for example America/Chicago · UTC |
-| 3 | `[[STYLE]]` | How should it write to you? | A: "Write to me in ASD-STE100 Simplified Technical English; use plain language only where STE is unclear or longer." · B: "Write to me in plain, short English." |
+| 3 | `[[STYLE]]` | How should it write to you? | "Write to me in strict ASD-STE100 Simplified Technical English, everywhere." |
 
 Rules for Claude when it fills this in: replace each `[[...]]` with the answer, remove the line of a fill-in answered "none", remove a section only when the user asks, and keep every other line word for word. The user's answers stay in their own account; never commit them to a repo (exception: the Administrator's own GEMINI.md fill-ins, docs/DECISIONS.md 2026-11-30).
 
