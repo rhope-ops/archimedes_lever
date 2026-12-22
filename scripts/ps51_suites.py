@@ -9,7 +9,8 @@ The ps51 job (reusable-ps51.yml) runs: <test_dir>/Test-*.ps1, the smoke script, 
   by: .github/workflows/w.yml tests/*_unit.ps1   another workflow of this repo runs these on powershell.exe on each pull request
   runs: tests/Run-Tests.ps1 tests/*.Tests.ps1    a suite that finds its test files by a pattern; its text holds the file part of it
   not-a-test: tests/x.ps1 <reason>         a tool or a timer; the reason is 2 words or more
-  parse-only: tests/ps <reason>            a folder that 5.1 parses but PSScriptAnalyzer does not read yet (a WARN line in each run)
+  known: tests/ps RULE COUNT <reason>      old findings of one PSScriptAnalyzer rule in one test folder. The ps51 job counts them: more is
+                                           red, fewer asks for the lower number. Every other rule counts in full
 Findings:
   PS51-NO-RUN   a tracked tests/**/*.ps1 file that nothing above runs, and that no such suite names (a helper is named by its suite)
   PS51-EXE      a line of a test program (.py, .js) starts pwsh by its name: on Windows the program is powershell.exe. A shell
@@ -31,6 +32,7 @@ import tempfile
 from pathlib import Path
 
 LIST = "tests/ps51_suites.txt"
+KNOWN = re.compile(r"known: tests(?:/[\w.-]+)* PS[A-Za-z]+ [1-9]\d* \S+ \S+")   # reusable-ps51.yml reads the same line
 SUITE_GLOB = "Test-*.ps1"      # what the ps51 job looks for in test_dir; the self-test compares these with reusable-ps51.yml
 LINT_DEFAULT = "scripts/gov,app"   # its ps_paths default
 SMOKES = ("tests/webbridge_contract.ps1", "tests/webbridge_smoke.ps1")
@@ -85,33 +87,27 @@ def callers(root, files):
     return [t for t in texts if CALLER.search(t)]
 
 
-def unread(root, files, parse_only):
+def unread(root, files):
     """Find the PowerShell files that PSScriptAnalyzer does not read in the ps51 job.
 
     Args:
         root: The repo folder.
         files: The tracked files.
-        parse_only: The folders of the "parse-only:" lines.
 
     Returns:
-        (findings, warnings): one line for each folder.
+        The findings: one line for each folder.
     """
     texts = callers(root, files)
     if not texts:
-        return [], []
+        return []
     paths = [x.strip().strip("/") for x in (caller_value(texts[0], "ps_paths") or LINT_DEFAULT).split(",") if x.strip()]
     left = {}
     for f in files:
         if f.endswith((".ps1", ".psm1")) and "/paste/" not in "/" + f and not FIXTURE.match(f) and not f.startswith("rounds/") \
                 and not any(f.startswith(p + "/") for p in paths):
             left.setdefault(f.rsplit("/", 1)[0] if "/" in f else ".", []).append(f)
-    bad, warn = [], []
-    for folder, names in sorted(left.items()):
-        if any(folder == p or folder.startswith(p + "/") for p in parse_only):
-            warn.append(f"WARN  {folder}: PSScriptAnalyzer does not read {len(names)} files (parse-only in {LIST})")
-        else:
-            bad.append(f"PS51-PATHS {folder}: {len(names)} PowerShell files are in no folder of ps_paths ({','.join(paths)})")
-    return bad, warn
+    return [f"PS51-PATHS {folder}: {len(names)} PowerShell files are in no folder of ps_paths ({','.join(paths)})"
+            for folder, names in sorted(left.items())]
 
 
 def job_suites(root, files):
@@ -141,10 +137,9 @@ def listed(root, files):
         files: The tracked files.
 
     Returns:
-        (suites, other, parse_only, findings): suites from plain and "by:" lines, the "not-a-test" files, the "parse-only"
-        folders, and the PS51-LIST findings.
+        (suites, other, findings): suites from plain and "by:" lines, the "not-a-test" files, and the PS51-LIST findings.
     """
-    suites, other, parse_only, bad = [], [], [], []
+    suites, other, bad = [], [], []
     for n, line in enumerate(read(root / LIST).splitlines(), 1):
         words = line.split("#")[0].split()
         if not words:
@@ -160,10 +155,9 @@ def listed(root, files):
             if not hits:
                 bad.append(f"PS51-LIST {LIST}:{n}: needs a suite whose text holds the pattern, and a pattern that finds a file")
             suites += words[1:2] + hits
-        elif words[0] == "parse-only:":
-            if len(words) < 4 or not any(f.startswith(words[1].rstrip("/") + "/") for f in files):
-                bad.append(f"PS51-LIST {LIST}:{n}: needs a folder with tracked files and a reason of 2 words or more")
-            parse_only += [w.rstrip("/") for w in words[1:2]]
+        elif words[0] == "known:":
+            if not KNOWN.match(" ".join(words)) or not any(f.startswith(words[1] + "/") for f in files):
+                bad.append(f"PS51-LIST {LIST}:{n}: needs a folder under tests/ with tracked files, one rule, a count and a reason")
         elif words[0] == "not-a-test:":
             if len(words) < 4 or words[1] not in files:
                 bad.append(f"PS51-LIST {LIST}:{n}: needs a tracked file and a reason of 2 words or more")
@@ -172,7 +166,7 @@ def listed(root, files):
             suites.append(words[0])
         else:
             bad.append(f"PS51-LIST {LIST}:{n}: no tracked file {words[0]}")
-    return suites, other, parse_only, bad
+    return suites, other, bad
 
 
 def covered(root, files, start):
@@ -208,13 +202,12 @@ def check(root):
         root: The repo folder.
 
     Returns:
-        (suites, findings, warnings).
+        (suites, findings).
     """
     files = tracked(root)
     has_caller, suites = job_suites(root, files)
-    more, other, parse_only, bad = listed(root, files)
-    paths, warn = unread(root, files, parse_only)
-    bad += paths
+    more, other, bad = listed(root, files)
+    bad += unread(root, files)
     if has_caller and not any(every_pull_request(t) for t in callers(root, files)):
         bad.append("PS51-CALLER the workflow that calls reusable-ps51.yml does not run on every pull request")
     suites = sorted(set(suites) | set(more))
@@ -241,31 +234,26 @@ def check(root):
     gov = any(f.startswith("scripts/gov/") and f.endswith((".ps1", ".psm1")) for f in files)
     if has_caller and gov and not suites:
         bad.append("PS51-ZERO the ps51 job would run no suite")
-    return suites, bad, warn
+    return suites, bad
 
 
-def same_rule_as_the_job(warnings):
-    """Compare the search rule here with the text of reusable-ps51.yml (in the kit), and look for the parse-only warning.
-
-    Args:
-        warnings: the warnings of the parse-only case.
+def same_rule_as_the_job():
+    """Compare the search rule here with the text of reusable-ps51.yml (in the kit).
 
     Returns:
-        True when both are right.
+        True when they are the same, or when this is no kit.
     """
-    ok = len(warnings) > 0 and warnings[0].startswith("WARN  tests")
-    print(f"{'ok  ' if ok else 'FAIL'} parse-only prints its WARN line")
     job = read(Path(__file__).resolve().parent.parent / ".github/workflows/reusable-ps51.yml")
     if not job:
         print("SKIP  the search rule of the ps51 job: its workflow is in the kit only")
-        return ok
+        return True
     smokes = re.search(r"\$candidate in @\(([^)]*)\)", job)
     same = {"the suite pattern": f"-LiteralPath $env:TEST_DIR -Filter '{SUITE_GLOB}' -File" in job,
             "the smoke scripts": bool(smokes) and tuple(re.findall(r"'([^']+)'", smokes.group(1))) == SMOKES,
             "the list file": f"Get-Content -LiteralPath '{LIST}'" in job, "the default ps_paths": f"else {{ '{LINT_DEFAULT}' }}" in job}
     for name, good in same.items():
         print(f"{'ok  ' if good else 'FAIL'} {name}: the same here and in reusable-ps51.yml")
-    return ok and all(same.values())
+    return all(same.values())
 
 
 def path_cases(root, case, flow):
@@ -287,11 +275,16 @@ def path_cases(root, case, flow):
     for value, want in (('"tests/ps"', ["PS51-PATHS"]), ('"scripts/gov,app"  # tests/ps later', ["PS51-PATHS"]), ('""', ["PS51-PATHS"]),
                         ("scripts/gov,app,tests/psx", ["PS51-PATHS"]), ("scripts/gov, app, tests", [])):
         case(f"ps_paths: {value}", want, files={**gov, ".github/workflows/ps51.yml": flow.replace("scripts/gov,tests", value)})
-    case("parse-only with no reason", ["PS51-LIST"], files={LIST: read(root / LIST) + "parse-only: tests/ps later\n"})
-    (root / LIST).write_text(read(root / LIST).replace("tests/ps later", "tests old globals"), encoding="utf-8")
-    case("parse-only with a reason: a warning", [], files={".github/workflows/ps51.yml": flow.replace("scripts/gov,tests", "scripts/gov,app")})
+    case("ps_paths names each folder", [], files={".github/workflows/ps51.yml": flow.replace("scripts/gov,tests", "scripts/gov,app,tests")})
+    before = read(root / LIST)
+    for line, want in (("known: tests/ps PSAvoidGlobalVars 3 old test globals", []), ("known: tests/ps PSAvoidGlobalVars old test globals", ["PS51-LIST"]),
+                       ("known: scripts/gov PSAvoidGlobalVars 3 old code globals", ["PS51-LIST"]), ("known: tests/ps * 3 old test findings", ["PS51-LIST"]),
+                       ("known: tests/none PSAvoidGlobalVars 3 old test globals", ["PS51-LIST"]), ("known: tests/ps PSAvoidGlobalVars 3", ["PS51-LIST"]),
+                       ("parse-only: tests/ps old test globals", ["PS51-LIST"])):
+        case(line, want, files={LIST: before + line + "\n"})
+    (root / LIST).write_text(before, encoding="utf-8")
     flow = flow.replace("scripts/gov,tests", "scripts/gov,app,tests")
-    same = same_rule_as_the_job(check(root)[2])
+    same = same_rule_as_the_job()
     for name, on in (("a paths filter", "on:\n  pull_request:\n    paths: [app/**]\n"), ("a manual run only", "on: [workflow_dispatch]\n")):
         case("the caller has " + name, ["PS51-CALLER"], files={".github/workflows/ps51.yml": on + flow[flow.index("jobs:"):]})
     return same
@@ -370,11 +363,11 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.test:
         return self_test()
-    suites, bad, warn = check(Path(a.root))
+    suites, bad = check(Path(a.root))
     if a.list:
         sys.stdout.write(" ".join(suites))  # no line end: on Windows print() writes CR LF
         return 0
-    for line in bad + warn:
+    for line in bad:
         print(line)
     print(f"PS51 SUITES {'FAIL' if bad else 'PASS'} suites={len(suites)} findings={len(bad)}")
     return 1 if bad else 0

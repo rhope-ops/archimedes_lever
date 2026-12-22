@@ -16,13 +16,13 @@ Hard checks (kit 3.0.0). What changed:
 - New check of PnP calls (`scripts/Find-PnPCallFault.ps1`, `scripts/pnp-1.12.0.json`): commands, parameters and parameter sets of PnP.PowerShell 1.12.0; a delete uses the Recycle Bin or has the comment `# permanent-delete: <reason>`.
 - `scripts/check.sh`: a step whose tool did not start fails, also when its findings only warn. A skip inside a passed step is printed and counted. With `CHECK_PLAYWRIGHT_REQUIRED=1` a skipped browser test fails. A shellcheck finding of level error and a fleet reuse finding FR-2 fail. bandit reads every tracked Python file outside `tests/`.
 - CI downloads the pinned actionlint once for each runner (github.com and release-assets.githubusercontent.com; SHA-256 in `toolchain.json`). With no actionlint, the step "workflow files" fails in GitHub Actions.
-- Kit only: `scripts/release_smoke.py` installs from its own full copy of the kit commit. Each command it starts ends with its whole process group.
+- Kit only: `scripts/release_smoke.py` installs from its own full copy of the kit commit. Each command it starts ends with its whole process group. Not covered: on Windows, a script that is killed (the time limit works there; a CI job ends its own processes).
 - Kit only: the workflow `kit-ps51` runs the kit's PowerShell tests and lint on Windows PowerShell 5.1.
 
 What a project must do:
 
 - In `scripts/check.local.sh`: start no PowerShell suite when `CHECK_PS_BY_PS51` is 1. In Python tests: `powershell.exe` on Windows. Add `tests/ps51_suites.txt` for suites that the `ps51` job does not find by itself.
-- In `.github/workflows/ps51.yml`: `ps_paths` names each folder with PowerShell files, tests included.
+- In `.github/workflows/ps51.yml`: `ps_paths` names each folder with PowerShell files, tests included. Old findings of one rule in a test folder can get a `known:` line with their number.
 - Fix each finding of the PnP check. A command that has no such parameter always stops on the work computer.
 - A repo with browser tests has `tests/playwright.lock`.
 
