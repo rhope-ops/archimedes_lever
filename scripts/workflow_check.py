@@ -20,7 +20,7 @@ Outputs: one FAIL line for each finding, then the result line; exit 0 or 1. With
 Prevents: a workflow that GitHub refuses, an action that changes under its tag, and a guard whose failure stays green.
 Network: github.com and its file host release-assets.githubusercontent.com, only with --install (one release file). When a
     runner cannot reach them, --install prints which host failed, and the check fails in GitHub Actions.
-Writes: with --install the program in DIR and one line in $GITHUB_PATH; else temporary folders only.
+Writes: with --install the program in DIR, the release file in $RUNNER_TOOL_CACHE and one line in $GITHUB_PATH; else temporary folders only.
 Credentials: none.
 Standard library only.
 """
@@ -215,6 +215,22 @@ class HttpsRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def cached(name, want):
+    """Return the release file from the runner's tool cache, or None. Its hash is checked against toolchain.json each time.
+
+    Args:
+        name: the file name of the release file.
+        want: its SHA-256 in toolchain.json.
+
+    Returns:
+        (the path in the cache or None with no tool cache, the bytes or None).
+    """
+    root = os.environ.get("RUNNER_TOOL_CACHE")
+    path = pathlib.Path(root, "actionlint", name) if root else None
+    data = path.read_bytes() if path and path.is_file() else None
+    return path, data if data is not None and hashlib.sha256(data).hexdigest() == want else None
+
+
 def download(url):
     """Return the bytes of url (https, https redirects only); one more try after a network error."""
     opener = urllib.request.build_opener(HttpsRedirects)
@@ -243,14 +259,21 @@ def install(root, folder):
         print(f"FAIL  toolchain.json has no sha256 for {name}")
         return 1
     url = f"https://github.com/rhysd/actionlint/releases/download/v{entry['version']}/{name}"
+    keep, data = cached(name, want)
+    source = "tool cache" if data is not None else "download"
     try:
-        data = download(url)
+        data = download(url) if data is None else data
     except OSError as err:
         print(f"FAIL  {name}: the download failed (hosts: {HOSTS}): {err}")
         return 1
     if hashlib.sha256(data).hexdigest() != want:
         print(f"FAIL  {name}: the SHA-256 is not the one of toolchain.json; the file is not unpacked and not run")
         return 1
+    if keep and source == "download":   # one download serves all runs of this runner
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        part = keep.with_name(f"{name}.{os.getpid()}")
+        part.write_bytes(data)
+        part.replace(keep)
     exe = "actionlint.exe" if windows else "actionlint"
     if windows:
         program = zipfile.ZipFile(io.BytesIO(data)).read(exe)
@@ -264,12 +287,12 @@ def install(root, folder):
     if os.environ.get("GITHUB_PATH"):
         with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as fh:
             fh.write(str(target.parent) + "\n")
-    print(f"actionlint {entry['version']}: {target} (SHA-256 as in toolchain.json)")
+    print(f"actionlint {entry['version']}: {target} ({source}, SHA-256 as in toolchain.json)")
     return 0
 
 
 def install_cases():
-    """Self-test of --install: a wrong hash and a failed download end with 1 and leave no program.
+    """Self-test of --install: a wrong hash (in the download or in the cache) and a failed download end with 1 and no program.
 
     Returns:
         The number of failed cases.
@@ -281,12 +304,19 @@ def install_cases():
     fails, real = 0, globals()["download"]
     for label, stand_in, says in (("a wrong hash", lambda _url: b"another file", "SHA-256"), ("a failed download", broken, "github.com")):
         out = io.StringIO()
-        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(out):
-            globals()["download"] = stand_in
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as tools, contextlib.redirect_stdout(out):
+            for name in pinned(ROOT)["sha256"]:   # a changed file in the cache is not used
+                pathlib.Path(tools, "actionlint").mkdir(exist_ok=True)
+                pathlib.Path(tools, "actionlint", name).write_bytes(b"changed")
+            globals()["download"], saved = stand_in, os.environ.get("RUNNER_TOOL_CACHE")
+            os.environ["RUNNER_TOOL_CACHE"] = tools
             try:
                 code = install(ROOT, d)
             finally:
                 globals()["download"] = real
+                os.environ.pop("RUNNER_TOOL_CACHE")
+                if saved is not None:
+                    os.environ["RUNNER_TOOL_CACHE"] = saved
             left = os.listdir(d)
         ok = code == 1 and not left and out.getvalue().startswith("FAIL") and says in out.getvalue()
         fails += not ok
