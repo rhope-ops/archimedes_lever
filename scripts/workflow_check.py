@@ -189,6 +189,16 @@ def check(root):
     return 1 if found else 0
 
 
+class HttpsRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only to an https address (the release page sends the file from another host)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Stop at a redirect to another scheme."""
+        if not newurl.startswith("https://"):
+            raise OSError("a redirect to an address that is not https")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def install(root, folder):
     """Download the pinned actionlint, check its hash, and unpack it into folder.
 
@@ -207,7 +217,7 @@ def install(root, folder):
         return 1
     url = f"https://github.com/rhysd/actionlint/releases/download/v{entry['version']}/{name}"
     try:
-        with urllib.request.urlopen(url, timeout=60) as reply:   # noqa: S310 - a fixed https address
+        with urllib.request.build_opener(HttpsRedirects).open(url, timeout=60) as reply:
             data = reply.read()
     except OSError as err:
         print(f"FAIL  {name}: the download failed: {err}")
@@ -230,6 +240,23 @@ def install(root, folder):
             fh.write(str(target.parent) + "\n")
     print(f"actionlint {entry['version']}: {target}")
     return 0
+
+
+def redirect_cases():
+    """Self-test of HttpsRedirects: https is followed, another scheme stops.
+
+    Returns:
+        The number of failed cases.
+    """
+    fails, req = 0, urllib.request.Request("https://example.com/a")
+    for new, want in (("https://example.com/b", True), ("http://example.com/b", False), ("file:///etc/hosts", False)):
+        try:
+            got = HttpsRedirects().redirect_request(req, None, 302, "Found", {}, new) is not None
+        except OSError:
+            got = False
+        fails += got is not want
+        print(f"{'ok  ' if got is want else 'FAIL'} --install: redirect to {new.split(':')[0]}: followed={got}")
+    return fails
 
 
 def lint_cases(workflow):
@@ -306,7 +333,7 @@ def self_test():
         ok = [g.split()[0] for g in got] == ([want] if want else [])
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {label}: {got}")
-    bad += lint_cases(head + step)
+    bad += lint_cases(head + step) + redirect_cases()
     print("WORKFLOW CHECK SELF-TEST " + ("FAIL" if bad else "PASS"))
     return 1 if bad else 0
 
