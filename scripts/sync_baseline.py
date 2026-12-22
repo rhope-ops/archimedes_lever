@@ -162,6 +162,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/guard_bypass_corpus.json",
     "scripts/kit",
     "scripts/log_check.py",
+    "scripts/manifest-requirements.txt",
     "scripts/nipr_guard.py",
     "scripts/playwright-requirements.txt",
     "scripts/pr_guard.py",

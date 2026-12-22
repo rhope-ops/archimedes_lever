@@ -92,6 +92,7 @@ hard  kit      social_preview self-test
 hard  kit      grader self-test
 hard  kit      step list
 hard  app      app html build
+hard  app      app manifest
 hard  app      app ui checks
 hard  app      build_site_local self-test
 hard  app      check_content_local self-test

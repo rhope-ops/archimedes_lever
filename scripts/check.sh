@@ -26,7 +26,8 @@
 #   1f. toolchain pins (scripts/toolchain_check.py): every tool version and action commit in the workflows, check.sh,
 #       requirements*.txt and tests/playwright.lock equals toolchain.json (both lanes, where toolchain.json exists),
 #   1f2. workflow files (scripts/workflow_check.py): actionlint, each action at a full commit, no continue-on-error on a guard,
-#   1f3. shell syntax: each tracked shell file parses (bash -n),
+#   1f3. app manifest: scripts/paste_bundles.json against the schema of the locked Anax engine (both lanes, in an app),
+#   1f4. shell syntax: each tracked shell file parses (bash -n),
 #   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
 #       needs its Add-Type in the file, an imported file or the bundle (both lanes),
 #   3. the project log check (full tier),
@@ -748,6 +749,16 @@ if compgen -G 'app/src/*.manifest.json' >/dev/null || compgen -G 'engine/admin/s
 fi
 if compgen -G 'app/*.html' >/dev/null || compgen -G 'engine/admin/*.html' >/dev/null || [ -f scripts/paste_bundles.json ]; then
   run "app ui checks" app_ui_checks
+fi
+# The paste manifest against the schema of the Anax engine that the app locks, plus the checks a schema cannot express
+# (scripts/anax_stub.py manifest: it runs the locked scripts/check_manifest.py, and fetches it when the cache is cold; a failed
+# fetch fails the step). It needs jsonschema: CI installs scripts/manifest-requirements.txt, so a missing package fails there.
+if [ -f scripts/anax_stub.py ] && [ -f scripts/anax.lock.json ] && [ -f scripts/paste_bundles.json ]; then
+  if [ "${GITHUB_ACTIONS:-}" != true ] && ! python3 -c 'import jsonschema' 2>/dev/null; then
+    skip "app manifest" "jsonschema is missing: pip install --require-hashes -r scripts/manifest-requirements.txt"
+  else
+    run "app manifest" python3 scripts/anax_stub.py manifest --app-root .
+  fi
 fi
 # Fleet-first module reuse check (AGENTS.md Default 2, FR-1..FR-5).
 [ -f scripts/check_fleet_reuse.py ] && run "fleet reuse" python3 scripts/check_fleet_reuse.py

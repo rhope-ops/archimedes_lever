@@ -71,6 +71,8 @@ jobs:
       - name: Kit package (cached/package mode)
         run: |
           scripts/check.sh --kit-install
+          # jsonschema for the step "app manifest" (an app with an Anax lock): hash-pinned; a failed install fails that step.
+          if [ -f scripts/anax.lock.json ] && [ -f scripts/manifest-requirements.txt ]; then python3 -I -m pip install -q --require-hashes -r scripts/manifest-requirements.txt || echo "::warning::jsonschema is not installed: see the step line \"app manifest\""; fi
           # The pinned actionlint for the step "workflow files" (toolchain.json: version and SHA-256).
           if [ -f scripts/workflow_check.py ]; then python3 -I scripts/workflow_check.py --install "$RUNNER_TEMP/actionlint" || echo "::warning::actionlint is not installed: see the step line \"workflow files\""; fi
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0

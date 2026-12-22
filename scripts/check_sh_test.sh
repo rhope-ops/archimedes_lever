@@ -533,7 +533,11 @@ group_anaxlock() {
     for f in lock['files']:
         dest = cache_root / lock['commit'] / f['path']
         if not dest.is_file(): dest.parent.mkdir(parents=True, exist_ok=True); shutil.copy('$here/../' + f['path'], dest)
-    return cache_root" > "$cache/tools/anax_app.py"
+    return cache_root
+if __name__ == '__main__':  # the fake manifest command: a round id must start with R
+    import sys, pathlib
+    bad = sys.argv[1] == 'manifest' and [b for b in json.loads(pathlib.Path('scripts/paste_bundles.json').read_text())['bundles'] if b['round'][0] != 'R']
+    sys.exit('FAIL bundles/0/round' if bad else 0)" > "$cache/tools/anax_app.py"
   # lock ARGS: write scripts/anax.lock.json listing tools/anax_app.py and the given cached paths
   lock() {
     local rel rows="" sep=""
@@ -597,6 +601,15 @@ group_anaxlock() {
   ok "a lock that lists none of the files fails (relock)" "$(c | grep -c 'does not list scripts/usaf_palette.py, docs/brand/usaf.json')" 1
   # shellcheck disable=SC2086
   lock $all; g add -A; g commit -q -m full
+  # (h) the paste manifest: a bad round id fails; jsonschema missing is a SKIP by hand and never one in CI
+  mkdir -p "$t/js" "$t/nojs"; : > "$t/js/jsonschema.py"; echo 'raise ImportError("none")' > "$t/nojs/jsonschema.py"
+  printf '{"bundles": [{"round": "R12"}]}\n' > "$t/r/scripts/paste_bundles.json"; g add -A; g commit -q -m manifest
+  ok "app manifest: a good manifest passes" "$(PYTHONPATH="$t/js" c | st 'app manifest')" PASS
+  ok "app manifest: no jsonschema is a SKIP line by hand" "$(PYTHONPATH="$t/nojs" GITHUB_ACTIONS='' c | grep -c '^SKIP  app manifest (jsonschema is missing')" 1
+  printf '{"bundles": [{"round": "X12"}]}\n' > "$t/r/scripts/paste_bundles.json"; g add -A; g commit -q -m badmanifest
+  ok "app manifest: a bad round id fails, in both lanes" "$(PYTHONPATH="$t/js" c | st 'app manifest')$(PYTHONPATH="$t/js" c --fast | st 'app manifest')" FAILFAIL
+  ok "app manifest: no jsonschema in CI is no SKIP" "$(PYTHONPATH="$t/nojs" GITHUB_ACTIONS=true c | st 'app manifest')" FAIL
+  g rm -q scripts/paste_bundles.json; g commit -q -m nomanifest
   # (f) ANAX_DIR is read without a hash, with a WARNING; a missing file there fails
   out="$(cd "$t/r" && ANAX_DIR="$cache" bash scripts/check.sh 2>&1)"
   ok "ANAX_DIR: the step reads there and passes" "$(st 'usaf palette' <<<"$out")" PASS
