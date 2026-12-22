@@ -13,7 +13,7 @@ on:
   workflow_call:
     inputs:
       ps_paths:
-        description: "Comma-separated relative folders holding the gov .ps1/.psm1 source that PSScriptAnalyzer lints (paste/ excluded), for example 'engine,tools' or 'src,scripts/gov'. Each folder named here must exist. Empty: the folders scripts/gov and app, each only when it exists. In both cases zero .ps1/.psm1 files is a FAIL (an empty lint proves nothing)"
+        description: "Comma-separated relative folders holding the gov .ps1/.psm1 source that PSScriptAnalyzer lints (paste/ excluded), for example 'engine,tools' or 'src,scripts/gov'. Each folder named here must exist. A folder with a + at the end holds the parts of one script: its files are joined in name order and linted as one. Empty: the folders scripts/gov and app, each only when it exists. In both cases zero .ps1/.psm1 files is a FAIL (an empty lint proves nothing)"
         type: string
         default: ""
       paste_dir:
@@ -361,17 +361,23 @@ jobs:
           if ($bad) { throw "PSScriptAnalyzer $ver at $base does not match its SHA-256 pins: remove that folder from the runner and run again" }
           Write-Host ("PASS PSSA pin: {0} code files match their SHA-256 pins" -f $files.Count)
           Import-Module -Name (Join-Path $base 'PSScriptAnalyzer.psd1') -Force
-          $targets = @()
+          $targets = @(); $joined = @()
           $explicit = [bool]("$env:PS_PATHS".Trim())
           $paths = if ($explicit) { $env:PS_PATHS } else { 'scripts/gov,app' }
           foreach ($rel in ($paths -split ',')) {
             $trim = $rel.Trim()
             if (-not $trim) { continue }
+            $isJoined = $trim.EndsWith('+'); $trim = $trim.TrimEnd('+')
             if (-not (Test-Path -LiteralPath $trim -PathType Container)) {
               if (-not $explicit) { continue }
               throw "FAIL PSSA: ps_paths folder '$trim' does not exist (set the ps_paths input to the gov code folders)"
             }
-            $targets += Get-ChildItem -Path $trim -Include '*.ps1', '*.psm1' -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]paste[\\/]' }
+            $files = @(Get-ChildItem -Path $trim -Include '*.ps1', '*.psm1' -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]paste[\\/]' })
+            if ($isJoined) {
+              if (-not $files.Count) { throw "FAIL PSSA: the joined folder '$trim' has no PS files" }
+              $joined += , @($files | Sort-Object FullName)
+            }
+            $targets += $files
           }
           if (-not $targets.Count) { throw "FAIL PSSA: zero target PS files in ps_paths '$paths' (set the ps_paths input to the gov code folders; an empty lint proves nothing)" }
           $fail = 0
@@ -392,10 +398,29 @@ jobs:
               Write-Host "FAIL parse $($f.Name): $($errs[0].Message)"
               $fail = 1
             }
+            if (@($joined | ForEach-Object { $_.FullName }) -contains $f.FullName) { continue }
             foreach ($i in @(Invoke-ScriptAnalyzer -Path $f.FullName @settings)) {
               Write-Host ("{0}:{1} {2} {3}" -f $i.ScriptName, $i.Line, $i.RuleName, $i.Message)
               $fail = 1
             }
+          }
+          # The parts of one script: a value that one part sets is read in another, so the joined text is linted. A finding names the part and its line.
+          foreach ($parts in $joined) {
+            $text = ''; $starts = @(); $line = 1
+            foreach ($f in $parts) {
+              $part = [System.IO.File]::ReadAllText($f.FullName).Replace("`r`n", "`n") + "`n"
+              $starts += @{ Name = $f.Name; Line = $line }
+              $line += $part.Split("`n").Count - 1; $text += $part
+            }
+            $errs = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errs)
+            if (@($errs).Count -gt 0) { Write-Host "FAIL parse of the joined folder: $($errs[0].Message)"; $fail = 1 }
+            foreach ($i in @(Invoke-ScriptAnalyzer -ScriptDefinition $text @settings)) {
+              $at = @($starts | Where-Object { $_.Line -le $i.Line })[-1]
+              Write-Host ("{0}:{1} {2} {3}" -f $at.Name, ($i.Line - $at.Line + 1), $i.RuleName, $i.Message)
+              $fail = 1
+            }
+            Write-Host "PSSA: $($parts.Count) files of $($parts[0].Directory.Name) linted as one script"
           }
           if ($fail -ne 0) { exit 1 }
           Write-Host "PASS PS 5.1 parse + PSSA $ver ($($targets.Count) file(s))"

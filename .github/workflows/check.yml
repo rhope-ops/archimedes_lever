@@ -39,7 +39,7 @@ jobs:
           # shellcheck disable=SC2086  # the specs are split on purpose
           pip install -q $specs
       - name: Kit package (package mode only; else it prints "not used")
-        run: scripts/check.sh --kit-install   # and, in Actions, the pinned actionlint and gitleaks
+        run: scripts/check.sh --kit-install
       - name: Repo checks (self-tests, project log in the full tier, project tests)
         env:
           CHECK_SHARD: ${{ matrix.shard }}/3

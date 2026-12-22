@@ -10,8 +10,7 @@
     PNP-PARAM     the command has no such parameter (a short form that fits more than one parameter counts too).
     PNP-SET       no parameter set of the command takes all the named parameters together.
     PNP-RECYCLE   a remove command that can use the Recycle Bin has no -Recycle (or a value that is not $true), the call clears
-                  the Recycle Bin, or the code calls DeleteObject(). A delete that must be permanent (a permission grant has
-                  no Recycle Bin) has the comment "# permanent-delete: <reason>" on its line or the line above; each run prints it as a WARN line.
+                  the Recycle Bin, or the code calls DeleteObject().
   Script text in a string (a child script) is read too. A splatted hashtable is read where the same function builds it from
   literal keys. A place that it cannot read is a NOT READ line and a count, never a pass.
   The list is made from the PnP.PowerShell source at the tag v1.12.0, not from the published package. -Prove compares it with
@@ -46,7 +45,7 @@ foreach ($prop in $json.PSObject.Properties) {
 }
 $common = 'Verbose', 'Debug', 'ErrorAction', 'WarningAction', 'InformationAction', 'ErrorVariable', 'WarningVariable',
   'InformationVariable', 'OutVariable', 'OutBuffer', 'PipelineVariable', 'vb', 'db', 'ea', 'wa', 'infa', 'ev', 'wv', 'iv', 'ov', 'ob', 'pv'
-$script:found = 0; $script:calls = 0; $script:notRead = 0; $script:permanent = @()
+$script:found = 0; $script:calls = 0; $script:notRead = 0
 
 <# .SYNOPSIS Print one finding and count it. #>
 function Add-Finding([string]$Rule, [string]$Where, [string]$Text) {
@@ -56,14 +55,6 @@ function Add-Finding([string]$Rule, [string]$Where, [string]$Text) {
 <# .SYNOPSIS Print one place that this check cannot read, and count it. It is never a pass and never a finding. #>
 function Add-NotRead([string]$Where, [string]$Text) {
   $script:notRead++; Write-Output "NOT READ ${Where}: $Text"
-}
-
-<# .SYNOPSIS Say whether the line or the line above it has the comment "# permanent-delete: <reason>" (2 words or more). #>
-function Test-DeleteReason([string[]]$Lines, [int]$Line, [string]$Where) {
-  $near = $Lines[$Line - 1] + "`n" + $(if ($Line -gt 1) { $Lines[$Line - 2] })
-  if ($near -notmatch '#\s*permanent-delete:\s*(\S+ \S.*)') { return $false }
-  $script:permanent += "${Where}: $($Matches[1].Trim())"
-  return $true
 }
 
 <# .SYNOPSIS Resolve a parameter name as PowerShell does (exact, alias, then a prefix that fits one parameter). Returns the entry, 'common' or $null. #>
@@ -166,10 +157,8 @@ function Test-ParamSet($Command, [string[]]$Used, [bool]$AllNamed) {
   The command name.
 .PARAMETER Where
   The place, as file:line.
-.PARAMETER Lines
-  The lines of the text that holds the call.
 #>
-function Test-PnpCall($Ast, [string]$Name, [string]$Where, [string[]]$Lines) {
+function Test-PnpCall($Ast, [string]$Name, [string]$Where) {
   $script:calls++
   if (-not $surface.ContainsKey($Name)) { Add-Finding 'PNP-COMMAND' $Where "PnP.PowerShell 1.12.0 has no command $Name"; return }
   $command = $surface[$Name]; $names = @{}; $certain = $true; $complete = $true; $positional = $false; $recycleOff = $false
@@ -205,20 +194,20 @@ function Test-PnpCall($Ast, [string]$Name, [string]$Where, [string[]]$Lines) {
   }
   $deletes = $Name -like 'Clear-*RecycleBinItem' -or
     ($Name -like 'Remove-*' -and $command.Params.ContainsKey('Recycle') -and ($recycleOff -or $names.Keys -notcontains 'Recycle'))
-  if ($deletes -and -not (Test-DeleteReason $Lines $Ast.Extent.StartLineNumber $Where)) {
-    Add-Finding 'PNP-RECYCLE' $Where "$Name deletes permanently: add -Recycle, or the comment '# permanent-delete: <reason>'"
+  if ($deletes) {
+    Add-Finding 'PNP-RECYCLE' $Where "$Name deletes permanently: add -Recycle"
   }
 }
 
 <# .SYNOPSIS Check each PnP call of a syntax tree. LineOffset: the lines of the file before this text. #>
-function Test-Tree($Tree, [string]$File, [int]$LineOffset, [string[]]$Lines) {
+function Test-Tree($Tree, [string]$File, [int]$LineOffset) {
   foreach ($c in $Tree.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true)) {
     $name = ("$($c.GetCommandName())" -split '\\')[-1]
-    if ($name -match '^[A-Za-z]+-PnP\w' -and -not $own.ContainsKey($name)) { Test-PnpCall $c $name "${File}:$($c.Extent.StartLineNumber + $LineOffset)" $Lines }
+    if ($name -match '^[A-Za-z]+-PnP\w' -and -not $own.ContainsKey($name)) { Test-PnpCall $c $name "${File}:$($c.Extent.StartLineNumber + $LineOffset)" }
   }
   foreach ($c in $Tree.FindAll({ param($n) $n -is [Management.Automation.Language.InvokeMemberExpressionAst] }, $true)) {
-    if ("$($c.Member)" -ne 'DeleteObject' -or (Test-DeleteReason $Lines $c.Extent.StartLineNumber "${File}:$($c.Extent.StartLineNumber + $LineOffset)")) { continue }
-    Add-Finding 'PNP-RECYCLE' "${File}:$($c.Extent.StartLineNumber + $LineOffset)" "DeleteObject() deletes permanently: use Recycle(), or the comment '# permanent-delete: <reason>'"
+    if ("$($c.Member)" -ne 'DeleteObject') { continue }
+    Add-Finding 'PNP-RECYCLE' "${File}:$($c.Extent.StartLineNumber + $LineOffset)" "DeleteObject() deletes permanently: use Recycle()"
   }
 }
 
@@ -270,20 +259,19 @@ foreach ($f in $Files) {
   $ast = [Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
   if ($errors.Count) { Add-Finding 'PNP-PARSE' "${f}:$($errors[0].Extent.StartLineNumber)" $errors[0].Message }
   foreach ($d in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) { $own[($d.Name -replace '^(global|script):', '')] = 1 }
-  $trees += @{ File = $f; Ast = $ast; Lines = $text -split "`r?`n" }
+  $trees += @{ File = $f; Ast = $ast }
 }
 foreach ($t in $trees) {
-  Test-Tree $t.Ast $t.File 0 $t.Lines
+  Test-Tree $t.Ast $t.File 0
   # Script text inside a string (a child script that the code writes): each part that calls a PnP command with a parameter.
   $isText = { param($n) $n -is [Management.Automation.Language.StringConstantExpressionAst] -or $n -is [Management.Automation.Language.ExpandableStringExpressionAst] }
   foreach ($text in $t.Ast.FindAll($isText, $true)) {
     if ($text.Value -notmatch '\b[A-Za-z]+-PnP\w+\s+[-@]\w') { continue }
     $errors = $null; $tokens = $null
     $inner = [Management.Automation.Language.Parser]::ParseInput($text.Value, [ref]$tokens, [ref]$errors)
-    Test-Tree $inner $t.File ($text.Extent.StartLineNumber - 1) @($text.Value -split "`r?`n")
+    Test-Tree $inner $t.File ($text.Extent.StartLineNumber - 1)
   }
 }
-foreach ($p in @($script:permanent | Sort-Object -Unique)) { Write-Output "WARN  permanent delete at $p" }
 $word = if ($script:found) { 'FAIL' } else { 'PASS' }
 Write-Output "PNP CALLS $word findings=$($script:found) calls=$($script:calls) not_read=$($script:notRead) files=$($trees.Count)"
 exit [int][bool]$script:found

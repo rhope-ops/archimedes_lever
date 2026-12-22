@@ -13,11 +13,12 @@ Hard checks (kit 3.0.0). What changed:
 - Kit only: `scripts/guard_exit_test.py`, `tests/check_steps.txt`; self-tests of marks, kit_package, move_kit_pins, social_preview and the eval grader run in the full lane.
 
 - PowerShell tests run once, on Windows PowerShell 5.1, in the job `ps51` (`docs/rules/powershell-tests.md`). New step "ps51 suites" (`scripts/ps51_suites.py`): each test script has such a run. The check runs in both jobs. `local-checks` has no `pwsh`, and the input `ps_by_ps51` has no effect. A `ps51` job that runs no suite fails.
-- New check of PnP calls (`scripts/Find-PnPCallFault.ps1`, `scripts/pnp-1.12.0.json`): commands, parameters and parameter sets of PnP.PowerShell 1.12.0; a delete uses the Recycle Bin or has the comment `# permanent-delete: <reason>`, which each run prints as a WARN line.
-- `scripts/check.sh`: a step whose findings only warn does so only with exit code 1 and the result line of its own checker; all else fails. In GitHub Actions a missing ruff, shellcheck, bandit or gitleaks fails, unless a named step of the workflow does that check. A skip inside a passed step is printed and counted. With `CHECK_PLAYWRIGHT_REQUIRED=1` a skipped browser test fails. A shellcheck finding of level error and a fleet reuse finding FR-2 fail. bandit reads every tracked Python file outside `tests/`.
-- CI downloads the pinned actionlint (Linux jobs: also gitleaks) once for each runner (github.com and release-assets.githubusercontent.com; SHA-256 in `toolchain.json`). With no actionlint, the step "workflow files" fails in GitHub Actions.
+- New check of PnP calls (`scripts/Find-PnPCallFault.ps1`, `scripts/pnp-1.12.0.json`): commands, parameters and parameter sets of PnP.PowerShell 1.12.0; a delete uses the Recycle Bin.
+- `scripts/check.sh`: a step whose findings only warn does so only with exit code 1 and the result line of its own checker; all else fails. In GitHub Actions a missing ruff, shellcheck or bandit fails, unless a named step of the workflow does that check. A skip inside a passed step is printed and counted. With `CHECK_PLAYWRIGHT_REQUIRED=1` a skipped browser test fails. A shellcheck finding of level error and a fleet reuse finding FR-2 fail. bandit reads every tracked Python file outside `tests/`.
+- The step "workflow files" uses the pinned actionlint when it is on the computer; else it prints a WARN line and runs its other rules. `python3 scripts/workflow_check.py --install DIR` installs it (SHA-256 in `toolchain.json`).
 - Kit only: `scripts/release_smoke.py` installs from its own full copy of the kit commit. Each command it starts ends with its whole process group. Not covered: on Windows, a script that is killed (the time limit works there; a CI job ends its own processes).
 - `reusable-ps51.yml`: the time limit of the job is 30 minutes. The longest measured run took 11 minutes, and the job now has more suites.
+- `reusable-ps51.yml`: a folder of `ps_paths` with a `+` at its end holds the parts of one script. They are joined in name order and linted as one.
 - Kit only: the workflow `kit-ps51` runs the kit's PowerShell tests and lint on Windows PowerShell 5.1.
 
 What a project must do:

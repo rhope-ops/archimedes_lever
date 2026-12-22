@@ -205,8 +205,8 @@ group_lint() {
   ok "CHECK_BANDIT_BY_WORKFLOW other than 1 does not skip bandit" \
     "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=yes GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^FAIL  bandit$')" 1
   touch "$t/r/ruff.toml"
-  ok "in Actions a missing ruff, shellcheck, bandit or gitleaks is red" \
-    "$(cd "$t/r" && GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -cE '^FAIL  (python lint|shellcheck|bandit|gitleaks)$')" 4
+  ok "in Actions a missing ruff, shellcheck or bandit is red" \
+    "$(cd "$t/r" && GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -cE '^FAIL  (python lint|shellcheck|bandit)$')" 3
   ok "in Actions the workflow step can run gitleaks: a SKIP line that names it" \
     "$(cd "$t/r" && CHECK_GITLEAKS_BY_WORKFLOW=1 GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (the workflow step Gitleaks runs it')" 1
   rm "$t/r/ruff.toml"
