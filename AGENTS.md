@@ -67,5 +67,5 @@ No task, plan or default relaxes these; every fleet repo is a DoD repo. On confl
 ## Project rules
 
 - **Fleet choices.** A fleet-page choice counts as approval only after the applying session shows it in full and the Administrator confirms it (26-11-19).
-- **Central log.** Private central log `log/LOG.md` in `rhope-ops/logs`, Project `kit`; `docs/LOG.md` is a read-only archive (26-11-30).
+- **Central log.** Private central log `log/LOG.md` in `rhope-ops/logs`, Project `kit` (26-11-30).
 - **Where checks run.** The required checks of this public repo run on GitHub's computers. A required check that did not run is NOT RUN, never passed: say so, and run `scripts/check.sh` in full on the head commit. Never ask the Administrator about GitHub billing.

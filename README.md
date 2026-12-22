@@ -17,7 +17,7 @@ The name comes from Archimedes: "Give me a place to stand, and I will move the w
 | Checks | `scripts/check.sh` (full lane: self-tests, `code_standard.py`, `ruff`, `shellcheck`, `bandit`, `gitleaks`, guards), `scripts/check.sh --fast` (fast lane), and `scripts/check.sh --kit-install` (cached package mode) |
 | Procedures | the skills in `.claude/skills/` and `scripts/ag_setup.sh` |
 | The sync to the fleet | `scripts/sync_baseline.py`, `scripts/drift.py`, `scripts/check_lock.py`, the fleet list in `kit.config.json` |
-| Account preferences | [PREFERENCES.md](PREFERENCES.md) and `docs/account-skills/` |
+| Account skills | `docs/account-skills/`. [PREFERENCES.md](PREFERENCES.md) is an old record and is not in use |
 | Shared design tokens and marks | `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `workspace-shell.md`, `marks/`, `tiles.json`). Anax has the app shell, the page assembler, the UI checks and the UI standards (`app-ui-standard.md`, `app-layout-rules.md`) (`python3 scripts/anax_stub.py html` and `ui`) |
 | Teams Start Here card | [docs/templates/TEAMS_CARD.md](docs/templates/TEAMS_CARD.md) and `scripts/build_teams_card.py` (`--repo-root`, `--output`, `--check`). The script makes the Start Here card for Microsoft Teams or SharePoint from the `README.md` and the `VERSION` of a fleet repo |
 | Records | [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md), `docs/reviews/` |
@@ -28,7 +28,7 @@ Each file and what it does: [docs/FILES.md](docs/FILES.md). Setup and release st
 
 Each rule comes from a fault in a real project. You can find the reasons and the records in these places:
 
-- The reason for each preference rule: [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists).
+- The reasons for the earlier preference rules are in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists) (old record, not in use).
 - The lessons about the kit, NIPR and the platform: [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md).
 - The project decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 - The project log: the private central log `rhope-ops/logs`. The older public entries stay in the git history.
@@ -39,7 +39,7 @@ Each rule comes from a fault in a real project. You can find the reasons and the
 | A review in a new context finds faults that a self-review does not find | A self-review found that 39 notes were there. It did not find that 30 of them said the opposite of the source | PREFERENCES.md "Reporting", and the kit's `reviewer` agent |
 | Use a hook for safety, not only a written rule | A rule said "never force-push". Only one tool obeyed it | The kit's `scripts/git-hooks/pre-push` |
 | Do not push to main until the checks pass | A commit went to main when a check was red | The kit's pre-push hook runs `scripts/check.sh`: the full lane before main, a fast lane on other branches |
-| Write each rule one time. Two rules that do not agree are worse than one long rule | Three preference rules did not agree. The agent did different things each time | One rule set in PREFERENCES.md and the kit's AGENTS.md |
+| Write each rule one time. Two rules that do not agree are worse than one long rule | Three preference rules did not agree. The agent did different things each time | One rule set in the kit's AGENTS.md (PREFERENCES.md is an old record) |
 | Measure. Do not use only your eyes | A layout moved 14 px, and no check found it | The kit's `.claude/skills/verify` |
 | Before you build, ask how the person works and what their computer can do | A solution needed copy and paste, but the user could only type on that computer | PREFERENCES.md "Least effort for me" |
 | Build from a real sample and the full source, not from memory | A package made from the docs failed on import. A real export showed the wrong key | Ask for a sample first (not yet a rule) |
