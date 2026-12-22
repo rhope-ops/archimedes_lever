@@ -11,6 +11,7 @@ Network: none (the baseline is this checkout, a local folder).
 Writes: temporary folders only.
 Credentials: none.
 """
+import fnmatch
 import hashlib
 import json
 import random
@@ -457,6 +458,20 @@ class SyncBaselineCli(unittest.TestCase):
         self.assertIn(".pylintrc", p.stdout)
         lock = json.loads((self.path / ".check.lock").read_text())
         self.assertNotIn(".pylintrc", lock["files"])
+
+
+class PackageData(unittest.TestCase):
+    """The kit package holds each scripts/ file that a sync names: a project in cached mode gets its kit scripts from the package."""
+
+    def test_each_synced_script_is_in_the_package(self):
+        """pyproject.toml package-data (or .py) matches every scripts/ path of COPY_FILES and ADVANCED_FILES."""
+        import sync_baseline
+        line = next(x for x in (KIT / "pyproject.toml").read_text(encoding="utf-8").splitlines() if x.startswith("archimedes_kit = ["))
+        patterns = ["*.py", *json.loads(line.split("=", 1)[1])]
+        names = [f[len("scripts/"):] for f in (*sync_baseline.COPY_FILES, *sync_baseline.ADVANCED_FILES) if f.startswith("scripts/")]
+        lost = [n for n in names if not any(p.count("/") == n.count("/") and fnmatch.fnmatch(n, p) for p in patterns)]
+        self.assertGreater(len(names), 20)
+        self.assertEqual(lost, [], "add these files to package-data in pyproject.toml")
 
 
 class PluginSkills(unittest.TestCase):
