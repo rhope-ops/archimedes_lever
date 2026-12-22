@@ -207,7 +207,7 @@ def read_markdown(text, rules):
         if lines and (ends or re.match(r"^\s*(?:[-*+]|\d+[.)])\s|^\s*<|^\s*\*\*[^*]+:\*\*", line)):
             out.append(PART(start, "\n".join(lines), ""))
             lines = []
-        out += [PART(n, untag(c), "") for c in cells]
+        out += [PART(n, item, "") for c in cells for item in re.split(r";\s+", untag(c))]   # "; " divides the items of a table cell
         if not ends:
             start = start if lines else n
             lines.append(untag(re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?", "", line)))

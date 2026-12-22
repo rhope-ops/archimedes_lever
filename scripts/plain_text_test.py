@@ -63,6 +63,7 @@ READER_CASES = [   # path, good text, bad text, the rule of the one finding
     ("README.md", f"{LONG[:60]}.\n", LONG, "long"),
     ("README.md", "# Steps\n\nRead this.\n\n- Click **Start** now.\n", f"- {ORDER}\n", "long"),
     ("README.md", ASIDE, f"| A | {LONG} |\n", "long"),
+    ("README.md", f"| A | {'; '.join([LONG[:60]] * 6)} |\n", f"| A | It is short; {LONG} |\n", "long"),   # items of a cell
     ("README.md", "The owner's file is good. He said \"I don't know this one. It's fine.\"\n", "The app doesn’t start now.\n", "contraction"),
     ("README.md", "```\nIt doesn't matter here now.\n```\n<!-- It doesn't matter here. -->\n", "> It's not a good text.\n", "contraction"),
     ("go.md", "1. Click **A**.\n2. Click **B**.\n", "1. Click **A**, click **B**, click **C**, and click **D**.\n", "actions"),
