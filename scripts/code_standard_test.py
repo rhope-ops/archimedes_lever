@@ -571,26 +571,21 @@ def self_test_adopt_ratchet(cs, root, g, full):
 
 
 def environment_kept(cs, d):
-    """Self-test: git still works after measure_ref() when a variable has an empty text (the job local-checks sets one).
+    """Self-test: measure_ref() writes only its own variables. On Windows, to write one with an empty text deletes it, and
+    the job local-checks sets such a variable for git.
 
     Args:
         cs: the check module.
         d: the sample repo.
     """
-    names = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'credential.helper', 'GIT_CONFIG_VALUE_0': ''}
-    saved, real = {k: os.environ.get(k) for k in names}, os.putenv
-    os.environ.update(names)
-    os.putenv = lambda k, v: real(k, v) if v else os.unsetenv(k)   # as Windows: an empty text deletes the variable
+    real, wrote = (os.putenv, os.unsetenv), set()
+    os.putenv = lambda k, v: (wrote.add(os.fsdecode(k)), real[0](k, v))
+    os.unsetenv = lambda k: (wrote.add(os.fsdecode(k)), real[1](k))
     try:
         cs.measure_ref(settings.code_config(d), 'HEAD', set())
-        done = cs.git('rev-parse', 'HEAD')
-        assert done.returncode == 0, 'measure_ref() changes no other variable: ' + done.stderr
     finally:
-        os.putenv = real
-        for k, v in saved.items():
-            os.environ.pop(k, None)
-            if v is not None:
-                os.environ[k] = v
+        os.putenv, os.unsetenv = real
+    assert wrote == {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'}, 'measure_ref() writes another variable: %s' % sorted(wrote)
 
 
 def merge_base_edges(cs, d, g, head, func):
