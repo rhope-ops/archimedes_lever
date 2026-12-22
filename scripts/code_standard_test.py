@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_settings as settings   # noqa: E402 - scripts/check_settings.py: the reader of .check and .check.state.json
 import code_standard as cs_mod      # noqa: E402 - the consolidated check module (scripts/code_standard.py)
 
-PS = bool(shutil.which('pwsh'))   # the PowerShell cases need the real parser
+PS = bool(shutil.which('powershell.exe' if os.name == 'nt' else 'pwsh'))   # the PowerShell cases need the real parser
 SMALL = 'code-max-function-lines: 5\ncode-max-file-lines: 50\n'   # sample repo caps as .check lines
 FULL = 'code-c2: full\n'                                         # opt-in C2 full rule
 

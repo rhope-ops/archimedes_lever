@@ -253,7 +253,9 @@ def _write_ps_wrappers(dest: pathlib.Path, cfg: dict[str, str]) -> None:
         f"$null = [System.Management.Automation.Language.Parser]::ParseFile($wb, [ref]$null, [ref]$errs)\n"
         f"if (@($errs).Count -gt 0) {{ throw $errs[0].Message }}\n"
         f"$anaxContract = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'anax/tests/webbridge_contract.ps1'\n"
-        f"if (Test-Path -LiteralPath $anaxContract) {{ & powershell.exe -NoProfile -NonInteractive -File $anaxContract }}\n"
+        f"if (Test-Path -LiteralPath $anaxContract) {{\n    & powershell.exe -NoProfile -NonInteractive -File $anaxContract\n"
+        f"    if ($LASTEXITCODE) {{ throw 'the Anax WebBridge contract failed' }}\n"
+        f"}} else {{ Write-Host 'SKIP  the Anax WebBridge contract: no anax folder beside this repo' }}\n"
         f"Write-Host 'WEBBRIDGE SMOKE PASS'\n"
     )
     _write_text(dest / f"scripts/gov/{cfg['camel']}-WebBridge.ps1", wb_ps1)

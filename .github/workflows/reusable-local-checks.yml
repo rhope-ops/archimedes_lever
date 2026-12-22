@@ -17,7 +17,7 @@ on:
         type: boolean
         default: false
       ps_by_ps51:
-        description: "true: the caller's repo also runs the ps51 workflow on each pull request, so check.local.sh may skip the pwsh 7 copy of the suites that job runs (scripts/check.sh CHECK_PS_BY_PS51)"
+        description: "true: the caller's repo also runs the ps51 workflow on each pull request, which runs each PowerShell suite on Windows PowerShell 5.1; this job then starts no PowerShell suite and has no pwsh 7"
         type: boolean
         default: false
       pr_guard_max_lines:
@@ -367,9 +367,8 @@ jobs:
           # A draft PR with draft_fast runs the fast lane (step "Draft PR?"); the full lane runs when it is marked ready.
           # A docs-only change runs the full lane in docs mode, also on a draft.
           DRAFT_FAST: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast }}
-          # ps_by_ps51 (caller input) on a pull request: the ps51 job of the same pull request runs the PowerShell suites
-          # under Windows PowerShell 5.1, so check.local.sh may skip its pwsh 7 copy of exactly those suites
-          # (scripts/check.sh "CHECK_PS_BY_PS51" computes the list; plan K6).
+          # ps_by_ps51 (caller input) on a pull request: the ps51 job of the same pull request runs each PowerShell suite
+          # on Windows PowerShell 5.1, so this job starts none (docs/rules/powershell-tests.md; scripts/ps51_suites.py).
           CHECK_PS_BY_PS51: ${{ (inputs.ps_by_ps51 && github.event_name == 'pull_request') && '1' || '' }}
         # The credential helper list is emptied (no Git Credential Manager) and one helper answers a sign-in request with the
         # read token from this process's environment (nothing on disk). Git asks only on HTTP 401, so a script that sends its
@@ -381,6 +380,16 @@ jobs:
             # shellcheck disable=SC2016  # $GH_TOKEN is read by the helper when git calls it, not here
             export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1=credential.https://github.com.helper \
               GIT_CONFIG_VALUE_1='!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          fi
+          # No PowerShell 7 in this job: its folder leaves PATH, and a "pwsh" that says why takes its place. A test that starts
+          # PowerShell uses powershell.exe; one that still starts pwsh fails here and does not pass on the wrong version.
+          if [ "${CHECK_PS_BY_PS51:-}" = 1 ]; then
+            stop="$RUNNER_TEMP/no-pwsh"; mkdir -p "$stop"; clean="$stop"
+            printf '#!/bin/sh\necho "pwsh is off in CI: use powershell.exe (docs/rules/powershell-tests.md)" >&2\nexit 97\n' > "$stop/pwsh"; chmod +x "$stop/pwsh"
+            while IFS= read -r d; do
+              if [ -n "$d" ] && [ ! -e "$d/pwsh.exe" ] && [ ! -e "$d/pwsh" ]; then clean="$clean:$d"; fi
+            done < <(tr ':' '\n' <<<"$PATH")
+            export PATH="$clean"
           fi
           if [ "${DRAFT_FAST:-}" = true ]; then bash scripts/check.sh --fast < /dev/null; else bash scripts/check.sh < /dev/null; fi
       - name: Playwright WebUI matrix and stress gate (only a repo that has the gate)
@@ -452,4 +461,6 @@ jobs:
           # A repo whose requirements.txt has no bandit (anax) gets the version check.sh names (GAP: not hash-locked until that repo adds it).
           if ! "$vpy" -I -c 'import bandit' 2>/dev/null; then pipv install -q bandit==1.9.4 colorama==0.4.6; fi
           if [ -f .check.lock ]; then bash scripts/check.sh --kit-install; fi
-          "$vpy" -I -m bandit -r scripts/ -ll
+          # scripts/ with the kit scripts in it, and each other tracked Python file outside tests/ (engine/, tools/, src/, a package).
+          more=(); while IFS= read -r -d '' f; do more+=("$f"); done < <(git ls-files -z -- '*.py' ':!tests/' ':!scripts/')
+          "$vpy" -I -m bandit -ll -r scripts/ "${more[@]}"

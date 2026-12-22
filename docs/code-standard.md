@@ -9,8 +9,8 @@ The kit owns this file and the check. A project gets both by sync. It sets its o
 - Every file git tracks with the extension `.py`, `.ps1`, `.psm1`, `.js`, `.mjs`, `.cjs` or `.sh`, and every file with no extension whose first line is a shell or Python shebang (for example scripts/git-hooks/pre-push).
 - Standard linters and security scanners run alongside the structural check (in `scripts/check.sh` and CI workflows):
   - **Python**: `ruff` (`ruff.toml`, checking syntax/parse, pycodestyle `E`/`W`, pyflakes `F`, flake8-bugbear `B`, McCabe complexity `C90`, and `code-max-line-chars` when configured), plus `bandit` on `scripts/` in the full lane. Missing tools report a `SKIP` line with install instructions.
-  - **Shell**: `shellcheck` on `scripts/code_standard.py --shell-files`. Findings are `WARN` lines and never fail a check; a missing `shellcheck` reports a `SKIP` line. Install: `pip install shellcheck-py==0.9.0.6`.
-  - **PowerShell**: `PSScriptAnalyzer` in project workflows and `pwsh` parser checks when installed.
+  - **Shell**: `shellcheck` on `scripts/code_standard.py --shell-files`. A finding of level error fails; the others are `WARN` lines; a missing `shellcheck` reports a `SKIP` line. Install: `pip install shellcheck-py==0.9.0.6`.
+  - **PowerShell**: `PSScriptAnalyzer` and the parser on Windows PowerShell 5.1 in the `ps51` job (`docs/rules/powershell-tests.md`).
   - **Secrets**: `gitleaks` on tracked files in the full lane (`scripts/check.sh`); provider tokens in the content check (`scripts/check_content.py`).
 - Generated files get rule C6 only (their source gets the other rules). The list is the `code-generated:` lines in [.check](../.check). For Python, `ruff` checks parse, quality/complexity and line length on the same file list: no excluded or generated file; a file with a generated block is left out of the linters' line check (`--python-files line`) because linters cannot skip a generated block.
 

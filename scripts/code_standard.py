@@ -68,7 +68,7 @@ Prevents: code without a header, function comment, size limit or safety label is
 Network: none (it runs local git read commands, and pwsh to parse PowerShell files).
 Writes:  .check.state.json, only with --init, --update or --adopt (and Python's __pycache__ when it imports its modules).
 Credentials: none.
-Needs:   Python 3.8+, git, and pwsh 7 only when the repo has PowerShell files (the parser gives the function list).
+Needs:   Python 3.8+, git, and PowerShell (powershell.exe on Windows, else pwsh 7) only when the repo has PowerShell files (the parser gives the function list).
 """
 
 import argparse
@@ -150,6 +150,7 @@ JS_FUNC = re.compile(r'^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*
                      r'^\s+(?:static\s+)?(?:async\s+)?(?!(?:if|for|while|switch|catch|function|return)\b)([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{')
 SH_FUNC = re.compile(r'^\s*(?:function\s+([A-Za-z_][\w-]*)\s*(?:\(\))?|([A-Za-z_][\w-]*)\s*\(\))\s*(?:\{|$)')
 
+PS_EXE = 'powershell.exe' if os.name == 'nt' else 'pwsh'   # CI on Windows parses with the version of the gov computer
 PS_SCRIPT = r'''
 $ErrorActionPreference = 'Stop'
 $out = @{}
@@ -354,7 +355,7 @@ def powershell_functions(root, paths, full=False):
     if not paths:
         return {}
     env = dict(os.environ, CODE_STANDARD_FULL='1' if full else '0', POWERSHELL_TELEMETRY_OPTOUT='1')
-    run = subprocess.run(['pwsh', '-NoProfile', '-NonInteractive', '-Command', PS_SCRIPT],
+    run = subprocess.run([PS_EXE, '-NoProfile', '-NonInteractive', '-Command', PS_SCRIPT],
                          input='\n'.join(str(root / p) for p in paths), capture_output=True, text=True, env=env)
     if run.returncode != 0:
         raise SystemExit('CODE-STANDARD fail: the PowerShell parser did not run: ' + run.stderr.strip()[:300])

@@ -460,11 +460,25 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $fail = 0
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)" }
+          $fail = 0; $ran = 0
+          # The other suites of this repo (docs/rules/powershell-tests.md): each "path arguments" line of tests/ps51_suites.txt. The lines
+          # "by:", "runs:" and "not-a-test:" are for scripts/ps51_suites.py, which fails for a suite with no run.
+          if (Test-Path -LiteralPath 'tests/ps51_suites.txt') {
+            foreach ($line in @(Get-Content -LiteralPath 'tests/ps51_suites.txt')) {
+              $words = @(($line -split '#')[0].Trim() -split '\s+' | Where-Object { $_ })
+              if (-not $words.Count -or $words[0] -match ':$') { continue }
+              Write-Host "Running suite $($words -join ' ') ..."
+              & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File @words
+              $ran++
+              if ($LASTEXITCODE -ne 0) { Write-Host "FAIL $($words[0])"; $fail = 1 } else { Write-Host "PASS $($words[0])" }
+            }
+          }
           if (Test-Path -LiteralPath $env:TEST_DIR) {
             foreach ($t in @(Get-ChildItem -LiteralPath $env:TEST_DIR -Filter 'Test-*.ps1' -File)) {
               Write-Host "Running unit test $($t.Name) ..."
               & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $t.FullName
+              $ran++
               if ($LASTEXITCODE -ne 0) { Write-Host "FAIL $($t.Name)"; $fail = 1 } else { Write-Host "PASS $($t.Name)" }
             }
           }
@@ -480,9 +494,36 @@ jobs:
             if (-not (Test-Path -LiteralPath $s)) { throw "Configured smoke_script missing: $s" }
             Write-Host "Running WebBridge smoke test $s ..."
             & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $s
+            $ran++
             if ($LASTEXITCODE -ne 0) { Write-Host "FAIL $s"; $fail = 1 } else { Write-Host "PASS $s" }
           }
+          Write-Host "PS51 SUITES RUN $ran"
+          if ($ran -eq 0) { Write-Host 'FAIL no PowerShell suite ran: set test_dir or smoke_script, or add tests/ps51_suites.txt'; exit 1 }
           if ($fail -ne 0) { exit 1 }
+      # The PnP calls of the gov-device scripts against PnP.PowerShell 1.12.0. The check and its list come from the kit
+      # commit of this repo's .check.lock when git does not track them here. -Prove compares the list with the installed
+      # module; with no module on the runner it prints NOT PROVED (it installs and downloads nothing).
+      - name: Check PnP calls (Windows PowerShell 5.1)
+        if: ${{ !cancelled() && steps.draft.outputs.fast != 'true' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $check = 'scripts/check_pnp_calls.ps1'
+          if (-not (Test-Path -LiteralPath $check)) {
+            $commit = [string](Get-Content -LiteralPath '.check.lock' -Raw | ConvertFrom-Json).commit
+            if ($commit -notmatch '^[0-9a-f]{40}$') { throw 'the .check.lock names no kit commit' }
+            $kit = Join-Path $env:RUNNER_TEMP 'kit-pnp'
+            if (Test-Path -LiteralPath $kit) { Remove-Item -LiteralPath $kit -Recurse -Force }
+            git init -q $kit; if ($LASTEXITCODE) { throw 'git init failed' }
+            git -C $kit fetch -q --depth 1 'https://github.com/rhope-ops/archimedes_lever.git' $commit; if ($LASTEXITCODE) { throw 'git fetch of the kit failed' }
+            git -C $kit checkout -q FETCH_HEAD; if ($LASTEXITCODE) { throw 'git checkout of the kit failed' }
+            $check = Join-Path $kit 'scripts/check_pnp_calls.ps1'
+            if (-not (Test-Path -LiteralPath $check)) { throw 'the locked kit has no scripts/check_pnp_calls.ps1' }
+          }
+          & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $check -Root (Get-Location).Path
+          $rc = $LASTEXITCODE
+          & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $check -Prove
+          if ($rc -or $LASTEXITCODE) { exit 1 }
       - name: Fail the job when the Anax cache step failed
         if: ${{ (!cancelled() && steps.anax_cache.outcome == 'failure') && steps.draft.outputs.fast != 'true' }}
         shell: powershell
