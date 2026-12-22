@@ -46,6 +46,7 @@ hard  kit      release_smoke self-test
 hard  kit      usaf_palette self-test
 hard  kit      svg_optimize self-test
 hard  kit      build_teams_card self-test
+hard  kit      readme_art self-test
 hard  kit      check_fleet_reuse self-test
 hard  kit      anax_stub self-test
 hard  kit      anax_warm self-test
@@ -71,6 +72,7 @@ soft  kit      usaf palette
 mixed kit      fleet reuse
 soft  kit      app tiles
 soft  kit      generated marks
+hard  kit      readme art
 soft  kit      release guard
 soft  kit      decisions approval quote
 hard  app      lessons checks

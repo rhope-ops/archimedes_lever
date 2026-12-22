@@ -11,15 +11,20 @@ Credentials: none.
 
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_teams_card  # noqa: E402
 
+
+# The smallest file that is_png() takes: signature, IHDR block, IEND block.
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 17 + b"\x00\x00\x00\x00IEND\xaeB`\x82"
 
 SAMPLE_README = """![SampleApp: Demo Operations](docs/assets/demo.png)
 
@@ -84,12 +89,11 @@ class BuildTeamsCardTest(unittest.TestCase):
         self._write("go.md", "# Internal round guide\n")
         prev = self.root / "docs/assets/previews"
         prev.mkdir(parents=True)
-        outside = self.root / "outside.png"
-        outside.write_bytes(b"\x89PNG\r\n\x1a\n")
-        (prev / "02-sym.png").symlink_to(outside)
-        (prev / "01-desk.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-        (prev / "03-null.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-        (prev / "my shot (1).png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        sym_path = prev / "02-sym.png"
+        sym_path.write_bytes(PNG)
+        (prev / "01-desk.png").write_bytes(PNG)
+        (prev / "03-null.png").write_bytes(PNG)
+        (prev / "my shot (1).png").write_bytes(PNG)
         (prev / "manifest.json").write_text(json.dumps([
             "not-a-dict",
             {"file": "..\\escape.png", "title": "Bad", "caption": "Ignored."},
@@ -100,11 +104,22 @@ class BuildTeamsCardTest(unittest.TestCase):
             {"file": "03-null.png", "title": None, "caption": None},
         ]), encoding="utf-8")
 
-        card = build_teams_card.render_teams_card(self.root)
+        orig_is_symlink = Path.is_symlink
+        prev_resolved = prev.resolve()
+        with unittest.mock.patch.object(
+            Path,
+            "is_symlink",
+            autospec=True,
+            side_effect=lambda p: (p.name == "02-sym.png" and p.parent.resolve() == prev_resolved) or orig_is_symlink(p),
+        ):
+            card = build_teams_card.render_teams_card(self.root)
+            with unittest.mock.patch.object(build_teams_card, "MAX_PREVIEWS", 2):
+                two = build_teams_card.render_teams_card(self.root)
         self.assertIn("# SampleApp — Start Here", card)
         self.assertIn("**Version:** `0.9.1` · **Authority:** AFI 33-332", card)
         self.assertIn("## Preview\n\n![SampleApp — Main Desk](assets/previews/01-desk.png)", card)
-        self.assertIn("![SampleApp — Preview](assets/previews/03-null.png)", card)
+        self.assertNotIn("03-null.png", card)  # one app picture for each card
+        self.assertIn("![SampleApp — Preview](assets/previews/03-null.png)", two)
         self.assertNotIn("None", card)
         self.assertNotIn("02-sym.png", card)
         self.assertNotIn("manifest.json", card)
@@ -160,6 +175,82 @@ class BuildTeamsCardTest(unittest.TestCase):
         self.assertIn("Finish work in one click.", card2)
         self.assertIn("- **One click:** Runs automatically.", card2)
 
+    def test_page_holds_its_pictures_and_copies_only_the_card(self):
+        """--page puts the banner and one picture inside the file, and keeps the steps outside the copied part."""
+        self._write("README.md", SAMPLE_README)
+        self._write("VERSION", "0.9.1\n")
+        self._write("scripts/paste_bundles.json", json.dumps(SAMPLE_MANIFEST))
+        self._write("docs/assets/readme/banner-light.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")
+        self._write("docs/assets/previews/manifest.json", json.dumps([{"file": "01-desk.png", "title": "Desk", "caption": "One view."}]))
+        (self.root / "docs/assets/previews/01-desk.png").write_bytes(PNG)
+        page = build_teams_card.render_teams_page(self.root, build_teams_card.render_teams_card(self.root))
+        self.assertNotIn('src="assets/', page)
+        self.assertEqual(page.count('src="data:image/'), 2)
+        copied = page[page.index('<div id="card">'):page.index("<script>")]
+        self.assertIn("How to Install", copied)
+        self.assertNotIn("Not proved yet", copied)
+
+        # The copy script finds the banner, the card, the button and the state text by these ids.
+        self.assertIn("getElementById('banner')", build_teams_card.PAGE_SCRIPT)
+        self.assertIn("r.selectNodeContents(document.getElementById('card'))", build_teams_card.PAGE_SCRIPT)
+        wanted = re.findall(r"getElementById\('([^']*)'\)", build_teams_card.PAGE_SCRIPT)
+        self.assertEqual(set(wanted), {"banner", "card", "copy", "state"})
+        for name in wanted:
+            self.assertEqual(page.count(f'id="{name}"'), 1, name)
+        self.assertIn('<img id="banner"', copied)
+
+    def test_requirement_words(self):
+        """The card says the admin line and the execution-policy line in full, with the app name."""
+        self._write("README.md", SAMPLE_README)
+        self._write("scripts/paste_bundles.json", json.dumps(SAMPLE_MANIFEST))
+        card = build_teams_card.render_teams_card(self.root)
+        self.assertIn("\n- You do not need admin rights.\n", card)
+        self.assertIn("\n- SampleApp does not change the execution policy.\n", card)
+        self.assertEqual(build_teams_card.build_requirements("").splitlines()[-1], "- You do not need admin rights.")
+
+    def test_bad_manifest_picture_fails_build_and_check(self):
+        """A missing picture, a junk PNG or an item with no file fails; the old card stays as it was."""
+        self._write("README.md", SAMPLE_README)
+        manifest = "docs/assets/previews/manifest.json"
+        self._write(manifest, json.dumps([{"file": "01-desk.png", "title": "Desk"}]))
+        picture = self.root / "docs/assets/previews/01-desk.png"
+        picture.write_bytes(PNG)
+        out_file = self.root / "docs/TEAMS_CARD.md"
+
+        def run(*extra):
+            """Return (exit code, error text) of one run of the CLI."""
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                code = build_teams_card.main(["--repo-root", str(self.root), "--output", str(out_file), *extra])
+            return code, err.getvalue()
+
+        self.assertEqual(run()[0], 0)
+        self.assertEqual(run("--check")[0], 0)
+        good = out_file.read_text(encoding="utf-8")
+        for change, words in ((lambda: picture.write_bytes(b"junk"), "not a PNG"),
+                              (lambda: picture.write_bytes(PNG[:-12]), "not a PNG"),
+                              (picture.unlink, "01-desk.png: missing"),
+                              (lambda: self._write(manifest, "[{}]"), "item 1 names no file")):
+            change()
+            for extra in ((), ("--check",)):
+                code, err = run(*extra)
+                self.assertEqual(code, 1, words)
+                self.assertIn(words, err)
+        self.assertEqual(out_file.read_text(encoding="utf-8"), good)
+
+    def test_page_above_the_size_limit_fails(self):
+        """--page writes no file above MAX_PAGE_BYTES."""
+        self._write("README.md", SAMPLE_README)
+        out_file = self.root / "card.html"
+        argv = ["--repo-root", str(self.root), "--page", "--output", str(out_file)]
+        err = io.StringIO()
+        with unittest.mock.patch.object(build_teams_card, "MAX_PAGE_BYTES", 100), redirect_stderr(err):
+            self.assertEqual(build_teams_card.main(argv), 1)
+        self.assertIn("the limit is 100", err.getvalue())
+        self.assertFalse(out_file.exists())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(build_teams_card.main(argv), 0)
+
     def test_render_html_with_previews_and_cli_check_roundtrip(self):
         """CLI --html renders preview figures and headings without tables; --output and --check round-trip cleanly."""
         self._write("README.md", SAMPLE_README)
@@ -167,7 +258,7 @@ class BuildTeamsCardTest(unittest.TestCase):
         self._write("scripts/paste_bundles.json", json.dumps(SAMPLE_MANIFEST))
         prev = self.root / "docs/assets/previews"
         prev.mkdir(parents=True)
-        (prev / "01-overview.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (prev / "01-overview.png").write_bytes(PNG)
         out_file = self.root / "docs/TEAMS_CARD.md"
 
         with redirect_stderr(io.StringIO()):
