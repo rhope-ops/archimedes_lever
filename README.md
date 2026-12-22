@@ -35,13 +35,13 @@ Each rule comes from a fault in a real project. You can find the reasons and the
 
 | Lesson | What happened | Where the rule is |
 |---|---|---|
-| Ask all questions at the start, with options and a recommendation | A design review found 34 decisions that the agent made without a question | PREFERENCES.md "Decisions" |
-| A review in a new context finds faults that a self-review does not find | A self-review found that 39 notes were there. It did not find that 30 of them said the opposite of the source | PREFERENCES.md "Reporting", and the kit's `reviewer` agent |
+| Ask all questions at the start, with options and a recommendation | A design review found 34 decisions that the agent made without a question | PREFERENCES.md "Decisions" (old record) |
+| A review in a new context finds faults that a self-review does not find | A self-review found that 39 notes were there. It did not find that 30 of them said the opposite of the source | PREFERENCES.md "Reporting" (old record), and the kit's `reviewer` agent |
 | Use a hook for safety, not only a written rule | A rule said "never force-push". Only one tool obeyed it | The kit's `scripts/git-hooks/pre-push` |
 | Do not push to main until the checks pass | A commit went to main when a check was red | The kit's pre-push hook runs `scripts/check.sh`: the full lane before main, a fast lane on other branches |
 | Write each rule one time. Two rules that do not agree are worse than one long rule | Three preference rules did not agree. The agent did different things each time | One rule set in the kit's AGENTS.md (PREFERENCES.md is an old record) |
 | Measure. Do not use only your eyes | A layout moved 14 px, and no check found it | The kit's `.claude/skills/verify` |
-| Before you build, ask how the person works and what their computer can do | A solution needed copy and paste, but the user could only type on that computer | PREFERENCES.md "Least effort for me" |
+| Before you build, ask how the person works and what their computer can do | A solution needed copy and paste, but the user could only type on that computer | PREFERENCES.md "Least effort for me" (old record) |
 | Build from a real sample and the full source, not from memory | A package made from the docs failed on import. A real export showed the wrong key | Ask for a sample first (not yet a rule) |
 | Change one thing in each test. Use a control | A test changed 2 things at once and could not find the cause | Not yet a rule |
 | Do not put personal data in git, from the first commit | An old repo could not become public, because its history had a name and an e-mail address | The kit's `scripts/check_content.py` |

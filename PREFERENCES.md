@@ -4,7 +4,7 @@ Not in use. The Administrator keeps the account text only in the Claude account.
 
 These are the Administrator's own Claude account preferences. They hold what the Administrator learned about getting reliable, low-effort work from Claude: ask all questions at the start, label recommendations, mark confidence, check before reporting "done", count every click the user must make. They apply in every chat, with or without a repo. Project rules live in AGENTS.md, not here. Kit only: a sync never copies this file to a fleet repo.
 
-This file is the source for the administrator's own account settings (the Administrator, 2026-11-13): a change lands here, with its reason in "Why each rule exists" below, and in the account. One block for everything (the Administrator, 2026-11-13); every rule in it costs attention in every chat.
+This file was the source for the administrator's own account settings (the Administrator, 2026-11-13). It is an old record now: a change of the account text does not come here. The reasons are in "Why each rule exists" below. One block for everything (the Administrator, 2026-11-13); every rule in it costs attention in every chat.
 
 ## Fill-ins
 
