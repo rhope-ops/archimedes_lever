@@ -13,7 +13,7 @@ import tempfile
 
 SLUG_URL = "https://github.com/example-owner/example-repo.git"  # invented sample repository
 HEAD_SHA = "a" * 40
-GOOD_BODY = "Lane B.\n\nReview: reviewer subagent, 0 MAJOR\nHand steps: none\n"
+GOOD_BODY = "Lane B.\n\nReview: reviewer subagent, 0 MAJOR\n"
 
 
 class Fake:

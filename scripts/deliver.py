@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the fixed command steps of the deliver skill: step 0 (find the work), step 1 (commit) and steps 5-6 (merge
+"""Run the fixed command steps of the deliver skill: step 0 (find the work), step 1 (commit) and step 6 (merge
 and verify). The skill (.claude/skills/deliver/SKILL.md) keeps every choice: the lane, the review, whose pull request
 may merge, and whether to merge at all. Pilot of audit wave 5 (docs/plans/2026-12-04-deliver-script-pilot.md).
 
@@ -12,8 +12,8 @@ Run:        python3 scripts/deliver.py status
             python3 scripts/deliver.py check-fallback PR_NUMBER
 Self-test:  python3 scripts/deliver.py --test
 Standard library only; needs git and gh on the path.
-Prevents: an agent types the same delivery commands by hand in every session (deliver steps 0, 1, 5-6), which costs
-  tokens, and a merge without a "Review:" or "Hand steps:" line in the pull request text; and a minutes-cap stall
+Prevents: an agent types the same delivery commands by hand in every session (deliver steps 0, 1, 6), which costs
+  tokens, and a merge without a "Review:" line in the pull request text; and a minutes-cap stall
   that blocks a merge because Actions cannot post the required status (T7 fallback, docs/plans/2026-12-05-fleet-standard-text.md)
 Network: github.com through git (fetch of the default branch) and `gh api` (REST: read a pull request, list open
   pull requests, merge one, post a commit status, add a label, post a comment). No other host.
@@ -42,7 +42,6 @@ def has_record(body):
 
 
 DEFAULT_BRANCH = "main"  # the kit's default branch (AGENTS.md "Git history": never push to it directly)
-HAND_STEPS_LINE = re.compile(r"(?im)^[ \t>*_-]*hand steps[*_]*:[*_]*[ \t]*\S")  # deliver step 5
 ORIGIN_URL = re.compile(r"github\.com[:/]([^/]+)/(.+?)(?:\.git)?/?$")
 
 
@@ -115,7 +114,7 @@ def merge_refusal(pr, number):
         return f"pull request #{number} is not open"
     if (pr.get("base") or {}).get("ref") != DEFAULT_BRANCH:
         return f"pull request #{number} does not target {DEFAULT_BRANCH}"
-    # The owner, 2026-12-08: a missing "Review:" or "Hand steps:" line no longer refuses a merge (the lines stay good practice).
+    # The owner, 2026-12-08: a missing "Review:" line does not refuse a merge (the line stays good practice).
     return ""
 
 
@@ -291,13 +290,13 @@ def parse(argv):
     Returns:
         The parsed arguments (step, and the options of that step).
     """
-    parser = argparse.ArgumentParser(description="Fixed command steps of the deliver skill (steps 0, 1, 5-6).")
+    parser = argparse.ArgumentParser(description="Fixed command steps of the deliver skill (steps 0, 1, 6).")
     sub = parser.add_subparsers(dest="step", required=True)
     sub.add_parser("status", help="step 0: find the work")
     com = sub.add_parser("commit", help="step 1: stage the named paths and commit")
     com.add_argument("--message-file", required=True)
     com.add_argument("paths", nargs="+")
-    mer = sub.add_parser("merge", help="steps 5-6: merge a pull request with a merge commit and verify")
+    mer = sub.add_parser("merge", help="step 6: merge a pull request with a merge commit and verify")
     mer.add_argument("number", type=int)
     cf = sub.add_parser("check-fallback", help="T7: run check.sh locally and post the status when Actions cannot start")
     cf.add_argument("number", type=int)
