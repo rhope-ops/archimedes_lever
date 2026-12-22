@@ -18,7 +18,8 @@
 #      code standard (scripts/code_standard.py, when .check.state.json holds its baseline; settings: the `code-` lines of .check;
 #      the fast lane lists findings only for files changed against origin/main; the full lane lists all findings),
 #   1b. the Python parse and line length: ruff (ruff.toml; a SKIP line when ruff is missing),
-#   1c. shellcheck on the shell files the code standard covers: findings of level "error" fail, the others are WARN lines (a SKIP line when it is missing),
+#   1c. shellcheck on the shell files the code standard covers. Findings of level "error" fail, the others are WARN lines.
+#       A SKIP line when it is missing,
 #   1d. bandit on scripts/ and the other Python files outside tests/, and gitleaks on the tracked files (full lane; the scans of .github/workflows/security.yml;
 #       a SKIP line when one is missing),
 #   1e. the kit package (scripts/kit_package.py --verify), when .check.lock sets "mode": "cached"
@@ -28,14 +29,14 @@
 #   1f2. workflow files (scripts/workflow_check.py): actionlint, each action at a full commit, no continue-on-error on a guard,
 #   1f3. app manifest: scripts/paste_bundles.json against the schema of the locked Anax engine (both lanes, in an app),
 #   1f4. shell syntax: each tracked shell file parses (bash -n),
-#   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
-#       needs its Add-Type in the file, an imported file or the bundle (both lanes),
+#   1g. PS 5.1 types (scripts/check_ps51_types.py): some .NET types are not loaded by Windows PowerShell 5.1 itself.
+#       Such a type needs its Add-Type in the file, an imported file or the bundle (both lanes),
 #   1h. PowerShell suites (scripts/ps51_suites.py): each one has a run on Windows PowerShell 5.1 (both lanes),
 #   1i. PnP calls (scripts/Find-PnPCallFault.ps1): with powershell.exe on Windows; elsewhere a quick look with pwsh,
 #   3. the project log check (full tier),
-#   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions with no name list
-#      every check but the names, which the job ps51 (the kit: content-check) runs with the list; with --no-content the
-#      caller does it: the pre-push hook scans files and pushed commits in one run),
+#   4. the content check of all tracked files (when the settings file .check exists).
+#      In GitHub Actions with no name list: every check but the names. The job ps51 (the kit: content-check) checks the names.
+#      With --no-content the caller does it: the pre-push hook scans files and pushed commits in one run.
 #   5. the fleet format (scripts/fleet_harvest.py --check), when .check has the line `fleet: on`,
 #   5b. the site's shared parts (scripts/build_site.py --check: index.html says what README.md's site sections say;
 #      a project's own kinds in scripts/build_site_local.py), when README.md has a `<!-- site:` mark,
@@ -45,6 +46,7 @@
 #      (build_teams_card.py --check),
 #   5c. the steps a person follows (scripts/check_instructions.py), both lanes, when .check has `audit-instructions:`
 #      lines (else on README.md); a project's own module: scripts/check_instructions_local.py,
+#   5c2. the links and plans in the docs (scripts/check_docs.py) and the text that people read (scripts/plain_text.py): both lanes,
 #   5d. the app tiles (scripts/tile_check.py: each tile file is the kit's, the repo of a mark holds every tile a role
 #      names, no retired tile), when docs/brand/tiles.json exists,
 #   5d2. the generated marks (scripts/marks.py --check: each derived mark is what the maker writes from its master), both
@@ -67,8 +69,8 @@
 # At most CHECK_JOBS steps run at once (default: the core count). CHECK_SHARD=i/n runs only shard i of n of the steps
 # (the CI matrix of .github/workflows/check.yml; the n shards together run each step once; a shard writes no stamp).
 # Prints one PASS/WARN/FAIL/SKIP line per check, the output of each failed check (every FAIL line and the last 200 lines;
-# a soft WARN step: the last 25 lines),
-# a TIME line (wall time and the 3 slowest checks), a WARNED line that names the soft steps that found something, and "CHECK PASS" or "CHECK FAIL" last.
+# a soft WARN step: the last 25 lines). Then a TIME line: wall time and the 3 slowest checks. Then a WARNED line: it names the
+# soft steps that found something. The last line is "CHECK PASS" or "CHECK FAIL".
 # Exit 0 only when no check failed. Needs bash, git and python3.
 # Network: none itself, except in an app with HTML pages: scripts/anax_stub.py fetches the locked Anax files from GitHub
 #   (once per lock; .anax-cache keeps them; scripts/anax_warm.py fills it first, alone). A project's
@@ -86,9 +88,9 @@
 # Self-test (temporary repos, no network): scripts/check.sh --test (runs scripts/check_sh_test.sh; kit only: a project
 # has no such file, and --test then says so and exits 0)
 set -uo pipefail
-# PowerShell 7 sends usage data to a public host at start; every pwsh that a step starts inherits this opt-out
-# (hard rule 2: no outbound call that the work does not need; fleet audit 2026-12-14, item 4).
-export POWERSHELL_TELEMETRY_OPTOUT=1
+# PowerShell 7 sends usage data to a public host at start and asks for a new version. Every pwsh that a step starts gets these two.
+# (Hard rule 2: no outbound call that the work does not need; fleet audit 2026-12-14, item 4).
+export POWERSHELL_TELEMETRY_OPTOUT=1 POWERSHELL_UPDATECHECK=Off
 self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 # The content check's own modes: before any "cd", so they work from any folder (the hook also runs outside a repo).
 case "${1:-}" in
@@ -170,6 +172,8 @@ ci_tools() {
 }
 # --kit-install: in package/cached mode, install archimedes-kit into the isolated per-SHA cache and write the kit scripts.
 if [ "$kitinstall" = 1 ]; then
+  # Without Python, pkg_mode cannot read the lock: that is no "not used", and the job must not go on.
+  python3 -c 'pass' >/dev/null 2>&1 || { echo "FAIL  could not start python3, so the kit package is not installed"; exit 1; }
   pkg_mode || { echo 'KIT PACKAGE: not used (.check.lock does not set "mode": "cached")'; ci_tools; exit 0; }
   read -r c kit_url < <(python3 -c 'import json, os
 lock = json.load(open(".check.lock"))
@@ -390,13 +394,24 @@ skip() { mine "$1" || return 0; skips+=("SKIP  $1 ($2)"); skip=$((skip + 1)); }
 no_tool() {
   if [ "${GITHUB_ACTIONS:-}" = true ]; then run "$1" bash -c 'echo "FAIL  $1"; exit 2' _ "$2"; else skip "$1" "$2"; fi
 }
-# selftest NAME FILE [MORE FILES IT DEPENDS ON...] -- COMMAND...: run a script's self-test when the lane needs it
+# needed: one line for each script, "path: the scripts that it imports", also through another script (check_settings.py --imports).
+# Only a lane that looks at the changed files reads it. When the call fails it is empty, and then every self-test runs.
+needed=
+if [ "$changed" != "*all*" ]; then needed="$nl$(python3 scripts/check_settings.py --imports 2>/dev/null || echo failed)$nl"; needed="${needed//$'\r'/}"; fi
+case "$needed" in *"$nl"failed"$nl"*) needed= ;; esac
+# selftest NAME FILE [MORE FILES IT DEPENDS ON...] -- COMMAND...: run a script's self-test when the lane needs it. The files that a
+# named script or the script of the command imports count too. So name only what no import line shows. Examples: data files, a script
+# that a test starts as a program, a script that is loaded by its path (scripts/*_local.py, scripts/code_standard_gate.py).
 selftest() {
-  local name="$1" file="$2" deps=(); shift
+  local name="$1" file="$2" deps=() p imports; shift
   while [ "$1" != "--" ]; do deps+=("$1"); shift; done; shift
   [ -f "$file" ] || return 0  # absent: not in this tier
   mine "$name self-test" || return 0
-  if touched "${deps[@]}"; then start "$name self-test" "$@"; else untested=$((untested + 1)); fi
+  for p in "${deps[@]}" "$@"; do
+    case "$needed" in *"$nl$p: "*) imports="${needed#*"$nl$p: "}"; read -r -a imports <<< "${imports%%"$nl"*}"; deps+=("${imports[@]}") ;; esac
+  done
+  if [ "$changed" != "*all*" ] && [ -z "$needed" ]; then deps=("*"); fi
+  if [[ " ${deps[*]} " == *" * "* ]] || touched "${deps[@]}"; then start "$name self-test" "$@"; else untested=$((untested + 1)); fi
 }
 
 # The heaviest self-tests start first: with at most max_jobs steps at once, a long step started last sets the wall time.
@@ -419,54 +434,54 @@ own_ui_files() { [ -f kit.config.json ] || [ -f engine/app_html.py ]; }
 # A repo with app pages.
 has_ui() { compgen -G 'app/*.html' || compgen -G 'app/src/*.manifest.json' || compgen -G 'engine/admin/*.html'; } >/dev/null
 selftest stop_check scripts/stop_check.py -- python3 scripts/stop_check.py --test
-[ -f scripts/worker_guard_scan_samples.json ] && selftest worker_guard scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/guard_bypass_corpus.json scripts/check_content_scan.py \
+[ -f scripts/worker_guard_scan_samples.json ] && selftest worker_guard scripts/worker_guard.py scripts/worker_guard_scan_samples.json scripts/guard_bypass_corpus.json \
   -- python3 scripts/worker_guard.py --test
 selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 # A script whose cases or parts live in sibling modules lists them, so the fast lane reruns its self-test when they change.
-[ -f scripts/check_settings_test.py ] && selftest check_settings scripts/check_settings.py scripts/check_settings_test.py scripts/check_content_scan.py \
-  -- python3 scripts/check_settings.py --test
-[ -f scripts/token_log_test.py ] && selftest token_log scripts/token_log.py scripts/token_log_test.py scripts/skill_use.py -- python3 scripts/token_log.py --test
+[ -f scripts/check_settings_test.py ] && selftest check_settings scripts/check_settings.py -- python3 scripts/check_settings.py --test
+[ -f scripts/token_log_test.py ] && selftest token_log scripts/token_log.py -- python3 scripts/token_log.py --test
 [ -f scripts/skill_slice_guard_test.py ] && selftest skill_slice_guard scripts/skill_slice_guard.py scripts/skill_slice_guard_test.py .claude/settings.json \
   -- python3 scripts/skill_slice_guard_test.py
 [ -f scripts/preview_guard_test.py ] && selftest preview_guard scripts/preview_guard.py scripts/preview_guard_test.py .claude/settings.json \
   -- python3 scripts/preview_guard_test.py
-[ -f scripts/agy_pretool_guard_test.py ] && selftest agy_pretool_guard scripts/agy_pretool_guard.py scripts/agy_pretool_guard_test.py \
-  scripts/check_content.py scripts/worker_guard.py .agents/hooks.json -- python3 scripts/agy_pretool_guard_test.py
+[ -f scripts/agy_pretool_guard_test.py ] && selftest agy_pretool_guard scripts/agy_pretool_guard.py scripts/agy_pretool_guard_test.py .agents/hooks.json \
+  -- python3 scripts/agy_pretool_guard_test.py
 [ -f scripts/agy_stop_guard_test.py ] && selftest agy_stop_guard scripts/agy_stop_guard.py scripts/agy_stop_guard_test.py \
   .agents/hooks.json .claude/settings.json scripts/check_content.py -- python3 scripts/agy_stop_guard_test.py
-[ -f scripts/deliver_gate.py ] && selftest deliver_gate scripts/deliver_gate.py scripts/check_content.py scripts/pr_guard.py -- python3 scripts/deliver_gate.py --test
+[ -f scripts/deliver_gate.py ] && selftest deliver_gate scripts/deliver_gate.py scripts/check_content.py -- python3 scripts/deliver_gate.py --test
 [ -f scripts/docs_only_ci_test.py ] && [ -f .github/workflows/reusable-ps51.yml ] && selftest docs_only_ci scripts/docs_only_ci_test.py scripts/docs_only.sh .github/workflows/reusable-ps51.yml \
   .github/workflows/reusable-local-checks.yml -- python3 scripts/docs_only_ci_test.py
 # Kit only: the baseline sync of the fleet test (scripts/fleet_test.sh); one case runs the v2.1.0 sync in a temp repo.
 [ -f scripts/fleet_base_sync.py ] && selftest fleet_base_sync scripts/fleet_base_sync.py -- python3 scripts/fleet_base_sync.py --test
 # Kit only (fleet_base_sync.py marks the kit): the lint runner (T1) self-test; a SKIP line when pwsh or PSScriptAnalyzer
-# 1.23.0 (the fleet version, which lint.sh requires) is missing, e.g. a hosted runner with another version.
-if [ -f scripts/lint.sh ] && [ -f scripts/fleet_base_sync.py ]; then
+# 1.23.0 (the fleet version, which ps_lint.sh requires) is missing, e.g. a hosted runner with another version.
+if [ -f scripts/ps_lint.sh ] && [ -f scripts/fleet_base_sync.py ]; then
   if [ "${GITHUB_ACTIONS:-}" = true ]; then skip "lint self-test" "the workflow kit-ps51 runs it on Windows PowerShell 5.1"
   elif command -v pwsh > /dev/null && { grep -q "ModuleVersion = '1.23.0'" "${PSSA:-/opt/psmods/PSScriptAnalyzer/PSScriptAnalyzer.psd1}" 2> /dev/null \
       || pwsh -NoProfile -NonInteractive -Command 'if (Get-Module -ListAvailable PSScriptAnalyzer | Where-Object { "$($_.Version)" -eq "1.23.0" }) { exit 0 }; exit 1' > /dev/null 2>&1; }; then
-    selftest lint scripts/lint.sh PSScriptAnalyzerSettings.psd1 -- bash scripts/lint.sh --test
+    selftest lint scripts/ps_lint.sh PSScriptAnalyzerSettings.psd1 -- bash scripts/ps_lint.sh --test
   else skip "lint self-test" "pwsh or PSScriptAnalyzer 1.23.0 is missing"; fi
 fi
 [ -f scripts/toolchain_check.py ] && selftest toolchain_check scripts/toolchain_check.py -- python3 scripts/toolchain_check.py --test
 [ -f scripts/workflow_check.py ] && selftest workflow_check scripts/workflow_check.py toolchain.json -- python3 scripts/workflow_check.py --test
 [ -f scripts/ps51_suites.py ] && selftest ps51_suites scripts/ps51_suites.py -- python3 scripts/ps51_suites.py --test
-[ -f scripts/check_ps51_types.py ] && selftest check_ps51_types scripts/check_ps51_types.py scripts/fleet_guard.py -- python3 scripts/check_ps51_types.py --test
-[ -f scripts/check_built_strings.py ] && selftest check_built_strings scripts/check_built_strings.py scripts/check_content_scan.py -- python3 scripts/check_built_strings.py --test
+[ -f scripts/check_ps51_types.py ] && selftest check_ps51_types scripts/check_ps51_types.py -- python3 scripts/check_ps51_types.py --test
+[ -f scripts/check_built_strings.py ] && selftest check_built_strings scripts/check_built_strings.py -- python3 scripts/check_built_strings.py --test
+[ -f scripts/check_docs.py ] && selftest check_docs scripts/check_docs.py -- python3 scripts/check_docs.py --test
+[ -f scripts/plain_text_test.py ] && selftest plain_text scripts/plain_text.py scripts/plain_text_test.py -- python3 scripts/plain_text.py --test
+[ -f scripts/plugin_skills.py ] && selftest plugin_skills scripts/plugin_skills.py -- python3 scripts/plugin_skills.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
 selftest synced_hooks scripts/synced_hooks_test.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py scripts/skill_slice_guard.py scripts/stop_check.py \
   scripts/first_use_check.py scripts/check_instructions.py scripts/check_content.py .claude/settings.json .agents/hooks.json .agents/rules/*.md \
   scripts/ag_setup.sh scripts/kit_package.py scripts/session_checkin.sh scripts/agy_pretool_guard.py scripts/agy_stop_guard.py -- python3 scripts/synced_hooks_test.py
-[ -f scripts/code_standard_test.py ] && selftest code_standard scripts/code_standard.py scripts/code_standard_test.py scripts/check_settings.py \
-  scripts/check_content_scan.py -- python3 scripts/code_standard.py --test
-selftest timeline scripts/timeline.py scripts/log_check.py scripts/build_site.py -- python3 scripts/timeline.py --test  # it imports log_check
-[ -f scripts/check_content_test.py ] && selftest check_content scripts/check_content.py scripts/check_content_scan.py scripts/check_content_test.py \
-  -- python3 scripts/check_content.py --test
+[ -f scripts/code_standard_test.py ] && selftest code_standard scripts/code_standard.py -- python3 scripts/code_standard.py --test
+selftest timeline scripts/timeline.py -- python3 scripts/timeline.py --test  # it imports log_check
+[ -f scripts/check_content_test.py ] && selftest check_content scripts/check_content.py -- python3 scripts/check_content.py --test
 # The NIPR guard (AGENTS.md "NIPR code safety"; DEC-NIPR): its self-test always; its scan where .check has
 # `nipr-safe: on` or `dod-security: on`, also through `preset: dod` (below).
 selftest nipr_guard scripts/nipr_guard.py -- python3 scripts/nipr_guard.py --test
 # The fleet guard (header block, pure ASCII, NIPR patterns, PS 5.1 parse, lessons; the Administrator, 2026-12-07).
-selftest fleet_guard scripts/fleet_guard_test.py scripts/fleet_guard.py scripts/nipr_guard.py -- python3 scripts/fleet_guard_test.py
+selftest fleet_guard scripts/fleet_guard_test.py -- python3 scripts/fleet_guard_test.py
 # The pull-request guard (size cap, acceptance criteria): reusable-pr-guard.yml runs it; here its self-test.
 selftest pr_guard scripts/pr_guard.py -- python3 scripts/pr_guard.py --test
 # The paste lane (tests/paste_lane.py, kit only): its rule checks everywhere; its paste runs only where Windows PowerShell is.
@@ -482,12 +497,11 @@ extension() {
 }
 extension check_content_local scripts/check_content_local.py scripts/check_content_scan.py
 extension code_standard_gate scripts/code_standard_gate.py scripts/code_standard.py scripts/check_settings.py
-[ -f scripts/check_instructions_test.py ] && selftest check_instructions scripts/check_instructions.py scripts/check_instructions_test.py scripts/check_settings.py \
-  scripts/check_content_scan.py -- python3 scripts/check_instructions.py --test
+[ -f scripts/check_instructions_test.py ] && selftest check_instructions scripts/check_instructions.py -- python3 scripts/check_instructions.py --test
 extension check_instructions_local scripts/check_instructions_local.py scripts/check_instructions.py
 selftest skill_use scripts/skill_use.py -- python3 scripts/skill_use.py --test
-selftest deliver scripts/deliver.py scripts/deliver_test.py -- python3 scripts/deliver.py --test
-selftest fleet_harvest scripts/fleet_harvest.py scripts/fleet_harvest_test.py -- python3 scripts/fleet_harvest.py --test
+selftest deliver scripts/deliver.py -- python3 scripts/deliver.py --test
+selftest fleet_harvest scripts/fleet_harvest.py -- python3 scripts/fleet_harvest.py --test
 selftest check_blocks scripts/check_blocks.py scripts/guard_bypass_corpus.json .claude/settings.json -- python3 scripts/check_blocks.py --test
 selftest check_lock scripts/check_lock.py -- python3 scripts/check_lock.py --test
 selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs/brand/fulcrum.css -- python3 scripts/fulcrum_palette.py --test
@@ -506,7 +520,7 @@ selftest readme_art scripts/readme_art.py docs/brand/social-cards.json docs/bran
 [ -f scripts/check_fleet_reuse.py ] && selftest check_fleet_reuse scripts/check_fleet_reuse.py docs/standards/fleet-modules.md \
   -- python3 scripts/check_fleet_reuse.py --test
 [ -f scripts/anax_stub.py ] && selftest anax_stub scripts/anax_stub.py -- python3 scripts/anax_stub.py --test
-[ -f scripts/anax_warm.py ] && selftest anax_warm scripts/anax_warm.py scripts/anax_stub.py -- python3 scripts/anax_warm.py --test
+[ -f scripts/anax_warm.py ] && selftest anax_warm scripts/anax_warm.py -- python3 scripts/anax_warm.py --test
 [ -f scripts/schima_stub.py ] && selftest schima_stub scripts/schima_stub.py -- python3 scripts/schima_stub.py --test
 # A Schima lock with no stub: the kit sync skips scripts/schima_stub.py only where no lock exists, so a lock added later
 # needs a sync (plan docs/plans/2026-12-17-sync-skip-unused.md); never a silent skip of the Flow ZIP cache.
@@ -515,13 +529,11 @@ if [ -f scripts/schima.lock.json ] && [ ! -f scripts/schima_stub.py ] && [ ! -f 
 fi
 [ -f scripts/new_app.py ] && selftest new_app scripts/new_app.py -- python3 scripts/new_app.py --test
 [ -f scripts/stage_teams_bundles.py ] && selftest stage_teams_bundles scripts/stage_teams_bundles.py -- python3 scripts/stage_teams_bundles.py --test
-selftest build_site scripts/build_site.py scripts/check_content_scan.py -- python3 scripts/build_site.py --test
+selftest build_site scripts/build_site.py -- python3 scripts/build_site.py --test
 extension build_site_local scripts/build_site_local.py scripts/build_site.py
-selftest first_use_check scripts/first_use_check.py scripts/check_blocks.py scripts/check_content.py scripts/check_content_scan.py \
-  -- python3 scripts/first_use_check.py --test
+selftest first_use_check scripts/first_use_check.py -- python3 scripts/first_use_check.py --test
 # Kit only: projects have no sync tools. The drift self-test reads the kit's AGENTS.md and stop_check.py.
-selftest drift scripts/drift.py @kit-tree scripts/sync_baseline.py scripts/sync_merge.py AGENTS.md scripts/stop_check.py \
-  scripts/drift_test.py -- python3 scripts/drift.py --test
+selftest drift scripts/drift.py @kit-tree AGENTS.md scripts/stop_check.py -- python3 scripts/drift.py --test
 selftest pre-push scripts/git-hooks/pre-push -- scripts/git-hooks/pre-push --test
 selftest session_checkin scripts/session_checkin.sh -- bash scripts/session_checkin.sh --test
 selftest checkin_clones scripts/checkin_clones.sh -- bash scripts/checkin_clones.sh --test
@@ -550,7 +562,7 @@ fi
 
 # The code standard (docs/code-standard.md), both lanes: it takes about 0.1 s. A repo that has not adopted it skips.
 # Adopted: .check.state.json holds the "code_standard" baseline. A repo that still has the old .code-standard.json
-# runs the check too: it fails there and names the migration, so the old limits are not dropped in silence.
+# runs the check too: it fails there, so the old limits are not dropped in silence.
 # Also adopted: the default branch holds a baseline (a deleted state file must fail the check, not skip it).
 # (The state file alone is no baseline: the time baselines and the audit write it too.)
 on_main() {  # on_main FILE [TEXT]: the default branch has FILE (and FILE holds TEXT)
@@ -639,8 +651,8 @@ if [ -f scripts/code_standard.py ]; then
   if command -v shellcheck >/dev/null; then run "shellcheck" shell_lint
   else no_tool "shellcheck" "shellcheck is missing: pip install shellcheck-py==0.9.0.6"; fi
 fi
-# bandit (medium severity and higher) on the tracked Python files outside tests/ and gitleaks on the working tree, full lane only: the scans of
-# .github/workflows/security.yml, which skips pull requests in a private repo. Never a silent pass: a missing tool is a
+# Full lane only: bandit (medium severity and higher) on the tracked Python files outside tests/, and gitleaks on the working tree.
+# These are the scans of .github/workflows/security.yml, which skips pull requests in a private repo. Never a silent pass: a missing tool is a
 # SKIP line that names the install, and red in GitHub Actions (no_tool).
 # bandit_tracked: scripts/ with the kit scripts in it, and each other tracked Python file outside tests/ (engine/, tools/, a package).
 bandit_tracked() {
@@ -758,7 +770,7 @@ locked_run() {
   local leftovers="$1" paths p arg; shift 2
   local rels=(); while [ "$1" != "--" ]; do rels+=("$1"); shift; done; shift
   paths="$(python3 scripts/anax_warm.py --app-root . --path "${rels[@]}")" || { echo "$paths"; return 3; }  # 3: the tool did not start, so this is never soft
-  # Every CR goes (Python on Windows ends a line with CR LF, and a here-string can add one more); then each path must be a file.
+  # Every CR goes: Python on Windows ends a line with CR LF, and a here-string can add one more. Then each path must be a file.
   local got=(); while IFS= read -r p; do got+=("$p"); done < <(tr -d '\r' <<<"$paths")
   [ "${#got[@]}" = "${#rels[@]}" ] || { echo "FAIL  anax_warm.py gave ${#got[@]} paths for ${#rels[@]} files"; return 3; }
   for p in "${got[@]}"; do [ -f "$p" ] || { printf 'FAIL  no such file, so the check did not start: %q\n' "$p"; return 3; }; done
@@ -784,9 +796,9 @@ fi
 if compgen -G 'app/*.html' >/dev/null || compgen -G 'engine/admin/*.html' >/dev/null || [ -f scripts/paste_bundles.json ]; then
   run "app ui checks" app_ui_checks
 fi
-# The paste manifest against the schema of the Anax engine that the app locks, plus the checks a schema cannot express
-# (scripts/anax_stub.py manifest: it runs the locked scripts/check_manifest.py, and fetches it when the cache is cold; a failed
-# fetch fails the step). It needs jsonschema: CI installs scripts/manifest-requirements.txt, so a missing package fails there.
+# The paste manifest against the schema of the Anax engine that the app locks, plus the checks a schema cannot express.
+# scripts/anax_stub.py manifest runs the locked scripts/check_manifest.py. It fetches the file when the cache is cold.
+# A failed fetch fails the step. It needs jsonschema: CI installs scripts/manifest-requirements.txt, so a missing package fails there.
 if [ -f scripts/anax_stub.py ] && [ -f scripts/anax.lock.json ] && [ -f scripts/paste_bundles.json ]; then
   if [ "${GITHUB_ACTIONS:-}" != true ] && ! python3 -c 'import jsonschema' 2>/dev/null; then
     skip "app manifest" "jsonschema is missing: pip install --require-hashes -r scripts/manifest-requirements.txt"
@@ -827,7 +839,7 @@ fi
 [ -f scripts/readme_script_check.py ] && grep -Eq '^[[:space:]]*readme-scripts[[:space:]]*:' .check 2>/dev/null \
   && run "readme scripts" python3 scripts/readme_script_check.py
 # The round gate (scripts/check_round.py; .claude/skills/round/SKILL.md "Round standard"), where go.md exists: only when
-# go.md or a file under rounds/ changed against origin/main, or the round PROJECT.md or a round source file changed and
+# go.md, docs/ROUND.md or a file under rounds/ changed against origin/main, or the round PROJECT.md or a round source file changed and
 # go.md has a size line (check_round.py --changed decides; an unknown base: it runs). Its own diff, not `touched`:
 # `touched` is true on every full run, and a go.md written before the standard must not fail at a kit sync.
 if [ -f scripts/check_round.py ] && [ -f go.md ]; then
@@ -964,6 +976,14 @@ fi
 if [ -f scripts/check_built_strings.py ]; then
   run "built strings" python3 scripts/check_built_strings.py
 fi
+# Markdown files, both lanes and docs mode: each link in the repo leads to a file, each new plan has a Status line (scripts/check_docs.py).
+if [ -f scripts/check_docs.py ]; then
+  run "docs links" python3 scripts/check_docs.py
+fi
+# The text that people read, both lanes and docs mode: new text is Simple English (scripts/plain_text.py). Old findings are WARN lines.
+if [ -f scripts/plain_text.py ]; then
+  run "plain text" python3 scripts/plain_text.py
+fi
 if [ -f kit.config.json ] && [ -f scripts/workflow_pins.py ]; then
   run "workflow pins" python3 scripts/workflow_pins.py
 fi
@@ -1019,8 +1039,9 @@ fi
 # NIPR, secrets and personal data, git safety, PS 5.1 parse and ASCII, and app tests are not listed here: they stay hard.
 soft_fail() {  # soft_fail NAME OUTFILE RC: 0 when the failed step may only warn
   local name="$1" out="$2" line="" hard=""
-  # Exit 1 with the checker's own result line is a finding. All else means that the tool did not do its work: another exit code
-  # (2: python cannot open the script; 3: locked_run; 126, 127: no such command), a syntax error, a missing file, no output.
+  # Exit 1 with the checker's own result line is a finding. All else means that the tool did not do its work.
+  # Examples: another exit code, a syntax error, a missing file, no output.
+  # The exit codes: 2 = python cannot open the script; 3 = locked_run; 126 and 127 = no such command.
   [ "$3" = 1 ] || return 1
   grep -qE '^TIMEOUT: .* \(CHECK_DEADLINE\)|^Traceback \(most recent call last\)' "$out" 2>/dev/null && return 1
   case "$name" in
@@ -1045,8 +1066,8 @@ soft_fail() {  # soft_fail NAME OUTFILE RC: 0 when the failed step may only warn
   [ -z "$hard" ] || ! grep -Eq "$hard" "$out"
 }
 # The kit's own step list (tests/check_steps.txt, kit only): a step that starts here only when its script exists would go
-# away with the script. So every step the list expects in the kit is noted by mine() in each lane and shard, and every noted
-# step is in the list, with its hard or soft mark (scripts/check_sh_test.sh compares the marks with soft_fail).
+# away with the script. So mine() notes every step that the list expects in the kit, in each lane and shard. Every noted
+# step is in the list, with its hard or soft mark. scripts/check_sh_test.sh compares the marks with soft_fail.
 step_list() {
   local list=tests/check_steps.txt mark scope name bad=0
   [ -s "$list" ] || { echo "FAIL  $list is missing or empty"; return 1; }
@@ -1104,7 +1125,7 @@ for ((i = 1; i <= n; i++)); do
     grep -E '^(SKIP|WARN) ' "$tmp/$i.out" | sed 's/^/      /'
   elif [ "$rc" = 0 ] && [ "${names[i]}" = "round" ] && grep -q '^SKIP round' "$tmp/$i.out" 2>/dev/null; then
     # check_round.py --changed found no round change: a SKIP line, never PASS (hard rule 9).
-    echo "SKIP  round (go.md, rounds/, the round PROJECT.md and the round sources did not change)"; skip=$((skip + 1))
+    echo "SKIP  round (go.md, docs/ROUND.md, rounds/, the round PROJECT.md and the round sources did not change)"; skip=$((skip + 1))
   elif [ "$rc" = 0 ]; then
     if browser_skips "$tmp/$i.out" >"$tmp/browser"; then
       echo "FAIL  ${names[i]} (a browser test was skipped, and this run has CHECK_PLAYWRIGHT_REQUIRED=1)"

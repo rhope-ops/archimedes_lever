@@ -485,6 +485,12 @@ class PackageData(unittest.TestCase):
 class PluginSkills(unittest.TestCase):
     """skills_mode "plugin" leaves out only the skills that the plugin ships (PLUGIN_SKILLS)."""
 
+    def test_app_ui_skill_has_the_approved_ui_text(self):
+        """Prove: the app-ui skill does not tell an agent the old rules of the UI standard (part 8)."""
+        text = (Path(__file__).resolve().parents[1] / ".claude/skills/app-ui/SKILL.md").read_text(encoding="utf-8").lower()
+        for old in ("no app logo", "sentence case for headings"):
+            self.assertNotIn(old, text)
+
     def test_plugin_mode_drops_only_plugin_skills(self):
         """Prove: delegate and audit sub-files are plugin skills; deliver, app-ui, round and verify are not."""
         import sync_baseline as sb

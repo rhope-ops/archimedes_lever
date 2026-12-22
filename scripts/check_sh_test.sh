@@ -61,8 +61,8 @@ nokit="$s/pep668:$(dirname "$(command -v git)"):/usr/bin:/bin"  # no archimedes-
 g() { git -C "$t/r" -c user.email=t@t -c user.name=t -c commit.gpgsign=false "$@"; }
 # setup: the test repo of a group
 setup() {
-  git init -q -b main "$t/r"; mkdir -p "$t/r/scripts"
-  cp "$self" "$t/r/scripts/check.sh"; cp "$here/check_sh_test.sh" "$here/ps51_suites.py" "$t/r/scripts/"
+  git init -q -b main "$t/r"; echo __pycache__ >> "$t/r/.git/info/exclude"; mkdir -p "$t/r/scripts"
+  cp "$self" "$t/r/scripts/check.sh"; cp "$here/check_sh_test.sh" "$here/ps51_suites.py" "$here/check_settings.py" "$here/check_content_scan.py" "$t/r/scripts/"
   # Like the real self-tests, the fake one makes a temporary repo and commits in it.
   cat > "$t/r/scripts/stop_check.py" <<'PY'
 import subprocess, tempfile
@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as d:
 print("fake self-test")
 PY
   printf '%s\n' 'print("fake self-test")' > "$t/r/scripts/log_check.py"
-  cp "$t/r/scripts/log_check.py" "$t/r/scripts/timeline.py"
+  printf '%s\n' 'import log_check' > "$t/r/scripts/timeline.py"
   # the fake check.local.sh expands its own $1 when it runs
   # shellcheck disable=SC2016
   printf '%s\n' 'echo "arg=${1:-none}" > "$(git rev-parse --git-dir)/local-arg"' \
@@ -120,6 +120,28 @@ group_lanes() {
   ok "fast lane skips timeline while log_check is unchanged" "$(c --fast | grep -c 'timeline self-test')" 0
   echo "# changed" >> "$t/r/scripts/log_check.py"
   ok "a change to log_check also runs the timeline self-test (it imports log_check)" "$(c --fast | grep -c '^PASS  timeline self-test')" 1
+}
+# The fast lane starts a self-test when a script that it imports changed, also through another script (kit-09).
+group_imports() {
+  # timeline -> log_check -> deep; the case prints how many timeline and stop_check self-tests start
+  starts() { local out; out="$(c --fast)"; echo "$(grep -cE '^(PASS|FAIL)  timeline self-test' <<<"$out") $(grep -cE '^(PASS|FAIL)  stop_check self-test' <<<"$out")"; }
+  # base TEXT FILE: commit TEXT as scripts/FILE and make it the state of origin/main
+  base() { printf '%b' "$1" > "$t/r/scripts/$2"; g add -A; g commit -q --allow-empty -m "$2"; g update-ref refs/remotes/origin/main HEAD; }
+  base 'def f():\n  import deep\n' log_check.py; base '' deep.py
+  ok "no change: no self-test starts" "$(starts)" "0 0"
+  echo '# changed' >> "$t/r/scripts/deep.py"
+  ok "a change starts the self-test of a script that imports it through another one, inside a function" "$(starts)" "1 0"
+  rm "$t/r/scripts/deep.py"
+  ok "a deleted script starts it too" "$(starts)" "1 0"
+  base '' deep.py
+  echo '# changed' >> "$t/r/scripts/stop_check.py"
+  ok "a script that nothing imports starts only its own self-test" "$(starts)" "0 1"
+  base 'print("fake self-test")\n' stop_check.py; base 'def (\n' deep.py; echo x > "$t/r/new.py"
+  ok "a needed script that cannot be read: the self-test starts at each change" "$(starts)" "1 0"
+  base '' deep.py; base 'print("scripts/timeline.py: scripts/deep.py", end="\\r\\n")\n' check_settings.py; echo '# changed' >> "$t/r/scripts/deep.py"
+  ok "a list with Windows line ends is read" "$(starts)" "1 0"
+  base '' deep.py; base 'raise SystemExit(1)\n' check_settings.py; echo x > "$t/r/new.py"
+  ok "no list: every self-test starts" "$(starts)" "1 1"
 }
 # Test failure exit codes, bad flags, and check-pass cache invalidation.
 group_fail() {
@@ -315,6 +337,15 @@ group_package() {
   out="$(cd "$t/r" && ARCHIMEDES_KIT_CACHE="$t/kitcache" PIPERR="no network" PATH="$nokit" bash scripts/check.sh --kit-install 2>&1; echo "rc=$?")"
   ok "--kit-install: another pip error fails, shows it and makes no retry" \
     "$(printf '%s\n' "$out" | grep -c -e '^error: no network$' -e '^rc=1$')$(grep -c -- '--break-system-packages' "$s/pip.log")" 20
+  mkdir -p "$t/nopython"; printf '#!/bin/sh\nexit 127\n' > "$t/nopython/python3"; chmod +x "$t/nopython/python3"
+  ok "--kit-install: with no python3 it fails and says so" "$(cd "$t/r" && PATH="$t/nopython:$PATH" bash scripts/check.sh --kit-install 2>&1; echo "rc=$?")" \
+    "FAIL  could not start python3, so the kit package is not installed
+rc=1"
+}
+
+# group_auto_install: a fresh clone installs the kit package by itself; a vendored lock never does. It uses the repo of group_package.
+group_auto_install() {
+  local out
   # A fresh clone (every untracked kit script missing): one automatic --kit-install, said in one line; never in CI, and
   # never when a listed script is present (an edited copy must not be overwritten).
   rm -rf "$s/pip.log" "$t/kitcache/c0ffee"; rm -f "$t/r/scripts/gone.py"
@@ -664,7 +695,7 @@ group_anaxlock() {
 # The step "app manifest": a bad round id fails; a missing jsonschema is a SKIP line by hand and a FAIL in CI.
 # PowerShell suites: none starts in CI, and the step "ps51 suites" reads the caller of reusable-ps51.yml.
 group_ps51() {
-  # In CI no PowerShell suite starts here (docs/rules/powershell-tests.md), also in a manual run; the step "ps51 suites" is
+  # In CI no PowerShell suite starts here (docs/rules/powershell-tests.md), also in a manual run. The step "ps51 suites" is
   # red when the ps51 job would not run one.
   for v in GITHUB_ACTIONS=true CI=1; do
     ok "$v and no ps51 caller: no suite starts here" \
@@ -754,7 +785,7 @@ group_manifest() {
 
 # ---- Run the groups: at most the core count at once ----
 # ONLY="inner fail": those groups, for a person at work.
-read -r -a groups <<<"${ONLY:-lanes fail lint env package docs shard softfail steplist anaxlock manifest inner ps51}"
+read -r -a groups <<<"${ONLY:-lanes imports fail lint env package docs shard softfail steplist anaxlock manifest inner ps51}"
 max="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
 case "$max" in ''|*[!0-9]*) max=2 ;; esac
 (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )) || max=1
@@ -768,8 +799,8 @@ for name in "${groups[@]}"; do
     t="$base/$name"; mkdir -p "$t"; fails=0
     setup >"$t.setup" 2>&1 || { echo "FAIL $name: setup failed"; cat "$t.setup"; echo 1 >"$t.rc"; exit 1; }
     case "$name" in  # each group by name (a direct call, so shellcheck sees it)
-      lanes) group_lanes ;; fail) group_fail ;; lint) group_lint ;; env) group_env ;;
-      package) group_package ;; docs) group_docs ;; shard) group_shard ;; softfail) group_softfail ;;
+      lanes) group_lanes ;; imports) group_imports ;; fail) group_fail ;; lint) group_lint ;; env) group_env ;;
+      package) group_package; group_auto_install ;; docs) group_docs ;; shard) group_shard ;; softfail) group_softfail ;;
       steplist) group_steplist ;;
       anaxlock) group_anaxlock ;; manifest) group_manifest ;; inner) group_inner ;; ps51) group_ps51 ;;
       *) echo "FAIL unknown group $name"; fails=1 ;;
