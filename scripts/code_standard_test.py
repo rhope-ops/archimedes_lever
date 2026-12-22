@@ -570,6 +570,29 @@ def self_test_adopt_ratchet(cs, root, g, full):
     assert cs.against_main(full, on)[0], 'the same list fails with no DECISIONS row'
 
 
+def environment_kept(cs, d):
+    """Self-test: git still works after measure_ref() when a variable has an empty text (the job local-checks sets one).
+
+    Args:
+        cs: the check module.
+        d: the sample repo.
+    """
+    names = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'credential.helper', 'GIT_CONFIG_VALUE_0': ''}
+    saved, real = {k: os.environ.get(k) for k in names}, os.putenv
+    os.environ.update(names)
+    os.putenv = lambda k, v: real(k, v) if v else os.unsetenv(k)   # as Windows: an empty text deletes the variable
+    try:
+        cs.measure_ref(settings.code_config(d), 'HEAD', set())
+        done = cs.git('rev-parse', 'HEAD')
+        assert done.returncode == 0, 'measure_ref() changes no other variable: ' + done.stderr
+    finally:
+        os.putenv = real
+        for k, v in saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+
 def merge_base_edges(cs, d, g, head, func):
     """Self-test of the third copy, a kit file, --update, and a repo with no merge base (the sample repo is spent after).
 
@@ -592,6 +615,7 @@ def merge_base_edges(cs, d, g, head, func):
     (d / 'n.py').unlink()
     g('add', '-A')
     assert main(cs, '--update') == 0 and not any(cs.load()[1].values()), 'old debt is not written into the baseline'
+    environment_kept(cs, d)
     g('update-ref', '-d', 'refs/remotes/origin/main')
     saved = os.environ.pop('CI', None)
     try:

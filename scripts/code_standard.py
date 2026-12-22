@@ -1613,7 +1613,8 @@ def measure_ref(config, ref, only):
         The result of measure().
     """
     global ROOT
-    real, saved = ROOT, dict(os.environ)
+    # Only these variables go back at the end. On Windows, to write a variable with an empty text deletes it.
+    real, saved = ROOT, {k: os.environ.get(k) for k in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE')}
     with tempfile.TemporaryDirectory() as d:
         try:
             tree = Path(d, 'tree')
@@ -1628,8 +1629,10 @@ def measure_ref(config, ref, only):
             return measure(config, only)
         finally:
             ROOT = real
-            os.environ.clear()
-            os.environ.update(saved)
+            for name, value in saved.items():
+                os.environ.pop(name, None)
+                if value is not None:
+                    os.environ[name] = value
 
 
 def path_of(key):
