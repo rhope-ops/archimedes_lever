@@ -7,7 +7,7 @@ A run of pwsh 7 on Linux is a quick look and no proof.
 The ps51 job (reusable-ps51.yml) runs: <test_dir>/Test-*.ps1, the smoke script, and each line of tests/ps51_suites.txt:
   tests/x.ps1 ARG ...                      one more suite with its arguments
   by: .github/workflows/w.yml tests/*_unit.ps1   another workflow of this repo runs these on Windows PowerShell on each pull request:
-                                           no event filter, and an "if:" may only read the output of an earlier job or step
+                                           no event filter, and an "if:" may only read the output of an earlier job or step (or is always())
   runs: tests/Run-Tests.ps1 tests/*.Tests.ps1    a suite that finds its test files by a pattern; its text holds the file part of it
 There is no line that leaves a file out: a tool or a timer is no test, so it is not under tests/ (move it to tools/).
 Findings:
@@ -77,7 +77,7 @@ def every_pull_request(text, conditions=False):
 
     Args:
         text: The text of the workflow.
-        conditions: True: an "if:" is allowed when it reads an output or a result of an earlier job or step, or the runner.
+        conditions: True: an "if:" is allowed when it reads an output or a result of an earlier job or step, or the runner, or is always().
 
     Returns:
         True or False.
@@ -87,7 +87,8 @@ def every_pull_request(text, conditions=False):
         return False
     if re.search(r"^\s+(paths|paths-ignore|branches|branches-ignore):", code, re.M):
         return False
-    if not all(conditions and re.search(r"\b(?:needs|steps)\.[\w-]+\.|\brunner\.", c) and not re.search(r"\bfalse\b(?!')", c)
+    if not all(conditions and (re.search(r"\b(?:needs|steps)\.[\w-]+\.|\brunner\.", c) and not re.search(r"\bfalse\b(?!')", c)
+                               or re.fullmatch(r"always\(\)|\$\{\{ *always\(\) *\}\}", c.strip()))
                for c in CONDITION.findall(code)):
         return False
     return not re.search(r"^\s+types:", code, re.M) or all(re.search(r"\b" + t + r"\b", code) for t in ("opened", "synchronize"))
@@ -308,6 +309,7 @@ def list_cases(case):
             ("has an if: of another kind", "on: pull_request\n" + run.replace("    steps:", "    if: github.actor == 'x'\n    steps:"), red),
             ("names the suite only in a comment", "on: pull_request\n" + run.replace("run: ", "run: x\n        # "), red),
             ("asks an earlier job", "on: pull_request\n" + run.replace("    steps:", "    if: needs.changes.outputs.engine == 'true'\n    steps:"), []),
+            ("has a step that always runs", "on: pull_request\n" + run.replace("    steps:", "    if: always()\n    steps:"), []),
             ("runs on powershell", "on: pull_request\n" + run, [])):
         case(f"by: a workflow that {name}", want, files={LIST: by, ".github/workflows/w.yml": text})
 
