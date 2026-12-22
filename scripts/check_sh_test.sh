@@ -491,7 +491,8 @@ group_softfail() {
   done <"$list"
   ok "each step is hard or soft as tests/check_steps.txt says" "$missing" ""
   ok "a mixed step with no output, or with a safety finding, is hard" \
-    "$(sf 'fleet guard' "$d/none"; sf 'python lint' "$d/none"; { echo 'FG-ASCII x'; fin "fleet guard"; } >"$d/fa"; sf 'fleet guard' "$d/fa"; echo 'x.py:1:1: F821 y' >"$d/f8"; sf 'python lint' "$d/f8")" \
+    "$(sf 'fleet guard' "$d/none"; sf 'python lint' "$d/none"; { echo 'FG-ASCII x'; fin "fleet guard"; } >"$d/fa"; sf 'fleet guard' "$d/fa"
+       echo 'x.py:1:1: F821 y' >"$d/f8"; sf 'python lint' "$d/f8")" \
     "$(printf 'HARD\nHARD\nHARD\nHARD')"
   # Each step name that check.sh writes as a plain word is a row of the list (also one that only an app runs).
   missing=""
