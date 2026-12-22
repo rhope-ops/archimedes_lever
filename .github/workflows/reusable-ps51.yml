@@ -186,7 +186,9 @@ jobs:
     # git error) or gave no output = a full run, and the last step makes this job red.
     if: ${{ !cancelled() && (needs.ps51-light.result != 'success' || needs.ps51-light.outputs.docs_only != 'true') }}
     runs-on: ${{ fromJSON(inputs.runs_on) }}
-    timeout-minutes: 15
+    # The longest measured run of this job took 11 minutes (one app, 2026-12-21, two jobs at a time on the runner). Since 3.0.0 it
+    # also lints the tests and runs the suites that ran only on PowerShell 7. 30 stops a job that hangs, not a slow one.
+    timeout-minutes: 30
     steps:
       - name: Keep repository line endings
         run: git config --global core.autocrlf false
@@ -372,7 +374,7 @@ jobs:
             $targets += Get-ChildItem -Path $trim -Include '*.ps1', '*.psm1' -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]paste[\\/]' }
           }
           if (-not $targets.Count) { throw "FAIL PSSA: zero target PS files in ps_paths '$paths' (set the ps_paths input to the gov code folders; an empty lint proves nothing)" }
-          $fail = 0; $issues = @()
+          $fail = 0
           # Each tracked .ps1 and .psm1 file parses on 5.1, also one outside ps_paths (tests, rounds); a fixture can be wrong on purpose.
           $tracked = @(git ls-files -- '*.ps1' '*.psm1' | Where-Object { $_ -notmatch 'fixture' -and (Test-Path -LiteralPath $_) })
           if ($LASTEXITCODE) { throw 'git ls-files failed' }
@@ -390,32 +392,11 @@ jobs:
               Write-Host "FAIL parse $($f.Name): $($errs[0].Message)"
               $fail = 1
             }
-            $rel = $f.FullName.Substring((Get-Location).Path.Length + 1) -replace '\\', '/'
             foreach ($i in @(Invoke-ScriptAnalyzer -Path $f.FullName @settings)) {
-              $issues += [pscustomobject]@{ File = $rel; Line = $i.Line; Rule = $i.RuleName; Text = $i.Message }
+              Write-Host ("{0}:{1} {2} {3}" -f $i.ScriptName, $i.Line, $i.RuleName, $i.Message)
+              $fail = 1
             }
           }
-          $listText = if (Test-Path -LiteralPath 'tests/ps51_suites.txt') { @(Get-Content -LiteralPath 'tests/ps51_suites.txt') } else { @() }
-          # known findings: begin (tests/ps/Test-KnownFindings.ps1 in the kit runs these lines)
-          # A line "known: FOLDER RULE COUNT reason" of tests/ps51_suites.txt: old findings of one rule in one test folder.
-          # More than the count is red; fewer asks for the lower number; each other finding is red.
-          $known = @()
-          foreach ($line in $listText) {
-            if ($line -match '^known: (tests(?:/[\w.-]+)*) (PS[A-Za-z]+) ([1-9]\d*) \S+ \S+') { $known += @{ Folder = $Matches[1]; Rule = $Matches[2]; Max = [int]$Matches[3]; Hits = @() } }
-          }
-          foreach ($i in $issues) {
-            $match = @($known | Where-Object { $_.Rule -eq $i.Rule -and $i.File.StartsWith($_.Folder + '/', [StringComparison]::Ordinal) })
-            if ($match.Count) { $match[0].Hits += $i; continue }
-            Write-Host ('{0}:{1} {2} {3}' -f $i.File, $i.Line, $i.Rule, $i.Text); $fail = 1
-          }
-          foreach ($k in $known) {
-            $n = @($k.Hits).Count; $what = '{0} in {1}: {2} findings, known {3}' -f $k.Rule, $k.Folder, $n, $k.Max
-            if ($n -gt $k.Max) {
-              foreach ($i in $k.Hits) { Write-Host ('{0}:{1} {2} {3}' -f $i.File, $i.Line, $i.Rule, $i.Text) }
-              Write-Host "FAIL $what"; $fail = 1
-            } elseif ($n -lt $k.Max) { Write-Host "WARN $what; write $n in tests/ps51_suites.txt (0: delete the line)" } else { Write-Host "NOTE $what" }
-          }
-          # known findings: end
           if ($fail -ne 0) { exit 1 }
           Write-Host "PASS PS 5.1 parse + PSSA $ver ($($targets.Count) file(s))"
       - name: Verify FIPS-banned *Managed classes throw (NIPR-FIPS)
@@ -492,7 +473,7 @@ jobs:
           if ($PSVersionTable.PSVersion.Major -ne 5) { throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)" }
           $fail = 0; $ran = 0
           # The other suites of this repo (docs/rules/powershell-tests.md): each "path arguments" line of tests/ps51_suites.txt. The lines
-          # "by:", "runs:" and "not-a-test:" are for scripts/ps51_suites.py, which fails for a suite with no run.
+          # "by:" and "runs:" are for scripts/ps51_suites.py, which fails for a suite with no run.
           if (Test-Path -LiteralPath 'tests/ps51_suites.txt') {
             foreach ($line in @(Get-Content -LiteralPath 'tests/ps51_suites.txt')) {
               $words = @(($line -split '#')[0].Trim() -split '\s+' | Where-Object { $_ })

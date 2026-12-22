@@ -47,8 +47,10 @@ try {
     $rc = $LASTEXITCODE
     $got = (@($out | Where-Object { $_ -match '^(PNP-|NOT READ)' } | ForEach-Object { ($_ -split ' ')[0] } | Sort-Object -Unique) -join ' ')
     $want = [int]($c[2] -match 'PNP-')
-    if ($got -eq $c[2] -and $rc -eq $want) { Write-Output "ok   $($c[0])" }
-    else { $fail++; Write-Output "FAIL $($c[0]): got '$got' exit $rc, want '$($c[2])' exit $want" }
+    $kept = [int]($c[2] -eq '' -and $c[1] -match 'permanent-delete:')   # each permanent delete that passes is printed
+    $seen = @($out | Where-Object { $_ -match '^WARN  permanent delete at a\.ps1:\d+: \S' }).Count
+    if ($got -eq $c[2] -and $rc -eq $want -and $seen -eq $kept) { Write-Output "ok   $($c[0])" }
+    else { $fail++; Write-Output "FAIL $($c[0]): got '$got' exit $rc, want '$($c[2])' exit $want; $seen of $kept WARN lines" }
   }
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
 Write-Output "PNP-CALLS pass=$($cases.Count - $fail) fail=$fail"

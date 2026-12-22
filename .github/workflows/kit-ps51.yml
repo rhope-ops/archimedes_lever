@@ -29,8 +29,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           if ($PSVersionTable.PSVersion.Major -ne 5) { throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)" }
-          Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
-          Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.23.0 -Repository PSGallery -Scope CurrentUser -Force -AllowClobber
+          # The install and the SHA-256 pins have one home, reusable-ps51.yml: these lines of it run here, from "$ver" to the import.
+          $job = [IO.File]::ReadAllText((Join-Path (Get-Location).Path '.github/workflows/reusable-ps51.yml'))
+          $part = [regex]::Match($job, "(?s)\n( +\`$ver = '1\.23\.0'.*?\n +Import-Module -Name \(Join-Path \`$base [^\n]*)").Groups[1].Value -replace '(?m)^ {10}', ''
+          if ($part -notmatch '\$pins\.Count -ne 30') { throw 'the pinned install of PSScriptAnalyzer is not in reusable-ps51.yml' }
+          $file = Join-Path (Get-Location).Path 'pssa-pin.ps1'
+          [IO.File]::WriteAllText($file, $part, (New-Object System.Text.UTF8Encoding($false)))
+          . $file
+          Remove-Item -LiteralPath $file
           $env:PATH = "$env:ProgramFiles\Git\bin;$env:PATH"
           $fail = 0; $ran = 0
           bash scripts/lint.sh scripts/Find-PnPCallFault.ps1 tests/ps
