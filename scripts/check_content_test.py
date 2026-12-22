@@ -32,6 +32,10 @@ from check_content_scan import (MAX_BYTES, OPTION_MAX, blocked, config_name, den
                                 max_bytes_of, parse_denylist, profile_of, push_revs, scan_commits, scan_files,
                                 scan_text, skipped, warn_mode)
 
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
+
 at, dot = "@", "."  # addresses and hosts are joined at run time, so this file does not flag itself
 x36 = "A1b2C3d4E5" * 3 + "F6g7H8"  # body of the sample secrets
 mil = "portal" + dot + "unit" + dot + "mi" + "l"  # a sample host in the military domain

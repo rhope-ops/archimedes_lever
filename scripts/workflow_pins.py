@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -266,6 +267,9 @@ def self_test() -> int:
     Returns:
         Exit code 0 when every case passes, else 1.
     """
+    # a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+    for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+        os.environ.pop(name, None)
     old_wf = "on:\n  workflow_call:\n    inputs:\n      a:\n        type: string\n    secrets:\n      S:\n        required: false\n"
     new_wf = old_wf.replace("    secrets:", "      b:\n        type: string\n    secrets:")
 

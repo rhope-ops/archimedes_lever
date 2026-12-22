@@ -31,6 +31,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_settings as settings   # noqa: E402 - scripts/check_settings.py: the reader of .check and .check.state.json
 import code_standard as cs_mod      # noqa: E402 - the consolidated check module (scripts/code_standard.py)
 
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
+
 PS = bool(shutil.which('powershell.exe' if os.name == 'nt' else 'pwsh'))   # the PowerShell cases need the real parser
 SMALL = 'code-max-function-lines: 5\ncode-max-file-lines: 50\n'   # sample repo caps as .check lines
 FULL = 'code-c2: full\n'                                         # opt-in C2 full rule

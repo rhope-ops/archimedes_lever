@@ -14,6 +14,7 @@ Credentials: none.
 """
 import argparse
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -24,6 +25,10 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sync_baseline as sb  # noqa: E402
 from drift import _app_html_status, file_rows, log_kept_elsewhere, report, sections  # noqa: E402 - scripts/drift.py, the code under test
+
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
 
 
 def status(proj, base, item):

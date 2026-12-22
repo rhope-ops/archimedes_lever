@@ -28,6 +28,7 @@ Run: scripts/check.sh runs it in both lanes where the repository has PowerShell 
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 import subprocess
@@ -251,6 +252,9 @@ def scan(root: pathlib.Path) -> tuple[list[str], int]:
 
 
 def self_test() -> int:
+    # a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+    for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+        os.environ.pop(name, None)
     import tempfile
     bad = "$z = [System.IO.Compression.ZipFile]::OpenRead($p)\n"
     good = "Add-Type -AssemblyName System.IO.Compression.FileSystem\n" + bad

@@ -14,6 +14,7 @@ Credentials: none.
 import fnmatch
 import hashlib
 import json
+import os
 import random
 import shutil
 import subprocess
@@ -26,6 +27,10 @@ KIT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KIT / "scripts"))
 import check_blocks  # noqa: E402
 import sync_merge  # noqa: E402
+
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(_name, None)
 TABLE = ("# D\n\n## Decisions\n\nNewest first.\n\n| Date | Decision | By |\n|---|---|---|\n"
          "| 2026-11-22 | Newest row | the Administrator |\n| 2026-11-21 | Older row | the Administrator |\n")
 GIT = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
