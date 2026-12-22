@@ -22,8 +22,8 @@ Rules:
 - Re-review: read only the diff since the last reviewed head and each earlier finding's fix.
 - A defect the diff did not add or expose is PRE-EXISTING: label it and keep it out of the MAJOR count.
 - A required check that did not run is NOT RUN. Say so; do not count it as passed.
-- Review the head commit you were given. If the head moves, stop and say so. End with what you did not prove.
-- Do not call code unused or dead. Write "no caller found in: <places searched>". A deletion with the reason "unused", without that list and the Administrator's yes, is MAJOR. Code that the change itself replaces is not, when each caller found has moved.
+- Review the head commit you were given. If the head moves, stop and say so. Before the VERDICT line, say what you did not prove.
+- Do not call code unused or dead. Write "no caller found in: <places searched>". A deletion with the reason "unused", without that list and the Administrator's yes, is MAJOR. Code that the change itself replaces is not, when the `verify` search is shown and each caller found uses the new code.
 - Verify each finding; mark unverified ones.
 
 Report (final message, under 300 words): MAJOR first (evidence: file, line, input), then MINOR, then "Checked and OK", one line each. Say "no MAJOR findings" if none. End with one line: `VERDICT: MAJOR <n> · MINOR <m>`.

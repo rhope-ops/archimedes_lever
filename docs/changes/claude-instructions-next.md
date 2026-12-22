@@ -11,4 +11,6 @@ Agent instructions. Hard rules 1 to 9 do not change. What changed:
 
 What a project must do:
 
-- Nothing in its files: the sync brings the text.
+- The sync brings the text. In `ion` and `nomos`, the "Lint" command in AGENTS.md "Commands" starts `pwsh`: name the job `ps51` there as the proof, in the sync pull request.
+
+At the release (`release.md` "Plugin skills"), copy to the plugin: `audit` `full-audit.md` item 3, and `instructions` without the "Pressure" table. They do not wait for the plugin: each rule of the table also stands in the steps of the skill, item 3 only finds, and a fleet repo uses the kit copy. `delegate` waits, because two versions of it would make sessions act in two ways.

@@ -137,7 +137,7 @@ def receipt_refusal(receipt_text, head_tree):
 
 
 def merge(runner, out, number):
-    """Steps 5-6: check the pull request text, list the other open pull requests, merge with a merge commit, verify.
+    """Step 6: check the pull request text, list the other open pull requests, merge with a merge commit, verify.
 
     Args:
         runner: the command runner (run, or a fake in the self-test).

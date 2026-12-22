@@ -35,8 +35,8 @@ Where `scripts/deliver.py` exists, it does steps 0, 1 and 6: `status`, `commit -
 1. **Commit** on a branch: the branch the host requires, else `claude/<topic>`. Use a noreply identity. The deny rules read the whole command, so put a message that names a blocked git form in a file and use `git commit -F <file>`.
 2. **Push once for each round of work.** Read the last lines of the push. Fix `blocked` or `error` before the next step.
 3. **Open a draft pull request** for each branch. Its text names the lane and the acceptance criteria. After the review it has the line `Review: <reviewer, tier>, <N> findings (<M> fixed), <result>`. The check warns when the count is missing.
-4. **Make it green.** Mark the pull request ready for review first: on a draft some repos run only the light checks. The proof is the required checks on the head commit. If they did not run, run `scripts/check.sh` once on that commit and say so. In every repo, a skipped step or a required check that did not run is NOT RUN, not passed. Only exception: where the required checks run on a local runner, do not report a hosted job that did not start ("Blocked steps"). PowerShell proof comes only from the `ps51` job or a run on Windows PowerShell 5.1.
-5. **Review**, with the head frozen: no push until the review ends. Then send all fixes in one push, and repeat step 4 and the re-review on the new head. A clean merge of the base needs no new review.
+4. **Make it green.** Mark the pull request ready for review first: on a draft some repos run only the light checks. The proof is the required checks on the head commit. If they did not run, run `scripts/check.sh` once on that commit and say so. In every repo, a skipped step or a required check that did not run is NOT RUN, not passed. Do not report a hosted job that did not start when it is not a required check and the required checks run on a local runner ("Blocked steps"). A required check is always reported. PowerShell proof comes only from the `ps51` job (kit: `kit-ps51`; not a required check, so read its result before a merge) or a run on Windows PowerShell 5.1.
+5. **Review**, with the head frozen: no push until the review ends. Commit locally meanwhile; this wait goes before the 15 minutes of "Claim first". Then send all fixes in one push, and repeat step 4 and the re-review on the new head. A clean merge of the base needs no new review.
 6. **Merge** by lane, with a merge commit.
    - List the open pull requests first. AGENTS.md "Git history" says whose you may merge.
    - If the base moved, update by merge (`gh api -X PUT repos/<owner>/<repo>/pulls/<n>/update-branch`) and wait for the checks of the new head.
@@ -53,9 +53,9 @@ Take the highest lane that any file or effect of the pull request falls in.
 | Lane | What | Merge |
 |---|---|---|
 | A | Docs, code, scripts, checks and tests; security and privacy fixes; guard fixes or tightenings that weaken no guard and widen no access | The session merges when green and reviewed, with 0 unfixed MAJOR. "Small change" names what needs no review |
-| B | Hard-rule text; a weaker guard or wider access (AGENTS.md rule 8 says what counts); an edit to the lane or review rules; unapproved UI; live or irreversible data write; self-review or unfixed MAJOR | Ask the Administrator with the link, the head commit, the checks and the `Review:` result. After their "yes" for that commit, the session merges. A later push needs a new "yes" |
+| B | Hard-rule text; a weaker guard or wider access (AGENTS.md rule 8 says what counts); an edit to the lane or review rules; unapproved UI; live or irreversible data write; self-review or unfixed MAJOR | Ask the Administrator with the link, the head commit, the checks and the `Review:` result. After their "yes" for that commit, the session merges. Any new head commit, also from a base update, needs a new "yes" |
 
-- A pull request that changes hard-rule text or the lane or review rules shows each changed rule in full. The "yes" approves that exact text.
+- A pull request that changes hard-rule text or the lane or review rules shows each changed rule in full in its text. The "yes" approves that exact text.
 - A plan can state the lane of each step. It cannot move a lane B change to lane A.
 - In doubt, the fresh reviewer decides. Its `Review:` line names the lane and, for a guard file, says "weakens no guard".
 - A script that `scripts/check.sh`, `scripts/check.local.sh` or a hook runs, and a workflow file, is a guard file.
@@ -75,7 +75,7 @@ The header of `scripts/check.sh` says what each lane runs. The fast lane can mis
 - If a step is blocked, do each step that is allowed. Then give a deep link to the page that does the step in one click.
 - Do not discard, stash or reset work to get past the stop check. Start at step 0.
 - When the content check blocks a push: `personal-data` skill.
-- Required checks run on the local runner. A hosted GitHub job that did not start (billing, spending limit) is not a finding and not a blocker: never report it and never ask the Administrator about GitHub billing (26-12-10). This holds in the 8 apps (anax, archon, chrysos, ion, kanon, nomos, poros, schima: each has the `local-checks` job) and where the Project rule "Local checks" stands.
+- Required checks run on the local runner. A hosted GitHub job that is not a required check, and that did not start (billing, spending limit), is not a finding and not a blocker: never report it and never ask the Administrator about GitHub billing (26-12-10). This holds in the 8 apps (anax, archon, chrysos, ion, kanon, nomos, poros, schima: each has the `local-checks` job) and where the Project rule "Local checks" stands.
 - The size of a pull request gives a warning only (docs/DECISIONS.md, 2026-12-07). Split it when a reviewer cannot read it in one pass.
 
 ## Side files
@@ -90,4 +90,4 @@ Delete a remote branch when its work is on main, its pull request is closed, or 
 
 - Trigger workflows on `pull_request` and `workflow_dispatch`, not on `push`: private repos share a fixed number of minutes.
 - A scheduled task has a prompt that stands alone, and permission to commit, push and open a pull request without a person. It merges lane A; lane B waits for the Administrator. Before it starts, make a dry-run push to each repo it needs, and stop if one fails, with the repo and the reason. Background work stops at the usage limit: say when that can interrupt it.
-- Name a required check by its job name, not by the file name of the workflow.
+- Name a required check by the name that a real check run shows (`runner / ps51`), not by the file name of the workflow.

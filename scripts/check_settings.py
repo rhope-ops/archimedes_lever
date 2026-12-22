@@ -28,7 +28,7 @@ The setting lines (a missing key means the default; a key marked * may appear on
     audit-third-party: <glob> *     a third-party skill folder or agent file (`.claude/skills/<name>`, `.claude/agents/<name>.md`):
                                     its name and description count against `third_party_tokens`, not the session load
     audit-instructions: <glob> *    a file whose steps a person follows (AGENTS.md "Instructions people follow"):
-                                    scripts/check_instructions.py checks its steps, and its hook asks for the skill first
+                                    scripts/check_instructions.py checks its steps
     audit-budget-<name>: <number>   names: the keys of AUDIT_DEFAULTS["budgets"]; the KIT_CAPS may only be lowered
     dod-security: on|off            a page the kit builds (scripts/build_site.py) gets a Content-Security-Policy and a
                                     no-referrer meta tag only when `on` (default off); the sync adds the DoD group

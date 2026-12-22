@@ -65,7 +65,7 @@ The script does not check these. Measure them with `getBoundingClientRect()` in 
 A test of behavior runs the file that ships, through its real entry point. A test of a copy, or a search of the source text, proves nothing about behavior. For the test that covers your fix, break the feature in a temp copy: the test must fail. If that cannot run here, say NOT RUN and why. A test whose subject is the text itself (workflow, guard, screen text) is correct. Count each check as PASS, FAIL or NOT RUN.
 
 ## Code in use
-For a deletion proposal only. Search all fleet repos, built bundles, manifests, workflows, hooks, settings, names built at run time (strings, `Get-Command`, dispatch tables), exported functions of the Anax engine, and steps that a person does by hand (go.md, runbooks, scheduled tasks). Report "no caller found in: <places searched>" and the places you could not search. A search cannot prove that nobody uses a thing, so the Administrator decides.
+For each deletion of code, also of code that your change replaces. Search all fleet repos, built bundles, manifests, workflows, hooks, settings, names built at run time (strings, `Get-Command`, dispatch tables), exported functions of the Anax engine, and steps that a person does by hand (go.md, runbooks, scheduled tasks). Report "no caller found in: <places searched>" and the places you could not search. A search cannot prove that nobody uses a thing, so the Administrator decides (AGENTS.md "Code in use" names the two cases that need no yes).
 
 ## Report
 
