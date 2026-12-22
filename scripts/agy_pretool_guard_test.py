@@ -179,6 +179,20 @@ class AgyPretoolGuardTests(unittest.TestCase):
         )
         self.assertEqual(d3["decision"], "allow")
 
+        # A kit file of a project denies; its project rules in AGENTS.md do not
+        (repo / ".check.lock").write_text('{"files": {"scripts/a.py": "0", "AGENTS.md (kit sections)": "0"}}')
+        rules = repo / "AGENTS.md"
+        rules.write_text("# P\n\n## Hard rules\n\n- Kit rule.\n\n## Project rules\n\n- Mine.\n")
+        for tool, args, want in (
+            ("write_to_file", {"TargetFile": str(repo / "scripts/a.py"), "CodeContent": "x"}, "deny"),
+            ("replace_file_content", {"TargetFile": str(rules), "TargetContent": "- Mine.", "ReplacementContent": "- Mine too."}, "allow"),
+            ("replace_file_content", {"TargetFile": str(rules), "TargetContent": "- Kit rule.", "ReplacementContent": "- No rule."}, "deny"),
+            ("multi_replace_file_content", {"TargetFile": str(rules), "ReplacementChunks": [
+                {"TargetContent": "- Mine.", "ReplacementContent": "x"}, {"TargetContent": "- Kit rule.", "ReplacementContent": "x"}]}, "deny"),
+        ):
+            self.assertEqual(_run_guard(_make_event(tool, args, repo), env=self.env)[1]["decision"], want, args)
+        (repo / ".check.lock").unlink()
+
         # Denylist name or blocked path denies
         _, b1 = _run_guard(_make_event("write_to_file", {"TargetFile": target, "CodeContent": "ZorbaxInventedName"}, repo), env=self.env)
         self.assertEqual(b1["decision"], "deny")
