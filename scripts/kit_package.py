@@ -154,15 +154,18 @@ def run(root, pkg, have, url, write):
     return out, bad
 
 
+def clear_git_env():
+    """Clear the Git variables that a hook sets: with them "git init" and "git commit" of the self-test write to the real repo."""
+    for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+        os.environ.pop(name, None)
+
+
 def self_test():
     """The self-test, in temporary project and package folders; no network, no pip.
 
     Returns:
         The exit code: 0 when every case passes, else 1.
     """
-    # a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
-    for name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
-        os.environ.pop(name, None)
     fails = []
 
     def ok(label, good):  # print one case and remember a failure
@@ -273,6 +276,7 @@ def main():
     ap.add_argument("--project", default=".", help="the project folder (default: the current folder)")
     a = ap.parse_args()
     if a.test:
+        clear_git_env()
         return self_test()
     root = pathlib.Path(git(pathlib.Path(a.project), "rev-parse", "--show-toplevel").strip())
     commit, _ = package_files(root)
