@@ -4,6 +4,7 @@
 Usage:
     python3 scripts/readme_art.py --repo ion --out <repo folder>/docs/assets/readme    # banner, buttons, marker
     python3 scripts/readme_art.py --repo ion --out DIR --check                         # exit 1 when a file is out of date
+    python3 scripts/readme_art.py --status REPO_FOLDER [--check]                       # the "In testing" line of its README
     python3 scripts/readme_art.py --test                                               # self-test; README ART TEST PASS
 
 Inputs: docs/brand/social-cards.json (the entry of the repo in "banners", else in "cards"), the mark's
@@ -12,12 +13,17 @@ Outputs: banner-light.svg, banner-dark.svg, open-script-light.svg, open-script-d
 Why SVG with outlines: the content check cannot read a PNG outside docs/assets/previews/, and GitHub loads no font inside an
 SVG image. So each letter is a path.
 Needs: fontTools (pip install fonttools) and the Inter fonts in FONT_DIR. Neither is needed to show the files.
+Without them --check still compares the words and the colours of the files, and says that it did not compare the letter shapes.
+Prevents: README art with old words, a colour that is not a USAF colour, or a status line that is written nowhere.
 Network: none.
 Writes: the files in --out only.
 Credentials: none.
 """
 import argparse
+import contextlib
 import html
+import importlib.util
+import io
 import json
 import pathlib
 import re
@@ -32,6 +38,61 @@ FONT_DIR = pathlib.Path("/usr/share/fonts/opentype/inter")
 WIDTH, HEIGHT, PANEL, PAD, RULE = 1280, 320, 400, 56, 6
 TILE = 290          # the whole mark fits in its panel; the tile and the panel have the same blue
 TEXT_MAX = WIDTH - PANEL - PAD - 40
+
+
+def can_draw():
+    """Return True when fontTools and the Inter fonts are on this computer."""
+    return importlib.util.find_spec("fontTools") is not None and (FONT_DIR / "InterDisplay-Bold.otf").is_file()
+
+
+def find_card(repo):
+    """Return the entry of one repo in social-cards.json.
+
+    Args:
+        repo: the "repo" value of the entry.
+
+    Returns:
+        The entry of "banners", else of "cards".
+
+    Raises:
+        SystemExit: the repo has no entry.
+    """
+    source = json.loads(CARDS.read_text(encoding="utf-8"))
+    card = next((c for c in source["banners"] + source["cards"] if c["repo"] == repo), None)
+    if card is None:
+        raise SystemExit("README ART FAIL: %s has no entry in docs/brand/social-cards.json" % repo)
+    return card
+
+
+def allowed_colours():
+    """Return the colours that the art may use: the tokens of usaf.json and the colours of the mark."""
+    tokens = json.loads(TOKENS.read_text(encoding="utf-8"))
+    return {v.upper() for m in ("light", "dark") for v in tokens[m].values()} | {"#00308F", "#FFCD00", "#FFFFFF"}
+
+
+def plain_faults(card, folder):
+    """Compare the files of one repo without a font: each file is there, has the words of its entry, and only USAF colours.
+
+    Args:
+        card: the entry from find_card().
+        folder: the folder of the six files.
+
+    Returns:
+        One line for each fault.
+    """
+    label = {"banner": "%s: %s" % (card["name"], card["purpose"]), "open-script": "Open the script", "marker": None}
+    faults = []
+    for part, words in label.items():
+        for mode in ("light", "dark"):
+            path = folder / ("%s-%s.svg" % (part, mode))
+            text = path.read_text(encoding="utf-8") if path.is_file() else ""
+            if not text:
+                faults.append("%s is missing" % path.name)
+            elif words and 'aria-label="%s"' % html.escape(words, quote=True) not in text:
+                faults.append("%s has other words than social-cards.json" % path.name)
+            elif {c.upper() for c in re.findall(r"#[0-9A-Fa-f]{6}\b", text)} - allowed_colours():
+                faults.append("%s has a colour that is not in usaf.json" % path.name)
+    return faults
 
 
 def outline(text, face, size, left, base):
@@ -142,10 +203,7 @@ def art(repo):
     Raises:
         SystemExit: the repo has no entry.
     """
-    source = json.loads(CARDS.read_text(encoding="utf-8"))
-    card = next((c for c in source["banners"] + source["cards"] if c["repo"] == repo), None)
-    if card is None:
-        raise SystemExit("README ART FAIL: %s has no entry in docs/brand/social-cards.json" % repo)
+    card = find_card(repo)
     tokens, out = json.loads(TOKENS.read_text(encoding="utf-8")), {}
     for mode in ("light", "dark"):
         out["banner-%s.svg" % mode] = banner(card, tokens[mode])
@@ -178,11 +236,15 @@ def status(folder, check):
         check: True to write nothing.
 
     Returns:
-        The exit code: 1 when check finds an old line, else 0.
+        The exit code: 1 when check finds an old line, or when the README has no title or no "In testing" line; else 0.
     """
     readme = folder / "README.md"
     text = readme.read_text(encoding="utf-8")
-    new = re.sub(r"^> \*\*In testing:\*\*.*$", lambda _m: status_line(re.search(r"^# (.+)$", text, re.M)[1], folder), text, count=1, flags=re.M)
+    title = re.search(r"^# (.+)$", text, re.M)
+    new, found = re.subn(r"^> \*\*In testing:\*\*.*$", lambda _m: status_line(title[1], folder), text, count=1, flags=re.M) if title else (text, 0)
+    if not found:
+        print('README STATUS FAIL: README.md has no "# " title or no line that starts with "> **In testing:**": add it by hand')
+        return 1
     if not check:
         readme.write_text(new, encoding="utf-8")
     print("README STATUS %s" % ("FAIL: run --status without --check" if check and new != text else "PASS"))
@@ -190,24 +252,44 @@ def status(folder, check):
 
 
 def self_test():
-    """Check that Ion's art has only USAF colours (tokens and mark colours), no text element and no font.
+    """Check the status line and the font-free check, and, with fontTools and Inter, that new art has only USAF colours and no font.
 
     Returns:
         The exit code: 0 when all cases pass, else 1.
     """
-    tokens = json.loads(TOKENS.read_text(encoding="utf-8"))
-    allowed = {v.upper() for m in ("light", "dark") for v in tokens[m].values()} | {"#00308F", "#FFCD00", "#FFFFFF"}
-    files = art("ion")
-    used = {c.upper() for text in files.values() for c in re.findall(r"#[0-9A-Fa-f]{6}\b", text)}
+    quiet = contextlib.redirect_stdout(io.StringIO())
     with tempfile.TemporaryDirectory() as tmp:
         folder = pathlib.Path(tmp)
         (folder / "VERSION").write_text("0.9.0\n", encoding="utf-8")
         lines = [status_line("Demo", folder)]
         (folder / "go.md").write_text("# Demo\n\nUpdated: 2026-01-02 (Round R07, engine).\n", encoding="utf-8")
         lines.append(status_line("Demo", folder))
+        readme, codes = folder / "README.md", []
+        with quiet:
+            readme.write_text("# Demo\n\nNo status here.\n", encoding="utf-8")
+            codes += [status(folder, False), status(folder, True)]
+            readme.write_text("# Demo\n\n> **In testing:** old\n", encoding="utf-8")
+            codes += [status(folder, True), status(folder, False), status(folder, True)]
+        card = {"name": "A & B", "purpose": "One line."}
+        good = {"banner": '<svg aria-label="A &amp; B: One line." fill="#FFCD00"/>', "open-script": '<svg aria-label="Open the script"/>', "marker": "<svg/>"}
+        for part, text in good.items():
+            for mode in ("light", "dark"):
+                (folder / ("%s-%s.svg" % (part, mode))).write_text(text, encoding="utf-8")
+        plain = [plain_faults(card, folder), plain_faults(dict(card, purpose="New."), folder)]
+        (folder / "marker-dark.svg").write_text('<svg fill="#FF0000"/>', encoding="utf-8")
+        (folder / "marker-light.svg").unlink()
+        plain.append(plain_faults(card, folder))
     if lines != ["> **In testing:** Demo `0.9.0`", "> **In testing:** Demo `0.9.0`, [Round 7](go.md)"]:
         print("README ART TEST FAIL: %s" % lines)
         return 1
+    if codes != [1, 1, 1, 0, 0] or [len(p) for p in plain] != [0, 2, 2]:
+        print("README ART TEST FAIL: status %s, plain %s" % (codes, plain))
+        return 1
+    if not can_draw():
+        print("README ART TEST PASS (no new art drawn: fontTools or the Inter fonts are not here)")
+        return 0
+    files, allowed = art("ion"), allowed_colours()
+    used = {c.upper() for text in files.values() for c in re.findall(r"#[0-9A-Fa-f]{6}\b", text)}
     good = len(files) == 6 and used <= allowed and not any("<text" in t or "font-family" in t for t in files.values())
     print("README ART TEST %s" % ("PASS" if good else "FAIL: %s" % sorted(used - allowed)))
     return 0 if good else 1
@@ -232,6 +314,10 @@ def main():
         return status(args.status, args.check)
     if not args.repo or not args.out:
         ap.error("--repo and --out are needed")
+    if args.check and not can_draw():
+        faults = plain_faults(find_card(args.repo), args.out)
+        print("README ART " + ("FAIL: " + "; ".join(faults) if faults else "PASS (words and colours; fontTools or Inter is not here, so not the shapes)"))
+        return int(bool(faults))
     stale = 0
     for name, text in art(args.repo).items():
         path = args.out / name

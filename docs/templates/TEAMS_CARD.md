@@ -8,13 +8,13 @@
 
 {{PURPOSE}}
 {{HIGHLIGHTS}}
-{{PREVIEWS}}## Before You Start
-
-{{REQUIREMENTS}}
-
 ## How to Install
 
 {{QUICK_START}}
+
+{{PREVIEWS}}## Before You Start
+
+{{REQUIREMENTS}}
 
 ## Data Boundary
 

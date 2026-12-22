@@ -32,6 +32,7 @@ Credentials: none itself; a clone uses the credentials git already has.
 """
 import argparse
 import difflib
+import hashlib
 import json
 import pathlib
 import re
@@ -403,6 +404,43 @@ def _app_html_status(repo_dir):
     return "stale" if "APP BUILD FAIL" in done.stdout + done.stderr else "error"
 
 
+CARD_FILES = ("scripts/build_teams_card.py", "scripts/build_teams_card_test.py", "docs/templates/TEAMS_CARD.md")
+
+
+def _card_status(repo_dir, base):
+    """Return the teams-card cell: is the card what its own builder writes, and has the engine repo the kit's builder?
+
+    The kit and Anax each hold the card builder, its test and its template. This is the one place that sees both.
+    An app's card comes from the Anax copy that its lock pins (check.sh "teams card"), so that copy checks it.
+
+    Args:
+        repo_dir: sibling repository Path.
+        base: kit repository Path containing build_teams_card.py.
+
+    Returns:
+        "missing" (no card), "differs" (the kit and the engine repo have other CARD_FILES), "not cached" (the locked builder
+        is not in .anax-cache, or is not the file of the lock: run scripts/check.sh in that repo), "ok" or "stale".
+    """
+    card_path = repo_dir / "docs/TEAMS_CARD.md"
+    if not card_path.is_file():
+        return "missing"
+    builder, lock_path = base / CARD_FILES[0], repo_dir / "scripts/anax.lock.json"
+    if (repo_dir / "engine/anax_build.py").is_file():
+        if any(not (repo_dir / rel).is_file() or (repo_dir / rel).read_text(encoding="utf-8") != (base / rel).read_text(encoding="utf-8")
+               for rel in CARD_FILES):
+            return "differs"
+    elif lock_path.is_file():
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        pins = {f["path"]: f["sha256"] for f in lock.get("files", []) if isinstance(f, dict) and f.get("path") in CARD_FILES}
+        cache = repo_dir / ".anax-cache" / str(lock.get("commit", ""))
+        for rel in (CARD_FILES[0], CARD_FILES[2]):
+            path = cache / rel
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != pins.get(rel):
+                return "not cached"
+        builder = cache / CARD_FILES[0]
+    return "ok" if _subcheck_ok([sys.executable, str(builder), "--repo-root", str(repo_dir), "--output", str(card_path), "--check"]) else "stale"
+
+
 def _app_and_card_status(repo_dir, base):
     """Return (app_html_status, teams_card_status) tuple for a sibling repository.
 
@@ -420,14 +458,7 @@ def _app_and_card_status(repo_dir, base):
         app_val = _app_html_status(repo_dir)
     else:
         app_val = "unbuilt" if has_raw_html else "none"
-    card_path = repo_dir / "docs/TEAMS_CARD.md"
-    if card_path.is_file():
-        ok = _subcheck_ok([sys.executable, str(base / "scripts/build_teams_card.py"),
-                           "--repo-root", str(repo_dir), "--output", str(card_path), "--check"])
-        card_val = "ok" if ok else "stale"
-    else:
-        card_val = "missing"
-    return app_val, card_val
+    return app_val, _card_status(repo_dir, base)
 
 
 def _repo_lock_row(repo_dir, base, base_head):

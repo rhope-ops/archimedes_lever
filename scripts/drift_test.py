@@ -4,7 +4,7 @@ stays under the line cap of docs/code-standard.md C4). Kit only: projects do not
 
 It compares sample projects with this baseline repo: a legacy AGENTS.md, a synced one with the Administrator renamed, a
 copied file, the tiers, the settings merge, the place of the project log, the short name, a sync that keeps the
-project's own files, the files a project may tune, and the app-html cell of the fleet matrix (fake page checks, no network).
+project's own files, the files a project may tune, the app-html and teams-card cells of the fleet matrix (fake repos, no network).
 Input: this baseline repo (its AGENTS.md must still hold its placeholders; elsewhere the test is skipped).
 Output: one ok/FAIL line per case, then DRIFT TEST PASS or FAIL; run() returns the exit code.
 Usage:   imported by scripts/drift.py (--test); `python3 -m unittest` and pytest find DriftTest.
@@ -13,6 +13,7 @@ Writes: temporary folders only.
 Credentials: none.
 """
 import argparse
+import hashlib
 import json
 import pathlib
 import shutil
@@ -23,7 +24,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sync_baseline as sb  # noqa: E402
-from drift import _app_html_status, file_rows, log_kept_elsewhere, report, sections  # noqa: E402 - scripts/drift.py, the code under test
+from drift import CARD_FILES, _app_html_status, _card_status, file_rows, log_kept_elsewhere, report, sections  # noqa: E402 - scripts/drift.py, the code under test
 
 
 def status(proj, base, item):
@@ -331,6 +332,62 @@ def app_html_cases(tmp, results):
         print(("ok   " if got == want else "FAIL ") + f"app-html {label}: {got} (want {want})")
 
 
+def card_cases(tmp, base, results):
+    """The teams-card cell: the engine repo must hold the kit's three card files, and an app card is checked by its locked copy.
+
+    Args:
+        tmp: temporary folder Path for the fake repos.
+        base: the kit folder.
+        results: list of booleans; one result is appended per case.
+    """
+    def case(label, repo, want):
+        """Compare one cell and print its line."""
+        got = _card_status(repo, base)
+        results.append(got == want)
+        print(("ok   " if got == want else "FAIL ") + f"teams-card {label}: {got} (want {want})")
+
+    def fake(name, folder):
+        """Make a repo with a README, the kit's card files in folder, and the card that they write.
+
+        Args:
+            name: the folder name of the repo.
+            folder: the folder in the repo that gets the card files.
+
+        Returns:
+            The Path of the repo.
+        """
+        repo = tmp / name
+        for rel in CARD_FILES:
+            (repo / folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(base / rel, repo / folder / rel)
+        (repo / "docs").mkdir(exist_ok=True)
+        (repo / "README.md").write_text("# Demo\n\nTrack demo tasks.\n", encoding="utf-8")
+        subprocess.run([sys.executable, str(repo / folder / CARD_FILES[0]), "--repo-root", str(repo), "--output",
+                        str(repo / "docs/TEAMS_CARD.md")], check=True, capture_output=True)
+        return repo
+
+    engine = fake("engine-repo", ".")
+    (engine / "engine").mkdir()
+    (engine / "engine/anax_build.py").write_text("", encoding="utf-8")
+    case("engine repo with the kit's files", engine, "ok")
+    for rel in CARD_FILES:
+        text = (engine / rel).read_text(encoding="utf-8")
+        (engine / rel).write_text(text + "\n", encoding="utf-8")
+        case(f"engine repo with another {rel}", engine, "differs")
+        (engine / rel).write_text(text, encoding="utf-8")
+    app = fake("app-repo", ".anax-cache/" + "a" * 40)
+    cache = app / ".anax-cache" / ("a" * 40)
+    pins = [{"path": rel, "sha256": hashlib.sha256((cache / rel).read_bytes()).hexdigest()} for rel in CARD_FILES]
+    (app / "scripts").mkdir()
+    (app / "scripts/anax.lock.json").write_text(json.dumps({"repo": "rhope-ops/anax", "commit": "a" * 40, "files": pins}), encoding="utf-8")
+    case("app with its locked builder", app, "ok")
+    card = app / "docs/TEAMS_CARD.md"
+    card.write_text(card.read_text(encoding="utf-8") + "x\n", encoding="utf-8")
+    case("app with an old card", app, "stale")
+    (cache / CARD_FILES[0]).write_text("raise SystemExit(0)\n", encoding="utf-8")
+    case("app with another builder in its cache", app, "not cached")
+
+
 def run():
     """Compare sample projects with this baseline repo; prints one line per case and DRIFT TEST PASS or FAIL.
 
@@ -354,6 +411,8 @@ def run():
         tunable_cases(pathlib.Path(d), results)
     with tempfile.TemporaryDirectory() as d:
         app_html_cases(pathlib.Path(d), results)
+    with tempfile.TemporaryDirectory() as d:
+        card_cases(pathlib.Path(d), base, results)
     ok = all(results)
     print("DRIFT TEST " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1

@@ -12,6 +12,8 @@ Output: rendered Markdown (or Announcement rich HTML with --html) on stdout or -
 Run:    python3 scripts/build_teams_card.py --repo-root . --output docs/TEAMS_CARD.md
 Check:  python3 scripts/build_teams_card.py --repo-root . --output docs/TEAMS_CARD.md --check
 HTML:   python3 scripts/build_teams_card.py --repo-root . --html
+Page:   python3 scripts/build_teams_card.py --repo-root . --page --output card.html (one file that holds the banner and the app
+        picture; one button copies the card with its pictures for a Teams post)
 Test:   python3 scripts/build_teams_card.py --test
 Standard library only.
 Prevents: internal repo/dev leaks in Teams announcements, lowercase script paths, raw table syntax
@@ -22,6 +24,7 @@ Credentials: none.
 """
 
 import argparse
+import base64
 import difflib
 import html as html_lib
 import json
@@ -32,6 +35,9 @@ from pathlib import Path
 
 DEFAULT_TEMPLATE_REL = Path("docs/templates/TEAMS_CARD.md")
 DEFAULT_OUTPUT_REL = Path("docs/TEAMS_CARD.md")
+MAX_PREVIEWS = 1   # one banner and one app picture for each card (the owner's choice of 2026-12-22, by delegation)
+BANNER_REL = Path("docs/assets/readme/banner-light.svg")
+MAX_PAGE_BYTES = 1024 * 1024   # 1 MB for one --page file; the limit of a DoD Teams post is not proved, so this is a choice
 DEFAULT_SUPPORT = "Ask in the Teams channel **Rhope-Ops**."
 DEFAULT_PURPOSE = "Helps unit users complete this workflow inside DoD365."
 DEFAULT_AUTHORITY = "DoD365 Standard Connectors"
@@ -248,6 +254,41 @@ def _safe_preview_file(previews_root, fname):
     return resolved if resolved.is_relative_to(previews_root) else None
 
 
+def is_png(path):
+    """Return True when the file is a whole PNG: signature, first block IHDR and last block IEND."""
+    data = Path(path).read_bytes()
+    return data.startswith(b"\x89PNG\r\n\x1a\n") and data[12:16] == b"IHDR" and data[-8:-4] == b"IEND"
+
+
+def preview_problems(repo_root):
+    """Return one line for each picture that the card would drop without a word, or show broken.
+
+    Args:
+        repo_root: path of the app repo.
+
+    Returns:
+        A list of lines: a manifest item with no file name, a file that is missing or not allowed, and a file that is not a PNG.
+    """
+    previews_dir = Path(repo_root).resolve() / "docs/assets/previews"
+    manifest_file = previews_dir / "manifest.json"
+    if not manifest_file.is_file():
+        return []
+    items = json.loads(manifest_file.read_text(encoding="utf-8"))
+    if not isinstance(items, list):
+        return ["docs/assets/previews/manifest.json is not a list"]
+    problems = []
+    for number, item in enumerate(items, 1):
+        fname = str(item.get("file") or "").strip() if isinstance(item, dict) else ""
+        found = _safe_preview_file(previews_dir, fname)
+        if not fname:
+            problems.append(f"manifest.json item {number} names no file")
+        elif not found:
+            problems.append(f"{fname}: missing, or not a plain .png file in docs/assets/previews")
+        elif not is_png(found):
+            problems.append(f"{fname}: not a PNG picture")
+    return problems
+
+
 def build_previews(repo_root, app_name):
     """Build the Preview section from docs/assets/previews/ PNG screenshots when present.
 
@@ -283,7 +324,7 @@ def build_previews(repo_root, app_name):
                 stem_title = re.sub(r"^\d+[-_]*", "", png.stem).replace("-", " ").replace("_", " ").strip().title()
                 entries.append((png.name, stem_title or app_name, ""))
     blocks = []
-    for fname, raw_title, raw_caption in entries[:3]:
+    for fname, raw_title, raw_caption in entries[:MAX_PREVIEWS]:
         title = re.sub(r"[\]\r\n]+", " ", raw_title).strip()
         caption = " ".join(raw_caption.splitlines()).strip()
         line = f"![{app_name} — {title or 'Preview'}](assets/previews/{fname})"
@@ -485,6 +526,71 @@ def render_teams_html(markdown_text):
     return "\n".join(out) + "\n"
 
 
+PAGE_STYLE = """:root{color-scheme:light}
+body{margin:0;background:#F2F5F9;color:#14243B;font:16px/1.5 "Segoe UI",Inter,sans-serif}
+.band{background:#0B2545;color:#FFFFFF;border-bottom:3px solid #FFCD00;padding:16px 24px;font-weight:600;font-size:20px}
+.wrap{max-width:760px;margin:0 auto;padding:24px}
+.how{user-select:none;-webkit-user-select:none}
+.how h1{font-size:24px;margin:0 0 8px}
+.how button{font:600 16px "Segoe UI",Inter,sans-serif;color:#FFFFFF;background:#00539F;border:0;border-radius:6px;padding:10px 20px;cursor:pointer}
+.how button:focus-visible{outline:3px solid #00308F;outline-offset:2px}
+.how .state{margin-left:12px;color:#1E7344;font-weight:600}
+#card{background:#FFFFFF;border:1px solid #7B8899;border-radius:8px;padding:24px;margin-top:24px}
+#card img{max-width:100%;height:auto}
+#card figure{margin:16px 0 8px}"""
+
+# Turns the SVG banner into a PNG when the page opens (Teams takes PNG pictures), then copies the card alone.
+PAGE_SCRIPT = """const banner=document.getElementById('banner');
+function toPng(){const c=document.createElement('canvas');c.width=2560;c.height=640;
+c.getContext('2d').drawImage(banner,0,0,2560,640);banner.src=c.toDataURL('image/png');}
+if(banner){if(banner.complete){toPng();}else{banner.addEventListener('load',toPng,{once:true});}}
+document.getElementById('copy').addEventListener('click',()=>{const r=document.createRange();
+r.selectNodeContents(document.getElementById('card'));const s=getSelection();s.removeAllRanges();s.addRange(r);
+const ok=document.execCommand('copy');
+document.getElementById('state').textContent=ok?'Copied.':'Press Ctrl+C now.';});"""
+
+
+def _data_uri(path, mime):
+    """Return the file as a data address, so that the page needs no other file."""
+    return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def render_teams_page(repo_root, card_markdown):
+    """Return one HTML page with the card, its pictures inside, and one button that copies the card.
+
+    Args:
+        repo_root: path of the app repo.
+        card_markdown: the card from render_teams_card().
+
+    Returns:
+        A full HTML page. The steps for the person who posts it are outside the copied part.
+    """
+    root = Path(repo_root).resolve()
+    title = html_lib.escape(card_markdown.splitlines()[0].lstrip("# ").strip())
+    body = render_teams_html(card_markdown)
+
+    # Replace a relative picture address by the picture itself.
+    def _embed(match):
+        return f'src="{_data_uri(root / "docs" / match.group(1), "image/png")}" width="720"'
+    body = re.sub(r'src="(assets/previews/[A-Za-z0-9][A-Za-z0-9._-]*\.png)"', _embed, body)
+    banner = root / BANNER_REL
+    if banner.is_file():
+        name = html_lib.escape(card_markdown.splitlines()[0].lstrip("# ").split(" ")[0], quote=True)
+        body = f'<p><img id="banner" width="720" alt="{name} banner" src="{_data_uri(banner, "image/svg+xml")}"></p>\n' + body
+    return (
+        f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>{title}: Teams card</title>\n'
+        f"<style>\n{PAGE_STYLE}\n</style></head><body>\n<div class=\"band how\">{title}</div>\n<div class=\"wrap\">\n"
+        '<div class="how">\n<h1>Post this card in Teams</h1>\n<ol>\n'
+        "<li>On this page, click <strong>Copy the card</strong>.</li>\n"
+        "<li>In Teams, open the channel, start a new post, then press <code>Ctrl+V</code>.</li>\n"
+        "<li>If the post shows no picture, right-click the picture on this page, then click <strong>Copy image</strong>.</li>\n"
+        "<li>In the Teams post, click the place for the picture, then press <code>Ctrl+V</code>.</li>\n</ol>\n"
+        "<p>Not proved yet in DoD Teams: that the pictures paste together with the text.</p>\n"
+        '<button type="button" id="copy">Copy the card</button><span class="state" id="state" role="status"></span>\n</div>\n'
+        f'<div id="card">\n{body}</div>\n</div>\n<script>\n{PAGE_SCRIPT}\n</script>\n</body></html>\n'
+    )
+
+
 def render_teams_card(repo_root, template_path=None, support_override=None):
     """Render a DoD Teams Start Here card from a fleet repository.
 
@@ -575,6 +681,7 @@ def build_parser():
     parser.add_argument("--output", default=None, help="Output file path (default: stdout, or docs/TEAMS_CARD.md with --check)")
     parser.add_argument("--check", action="store_true", help="Exit 0 if --output matches rendered card, 1 if missing or stale")
     parser.add_argument("--html", action="store_true", help="Output clean rich HTML for Teams Announcement paste (disables --check)")
+    parser.add_argument("--page", action="store_true", help="Output one HTML page that holds the pictures and copies the card for Teams")
     parser.add_argument("--template", default=None, help="Path to TEAMS_CARD.md template (default: kit docs/templates/TEAMS_CARD.md)")
     parser.add_argument("--support", default=None, help="Override support note text")
     parser.add_argument("--test", action="store_true", help="Run unit tests in scripts/build_teams_card_test.py")
@@ -598,8 +705,18 @@ def main(argv=None):
             return 0
         return subprocess.run([sys.executable, str(test_file)], check=False).returncode
     repo_root = Path(args.repo_root).resolve()
+    problems = preview_problems(repo_root)
+    if problems:
+        print("TEAMS CARD FAIL: " + "; ".join(problems), file=sys.stderr)
+        return 1
     rendered = render_teams_card(repo_root=repo_root, template_path=args.template, support_override=args.support)
-    if args.html:
+    if args.page:
+        rendered = render_teams_page(repo_root, rendered)
+        size = len(rendered.encode("utf-8"))
+        if size > MAX_PAGE_BYTES:
+            print(f"TEAMS CARD FAIL: the page has {size} bytes; the limit is {MAX_PAGE_BYTES}. Use a smaller picture.", file=sys.stderr)
+            return 1
+    elif args.html:
         if args.check:
             print("TEAMS CARD FAIL: --html cannot be combined with --check", file=sys.stderr)
             return 2
