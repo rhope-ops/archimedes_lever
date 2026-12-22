@@ -50,7 +50,7 @@
 #   5d2. the generated marks (scripts/marks.py --check: each derived mark is what the maker writes from its master), both
 #      lanes, when docs/brand/marks/marks.json exists (the kit). Prevents: a generated mark that the maker would overwrite,
 #      e.g. the delta ring reverting to 90 arcs,
-#   5d3. the README art (scripts/readme_art.py --check: banner, button and marker match social-cards.json and usaf.json),
+#   5d3. the README art (scripts/readme_art.py --check: banner, button and marker agree with social-cards.json and usaf.json),
 #      both lanes, when docs/assets/readme/ and the script exist (the kit),
 #   5e. the README script links (scripts/readme_script_check.py: N raw .txt links on README.md, none other in go.md and the
 #      step files; with N = 1 the standard script block), both lanes, when .check has the line `readme-scripts: <N>`,
@@ -813,8 +813,9 @@ elif has_ui; then
 fi
 # Each generated mark is what scripts/marks.py writes from its master, so the next --write changes nothing (the kit holds the masters).
 [ -f scripts/marks.py ] && [ -f docs/brand/marks/marks.json ] && run "generated marks" python3 scripts/marks.py --check
-# The kit's README art has the words of docs/brand/social-cards.json and only USAF colours; with fontTools and Inter, each file is a fresh build.
-[ -f scripts/readme_art.py ] && [ -d docs/assets/readme ] && run "readme art" python3 scripts/readme_art.py --repo archimedes_lever --out docs/assets/readme --check
+# The README art of the kit has the words of docs/brand/social-cards.json and only USAF colours. With fontTools and Inter, the check
+# also compares the letter shapes.
+[ -f scripts/readme_art.py ] && [ -d docs/assets/readme ] && run "readme art" python3 scripts/readme_art.py --repo-root . --check
 # The README links each gov paste script as one raw .txt link (scripts/readme_script_check.py), where .check has `readme-scripts: <N>`.
 [ -f scripts/readme_script_check.py ] && grep -Eq '^[[:space:]]*readme-scripts[[:space:]]*:' .check 2>/dev/null \
   && run "readme scripts" python3 scripts/readme_script_check.py

@@ -39,7 +39,7 @@ MAX_PREVIEWS = 1   # one banner and one app picture for each card (the owner's c
 BANNER_REL = Path("docs/assets/readme/banner-light.svg")
 MAX_PAGE_BYTES = 1024 * 1024   # 1 MB for one --page file; the limit of a DoD Teams post is not proved, so this is a choice
 DEFAULT_SUPPORT = "Ask in the Teams channel **Rhope-Ops**."
-DEFAULT_PURPOSE = "Helps unit users complete this workflow inside DoD365."
+DEFAULT_PURPOSE = "This app helps you do this work inside DoD365."
 DEFAULT_AUTHORITY = "DoD365 Standard Connectors"
 
 TEAMS_PITCH_RE = re.compile(r"<!--\s*teams:pitch\s*-->(.*?)<!--\s*/teams:pitch\s*-->", re.DOTALL)
@@ -434,13 +434,13 @@ def build_requirements(bundle_name, app_name=""):
     """
     if bundle_name:
         return "\n".join([
-            "- Windows PowerShell ISE (built-in on your work computer)",
-            "- CAC sign-in for DoD365 SharePoint or Teams",
+            "- Windows PowerShell ISE, which is on your work computer",
+            "- Your CAC sign-in for DoD365 SharePoint or Teams",
             "- You do not need admin rights.",
             "- %s does not change the execution policy." % (app_name or "The app"),
         ])
     return "\n".join([
-        "- Standard DoD365 or workstation access",
+        "- A DoD365 account and a work computer",
         "- You do not need admin rights.",
     ])
 

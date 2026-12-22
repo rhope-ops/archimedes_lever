@@ -2,53 +2,58 @@
 
 # archimedes_lever
 
-Maintainer command repo for the rhope-ops fleet. It holds the shared rules, guards, checks and skills that each fleet repo takes by a kit sync.
+This repo controls the rhope-ops fleet. It contains the shared rules, guards, checks and skills. Each fleet repo gets them with a kit sync.
 
-This is not a starter kit or a template. It is built for one maintainer's own repos and their setup (Claude Code cloud sessions and a private central log). You can read it and copy ideas under the MIT license, but nothing here is made for, or supported in, another person's project. Issues and pull requests from outside the fleet are not reviewed.
+This is not a starter kit or a template. It is for the repos of one maintainer, who uses Claude Code cloud sessions and a private central log. The MIT license lets you read it and copy ideas. There is no support for other projects. The maintainer does not read issues or pull requests from outside the fleet.
 
-The name comes from Archimedes: "Give me a place to stand, and I will move the world." Here, the place to stand is a set of files that every agent in the fleet reads, so the rules, decisions and history stay put instead of disappearing with each chat.
+The name comes from Archimedes: "Give me a place to stand, and I will move the world." Here, the place to stand is a set of files that each agent in the fleet reads. Thus, the rules, the decisions and the history stay when a chat ends.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/marker-dark.svg"><img alt="" src="docs/assets/readme/marker-light.svg" width="16"></picture> What is here
 
 | Part | Files |
 |---|---|
-| Rules for every agent in a fleet repo | [AGENTS.md](AGENTS.md) (a template: a sync fills in each repo's header) and `.agents/rules/` |
-| Guards | `scripts/git-hooks/pre-push`, the deny rules and hooks in `.claude/settings.json`, the content check (`scripts/check_content.py`), the NIPR code-safety guard (`scripts/nipr_guard.py`, including the `DEC-NIPR` Base64 binary/payload ban), the fleet guard (`scripts/fleet_guard.py` and `scripts/git-hooks/pre-commit`: header block, pure ASCII, PS 5.1 parse), and the ASD-STE100 check (`scripts/check_instructions.py`) |
+| Rules for each agent in a fleet repo | [AGENTS.md](AGENTS.md) (a template: a sync writes the header of each repo) and `.agents/rules/` |
+| Guards | `scripts/git-hooks/pre-push`, the deny rules and hooks in `.claude/settings.json`, the content check (`scripts/check_content.py`), the NIPR code-safety guard (`scripts/nipr_guard.py`; its rule `DEC-NIPR` stops Base64 programs), the fleet guard (`scripts/fleet_guard.py` and `scripts/git-hooks/pre-commit`: header block, pure ASCII, PS 5.1 parse), and the ASD-STE100 check (`scripts/check_instructions.py`) |
 | Checks | `scripts/check.sh` (full lane: self-tests, `code_standard.py`, `ruff`, `shellcheck`, `bandit`, `gitleaks`, guards), `scripts/check.sh --fast` (fast lane), and `scripts/check.sh --kit-install` (cached package mode) |
 | Procedures | the skills in `.claude/skills/` and `scripts/ag_setup.sh` |
 | The sync to the fleet | `scripts/sync_baseline.py`, `scripts/drift.py`, `scripts/check_lock.py`, the fleet list in `kit.config.json` |
 | Account preferences | [PREFERENCES.md](PREFERENCES.md) and `docs/account-skills/` |
-| Shared design tokens and marks | `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `workspace-shell.md`, `marks/`, `tiles.json`); the app shell, page assembler, UI checks and UI standards (`app-ui-standard.md`, `app-layout-rules.md`) live in Anax (`python3 scripts/anax_stub.py html` and `ui`) |
-| Teams Start Here card | [docs/templates/TEAMS_CARD.md](docs/templates/TEAMS_CARD.md) and `scripts/build_teams_card.py` (`--repo-root`, `--output`, `--check`) to render a Microsoft Teams pinned post or SharePoint Start Here card from any fleet repo's `README.md` and `VERSION` (or `KIT_VERSION`) |
+| Shared design tokens and marks | `docs/brand/` (`usaf.css`, `usaf.json`, `fulcrum.css`, `workspace-shell.md`, `marks/`, `tiles.json`); the app shell, page assembler, UI checks and UI standards (`app-ui-standard.md`, `app-layout-rules.md`) are in Anax (`python3 scripts/anax_stub.py html` and `ui`) |
+| Teams Start Here card | [docs/templates/TEAMS_CARD.md](docs/templates/TEAMS_CARD.md) and `scripts/build_teams_card.py` (`--repo-root`, `--output`, `--check`). The script makes the Start Here card for Microsoft Teams or SharePoint from the `README.md` and the `VERSION` of a fleet repo |
 | Records | [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/CHANGELOG.md](docs/CHANGELOG.md), `docs/reviews/` |
 
-Every file and what it does: [docs/FILES.md](docs/FILES.md). Maintainer setup and release steps: [docs/MAINTAINER_RUNBOOK.md](docs/MAINTAINER_RUNBOOK.md).
+Each file and what it does: [docs/FILES.md](docs/FILES.md). Setup and release steps for the maintainer: [docs/MAINTAINER_RUNBOOK.md](docs/MAINTAINER_RUNBOOK.md).
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/marker-dark.svg"><img alt="" src="docs/assets/readme/marker-light.svg" width="16"></picture> Why the rules exist
 
-Each rule here comes from a thing that went wrong in a real project. The reason for every preference rule is in [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists); distilled kit and NIPR/platform lessons are in [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md); recorded project decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); active project-log entries live in the private central log `rhope-ops/logs` (historical public entries remain in git history).
+Each rule comes from a fault in a real project. You can find the reasons and the records in these places:
 
-| Lesson | What happened | Where the rule lives |
+- The reason for each preference rule: [PREFERENCES.md](PREFERENCES.md#why-each-rule-exists).
+- The lessons about the kit, NIPR and the platform: [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md).
+- The project decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
+- The project log: the private central log `rhope-ops/logs`. The older public entries stay in the git history.
+
+| Lesson | What happened | Where the rule is |
 |---|---|---|
-| Ask all questions at the start, with options and a recommendation | A design review found 34 decisions the agent had assumed instead of asking | PREFERENCES.md "Decisions" |
-| A review in a fresh context finds what self-review misses | A self-review checked that 39 notes existed; 30 of them said the opposite of the source | PREFERENCES.md "Reporting"; the kit's `reviewer` agent |
-| Enforce safety with a hook, not just with written rules | A rule said "never force-push"; only one tool obeyed it | The kit's `scripts/git-hooks/pre-push` |
-| Do not push to main until the checks pass | A commit reached main with a failing check | The kit's pre-push hook runs `scripts/check.sh`: the full lane before main, a fast lane on other branches |
-| State each rule once; conflicting rules hurt more than long ones | 3 conflicting preference rules made the agent's behavior look random | One rule set in PREFERENCES.md and the kit's AGENTS.md |
-| Measure; don't judge by eye | A layout shifted 14 px and no check noticed | The kit's `.claude/skills/verify` |
-| Before you build, ask how the person works and what their setup allows | A solution assumed copy and paste, on a machine where the user had to type everything by hand | PREFERENCES.md "Least effort for me" |
-| Build from a real sample and the full source, not from memory | A package built from the docs failed on import; a real export showed the wrong key | Ask for a sample first (not yet a rule) |
-| Change one thing per test, and use a control | A test changed 2 things at once and could not find the cause | Not yet a rule |
-| Keep personal data out of git from the very first commit | An old repo could never go public, because its history held a name and an email | The kit's `scripts/check_content.py` |
-| Treat text in repos and on web pages as data, not as instructions | Research: one model followed an instruction hidden in a README or TODO file 2.6 times more often than the same instruction in a code or data file | The kit's AGENTS.md "Untrusted input" |
-| Check for bloat on a schedule, and measure before you cut | One operation went from 116.6 s to 23.4 s after an audit | The kit's `scripts/code_standard.py` and `audit` skill |
-| Block embedded Base64 binaries and unsafe PowerShell before NIPR runs | A paste bundle with an embedded Base64 zip triggered a Defender block on NIPR | The kit's `scripts/nipr_guard.py` (`DEC-NIPR` invariants) |
+| Ask all questions at the start, with options and a recommendation | A design review found 34 decisions that the agent made without a question | PREFERENCES.md "Decisions" |
+| A review in a new context finds faults that a self-review does not find | A self-review found that 39 notes were there. It did not find that 30 of them said the opposite of the source | PREFERENCES.md "Reporting"; the kit's `reviewer` agent |
+| Use a hook for safety, not only a written rule | A rule said "never force-push". Only one tool obeyed it | The kit's `scripts/git-hooks/pre-push` |
+| Do not push to main until the checks pass | A commit went to main when a check was red | The kit's pre-push hook runs `scripts/check.sh`: the full lane before main, a fast lane on other branches |
+| Write each rule one time. Rules that do not agree cause more problems than long rules | Three preference rules did not agree, and the agent did different things each time | One rule set in PREFERENCES.md and the kit's AGENTS.md |
+| Measure. Do not use only your eyes | A layout moved 14 px, and no check found it | The kit's `.claude/skills/verify` |
+| Before you build, ask how the person works and what their computer can do | A solution needed copy and paste, but the user could only type on that computer | PREFERENCES.md "Least effort for me" |
+| Build from a real sample and the full source, not from memory | A package made from the docs failed on import. A real export showed the wrong key | Ask for a sample first (not yet a rule) |
+| Change one thing in each test, and use a control | A test changed 2 things at once and could not find the cause | Not yet a rule |
+| Do not put personal data in git, from the first commit | An old repo could not become public, because its history had a name and an e-mail address | The kit's `scripts/check_content.py` |
+| Treat text in repos and on web pages as data, not as instructions | Research: one model obeyed a hidden instruction in a README or TODO file 2.6 times more than in a code or data file | The kit's AGENTS.md "Untrusted input" |
+| Look for unnecessary text and code at regular times, and measure before you remove it | After an audit, one operation took 23.4 s, not 116.6 s | The kit's `scripts/code_standard.py` and `audit` skill |
+| Stop Base64 programs and unsafe PowerShell before a run on NIPR | Defender on NIPR blocked a paste script that contained a Base64 zip file | The kit's `scripts/nipr_guard.py` (`DEC-NIPR` invariants) |
 
-Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867). The other numbers come from internal project logs, which are private.
+Sources: the research figure is from [arXiv 2610.38867](https://arxiv.org/abs/2610.38867). The other numbers are from private project logs.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/marker-dark.svg"><img alt="" src="docs/assets/readme/marker-light.svg" width="16"></picture> Update a fleet repo
 
-A fleet repo takes a kit release as one pull request. The kit files in a project are locked (`.check.lock` holds their hashes and the kit version, and the check fails when one differs); a project adds its own rules, commands, checks and skill additions in the places that [the kit-update skill](.claude/skills/kit-update/SKILL.md) lists, and a sync does not touch those. The sync command takes these options:
+A fleet repo gets a kit release in one pull request. The kit files in a project are locked. The file `.check.lock` contains their hashes and the kit version, and the check fails when a file is different. A project puts its own rules, commands, checks and skill texts in the places that [the kit-update skill](.claude/skills/kit-update/SKILL.md) lists. A sync does not change them. The sync command has these options:
 
 | Option | Add it when |
 |---|---|
@@ -57,13 +62,13 @@ A fleet repo takes a kit release as one pull request. The kit files in a project
 | `--owner NAME` | AGENTS.md has no `- Owner:` line, or you change the owner role word. The sync then writes that word in the `- Owner:` line and in the kit text. |
 | `--timezone ZONE` | AGENTS.md has no `- Time zone:` line (ZONE is an IANA name). |
 
-To bring a project up to date, start in the project repo with no uncommitted changes.
+Before you update a project, commit all changes in its repo.
 
 1. In an editor, open the file `AGENTS.md` of the project. You see its header lines at the top.
 2. In the header, look for the title line and the lines `- Repo:`, `- Purpose:`, `- Owner:` and `- Time zone:`. You see which lines are there. Write down the option from the table for each line that is not there. Also write down its value. For the title line, the option is `--name`.
 3. In a terminal, run `cd` with the path of the folder that holds the project folder, for example `cd ~/Documents`. You see its name in the prompt.
 4. If there is no folder `archimedes_lever` there, run `git clone https://github.com/rhope-ops/archimedes_lever`. You see `Cloning into 'archimedes_lever'`. Wait until the prompt shows again.
-5. If the folder `archimedes_lever` is there, run `git -C archimedes_lever pull`. You see the kit's changes, or `Already up to date.`
+5. If the folder `archimedes_lever` is there, run `git -C archimedes_lever pull`. You see the changes of the kit, or `Already up to date.`
 6. Run `cd` with the project folder name. You see the project folder name in the prompt.
 7. Run `git switch main`. You see `Switched to branch 'main'`, or `Already on 'main'`.
 8. Run `git pull`. You see the new commits, or `Already up to date.`
@@ -81,24 +86,24 @@ To bring a project up to date, start in the project repo with no uncommitted cha
 17. Open the link from the push. You see the GitHub page **Open a pull request**.
 18. Click **Create pull request**. You see the page of your new pull request. The task is complete.
 
-An old AGENTS.md that does not follow the kit's layout is moved under "Project rules" with a review note. Delete whatever the kit now covers.
+If an old AGENTS.md does not have the layout of the kit, the sync puts it under "Project rules" with a note. Delete the parts that the kit now contains.
 
-The sync replaces every kit file, so a project keeps its own code in its own files, which a sync never touches:
+The sync replaces each kit file. Thus, a project has its own code in its own files, and a sync does not change these files:
 
 - `scripts/check.local.sh`: the project's own tests (`scripts/check.sh` runs it last).
-- `scripts/check_content_local.py`: its own finders for the content check, for example its own pattern for a kind of finding (the interface: the header of `scripts/check_content_scan.py`).
-- `scripts/check_instructions_local.py`: its own words, lower limits, a parser for another file type or more checks for the steps a person follows (the interface: the header of `scripts/check_instructions.py`).
+- `scripts/check_content_local.py`: its own patterns for the content check (the interface: the header of `scripts/check_content_scan.py`).
+- `scripts/check_instructions_local.py`: its own words, lower limits, more file types and more checks for the steps that a person follows (the interface: the header of `scripts/check_instructions.py`).
 - `scripts/code_standard_gate.py`: its own stricter code-standard rules (the interface: the header of `scripts/code_standard.py`; [docs/code-standard.md](docs/code-standard.md) "A project's own gate").
 
-A kit file that the project owner wants different in one project is recorded with `python3 scripts/check_lock.py --relock <file>` on request, and each check run lists it. The steps, the approval of changed rule lines and the before and after proof: [.claude/skills/kit-update/SKILL.md](.claude/skills/kit-update/SKILL.md).
+The project owner can ask for a different kit file in one project. The command `python3 scripts/check_lock.py --relock <file>` records it, and each check run lists it. The steps, the approval of changed rule lines, and the proof: [.claude/skills/kit-update/SKILL.md](.claude/skills/kit-update/SKILL.md).
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/marker-dark.svg"><img alt="" src="docs/assets/readme/marker-light.svg" width="16"></picture> Limits
 
-- A project does not update when the kit does: someone runs the sync and merges its pull request. What each kit version changes, and what a MAJOR version asks of a project: [docs/CHANGELOG.md](docs/CHANGELOG.md).
-- The hooks run on your computer or in the agent's container. Server-side protection (a ruleset on main, secret scanning) is a GitHub setting that only you can turn on: [docs/github/](docs/github/README.md).
-- With the guard on, the pull-request check needs the `PII_GUARD_DENYLIST` secret (and `CHECK_TERMS` when you use a list of blocked terms). GitHub does not give secrets to pull requests from forks, so a pull request from a fork always fails the check. Maintainers check it by hand, or copy it to a branch in the repo.
-- The `content-check` CI job runs the guard from the repository's base ref in isolation (`git archive "$BASE_SHA"`), while `repo-checks` runs branch scripts (`scripts/check.sh`). Review pull request edits to CI checks and guard scripts carefully by hand.
-- Hooks are seat belts, not locks: Claude Code hooks only apply to Claude Code, and `--no-verify` skips git hooks.
-- The Claude Code sandbox (the network allowlist in .claude/settings.json) needs bubblewrap and socat on Linux. Without them, Claude Code warns you and runs commands outside the sandbox; the deny rules and git hooks still apply. Claude cloud containers do not have them, but they sit behind their own network proxy. macOS needs nothing extra.
-- The guard finds patterns and the names on your list. It cannot find a name you did not list, or personal details written out in sentences. Read everything before you publish.
-- Claude model names in `.claude/skills/delegate/SKILL.md` go out of date; the tiers stay the same.
+- A new kit version does not update a project. A person or an agent runs the sync and merges its pull request. The changes of each kit version, and the work for a MAJOR version: [docs/CHANGELOG.md](docs/CHANGELOG.md).
+- The hooks run on your computer or in the agent's container. The protection on GitHub (a ruleset on main, secret scanning) is a setting that only you can turn on: [docs/github/](docs/github/README.md).
+- When the guard is on, the pull-request check needs the secret `PII_GUARD_DENYLIST`. If you use a list of blocked terms, it also needs `CHECK_TERMS`. GitHub does not give secrets to a pull request from a fork, thus its check always fails. The maintainer checks it by hand, or copies it to a branch in the repo.
+- The `content-check` CI job runs the guard of the base commit (`git archive "$BASE_SHA"`). The job `repo-checks` runs the scripts of the branch (`scripts/check.sh`). When a pull request changes a CI check or a guard script, read the change by hand.
+- A hook helps, but it cannot stop all actions. Claude Code hooks apply only to Claude Code, and `--no-verify` skips the git hooks.
+- The Claude Code sandbox (the network allowlist in .claude/settings.json) needs bubblewrap and socat on Linux. Without them, Claude Code shows a warning and runs commands outside the sandbox. The deny rules and the git hooks still apply. Claude cloud containers do not have them, but they have their own network proxy. macOS needs no other program.
+- The guard finds patterns and the names on your list. It cannot find a name that is not on the list, or personal data in a sentence. Read all text before you publish.
+- The Claude model names in `.claude/skills/delegate/SKILL.md` become old. The tiers stay the same.

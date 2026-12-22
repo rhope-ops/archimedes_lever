@@ -2,21 +2,23 @@
 """Build the README art of the kit and the fleet (banner, button, heading marker) as SVG files, USAF colours only.
 
 Usage:
-    python3 scripts/readme_art.py --repo ion --out <repo folder>/docs/assets/readme    # banner, buttons, marker
-    python3 scripts/readme_art.py --repo ion --out DIR --check                         # exit 1 when a file is out of date
-    python3 scripts/readme_art.py --status REPO_FOLDER [--check]                       # the "In testing" line of its README
-    python3 scripts/readme_art.py --test                                               # self-test; README ART TEST PASS
+    python3 scripts/readme_art.py --repo-root FOLDER            # write the banner, the buttons and the marker of that repo
+    python3 scripts/readme_art.py --repo-root FOLDER --check    # exit 1 when a file is out of date
+    python3 scripts/readme_art.py --status FOLDER [--check]     # the "In testing" line of the README of that repo
+    python3 scripts/readme_art.py --test                        # self-test; README ART TEST PASS
 
-Inputs: docs/brand/social-cards.json (the entry of the repo in "banners", else in "cards"), the mark's
-app-element-blue tile in docs/brand/marks/, docs/brand/usaf.json (every colour), and the Inter fonts.
+Inputs: the banner data of the repo in FOLDER. An app has it in docs/assets/readme/banner.json. The kit has it in "banners" of
+docs/brand/social-cards.json. From the kit: the app-element-blue tile of the mark, docs/brand/usaf.json (each colour), and
+the Inter fonts.
+Banner data: name, label, purpose, mark, and an optional "cover" (a path that hides a loose part of the mark).
 Outputs: banner-light.svg, banner-dark.svg, open-script-light.svg, open-script-dark.svg, marker-light.svg, marker-dark.svg.
 Why SVG with outlines: the content check cannot read a PNG outside docs/assets/previews/, and GitHub loads no font inside an
-SVG image. So each letter is a path.
-Needs: fontTools (pip install fonttools) and the Inter fonts in FONT_DIR. Neither is needed to show the files.
-Without them --check still compares the words and the colours of the files, and says that it did not compare the letter shapes.
-Prevents: README art with old words, a colour that is not a USAF colour, or a status line that is written nowhere.
+SVG image. Thus, each letter is a path.
+Needs: fontTools (pip install fonttools) and the Inter fonts in FONT_DIR. A page that shows the files does not need them.
+Without them, --check compares only the words and the colours of the files. Its result line says this.
+Prevents: README art with old words or with a colour that is not a USAF colour, and an old status line.
 Network: none.
-Writes: the files in --out only.
+Writes: docs/assets/readme/ and README.md of the repo in FOLDER.
 Credentials: none.
 """
 import argparse
@@ -31,7 +33,7 @@ import tempfile
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CARDS = ROOT / "docs/brand/social-cards.json"
+OUT = pathlib.Path("docs/assets/readme")
 TOKENS = ROOT / "docs/brand/usaf.json"
 MARKS = ROOT / "docs/brand/marks"
 FONT_DIR = pathlib.Path("/usr/share/fonts/opentype/inter")
@@ -45,22 +47,26 @@ def can_draw():
     return importlib.util.find_spec("fontTools") is not None and (FONT_DIR / "InterDisplay-Bold.otf").is_file()
 
 
-def find_card(repo):
-    """Return the entry of one repo in social-cards.json.
+def find_card(folder):
+    """Return the banner data of one repo, from the repo itself: the kit is public, so it holds only its own data.
 
     Args:
-        repo: the "repo" value of the entry.
+        folder: the repo folder.
 
     Returns:
-        The entry of "banners", else of "cards".
+        The data in docs/assets/readme/banner.json (an app), else the entry in "banners" of docs/brand/social-cards.json (the kit).
 
     Raises:
-        SystemExit: the repo has no entry.
+        SystemExit: the repo has no banner data, or the data has no name or purpose.
     """
-    source = json.loads(CARDS.read_text(encoding="utf-8"))
-    card = next((c for c in source["banners"] + source["cards"] if c["repo"] == repo), None)
-    if card is None:
-        raise SystemExit("README ART FAIL: %s has no entry in docs/brand/social-cards.json" % repo)
+    own, cards = folder / OUT / "banner.json", folder / "docs/brand/social-cards.json"
+    card = None
+    if own.is_file():
+        card = json.loads(own.read_text(encoding="utf-8"))
+    elif cards.is_file():
+        card = next(iter(json.loads(cards.read_text(encoding="utf-8")).get("banners", [])), None)
+    if not card or not card.get("name") or not card.get("purpose"):
+        raise SystemExit("README ART FAIL: %s has no banner data (docs/assets/readme/banner.json with name and purpose)" % folder)
     return card
 
 
@@ -71,10 +77,10 @@ def allowed_colours():
 
 
 def plain_faults(card, folder):
-    """Compare the files of one repo without a font: each file is there, has the words of its entry, and only USAF colours.
+    """Compare the files of one repo without a font: each file is there, has the words of the banner data, and has only USAF colours.
 
     Args:
-        card: the entry from find_card().
+        card: the banner data from find_card().
         folder: the folder of the six files.
 
     Returns:
@@ -89,7 +95,7 @@ def plain_faults(card, folder):
             if not text:
                 faults.append("%s is missing" % path.name)
             elif words and 'aria-label="%s"' % html.escape(words, quote=True) not in text:
-                faults.append("%s has other words than social-cards.json" % path.name)
+                faults.append("%s does not have the words of the banner data" % path.name)
             elif {c.upper() for c in re.findall(r"#[0-9A-Fa-f]{6}\b", text)} - allowed_colours():
                 faults.append("%s has a colour that is not in usaf.json" % path.name)
     return faults
@@ -139,7 +145,7 @@ def banner(card, tone):
     """Return the banner SVG: the app's own top band (navy, gold rule) with the project's mark in its blue panel.
 
     Args:
-        card: one entry of social-cards.json ("banners" or "cards").
+        card: the banner data from find_card().
         tone: the "light" or "dark" colours of usaf.json.
 
     Returns:
@@ -191,19 +197,15 @@ def marker(tone):
             '<path fill="%s" d="M8 2L15 14H1Z"/></svg>\n' % tone["Blue"])
 
 
-def art(repo):
-    """Return {file name: SVG text} for one repo of social-cards.json.
+def art(card):
+    """Return {file name: SVG text} for the banner data of one repo.
 
     Args:
-        repo: the "repo" value of the entry.
+        card: the banner data from find_card().
 
     Returns:
         The six SVG texts by file name.
-
-    Raises:
-        SystemExit: the repo has no entry.
     """
-    card = find_card(repo)
     tokens, out = json.loads(TOKENS.read_text(encoding="utf-8")), {}
     for mode in ("light", "dark"):
         out["banner-%s.svg" % mode] = banner(card, tokens[mode])
@@ -255,6 +257,14 @@ def status(folder, check):
     return int(check and new != text)
 
 
+def data_result(folder):
+    """Return the name in the banner data of a test folder, or "error" when find_card() stops."""
+    try:
+        return find_card(folder)["name"]
+    except SystemExit:
+        return "error"
+
+
 def self_test():
     """Check the status line and the font-free check, and, with fontTools and Inter, that new art has only USAF colours and no font.
 
@@ -283,6 +293,11 @@ def self_test():
         (folder / "marker-dark.svg").write_text('<svg fill="#FF0000"/>', encoding="utf-8")
         (folder / "marker-light.svg").unlink()
         plain.append(plain_faults(card, folder))
+        found = [data_result(folder)]                       # no data: an error, never the data of another repo
+        (folder / OUT).mkdir(parents=True)
+        for text in ('{"name": "A"}', json.dumps(card)):
+            (folder / OUT / "banner.json").write_text(text, encoding="utf-8")
+            found.append(data_result(folder))
     if lines != ["> **In testing:** Demo `0.9.0`", "> **In testing:** Demo `0.9.0`, [Round 7](go.md)",
                  "> **In testing:** Demo `0.9.0`, [Round 7](go.md), script build `0a1b2c3d`"]:
         print("README ART TEST FAIL: %s" % lines)
@@ -290,10 +305,13 @@ def self_test():
     if codes != [1, 1, 1, 0, 0] or [len(p) for p in plain] != [0, 2, 2]:
         print("README ART TEST FAIL: status %s, plain %s" % (codes, plain))
         return 1
+    if found != ["error", "error", "A & B"]:
+        print("README ART TEST FAIL: banner data %s" % found)
+        return 1
     if not can_draw():
         print("README ART TEST PASS (no new art drawn: fontTools or the Inter fonts are not here)")
         return 0
-    files, allowed = art("ion"), allowed_colours()
+    files, allowed = art(dict(find_card(ROOT), cover="M255 212H279V234H255Z")), allowed_colours()
     used = {c.upper() for text in files.values() for c in re.findall(r"#[0-9A-Fa-f]{6}\b", text)}
     good = len(files) == 6 and used <= allowed and not any("<text" in t or "font-family" in t for t in files.values())
     print("README ART TEST %s" % ("PASS" if good else "FAIL: %s" % sorted(used - allowed)))
@@ -307,29 +325,29 @@ def main():
         The exit code: 1 when a file or the status line is out of date.
     """
     ap = argparse.ArgumentParser(description="Build the README art of one repo (USAF colours).")
-    ap.add_argument("--repo", help="the repo name in docs/brand/social-cards.json")
-    ap.add_argument("--out", type=pathlib.Path, help="the folder for the files")
+    ap.add_argument("--repo-root", type=pathlib.Path, metavar="FOLDER", help="the repo folder: its banner data and its docs/assets/readme/")
     ap.add_argument("--check", action="store_true", help="write nothing; exit 1 when a file is out of date")
-    ap.add_argument("--status", type=pathlib.Path, metavar="REPO_FOLDER", help='write the "In testing" line of its README from VERSION and go.md')
+    ap.add_argument("--status", type=pathlib.Path, metavar="FOLDER", help='write the "In testing" line of its README from VERSION and go.md')
     ap.add_argument("--test", action="store_true", help="run the self-test")
     args = ap.parse_args()
     if args.test:
         return self_test()
     if args.status:
         return status(args.status, args.check)
-    if not args.repo or not args.out:
-        ap.error("--repo and --out are needed")
+    if not args.repo_root:
+        ap.error("--repo-root is needed")
+    card, out = find_card(args.repo_root), args.repo_root / OUT
     if args.check and not can_draw():
-        faults = plain_faults(find_card(args.repo), args.out)
+        faults = plain_faults(card, out)
         print("README ART " + ("FAIL: " + "; ".join(faults) if faults else "PASS (words and colours; fontTools or Inter is not here, so not the shapes)"))
         return int(bool(faults))
     stale = 0
-    for name, text in art(args.repo).items():
-        path = args.out / name
+    for name, text in art(card).items():
+        path = out / name
         if args.check:
             stale += not path.is_file() or path.read_text(encoding="utf-8") != text
         else:
-            args.out.mkdir(parents=True, exist_ok=True)
+            out.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
             print("README ART wrote %s (%d bytes)" % (path, len(text)))
     if args.check:
