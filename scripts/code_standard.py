@@ -1506,6 +1506,11 @@ def git(*args):
     return subprocess.run(['git', '-C', str(ROOT), *args], capture_output=True, text=True)
 
 
+def git_said(done):
+    """Return the exit code and the error text of a finished git command, for a FAIL line."""
+    return ' (git exit %d: %s)' % (done.returncode, ' '.join(done.stderr.split())[:300] or 'no text')
+
+
 def decided_at(ref):
     """Return (True when this change records the Administrator's decision on `.check`, refusal lines)."""
     if GATE:
@@ -1558,7 +1563,7 @@ def against_main(config, debt):
     mb = git('merge-base', 'HEAD', 'origin/main')
     if mb.returncode != 0:
         if os.environ.get('CI'):
-            return ['FAIL  baseline: no merge base with origin/main, so the baseline cannot be compared'], ''
+            return ['FAIL  baseline: no merge base with origin/main, so the baseline cannot be compared' + git_said(mb)], ''
         return [], 'WARN  baseline not compared with main (no origin/main here)'
     ref = mb.stdout.strip()
     try:
@@ -1648,7 +1653,7 @@ def old_items(config, m):
     """
     mb = git('merge-base', 'HEAD', 'origin/main')
     if mb.returncode != 0:
-        return None, 'FAIL  no merge base with origin/main: new findings cannot be told from old ones' if os.environ.get('CI') else ''
+        return None, 'FAIL  no merge base with origin/main: new findings cannot be told from old ones' + git_said(mb) if os.environ.get('CI') else ''
     ref = mb.stdout.strip()
     words, changed, renamed = git('diff', '-M', '--name-status', '-z', ref).stdout.split('\0'), set(), {}
     while len(words) > 1:   # a status word, then the path; for a rename or a copy the old path and the new path

@@ -31,7 +31,7 @@
 #   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
 #       needs its Add-Type in the file, an imported file or the bundle (both lanes),
 #   1h. PowerShell suites (scripts/ps51_suites.py): each one has a run on Windows PowerShell 5.1 (both lanes),
-#   1i. PnP calls (scripts/Find-PnPCallFault.ps1): the ps51 job runs it; here a quick look with pwsh,
+#   1i. PnP calls (scripts/Find-PnPCallFault.ps1): with powershell.exe on Windows; elsewhere a quick look with pwsh,
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions with no name list
 #      every check but the names, which the job ps51 (the kit: content-check) runs with the list; with --no-content the
@@ -996,10 +996,12 @@ else
     echo "NOTE  PowerShell suites here run on pwsh 7: a quick look, not proof. The proof is the ps51 job (Windows PowerShell 5.1)."
   fi
 fi
-# PnP calls (scripts/Find-PnPCallFault.ps1): the ps51 job runs it on 5.1; here it is a quick look, where pwsh is installed.
+# PnP calls (scripts/Find-PnPCallFault.ps1): with Windows PowerShell 5.1 where it is installed, as in the ps51 job; else a
+# quick look with pwsh 7. With neither, nothing read the calls, so the step fails.
 if [ -f scripts/Find-PnPCallFault.ps1 ] && [ -n "$(git ls-files '*.ps1' '*.psm1' | grep -vE '(^|/)tests/' | head -n 1)" ]; then
-  if command -v pwsh >/dev/null 2>&1; then run "pnp calls" pwsh -NoProfile -NonInteractive -File scripts/Find-PnPCallFault.ps1
-  else skip "pnp calls" "pwsh is not installed; the ps51 job runs it, and the step ps51 suites fails when a repo has no such job"; fi
+  if command -v powershell.exe >/dev/null 2>&1; then ps=powershell.exe; else ps=pwsh; fi
+  if command -v "$ps" >/dev/null 2>&1; then run "pnp calls" "$ps" -NoProfile -NonInteractive -File scripts/Find-PnPCallFault.ps1
+  else run "pnp calls" sh -c 'echo "no PowerShell here: install pwsh (PowerShell 7), or run this on Windows with powershell.exe"; exit 1'; fi
 fi
 if [ -f scripts/check.local.sh ]; then
   if [ "$lane" = fast ]; then

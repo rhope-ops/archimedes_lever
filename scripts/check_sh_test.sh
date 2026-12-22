@@ -687,6 +687,22 @@ group_ps51() {
   ok "CHECK_PS_BY_PS51=1 on a person's computer: no skip" \
     "$(cd "$t/r" && env -u CI CHECK_PS_BY_PS51=1 GITHUB_ACTIONS= bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
   rm -rf "$t/r/.github/workflows/ps51-test.yml" "$t/r/tests"; g add -A
+  # PnP calls: powershell.exe where it is installed, else pwsh, else red. $none holds each program of the PATH but PowerShell.
+  local d f v none="$t/none" win="$t/win" both="$t/both" log="$t/started"; mkdir -p "$none" "$win" "$both"; : > "$log"
+  while IFS= read -r d; do
+    for f in "$d"/*; do case "${f##*/}" in pwsh*|powershell*) ;; *) [ -x "$f" ] && [ ! -e "$none/${f##*/}" ] && ln -s "$f" "$none/";; esac; done
+  done < <(tr ':' '\n' <<<"$PATH")
+  for v in powershell.exe pwsh; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s"\nexit "${PNP_RC:-0}"\n' "$v" "$log" > "$both/$v"; chmod +x "$both/$v"
+  done
+  cp "$both/powershell.exe" "$win/"; : > "$t/r/scripts/Find-PnPCallFault.ps1"; g add -A
+  ok "pnp calls: powershell.exe and no pwsh: the step runs" "$(PATH="$win:$none" c --fast | grep -c '^PASS  pnp calls$')" 1
+  ok "pnp calls: a finding fails" "$(PNP_RC=1 PATH="$win:$none" c --fast | grep -c '^FAIL  pnp calls$')" 1
+  ok "pnp calls: with both, pwsh does not start" "$(PATH="$both:$none" c --fast | grep -c '^PASS  pnp calls$') $(grep -c '^pwsh ' "$log")" "1 0"
+  ok "pnp calls: no PowerShell is red, not a skip" "$(PATH="$none" c --fast | grep -A1 '^FAIL  pnp calls$' | grep -c 'no PowerShell here')" 1
+  rm -f "$both/powershell.exe"
+  ok "pnp calls: only pwsh: it runs the step" "$(PATH="$both:$none" c --fast | grep -c '^PASS  pnp calls$') $(grep -c '^pwsh ' "$log")" "1 1"
+  rm -f "$t/r/scripts/Find-PnPCallFault.ps1"; g add -A
 }
 # Skips inside a passed step, shellcheck levels, the bandit file list and the content check in CI.
 group_inner() {

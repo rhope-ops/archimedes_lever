@@ -603,6 +603,8 @@ def merge_base_edges(cs, d, g, head, func):
         assert main(cs) == 0, 'no merge base and no finding passes on a computer'
         os.environ['CI'] = 'true'
         assert main(cs) == 1, 'no merge base in CI fails'
+        found = cs.against_main(*cs.load())[0][0]
+        assert '(git exit ' in found and 'origin/main' in found.split('(git exit ')[1], 'the FAIL line has the answer of git: ' + found
     finally:
         os.environ.pop('CI', None)
         if saved is not None:
