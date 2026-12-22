@@ -13,7 +13,8 @@ sets KIT_VERSION and deletes the notes.
 Checks: when KIT_VERSION or docs/CHANGELOG.md differs from the merge base, the same diff deletes at least one note
 (docs/changes/*.md other than README.md) and no note is left.
 Tag mode (`--tag vX.Y.Z`, run before the tag exists or on the tagged commit; refuses a release; one pace exemption below):
-  Two refusals: the fleet test record, and the release pace. Pace: a tag whose commit is less than 7 days after the
+  Three refusals: the fleet test record, a skill that was not compared with its plugin copy (scripts/plugin_skills.py),
+  and the pace. Pace: a tag whose commit is less than 7 days after the
   commit of the newest lower patch tag needs a non-empty "extra_release" in the fleet test record: the Administrator's
   words and time ("at most one kit release a week", deliver skill release.md "Release"; the Administrator, 2026-12-10).
   Pace exemption, a PATCH release for a CI or guard fix (the Administrator, 2026-12-16; ci_fix_reason): the version is
@@ -43,6 +44,9 @@ import re
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import plugin_skills  # noqa: E402 - scripts/plugin_skills.py
 
 FLEET_APPS = ("anax", "archon", "ion", "kanon", "schima", "nomos", "poros", "chrysos")
 FROZEN_APPS = ("nomos", "poros", "chrysos")   # no work on them (the Administrator, 26-12-08): "frozen" is allowed for these three only
@@ -404,8 +408,9 @@ def same_tree_but_records(root, tested, commit):
 
 
 def check_tag(root, tag):
-    """Run the tag refusal (fleet test record); return the findings list."""
-    return check_fleet_record(root, tag)
+    """Run the tag refusals (fleet test record; skills compared with the plugin); return the findings list."""
+    commit = git(root, "rev-parse", "--verify", "-q", f"{tag}^{{commit}}") or git(root, "rev-parse", "HEAD")
+    return check_fleet_record(root, tag) + plugin_skills.findings(root, commit)
 
 
 def workflow_findings(root):

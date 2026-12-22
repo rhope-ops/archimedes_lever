@@ -1,0 +1,29 @@
+{
+ "plugin_commit": "fe6ebf93d916734558dd142baa869e8da9ce8949",
+ "skills": {
+  "audit": {
+   "kit": "5842b7fc10f62ebdf0564588ab705dba76644a94",
+   "plugin": "9b19a6239756becb969297ffc4b684532362d57a"
+  },
+  "cleanroom": {
+   "kit": "7dcd32e67e637feab6a64f16b4821dca423f8fd7",
+   "plugin": "f283411552088fba1b1176cad16aa81c6d735b41"
+  },
+  "data-change": {
+   "kit": "3e91667500bfd7cf6c1f141f3cdd5a6acd37bbee",
+   "plugin": "c27b1d2d0034c3aa94dd842a98da1fa770804a64"
+  },
+  "delegate": {
+   "kit": "7a7c4f3dcbe6441cf1d7967b292b67e44b7c842f",
+   "plugin": "8f0a59602587247270b0d9c9d7ffd98ecfc2eccc"
+  },
+  "handoff": {
+   "kit": "4e2053a1faf00344cb7f5f58a72bed6953710fa9",
+   "plugin": "2937edff19148f03017c13788955d3d41242d501"
+  },
+  "instructions": {
+   "kit": "175d24412adc52a52e7c573c46de96179ea2ff34",
+   "plugin": "e088be1501d3a5d961696859f8b077183207ca02"
+  }
+ }
+}
