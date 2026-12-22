@@ -62,7 +62,7 @@ g() { git -C "$t/r" -c user.email=t@t -c user.name=t -c commit.gpgsign=false "$@
 # setup: the test repo of a group
 setup() {
   git init -q -b main "$t/r"; mkdir -p "$t/r/scripts"
-  cp "$self" "$t/r/scripts/check.sh"; cp "$here/check_sh_test.sh" "$t/r/scripts/check_sh_test.sh"
+  cp "$self" "$t/r/scripts/check.sh"; cp "$here/check_sh_test.sh" "$here/ps51_suites.py" "$t/r/scripts/"
   # Like the real self-tests, the fake one makes a temporary repo and commits in it.
   cat > "$t/r/scripts/stop_check.py" <<'PY'
 import subprocess, tempfile
@@ -211,24 +211,24 @@ group_lint() {
   rm -f "$t/r/scripts/schima.lock.json"
   # CHECK_PS_BY_PS51 (plan K6): only in Actions, only with one ps51 caller; the suite list as reusable-ps51.yml finds it.
   ok "CHECK_PS_BY_PS51=1 with no ps51 caller: no skip" \
-    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
   mkdir -p "$t/r/.github/workflows" "$t/r/tests/ps"
   printf 'on: [push]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n' > "$t/r/.github/workflows/ps51-test.yml"
   ok "CHECK_PS_BY_PS51=1 with a ps51 caller that does not run on pull requests: no skip" \
-    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
   printf 'on:\n  pull_request:\n    types: [closed]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n' \
     > "$t/r/.github/workflows/ps51-test.yml"
   ok "CHECK_PS_BY_PS51=1 with a ps51 caller whose types lack opened and synchronize: no skip" \
-    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
   printf 'on:\n  pull_request:\n    types: [opened, synchronize]\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v1\n    with:\n      smoke_script: "tests/smoke.ps1"\n' \
     > "$t/r/.github/workflows/ps51-test.yml"
-  : > "$t/r/tests/ps/Test-A.ps1"
+  : > "$t/r/tests/ps/Test-A.ps1"; : > "$t/r/tests/smoke.ps1"; g add -A
   ok "CHECK_PS_BY_PS51=1 in Actions with a ps51 caller: the NOTE names test_dir Test-*.ps1 and the smoke_script" \
     "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS=true bash scripts/check.sh --fast 2>&1 \
-      | grep -c '^NOTE  CHECK_PS_BY_PS51=1: the ps51 job runs these suites: tests/ps/Test-A.ps1 tests/smoke.ps1$')" 1
+      | grep -c '^NOTE  the ps51 job runs these PowerShell suites on Windows PowerShell 5.1, so this run starts none: tests/ps/Test-A.ps1 tests/smoke.ps1$')" 1
   ok "CHECK_PS_BY_PS51=1 outside Actions: no skip" \
-    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS= bash scripts/check.sh --fast 2>&1 | grep -c 'CHECK_PS_BY_PS51=1')" 0
-  rm -rf "$t/r/.github/workflows/ps51-test.yml" "$t/r/tests/ps"
+    "$(cd "$t/r" && CHECK_PS_BY_PS51=1 GITHUB_ACTIONS= bash scripts/check.sh --fast 2>&1 | grep -c 'so this run starts none')" 0
+  rm -rf "$t/r/.github/workflows/ps51-test.yml" "$t/r/tests"; g add -A
   ok "the fast lane runs no bandit" "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh --fast 2>&1 | grep -c 'bandit')" 0
   ok "a missing gitleaks is a SKIP line that names the install (full lane)" \
     "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1)$')" 1
@@ -447,10 +447,10 @@ group_shard() {
 
 # soft_fail (in check.sh) must never turn a broken guard or a big lint failure into a warning (audit ION-4, SCH-3).
 group_softfail() {
-  local f="$base/softfail.sh" d="$base/softfail"; mkdir -p "$d"
+  local f="$base/softfail.sh" d="$base/softfail" name missing; mkdir -p "$d"
   { echo 'set -uo pipefail'; sed -n '/^soft_fail() {/,/^}/p' "$self"; } >"$f"
-  # sf FILE-NAME OUT: HARD or SOFT, as soft_fail answers for that step name and output file
-  sf() { bash -c ". '$f'; soft_fail \"\$1\" \"\$2\" && echo SOFT || echo HARD" _ "$1" "$2"; }
+  # sf FILE-NAME OUT [RC]: HARD or SOFT, as soft_fail answers for that step name, output file and exit code (default 1)
+  sf() { bash -c ". '$f'; soft_fail \"\$1\" \"\$2\" \"\$3\" && echo SOFT || echo HARD" _ "$1" "$2" "${3:-1}"; }
   python3 -c "print('\n'.join('x.py:1:1: F401 unused' for _ in range(2000)))" >"$d/big"
   ok "soft_fail: 2,000 lint findings are hard" "$(sf 'python lint' "$d/big")" HARD
   echo "CODE-STANDARD fail: x" >"$d/cs"
@@ -463,9 +463,16 @@ group_softfail() {
   ok "soft_fail: empty fleet guard output is hard" "$(sf 'fleet guard' "$d/em")" HARD
   printf 'FG-OTHER warn\n' >"$d/fo"
   ok "soft_fail: another fleet guard warning is soft" "$(sf 'fleet guard' "$d/fo")" SOFT
+  # A tool that did not start is never soft: another exit code than 1, no output, or an "I cannot start" text.
+  printf 'python3: can%st open file: Invalid argument\n' "'" >"$d/noopen"; printf 'x: No module named y\n' >"$d/nomod"; printf 'FAIL  a finding\n' >"$d/plain"
+  missing=""; for name in "usaf palette" "teams card" "app tiles" "instructions" "readme scripts" "fleet reuse" "release guard" "project log"; do
+    missing+="$(sf "$name" "$d/plain" 1)$(sf "$name" "$d/plain" 2)$(sf "$name" "$d/plain" 3)$(sf "$name" "$d/plain" 127)$(sf "$name" "$d/em")$(sf "$name" "$d/noopen")$(sf "$name" "$d/nomod") "
+  done
+  ok "a soft step is hard when its tool did not start" "$(tr ' ' '\n' <<<"$missing" | sort -u | tr -d '\n')" SOFTHARDHARDHARDHARDHARDHARD
+  printf '[FR-2] scripts/gov/x.ps1: forks HttpListener\n' >"$d/fr2"; printf '[FR-5] x\n' >"$d/fr5"
+  ok "fleet reuse: FR-2 is hard, another rule is soft" "$(sf 'fleet reuse' "$d/fr2")$(sf 'fleet reuse' "$d/fr5")" HARDSOFT
   # Each row of tests/check_steps.txt: the mark is what soft_fail answers for a plain finding, in and out of GitHub Actions.
-  local list="$here/../tests/check_steps.txt" mark scope name want missing=""
-  printf 'FAIL  a finding\n' >"$d/plain"; : >"$d/none"
+  local list="$here/../tests/check_steps.txt" mark scope want; missing=""; : >"$d/none"
   while read -r mark scope name; do
     case "$mark" in ''|'#'*|mixed) continue ;; esac
     want=HARD; [ "$mark" = soft ] && want=SOFT
@@ -622,6 +629,31 @@ group_anaxlock() {
 }
 
 # The step "app manifest": a bad round id fails; a missing jsonschema is a SKIP line by hand and a FAIL in CI.
+group_inner() {
+  local out bin="$t/bin"; mkdir -p "$bin" "$t/r/pkg" "$t/r/tests"
+  # A part that a passed step left out: its line is printed and counted by name on one line at the end.
+  printf '%s\n' 'echo "SKIP  part A: no tool"' 'echo "OK (skipped=2)"' 'echo "5 passed, 3 skipped in 0.1s"' 'echo "ok   case prints SKIP  x"' >"$t/r/scripts/check.local.sh"
+  out="$(c)"; ok "a skip inside a passed step: printed, counted, and the run passes" \
+    "$?:$(grep -c '^      SKIP  part A: no tool$' <<<"$out"):$(grep -c '^SKIPPED INSIDE A PASSED STEP: .*project checks (check.local.sh) (6)' <<<"$out")" 0:1:1
+  printf '%s\n' 'echo "SKIP playwright package unavailable"' >"$t/r/scripts/check.local.sh"
+  c >/dev/null; ok "a browser skip passes where no browser is installed" "$?" 0
+  out="$(CHECK_PLAYWRIGHT_REQUIRED=1 c)"; ok "a browser skip fails where CI installed the browser" \
+    "$?:$(grep -c '^FAIL  project checks (check.local.sh) (a browser test was skipped' <<<"$out")" 1:1
+  printf '%s\n' 'echo "test_x (a.B) ... skipped '"'no chromium'"'"' >"$t/r/scripts/check.local.sh"
+  CHECK_PLAYWRIGHT_REQUIRED=1 c >/dev/null; ok "a unittest browser skip fails there too" "$?" 1
+  printf '%s\n' 'echo ok' >"$t/r/scripts/check.local.sh"
+  # shellcheck: a finding of level error fails, a lower one is a WARN line, a crash fails.
+  printf '%s\n' 'import sys' 'sys.stdout.write("scripts/check.sh\0" if "--shell-files" in sys.argv else "")' >"$t/r/scripts/code_standard.py"; g add -A
+  printf '#!/bin/sh\necho "a.sh:1:1: ${SC_LEVEL:-warning}: text [SC1]"; exit "${SC_RC:-1}"\n' >"$bin/shellcheck"; chmod +x "$bin/shellcheck"
+  ok "shellcheck: a warning passes" "$(PATH="$bin:$PATH" c | grep -c '^PASS  shellcheck$')" 1
+  ok "shellcheck: an error fails" "$(SC_LEVEL=error PATH="$bin:$PATH" c | grep -c '^FAIL  shellcheck$')" 1
+  ok "shellcheck: a stop with exit 3 fails" "$(SC_RC=3 PATH="$bin:$PATH" c | grep -c '^FAIL  shellcheck$')" 1
+  # bandit reads each tracked Python file outside tests/, not only scripts/.
+  printf '#!/bin/sh\necho "$*" >"%s"\n' "$t/bandit-args" >"$bin/bandit"; chmod +x "$bin/bandit"
+  : >"$t/r/pkg/a.py"; : >"$t/r/tests/b.py"; g add -A
+  PATH="$bin:$PATH" c >/dev/null; ok "bandit reads scripts/ and pkg/, not tests/" "$(cat "$t/bandit-args")" "-q -ll -r scripts/ pkg/a.py"
+}
+# The paste manifest of an app, read by the schema of the locked engine.
 group_manifest() {
   local cm cache; anax_cache; lock
   # st NAME: the PASS, WARN or FAIL word of step NAME in the run output on stdin
@@ -636,7 +668,8 @@ group_manifest() {
 }
 
 # ---- Run the groups: at most the core count at once ----
-groups=(lanes fail lint env package docs shard softfail steplist anaxlock manifest)
+# ONLY="inner fail": those groups, for a person at work.
+read -r -a groups <<<"${ONLY:-lanes fail lint env package docs shard softfail steplist anaxlock manifest inner}"
 max="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
 case "$max" in ''|*[!0-9]*) max=2 ;; esac
 (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )) || max=1
@@ -653,7 +686,7 @@ for name in "${groups[@]}"; do
       lanes) group_lanes ;; fail) group_fail ;; lint) group_lint ;; env) group_env ;;
       package) group_package ;; docs) group_docs ;; shard) group_shard ;; softfail) group_softfail ;;
       steplist) group_steplist ;;
-      anaxlock) group_anaxlock ;; manifest) group_manifest ;;
+      anaxlock) group_anaxlock ;; manifest) group_manifest ;; inner) group_inner ;;
       *) echo "FAIL unknown group $name"; fails=1 ;;
     esac
     echo "$fails" >"$t.rc"

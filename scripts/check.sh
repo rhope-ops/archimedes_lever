@@ -18,8 +18,8 @@
 #      code standard (scripts/code_standard.py, when .check.state.json holds its baseline; settings: the `code-` lines of .check;
 #      the fast lane lists findings only for files changed against origin/main; the full lane lists all findings),
 #   1b. the Python parse and line length: ruff (ruff.toml; a SKIP line when ruff is missing),
-#   1c. shellcheck on the shell files the code standard covers: findings are WARN lines and never fail (a SKIP line when it is missing),
-#   1d. bandit on scripts/ and gitleaks on the tracked files (full lane; the scans of .github/workflows/security.yml;
+#   1c. shellcheck on the shell files the code standard covers: findings of level "error" fail, the others are WARN lines (a SKIP line when it is missing),
+#   1d. bandit on scripts/ and the other Python files outside tests/, and gitleaks on the tracked files (full lane; the scans of .github/workflows/security.yml;
 #       a SKIP line when one is missing),
 #   1e. the kit package (scripts/kit_package.py --verify), when .check.lock sets "mode": "cached"
 #       (scripts/check.sh --kit-install installs it at the lock commit),
@@ -30,6 +30,8 @@
 #   1f4. shell syntax: each tracked shell file parses (bash -n),
 #   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
 #       needs its Add-Type in the file, an imported file or the bundle (both lanes),
+#   1h. PowerShell suites (scripts/ps51_suites.py): each one has a run on Windows PowerShell 5.1 (both lanes),
+#   1i. PnP calls (scripts/check_pnp_calls.ps1): the ps51 job runs it; here a quick look with pwsh, outside GitHub Actions,
 #   3. the project log check (full tier),
 #   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
 #      workflow's content step does it; with --no-content the caller does it: the pre-push hook scans files and pushed
@@ -434,13 +436,15 @@ selftest log_check scripts/log_check.py -- python3 scripts/log_check.py --test
 # Kit only (fleet_base_sync.py marks the kit): the lint runner (T1) self-test; a SKIP line when pwsh or PSScriptAnalyzer
 # 1.23.0 (the fleet version, which lint.sh requires) is missing, e.g. a hosted runner with another version.
 if [ -f scripts/lint.sh ] && [ -f scripts/fleet_base_sync.py ]; then
-  if command -v pwsh > /dev/null && { grep -q "ModuleVersion = '1.23.0'" "${PSSA:-/opt/psmods/PSScriptAnalyzer/PSScriptAnalyzer.psd1}" 2> /dev/null \
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then skip "lint self-test" "the workflow kit-ps51 runs it on Windows PowerShell 5.1"
+  elif command -v pwsh > /dev/null && { grep -q "ModuleVersion = '1.23.0'" "${PSSA:-/opt/psmods/PSScriptAnalyzer/PSScriptAnalyzer.psd1}" 2> /dev/null \
       || pwsh -NoProfile -NonInteractive -Command 'if (Get-Module -ListAvailable PSScriptAnalyzer | Where-Object { "$($_.Version)" -eq "1.23.0" }) { exit 0 }; exit 1' > /dev/null 2>&1; }; then
     selftest lint scripts/lint.sh PSScriptAnalyzerSettings.psd1 -- bash scripts/lint.sh --test
   else skip "lint self-test" "pwsh or PSScriptAnalyzer 1.23.0 is missing"; fi
 fi
 [ -f scripts/toolchain_check.py ] && selftest toolchain_check scripts/toolchain_check.py -- python3 scripts/toolchain_check.py --test
 [ -f scripts/workflow_check.py ] && selftest workflow_check scripts/workflow_check.py toolchain.json -- python3 scripts/workflow_check.py --test
+[ -f scripts/ps51_suites.py ] && selftest ps51_suites scripts/ps51_suites.py -- python3 scripts/ps51_suites.py --test
 [ -f scripts/check_ps51_types.py ] && selftest check_ps51_types scripts/check_ps51_types.py scripts/fleet_guard.py -- python3 scripts/check_ps51_types.py --test
 [ -f scripts/check_built_strings.py ] && selftest check_built_strings scripts/check_built_strings.py scripts/check_content_scan.py -- python3 scripts/check_built_strings.py --test
 [ -f scripts/merge_rows_test.py ] && selftest merge_rows scripts/merge_rows.py scripts/merge_rows_test.py -- python3 scripts/merge_rows_test.py
@@ -594,8 +598,8 @@ if [ -n "$ruff_cfg" ]; then
   else skip "python lint" "ruff is missing: pip install ruff==0.17.6"; fi
 fi
 
-# The shell lint on the files the code standard covers (the plan's decision 6: WARN first, so a finding never fails the step;
-# a tool that fails to run is a WARN line too). Never a silent pass: a missing shellcheck is a SKIP line.
+# The shell lint on the files the code standard covers: a finding of level "error" fails, every other one is a WARN line;
+# a shellcheck that stops with another exit code fails. Never a silent pass: a missing shellcheck is a SKIP line.
 # The fast lane checks only the shell files that changed (S8, plan 2026-12-05); the full lane checks them all.
 shell_lint() {
   local files=() f out rc
@@ -608,9 +612,9 @@ shell_lint() {
   done <"$tmp/shell.all"
   [ "${#files[@]}" -gt 0 ] || return 0
   out="$(shellcheck -f gcc -- "${files[@]}" 2>&1)"; rc=$?
-  [ "$rc" -le 1 ] || echo "WARN  shellcheck stopped with exit code $rc; a warning only"
-  [ -z "$out" ] || printf '%s\n' "$out" | sed 's/^/WARN  /; s/$/; a warning only (shellcheck, docs\/code-standard.md)/'
-  return 0
+  [ "$rc" -le 1 ] || { echo "FAIL  shellcheck stopped with exit code $rc"; printf '%s\n' "$out"; return 1; }
+  [ -z "$out" ] || printf '%s\n' "$out" | sed 's/^/WARN  /; s/$/; a warning only (shellcheck, docs\/code-standard.md)/' | sed '/^WARN  [^ ]*:[0-9]*:[0-9]*: error: /{s/^WARN/FAIL/;s/; a warning only .*//;}'
+  ! grep -qE '^[^ ]+:[0-9]+:[0-9]+: error: ' <<<"$out"
 }
 # Every tracked shell file parses (bash -n), both lanes: no tool to install, so never a SKIP.
 shell_syntax() {
@@ -625,9 +629,15 @@ if [ -f scripts/code_standard.py ]; then
   if command -v shellcheck >/dev/null; then run "shellcheck" shell_lint
   else skip "shellcheck" "shellcheck is missing: pip install shellcheck-py==0.9.0.6"; fi
 fi
-# bandit (medium severity and higher) on scripts/ and gitleaks on the working tree, full lane only: the scans of
+# bandit (medium severity and higher) on the tracked Python files outside tests/ and gitleaks on the working tree, full lane only: the scans of
 # .github/workflows/security.yml, which skips pull requests in a private repo. Never a silent pass: a missing tool is a
 # SKIP line that names the install.
+# bandit_tracked: scripts/ with the kit scripts in it, and each other tracked Python file outside tests/ (engine/, tools/, a package).
+bandit_tracked() {
+  local files=() f
+  while IFS= read -r -d '' f; do [ -f "$f" ] && files+=("$f"); done < <(git ls-files -z -- '*.py' ':!tests/' ':!scripts/')
+  bandit -q -ll -r scripts/ "${files[@]}"
+}
 # gitleaks reads a copy of the tracked files (uncommitted edits included): the files of the CI checkout, as gitleaks
 # does not skip ignored files (a self-test's __pycache__ is a false finding; the Administrator, 2026-11-25).
 gitleaks_tracked() {
@@ -640,7 +650,7 @@ if [ "$lane" = full ] && [ -d scripts ]; then
   # audit 2026-12-14, item 3). Outside Actions (a shell, a hook) the flag does nothing.
   if [ "${CHECK_BANDIT_BY_WORKFLOW:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
     skip "bandit" "the workflow step Bandit runs it (CHECK_BANDIT_BY_WORKFLOW=1)"
-  elif command -v bandit >/dev/null; then run "bandit" bandit -q -r scripts/ -ll
+  elif command -v bandit >/dev/null; then run "bandit" bandit_tracked
   else skip "bandit" "bandit is missing: pip install bandit==1.9.4"; fi
   if command -v gitleaks >/dev/null; then run "gitleaks" gitleaks_tracked
   else skip "gitleaks" "gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1"; fi
@@ -733,15 +743,15 @@ fi
 locked_run() {
   local leftovers="$1" paths p arg; shift 2
   local rels=(); while [ "$1" != "--" ]; do rels+=("$1"); shift; done; shift
-  paths="$(python3 scripts/anax_warm.py --app-root . --path "${rels[@]}")" || { echo "$paths"; return 1; }
-  local got=(); while IFS= read -r p; do got+=("${p%$'\r'}"); done <<<"$paths"
+  paths="$(python3 scripts/anax_warm.py --app-root . --path "${rels[@]}")" || { echo "$paths"; return 3; }  # 3: the tool did not start, so this is never soft
+  local got=(); while IFS= read -r p; do got+=("$p"); done < <(tr -d '\r' <<<"$paths")
   local args=(); for arg in "$@"; do
     if [[ "$arg" =~ ^\{([0-9]+)\}$ ]]; then args+=("${got[${BASH_REMATCH[1]}-1]}"); else args+=("$arg"); fi
   done
   for p in $leftovers; do [ -e "$p" ] && echo "WARN  $p is a leftover since kit v2.2.0 (the locked Anax copy runs): delete it"; done
   "${args[@]}"
 }
-no_lock_ui() { echo "FAIL this repo has app pages or a Teams card but no scripts/anax.lock.json: lock Anax engine-v88 or later (python3 scripts/anax_stub.py lock <tag>)"; return 1; }
+no_lock_ui() { echo "FAIL this repo has app pages or a Teams card but no scripts/anax.lock.json: lock Anax engine-v88 or later (python3 scripts/anax_stub.py lock <tag>)"; return 3; }
 usaf_files="scripts/usaf_palette.py docs/brand/usaf.json docs/brand/usaf.css"
 if own_ui_files; then
   [ -f scripts/usaf_palette.py ] && [ -f docs/brand/usaf.json ] && run "usaf palette" python3 scripts/usaf_palette.py
@@ -903,7 +913,7 @@ fi
 if [ ! -f .check ] && [ ! -f .pii-guard ]; then
   skip "content check" "no .check file: the scan of tracked files is off"
 elif [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-  skip "content check" "GitHub Actions: the checks workflow's content step scans with the base settings"
+  skip "content check" "GitHub Actions: the content step of the workflow ps51 (an app) or checks (the kit) scans with the base settings"
 elif [ "$pii" = 0 ]; then
   skip "content check" "the pre-push hook scans the files and the pushed commits next"
 else
@@ -945,46 +955,31 @@ if [ -f scripts/check_instructions.py ]; then
   fi
 fi
 
-# CHECK_PS_BY_PS51=1 (plan docs/plans/2026-12-17-ci-load.md K6; freeze exception, DECISIONS 2026-12-17): the local-checks
-# workflow sets it on a pull request when its caller passes ps_by_ps51: true, because the ps51 job of the same pull
-# request runs the PowerShell suites under Windows PowerShell 5.1. It counts only inside GitHub Actions and only when this
-# repo has a ps51 caller (.github/workflows/*.yml that uses reusable-ps51.yml). check.sh then exports CHECK_PS51_SUITES:
-# the suites that job runs, found as reusable-ps51.yml finds them (the caller's test_dir, default tests/ps, Test-*.ps1;
-# its smoke_script, else tests/webbridge_contract.ps1 and tests/webbridge_smoke.ps1). A project's check.local.sh may skip
-# its pwsh 7 copy of exactly those suites, prints one SKIP line naming them, and FAILs when a suite it would skip is not in
-# CHECK_PS51_SUITES. A local run keeps both copies.
-ps51_suites() {
-  python3 -I -c '
-import glob, pathlib, re, sys
-callers = [p for p in sorted(pathlib.Path(".github/workflows").glob("*.y*ml"))
-           if re.search(r"uses:\s*\S*/\.github/workflows/reusable-ps51\.yml@", p.read_text(encoding="utf-8"))]
-if len(callers) != 1:
-    raise SystemExit(0)  # no ps51 caller, or more than one: no skip
-text = callers[0].read_text(encoding="utf-8")
-code = "\n".join(x.split("#")[0] for x in text.splitlines())
-# The caller must run on every pull request: a pull_request trigger, no paths or branches filter, no job "if:".
-if not re.search(r"^on:.*\bpull_request\b(?!_)|^\s+pull_request:", code, re.M) \
-        or re.search(r"^\s+(paths|paths-ignore|branches|branches-ignore|if):", code, re.M) \
-        or (re.search(r"^\s+types:", code, re.M) and not all(re.search(r"\b" + t + r"\b", code) for t in ("opened", "synchronize"))):
-    raise SystemExit(0)  # a "types:" list must keep opened and synchronize (K5 adds ready_for_review)
-def val(key):
-    m = re.search(r"^\s+" + key + r":\s*([^#\n]*)", text, re.M)
-    return m.group(1).strip().strip("\x27\"") if m else ""
-test_dir = val("test_dir") or "tests/ps"
-out = sorted(pathlib.Path(p).as_posix() for p in glob.glob(f"{test_dir}/Test-*.ps1"))  # Windows: / not \\
-smoke = val("smoke_script")
-out += [smoke] if smoke else [s for s in ("tests/webbridge_contract.ps1", "tests/webbridge_smoke.ps1") if pathlib.Path(s).is_file()]
-if out and not any(" " in s or "$" in s for s in out):
-    sys.stdout.write(" ".join(out))  # no line end: a Windows Python would end print() with CR LF
-'
-}
+# PowerShell suites (docs/rules/powershell-tests.md): each one runs once, on Windows PowerShell 5.1, in the ps51 job.
+# scripts/ps51_suites.py fails for a suite that no such run has. CHECK_PS_BY_PS51=1 (the local-checks workflow sets it on a
+# pull request; it counts only in GitHub Actions, and only when this repo's ps51 caller runs on every pull request): the
+# project's check.local.sh starts no PowerShell suite, and check.sh exports the names in CHECK_PS51_SUITES.
 suites=""
-if [ "${CHECK_PS_BY_PS51:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then suites="$(ps51_suites)" || suites=""; suites="${suites%$'\r'}"; fi
+if [ -f scripts/ps51_suites.py ]; then
+  run "ps51 suites" python3 scripts/ps51_suites.py
+  if [ "${CHECK_PS_BY_PS51:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+    suites="$(python3 scripts/ps51_suites.py --list)" || suites=""; suites="${suites//$'\r'/}"
+  fi
+fi
 if [ -n "$suites" ]; then
   export CHECK_PS_BY_PS51=1 CHECK_PS51_SUITES="$suites"
-  echo "NOTE  CHECK_PS_BY_PS51=1: the ps51 job runs these suites: $suites"
+  echo "NOTE  the ps51 job runs these PowerShell suites on Windows PowerShell 5.1, so this run starts none: $suites"
 else
   unset CHECK_PS_BY_PS51 CHECK_PS51_SUITES
+  if [ "${OS:-}" != Windows_NT ] && command -v pwsh >/dev/null 2>&1 && [ -n "$(git ls-files 'tests/*.ps1' | head -n 1)" ]; then
+    echo "NOTE  PowerShell suites here run on pwsh 7: a quick look, not proof. The proof is the ps51 job (Windows PowerShell 5.1)."
+  fi
+fi
+# PnP calls (scripts/check_pnp_calls.ps1): the ps51 job runs it on 5.1; here it is a quick look, where pwsh is installed.
+if [ -f scripts/check_pnp_calls.ps1 ] && [ -n "$(git ls-files '*.ps1' '*.psm1' | grep -vE '(^|/)tests/' | head -n 1)" ]; then
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then skip "pnp calls" "the ps51 job runs it on Windows PowerShell 5.1"
+  elif command -v pwsh >/dev/null 2>&1; then run "pnp calls" pwsh -NoProfile -NonInteractive -File scripts/check_pnp_calls.ps1
+  else skip "pnp calls" "pwsh is not installed; the ps51 job runs it"; fi
 fi
 if [ -f scripts/check.local.sh ]; then
   if [ "$lane" = fast ]; then
@@ -1000,15 +995,20 @@ fi
 # size, generated copies or review paperwork warns and never fails the lane. A step that mixes those with a safety finding
 # (fleet guard, python lint) is soft only when its output holds no safety finding; a Python traceback is never soft.
 # NIPR, secrets and personal data, git safety, PS 5.1 parse and ASCII, and app tests are not listed here: they stay hard.
-soft_fail() {  # soft_fail NAME OUTFILE: 0 when the failed step may only warn
+soft_fail() {  # soft_fail NAME OUTFILE RC: 0 when the failed step may only warn
   local name="$1" out="$2" hard="" o=""
+  # Only exit 1 with output is a tool's own "findings" result. Any other exit (2: python cannot open the script or bad arguments;
+  # 3: locked_run; 126, 127: no such command) or no output means that the tool did not do its work: never soft.
+  [ "$3" = 1 ] && [ -s "$out" ] || return 1
+  grep -qE "No module named|can't open file|command not found" "$out" && return 1
   grep -q '^TIMEOUT: .* (CHECK_DEADLINE)' "$out" 2>/dev/null && return 1  # a step that timed out is never soft
   grep -q 'Traceback (most recent call last)' "$out" 2>/dev/null && return 1
   case "$name" in
     "instructions"*|"skills well-formed"|"site from README"|"teams card") return 0 ;;
-    "usaf palette"|"app tiles"|"generated marks"|"readme scripts"|"fleet reuse"|"release guard") return 0 ;;
+    "usaf palette"|"app tiles"|"generated marks"|"readme scripts"|"release guard") return 0 ;;
+    "fleet reuse") hard='\[FR-2\]' ;;   # FR-2: a second copy of an engine part in gov-device code
     "project log"|"decisions approval quote"|"plan coverage"*) return 0 ;;
-    "fleet guard") [ -s "$out" ] || return 1; hard='NIPR|FG-(HEADER|ASCII|PARSE)|SyntaxError|Error:' ;;  # a broken guard or empty output is hard
+    "fleet guard") hard='NIPR|FG-(HEADER|ASCII|PARSE)|SyntaxError|Error:' ;;  # a broken guard or empty output is hard
     "python lint")  # no pipe: grep -q would end the first grep early and pipefail would then read that as "no findings"
       o=$(grep -E '(^|: )[A-Z]+[0-9]+ |invalid-syntax|SyntaxError' "$out" 2>/dev/null || true)
       [ -n "$o" ] || return 1   # a failure with no rule code is hard
@@ -1040,6 +1040,19 @@ step_list() {
 
 wait_below 1  # all steps done, or the deadline
 wait 2>/dev/null || true
+# inner_skips FILE: how many parts a passed step left out: its SKIP lines plus each "skipped=N" (unittest) and "N skipped" (pytest).
+# A self-test of this script prints lines of other runs inside its own "ok" lines: those do not start with SKIP.
+inner_skips() {
+  awk '/^SKIP[ :]/ { n++; next }
+    /^OK \(.*skipped=[0-9]+/ { sub(/.*skipped=/, ""); n += $0 + 0; next }
+    /^=*[ ]*[0-9]+ passed.* [0-9]+ skipped/ { match($0, /[0-9]+ skipped/); n += substr($0, RSTART) + 0 }
+    END { print n + 0 }' "$1" 2>/dev/null || echo 0
+}
+# browser_skips FILE: print the lines that say a browser test was skipped; true only where CI installed the browser
+# (CHECK_PLAYWRIGHT_REQUIRED=1, reusable-local-checks.yml) and there is such a line.
+browser_skips() {
+  [ "${CHECK_PLAYWRIGHT_REQUIRED:-}" = 1 ] && grep -iE '(^SKIP[ :]|\.\.\. skipped ).*(playwright|chromium|browser)' "$1" 2>/dev/null
+}
 # fail_output FILE [N]: every FAIL line above the last N lines of a failed step (default 25), then a note of how many
 # lines it left out, then those N lines. A step that prints many lines after its first FAIL no longer hides it
 # (fleet audit 2026-12-14, item 8). A hard FAIL shows its last 200 lines, so the cause of a failure that comes and
@@ -1055,7 +1068,7 @@ fail_output() {
   fi
   tail -n "$keep" "$1" | awk 1  # awk 1 ends a last line that has no newline, so the next summary line starts on its own line
 }
-times="" items=() warn=0 warned=""
+times="" items=() warn=0 warned="" skipped_in=""
 for ((i = 1; i <= n; i++)); do
   rc=1 us=0
   [ -f "$tmp/$i.rc" ] && read -r rc us <"$tmp/$i.rc"
@@ -1068,9 +1081,16 @@ for ((i = 1; i <= n; i++)); do
     # check_round.py --changed found no round change: a SKIP line, never PASS (hard rule 9).
     echo "SKIP  round (go.md, rounds/, the round PROJECT.md and the round sources did not change)"; skip=$((skip + 1))
   elif [ "$rc" = 0 ]; then
-    echo "PASS  ${names[i]}"; pass=$((pass + 1))
-    grep '^WARN ' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn (rule lint, conflict check)
-  elif soft_fail "${names[i]}" "$tmp/$i.out"; then
+    if browser_skips "$tmp/$i.out" >"$tmp/browser"; then
+      echo "FAIL  ${names[i]} (a browser test was skipped, and this run has CHECK_PLAYWRIGHT_REQUIRED=1)"
+      sed 's/^/      /' "$tmp/browser"; fail=$((fail + 1))
+    else
+      echo "PASS  ${names[i]}"; pass=$((pass + 1))
+    fi
+    grep -E '^(WARN |SKIP[ :])' "$tmp/$i.out" 2>/dev/null | sed 's/^/      /'  # a passing check can still warn or leave a part out
+    inner="$(inner_skips "$tmp/$i.out")"
+    [ "$inner" = 0 ] || skipped_in+="${skipped_in:+, }${names[i]} ($inner)"
+  elif soft_fail "${names[i]}" "$tmp/$i.out" "$rc"; then
     echo "WARN  ${names[i]} (soft: a wording, style, size or paperwork finding; it never fails the lane)"
     fail_output "$tmp/$i.out" | sed 's/^/      /'; warn=$((warn + 1)); warned+="${warned:+, }${names[i]}"
   else
@@ -1092,6 +1112,7 @@ echo "$timeline ($(date '+%Y-%m-%d %H:%M'), ${head:0:7})" >"$gitdir/check-last" 
 
 total=$((pass + warn + fail + skip))
 [ -z "$warned" ] || echo "WARNED: $warned"
+[ -z "$skipped_in" ] || echo "SKIPPED INSIDE A PASSED STEP: $skipped_in"
 if [ "$fail" -eq 0 ]; then
   # The stamp says "every check of this lane passed here": not written when the caller scans personal data itself,
   # nor by a shard (it ran only its share of the steps).
