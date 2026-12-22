@@ -80,6 +80,25 @@ jobs:
         # Same pins as the release job (toolchain.json python_tools); ag_setup.sh would install them otherwise.
         shell: bash
         run: python3 -m pip install -q ruff==0.17.6 shellcheck-py==0.9.0.6 bandit==1.9.4
+      # In GitHub Actions a missing gitleaks fails the project lane of the smoke. ag_setup.sh installs it into a folder that is
+      # not always on PATH, so the pinned release file (version and SHA-256 as in the other jobs) comes first.
+      - name: gitleaks on PATH (Linux)
+        if: runner.os == 'Linux'
+        run: python3 -I scripts/workflow_check.py --install "$RUNNER_TEMP/check-tools"
+      - name: gitleaks on PATH (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_ZIP_SHA256: d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e  # as in reusable-local-checks.yml
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/check-tools"; zip="gitleaks_${GITLEAKS_VERSION}_windows_x64.zip"; mkdir -p "$d"; cd "$d"
+          curl -sSfL -o "$zip" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$zip"
+          echo "$GITLEAKS_ZIP_SHA256  $zip" | sha256sum --check --strict -
+          python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract("gitleaks.exe")' "$zip"
+          echo "$d" >> "$GITHUB_PATH"
+          ./gitleaks.exe version
       - name: Release smoke
         shell: bash
         run: python3 scripts/release_smoke.py --check-runs ${{ matrix.check_runs }} < /dev/null

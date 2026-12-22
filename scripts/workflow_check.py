@@ -4,7 +4,7 @@
 Usage:
     python3 scripts/workflow_check.py                check this repository
     python3 scripts/workflow_check.py --test         self-test in temporary folders
-    python3 scripts/workflow_check.py --install DIR  download the pinned actionlint (Linux: gitleaks too) into DIR, check its SHA-256, and
+    python3 scripts/workflow_check.py --install DIR  download the pinned actionlint (Linux: gitleaks too) into DIR (CI), check its SHA-256, and
                                                      add DIR to the PATH of the next steps ($GITHUB_PATH)
 Rules (each finding starts with its code):
     WF-LINT  actionlint (version: toolchain.json) reports an error: a key, an expression or a reference that is not valid.
@@ -15,11 +15,11 @@ Rules (each finding starts with its code):
              the job. The PR guard step warns by decision (the owner, 2026-12-08), so it is not in GUARDS.
 Inputs: .github/workflows/*.yml and *.yaml, action.yml files under .github/actions/, docs/templates/workflows/*.yml;
     toolchain.json (the actionlint version and hashes).
-Outputs: one FAIL line for each finding, then the result line; exit 0 or 1. With no actionlint: a WARN
-    line, and the other rules run.
+Outputs: one FAIL line for each finding, then the result line; exit 0 or 1. With no actionlint: a FAIL in GitHub
+    Actions, else a SKIP line for WF-LINT only.
 Prevents: a workflow that GitHub refuses, an action that changes under its tag, and a guard whose failure stays green.
-Network: github.com and its file host release-assets.githubusercontent.com, only with --install (one release file). When the
-    computer cannot reach them, --install prints which host failed.
+Network: github.com and its file host release-assets.githubusercontent.com, only with --install (one release file). When a
+    runner cannot reach them, --install prints which host failed, and the check fails in GitHub Actions.
 Writes: with --install the program in DIR, the release file in $RUNNER_TOOL_CACHE and one line in $GITHUB_PATH; else temporary folders only.
 Credentials: none.
 Standard library only.
@@ -153,6 +153,8 @@ def lint(root, paths):
     has = version(exe)
     if has != want:
         why = f"actionlint {want} is not on this computer" + (f" (found {has})" if has else "") + ": python3 scripts/workflow_check.py --install DIR"
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            return [f"WF-LINT {why}. The step with check.sh --kit-install downloads it from {HOSTS}; its FAIL line says why it did not"], ""
         return [], why
     names = [str(p.relative_to(root)) for p in paths if p.name not in ("action.yml", "action.yaml")]
     if not names:
@@ -169,7 +171,7 @@ def lint(root, paths):
 
 
 def find():
-    """Return the path of actionlint: the folder $RUNNER_TEMP/actionlint, else PATH, else None."""
+    """Return the path of actionlint: the folder that --install fills in CI, else PATH, else None."""
     temp = os.environ.get("RUNNER_TEMP")
     return (shutil.which("actionlint", path=os.path.join(temp, "actionlint")) if temp else None) or shutil.which("actionlint")
 
@@ -387,9 +389,9 @@ def lint_cases(workflow):
                 os.environ.pop(k, None)
                 if v is not None:
                     os.environ[k] = v
-        ok = in_ci == local and not local[0] and bool(local[1])
+        ok = not local[0] and bool(local[1]) and len(in_ci[0]) == 1 and not in_ci[1]
         bad += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} no actionlint: a WARN line, and the other rules run")
+        print(f"{'ok  ' if ok else 'FAIL'} no actionlint: a FAIL in GitHub Actions, a SKIP on a person's computer")
     return bad
 
 

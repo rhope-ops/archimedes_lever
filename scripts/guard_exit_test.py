@@ -200,7 +200,11 @@ def git_env_case():
     Returns:
         (True when there is none, the result line).
     """
-    init = re.compile(r"""["']init["'], *["']-|\bgit\b[^\n#]* init -q""")
+    # ["git", ..., "init", ...] or a helper call ("init", "-q") in Python; git [options] init [anything] in a shell line
+    init = re.compile(r"""["']git["'][^\n\])]*,\s*["']init["']|["']init["'], *["']-|\bgit(?: -[\w-]+(?:[= ][^\s;|&]+)?)* init\b(?![-:=,.")`'])""")
+    samples = ('["git", "init", d]', '["git", "init"]', 'run(["git", "-C", d, "init"])', '("init", "-q", d)', '  git init "$d"', "git init --quiet",
+               "(cd x && git -c a.b=c init -q .)", "git -C $d init", 'ok "a" "$(git init "$d")"')
+    missed = [text for text in samples if not init.search(text)]
     clear = re.compile(r"--local-env-vars|^unset GIT_DIR ", re.M)
     paths = [p for d in ("scripts", "scripts/git-hooks", "tests", "evals") for p in (ROOT / d).glob("*") if p.is_file()]
     texts = {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8", errors="replace") for p in paths}
@@ -208,7 +212,8 @@ def git_env_case():
     own_env = {"scripts/release_smoke.py", "scripts/stop_check.py", "scripts/token_log.py"}
     makes = [name for name, text in texts.items() if init.search(text) and name not in own_env]
     keeps = sorted(name for name in makes if not clear.search(texts[name]))
-    return bool(len(makes) > 20 and not keeps), f"git variables: {len(makes)} scripts make a repo; these keep GIT_DIR of a hook: {keeps}"
+    return bool(len(makes) > 20 and not keeps and not missed), (f"git variables: {len(makes)} scripts make a repo; these keep GIT_DIR of a hook: "
+                                                                f"{keeps}; forms of git init not seen: {missed}")
 
 
 def main(argv):
