@@ -31,11 +31,11 @@
 #   1g. PS 5.1 types (scripts/check_ps51_types.py): a .NET type that Windows PowerShell 5.1 does not load by itself
 #       needs its Add-Type in the file, an imported file or the bundle (both lanes),
 #   1h. PowerShell suites (scripts/ps51_suites.py): each one has a run on Windows PowerShell 5.1 (both lanes),
-#   1i. PnP calls (scripts/Find-PnPCallFault.ps1): the ps51 job runs it; here a quick look with pwsh, outside GitHub Actions,
+#   1i. PnP calls (scripts/Find-PnPCallFault.ps1): the ps51 job runs it; here a quick look with pwsh,
 #   3. the project log check (full tier),
-#   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions the "checks"
-#      workflow's content step does it; with --no-content the caller does it: the pre-push hook scans files and pushed
-#      commits in one run),
+#   4. the content check of all tracked files (when the settings file .check exists; in GitHub Actions with no name list
+#      every check but the names, which the job ps51 (the kit: content-check) runs with the list; with --no-content the
+#      caller does it: the pre-push hook scans files and pushed commits in one run),
 #   5. the fleet format (scripts/fleet_harvest.py --check), when .check has the line `fleet: on`,
 #   5b. the site's shared parts (scripts/build_site.py --check: index.html says what README.md's site sections say;
 #      a project's own kinds in scripts/build_site_local.py), when README.md has a `<!-- site:` mark,
@@ -649,6 +649,8 @@ if [ "$lane" = full ] && [ -d scripts ]; then
   # audit 2026-12-14, item 3). Outside Actions (a shell, a hook) the flag does nothing.
   if [ "${CHECK_BANDIT_BY_WORKFLOW:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
     skip "bandit" "the workflow step Bandit runs it (CHECK_BANDIT_BY_WORKFLOW=1)"
+  elif [ "${CHECK_BANDIT_BY_WORKFLOW:-}" = docs-only ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+    skip "bandit" "docs-only change: no Python file changed"
   elif command -v bandit >/dev/null; then run "bandit" bandit_tracked
   else no_tool "bandit" "bandit is missing: pip install bandit==1.9.4"; fi
   if [ "${CHECK_GITLEAKS_BY_WORKFLOW:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
@@ -914,7 +916,9 @@ fi
 if [ ! -f .check ] && [ ! -f .pii-guard ]; then
   skip "content check" "no .check file: the scan of tracked files is off"
 elif [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-  skip "content check" "GitHub Actions: the content step of the workflow ps51 (an app) or checks (the kit) scans with the base settings"
+  # Never a skip here: this job cannot prove that another one ran. The job ps51 also checks the names and the commits.
+  [ -n "${PII_GUARD_DENYLIST:-}" ] || echo "NOTE  content check in this job: every check but the names (no name list here). The job ps51 (the kit: content-check) checks the names."
+  run "content check" python3 scripts/check_content.py --all --no-names
 elif [ "$pii" = 0 ]; then
   skip "content check" "the pre-push hook scans the files and the pushed commits next"
 else
@@ -977,9 +981,8 @@ else
 fi
 # PnP calls (scripts/Find-PnPCallFault.ps1): the ps51 job runs it on 5.1; here it is a quick look, where pwsh is installed.
 if [ -f scripts/Find-PnPCallFault.ps1 ] && [ -n "$(git ls-files '*.ps1' '*.psm1' | grep -vE '(^|/)tests/' | head -n 1)" ]; then
-  if [ "${GITHUB_ACTIONS:-}" = true ]; then skip "pnp calls" "the ps51 job runs it on Windows PowerShell 5.1"
-  elif command -v pwsh >/dev/null 2>&1; then run "pnp calls" pwsh -NoProfile -NonInteractive -File scripts/Find-PnPCallFault.ps1
-  else skip "pnp calls" "pwsh is not installed; the ps51 job runs it"; fi
+  if command -v pwsh >/dev/null 2>&1; then run "pnp calls" pwsh -NoProfile -NonInteractive -File scripts/Find-PnPCallFault.ps1
+  else skip "pnp calls" "pwsh is not installed; the ps51 job runs it, and the step ps51 suites fails when a repo has no such job"; fi
 fi
 if [ -f scripts/check.local.sh ]; then
   if [ "$lane" = fast ]; then

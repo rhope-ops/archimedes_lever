@@ -17,7 +17,8 @@ Findings:
                 script (tests/*.sh, scripts/check.local.sh) that starts pwsh names powershell.exe, or asks CHECK_PS_BY_PS51 first
   PS51-LIST     a line of tests/ps51_suites.txt that is wrong: no such file, no such workflow, a workflow that a filter can skip
   PS51-PATHS    PowerShell files outside each folder of the caller's ps_paths, so PSScriptAnalyzer does not read them on 5.1
-  PS51-CALLER   the caller of reusable-ps51.yml does not run on every pull request (a filter, or no such event)
+  PS51-CALLER   the caller of reusable-ps51.yml does not run on every pull request (a filter, or no such event), or a project
+                with PowerShell files has no caller
   PS51-ZERO     the repo has gov-device PowerShell and a ps51 caller, but the job would run no suite
 Usage: python3 scripts/ps51_suites.py [--check | --list | --test]
 Network: none. Writes: none (--test: a temporary folder). Credentials: none.
@@ -218,6 +219,8 @@ def check(root):
     bad += unread(root, files)
     if has_caller and not any(every_pull_request(t) for t in callers(root, files)):
         bad.append("PS51-CALLER the workflow that calls reusable-ps51.yml does not run on every pull request")
+    if not has_caller and (root / ".check.lock").is_file() and any(f.endswith((".ps1", ".psm1")) for f in files):
+        bad.append("PS51-CALLER no workflow calls reusable-ps51.yml, so nothing checks the PowerShell files on Windows PowerShell 5.1")
     suites = sorted(set(suites) | set(more))
     programs = [f for f in files if f.startswith(("tests/", "tools/")) and f.endswith((".py", ".js"))]
     proved = []
@@ -339,6 +342,8 @@ def self_test():
             print(f"{'ok  ' if good else 'FAIL'} {name}" + ("" if good else f": got {got}, want {want}"))
 
         flow = "on:\n  pull_request:\njobs:\n  r:\n    uses: o/k/.github/workflows/reusable-ps51.yml@v3\n    with:\n      ps_paths: scripts/gov,tests\n"
+        case("a project with PowerShell files and no caller", ["PS51-CALLER"], files={".check.lock": "{}\n", "scripts/gov/a.ps1": "1\n"})
+        (root / ".check.lock").unlink()
         case("gov code and a caller, no suite: zero", ["PS51-ZERO"],
              files={".github/workflows/ps51.yml": flow, "scripts/gov/a.ps1": "1\n"})
         case("a Test- suite and the helper that it names", [],

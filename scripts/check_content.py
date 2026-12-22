@@ -14,6 +14,8 @@ Usage (scripts/check.sh --content passes its arguments here):
     python3 scripts/check_content.py --status          # word-list sources, entry counts and fingerprints (never the words), profile
     --require-denylist                                 # fail when no name denylist is found (pre-push and the Action use it),
                                                        # or only warn when the settings file has the line `denylist: warn`
+    --no-names                                         # GitHub Actions only: a job with no name list runs every other check
+                                                       # and says so (scripts/check.sh; the job ps51 checks the names)
     python3 scripts/check_content.py --test            # self-test; prints CONTENT CHECK TEST PASS
 
 Settings file: `.check` at the repo root (the old name `.pii-guard` is still read when `.check` is absent). The
@@ -41,7 +43,7 @@ Word lists (never committed): one name or word per line, `#` comments, matched w
     terms (the Administrator's own blocked words: a client, a code name; optional)
                             env CHECK_TERMS (Actions secret CHECK_TERMS), else env CHECK_TERMS_FILE, else
                             ~/.config/check/terms.txt
-With no name denylist: in the DoD tier every run and the hook fail (the Administrator, 26-12-08); in the minimum tier names
+With no name denylist: in the DoD tier every run without --no-names and the hook fail (the Administrator, 26-12-08); in the minimum tier names
 are not checked and the result line says so (exit code unchanged).
 Fingerprint: 8 hex characters of SHA-256 over a list (lower case, no duplicates, sorted). Every copy of the same
 list prints the same fingerprint, whatever its order or separators: compare the places to find a copy that differs.
@@ -470,6 +472,7 @@ def parse_args():
     ap.add_argument("--push", action="store_true", help="pre-push mode: read the hook's stdin")
     ap.add_argument("--allow-from", metavar="REF", help="read the settings file from this git ref (CI: the PR base), not the tree")
     ap.add_argument("--require-denylist", action="store_true", help="fail when no name denylist is found")
+    ap.add_argument("--no-names", action="store_true", help="GitHub Actions only: with no name denylist, run every other check")
     ap.add_argument("--status", action="store_true", help="print the denylist source and entry count, never the names")
     ap.add_argument("--stdin", action="store_true", help="scan the text on stdin")
     ap.add_argument("--label", default="stdin", help="name for --stdin text in the findings")
@@ -478,6 +481,8 @@ def parse_args():
     a = ap.parse_args()
     if not (a.test or a.hook or a.status or a.files or a.all or a.range or a.push or a.stdin):
         ap.error("give --all, --range, --push, --stdin, --hook, --status or files")
+    if a.no_names and (a.require_denylist or a.push or os.environ.get("GITHUB_ACTIONS") != "true"):
+        ap.error("--no-names is for a GitHub Actions job without the name denylist")
     return a
 
 
@@ -583,7 +588,7 @@ def main():
     if a.push:
         revsets += push_revs(sys.stdin.read(), root)
     deletes_only = a.push and not revsets and not (a.all or a.files or a.range)
-    if (a.require_denylist or dod) and not deny and not deletes_only:   # DoD: a missing list always fails (26-12-08)
+    if (a.require_denylist or dod) and not deny and not deletes_only and not a.no_names:   # DoD: a missing list always fails (26-12-08)
         if not warn_only:
             print("CONTENT CHECK FAIL: " + MISSING_HELP)
             return 1
@@ -593,6 +598,8 @@ def main():
     skips = sorted(v[5:].strip() for v in allow if v.startswith("skip:"))
     if skips:
         what.append(f"{len(skips)} skip rule(s): {', '.join(skips)}")
+    if a.no_names and not deny:
+        print("CONTENT CHECK NOTE: this job has no name list, so names are NOT checked here; every other check runs")
     return report(found, ", ".join(what) or "nothing", deny, dod, terms)
 
 
