@@ -32,7 +32,7 @@ A function that grew above the cap fails. A listed item that is fixed fails too,
 same change (`--update`), so the list can only shrink and always matches the code.
 The baseline and the settings are compared with those on the merge base with origin/main: an added
 item, a raised value or a changed `code-` setting fails, unless the same change adds a row to docs/DECISIONS.md that
-names `.check` (the Administrator's decision). A merge base that still has the old .code-standard.json is compared from it.
+names `.check` (the Administrator's decision).
 
 A project's own gate (the extension point): when the file scripts/code_standard_gate.py stands next to this one, the
 check loads it and calls it. The kit has no gate file. A gate that cannot be imported, or lacks one of the five names
@@ -133,9 +133,6 @@ DOD_HEADER_NOTICES = (
     'Use of this script implies it is within the scope of your official duties.',
     'License: U.S. Government work (17 U.S.C. 105). See LICENSE.',
 )
-# The old marking line, still accepted for one release while the apps change their headers at their next sync
-# (the Administrator, 2026-12-19: "Yes, fleet-wide"). Remove it in the release after the move.
-DOD_HEADER_OLD_MARKING = 'UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.'
 DOD_HEADER_LABELS = ('File:', 'Purpose:', 'Version:', 'Inputs:', 'Outputs:', 'Run:', 'Network:', 'Writes:', 'Credentials:')
 
 # Strict-gate constants (formerly code_standard_strict.py): active when `code-strict-gate: on` and no project gate exists.
@@ -214,9 +211,8 @@ def is_kit(root):
 
 
 # Debt kinds that only warn: no FAIL, not in the baseline. C1 Prevents (AUD-1; the Administrator, 2026-11-23):
-# a FAIL in the kit, a WARN in a project until its debt is 0. C7/C8 (OPUS-REC, 2026-12-20): warn-only everywhere in v2.4.0.
-ALWAYS_WARN_KINDS = ('c8',)
-WARN_KINDS = ALWAYS_WARN_KINDS if is_kit(ROOT) else ('prevents',) + ALWAYS_WARN_KINDS
+# a FAIL in the kit, a WARN in a project until its debt is 0. C7 and C8 fail since 3.0.0.
+WARN_KINDS = () if is_kit(ROOT) else ('prevents',)
 
 
 # ---------------------------------------------------------------- parsing: headers, generated blocks, functions -----
@@ -354,7 +350,7 @@ def powershell_functions(root, paths, full=False):
     """
     if not paths:
         return {}
-    env = dict(os.environ, CODE_STANDARD_FULL='1' if full else '0', POWERSHELL_TELEMETRY_OPTOUT='1')
+    env = dict(os.environ, CODE_STANDARD_FULL='1' if full else '0', POWERSHELL_TELEMETRY_OPTOUT='1', POWERSHELL_UPDATECHECK='Off')
     run = subprocess.run([PS_EXE, '-NoProfile', '-NonInteractive', '-Command', PS_SCRIPT],
                          input='\n'.join(str(root / p) for p in paths), capture_output=True, text=True, env=env)
     if run.returncode != 0:
@@ -681,7 +677,7 @@ def safety_ok(head):
 
 
 def header_dod_ok(head):
-    """C1 DoD header (T3): exact UNCONTROLLED (or DOD_HEADER_OLD_MARKING) / duty / 17 U.S.C. 105 notices and all 9 metadata labels with values.
+    """C1 DoD header (T3): exact UNCONTROLLED / duty / 17 U.S.C. 105 notices and all 9 metadata labels with values.
 
     Args:
         head: the header text, one header line per text line.
@@ -690,7 +686,7 @@ def header_dod_ok(head):
         True when all 3 T3 notice lines and all 9 metadata labels (each with a value) are present.
     """
     lines = head.split('\n')
-    marking_ok = DOD_HEADER_NOTICES[0] in head or DOD_HEADER_OLD_MARKING in head
+    marking_ok = DOD_HEADER_NOTICES[0] in head
     notices_ok = marking_ok and all(notice in head for notice in DOD_HEADER_NOTICES[1:])
     labels_ok = all(any(re.match(r'^[\s#/*]*' + re.escape(lbl) + r'\s*\S', line) for line in lines) for lbl in DOD_HEADER_LABELS)
     return notices_ok and labels_ok
@@ -1062,7 +1058,7 @@ def summary(v):
     return ', '.join('%s %d' % (k, len(items)) for k, items in v.items())
 
 
-# ---------------------------------------------------------------- C7 naming and C8 comments (warn-only in v2.4.0) -----
+# ---------------------------------------------------------------- C7 naming and C8 comments ---------------------------
 
 # Frozen Windows PowerShell 5.1 standard approved verbs (Get-Verb, 98 verbs; no shell call).
 PS_APPROVED_VERBS = frozenset((
@@ -1082,6 +1078,7 @@ PS_SCOPE_PREFIX = re.compile(r'^(?:global|script|local|private):', re.I)
 PY_SNAKE_CASE = re.compile(r'[a-z0-9_]+')
 PY_STDLIB_PREFIXES = ('do_', 'setUp', 'tearDown', 'assert', 'visit_')
 
+C8_CONTRACTION = re.compile(r"\b(?:\w+n't|(?:it|that|there|what|here|let|who|he|she|where|how)'s|(?:you|we|they|i)'(?:re|ve|ll|d|m))\b", re.I)
 MAX_COMMENT_SENTENCE_WORDS = 25   # Rule C8 (OPUS-REC, 2026-12-20): ASD-STE100 prose sentence cap.
 C8_HELP_OR_DIRECTIVE = re.compile(
     r'^(?:\.(?:SYNOPSIS|DESCRIPTION|PARAMETER|EXAMPLE|OUTPUTS|NOTES|LINK|INPUTS|COMPONENT|ROLE|FUNCTIONALITY)\b'
@@ -1227,8 +1224,22 @@ def ps_comment_segments(lines, skip):
             yield lineno, text
 
 
+def add_c8(v, p, what, text):
+    """Add one C8 finding. Its key holds the first words of the comment and no line number, so it stays the same when code moves.
+
+    Args:
+        v: the violations dict, changed in place under `v['c8']`.
+        p: the repo-relative file path.
+        what: the fault.
+        text: the comment; the value of the finding is the number of the same comments in the file.
+    """
+    words = ' '.join(text.split()[:6]).replace('::', ' ')
+    key = '%s (%s: "%s")' % (p, what, words.encode('ascii', 'replace').decode())
+    v['c8'][key] = v['c8'].get(key, 0) + 1
+
+
 def check_c8_ps_ascii(v, p, lines, skip):
-    """Warn on any non-ASCII character inside `.ps1`/`.psm1` comments (prevents PS 5.1 mojibake).
+    """Find each non-ASCII character inside `.ps1`/`.psm1` comments (prevents PS 5.1 mojibake).
 
     Args:
         v: the violations dict, changed in place under `v['c8']`.
@@ -1236,10 +1247,10 @@ def check_c8_ps_ascii(v, p, lines, skip):
         lines: the file's lines.
         skip: generated block `(start, end)` line ranges.
     """
-    for lineno, text in ps_comment_segments(lines, skip):
+    for _lineno, text in ps_comment_segments(lines, skip):
         bad = next((ch for ch in text if ord(ch) > 127), None)
         if bad is not None:
-            v['c8']['%s:%d (non-ASCII char U+%04X in PS comment)' % (p, lineno, ord(bad))] = 1
+            add_c8(v, p, 'non-ASCII char U+%04X in PS comment' % ord(bad), text)
 
 
 def _extract_comment_lines(lines, lang, skip):
@@ -1321,13 +1332,12 @@ def _clean_prose_text(text):
     return C8_ABBREV.sub(' ', text)
 
 
-def _flush_prose(v, p, start_line, parts):
-    """Check one buffered prose paragraph for sentences exceeding MAX_COMMENT_SENTENCE_WORDS.
+def _flush_prose(v, p, parts):
+    """Check one buffered prose paragraph: sentences over MAX_COMMENT_SENTENCE_WORDS, and contractions.
 
     Args:
         v: the violations dict, changed in place under `v['c8']`.
         p: the repo-relative file path.
-        start_line: 1-based line number where the paragraph began.
         parts: list of prose lines belonging to the paragraph.
     """
     if not parts:
@@ -1336,11 +1346,14 @@ def _flush_prose(v, p, start_line, parts):
     for sentence in C8_SENTENCE_SPLIT.split(cleaned):
         count = len(C8_PROSE_WORD.findall(sentence))
         if count > MAX_COMMENT_SENTENCE_WORDS:
-            v['c8']['%s:%d (prose sentence has %d words > %d)' % (p, start_line, count, MAX_COMMENT_SENTENCE_WORDS)] = 1
+            add_c8(v, p, 'prose sentence has %d words > %d' % (count, MAX_COMMENT_SENTENCE_WORDS), sentence)
+        short = C8_CONTRACTION.search(re.sub(r'"[^"]*"|`[^`]*`', ' ', sentence))
+        if short:
+            add_c8(v, p, 'contraction %s: write the full words' % short.group(), sentence)
 
 
 def check_c8_file(v, p, lines, lang, skip):
-    """Run warn-only Rule C8 checks on one file (PS ASCII comments + prose sentence length).
+    """Run the Rule C8 checks on one file (PS ASCII comments + prose sentence length).
 
     Args:
         v: the violations dict, changed in place under `v['c8']`.
@@ -1351,16 +1364,14 @@ def check_c8_file(v, p, lines, lang, skip):
     """
     if lang == 'powershell':
         check_c8_ps_ascii(v, p, lines, skip)
-    start_line, parts = 0, []
-    for lineno, text in _extract_comment_lines(lines, lang, skip):
+    parts = []
+    for _lineno, text in _extract_comment_lines(lines, lang, skip):
         if text is None or _is_exempt_comment_line(text):
-            _flush_prose(v, p, start_line, parts)
-            start_line, parts = 0, []
+            _flush_prose(v, p, parts)
+            parts = []
             continue
-        if not parts:
-            start_line = lineno
         parts.append(text)
-    _flush_prose(v, p, start_line, parts)
+    _flush_prose(v, p, parts)
 
 
 # ---------------------------------------------------------------- measure ---------------------------------------------

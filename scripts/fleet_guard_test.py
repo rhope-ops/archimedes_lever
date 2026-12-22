@@ -53,8 +53,7 @@ def _test_cases() -> list[tuple[str, dict[str, bytes], str]]:
     return [
         ("clean ps1 passes", {"a.ps1": ok}, ""),
         ("ps1 without header fails", {"a.ps1": b"Write-Host 'hi'\n"}, "FG-HEADER"),
-        # The marking move (2026-12-19): the old UNCLASSIFIED line passes for one release; another word fails.
-        ("old marking line still passes", {"a.ps1": head.replace(b"UNCONTROLLED.", b"UNCLASSIFIED.") + b"x\n"}, ""),
+        ("the old marking line fails", {"a.ps1": head.replace(b"UNCONTROLLED.", b"UNCLASSIFIED.") + b"x\n"}, "FG-HEADER"),
         ("other marking word fails", {"a.ps1": head.replace(b"UNCONTROLLED.", b"PUBLIC.") + b"x\n"}, "FG-HEADER"),
         ("License line needs text", {"a.ps1": head.replace(b"License: MIT", b"License:") + b"x\n"}, "FG-HEADER"),
         ("paste .txt without header fails", {"paste/app.txt": b"Write-Host 'hi'\n"}, "FG-HEADER"),
