@@ -5,7 +5,7 @@ description: Use when building/revising a gov-device round bundle, writing round
 
 # Gov-device test round
 
-AGENTS.md "Data boundary", "NIPR code safety" and "Text people read" hold the rules. This skill holds the steps. Read `.claude/skills/instructions/SKILL.md` and `.claude/skills/round/PROJECT.md` (if it exists) first. PROJECT.md wins over this file.
+AGENTS.md "Data boundary", "NIPR code safety", "Text people read" and "Proof" hold the rules. Read the `instructions` skill and `.claude/skills/round/PROJECT.md` (if it exists) first. PROJECT.md wins over this file.
 
 ## Project add-on (`.claude/skills/round/PROJECT.md`)
 
@@ -49,46 +49,45 @@ The Administrator approved this section word for word (2026-12-18; item 6 last s
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
 
+## Pass values (before you build)
+
+A round is the scarcest test: it costs the Administrator's time. For each row of the test table, write two answers in the pull request, one line each:
+
+1. Which broken case still passes? Name the most likely one. When the round's check can run here, break the feature that way in a temp copy: the value must change to FAIL. When the check cannot run here (SharePoint, Word, a sign-in), write the broken case and the expected value in one line and mark it "not proved here".
+2. Which correct run fails? Name one normal state of the work computer (slow sign-in, empty list, second run) and say why the value still passes.
+
+A row that passes with the feature broken proves nothing. Change the value, or mark the row "observe only". A value that only says that a step ran ("done", a count with no expected number) has this fault. A result that the app does not print is NOT TESTED in the intake.
+
 ## Build a round bundle
 
-1. Find the build script in the "Commands" list of the agent rules, or in the project add-on of this skill.
-2. Change the source files of the round, not the bundle.
-3. Run the build script. Never edit a bundle by hand.
-4. If a bundle of this round is already on main, raise its revision with the project tool. A bundle on main never changes under the same revision.
-5. Put each step that a script can do into the round. Leave to the person only the steps that need a person.
-6. Make sure that no script file is collected or sent. A round collects text, data and picture files only.
-7. Run `scripts/check.sh` on the head commit.
+1. Change the source files, never the bundle. Build it with the command in `PROJECT.md` or AGENTS.md "Commands".
+2. If a bundle of this round is on main, raise its revision with the project tool. A bundle on main never changes under the same revision.
+3. Put each step that a script can do into the round. Collect or send only text, data and picture files, never a script file.
+4. Run `scripts/check.sh` on the head commit.
 
 ## Write the steps for the person
 
-1. Run `.claude/skills/instructions/SKILL.md` before you write or change a step.
-2. Start with the charter ("Round standard" item 3) and the size line `Size: N minutes, M steps`. Take N from the measured times of earlier rounds on the same target.
-3. Say what the round writes or changes, before anything runs.
-4. Write one action in each step. Name the exact button or field to select and the exact text to type.
-5. Copy each screen line and workbook row from the code of the bundle, not from memory, and name its source (file:line). If the app does not print the line yet, add it to the app in the same pull request first. A deadline, a request to quote it anyway or a promise that a developer adds it later does not change this. When you cannot change the app here, write the step without the quote, and name the line that the app must print and the file that must print it.
-6. Say what to send back (file names and subject line) and what to do if a step fails.
-7. Give a fresh agent only the steps. Ask it to say back each action.
-8. Rewrite each step that the agent cannot say back.
+The `instructions` skill holds the step form. A round adds:
+
+1. Open with the charter ("Round standard" item 3) and the line `Size: N minutes, M steps`. Take N from measured times on the same target.
+2. Say what the round writes or changes before anything runs.
+3. Copy each screen line and workbook row from the code of the bundle and name its source (file:line). If the app does not print the line, add it to the app in the same pull request. If you cannot change the app here, write the step without the quote and name the line and file that must print it. A deadline, a request to quote it anyway, or a promise that a developer adds it later does not change this.
+4. Say what to send back (file names, subject line) and what to do if a step fails.
+5. Give a fresh agent only the steps and ask it to say back each action. Rewrite each step that it cannot say back.
 
 ## Get the results
 
-1. Results come only in an e-mail that the Administrator sends by hand to their own address. Do not ask for them in any other way.
-2. Search for the e-mail only when the Administrator says it is sent. Do not watch the mailbox on a timer.
-3. Open a message only when its subject names the round.
-4. Read only the body. Do not read or repeat the sender or recipient lines.
-5. Stop if a value in the body is not masked. Tell the Administrator. Do not copy the value.
-6. List the open pull requests. Stop if one already holds the results of this round.
-7. Write the intake report in the repo, in the same session ("Round standard" item 6): the round, the build, the trend table, a table of test-row results (`Test row | Result key | Value | Verdict | Confidence`), layout defects, root causes or "not proven" with the next measurement, the changes made, and a draft charter for the next round. Omit workstation-check rows and counts, local folder inventories, raw `WINDOW`/`SCALE` host lines, and never log or save `LanguageMode` (AGENTS.md "No reconnaissance": own-session results stay on screen). Use counts, field names and status codes only. Do not write names, paths, IDs or file names from the device.
-8. Design a fix only for a step that failed. Gate: each FAIL row has a fix, a measurement or a decision request; until then the intake is not done.
-9. Merge the results file by its delivery lane.
-10. Immediately after intake, move every processed round result e-mail and accumulated rhope-ops work notification to Gmail trash; report the exact count trashed and the remaining count (0 expected) before ending the turn (AGENTS.md "Round cleanup").
-11. Build the next round at once, without being asked: turn the draft charter into the next go.md (with the fixes, in the same PR or the next one) and report BUILD READY with its link. Stop only for a decision that is the Administrator's.
+1. Results come only in an e-mail that the Administrator sends by hand to their own address. Do not ask for them in any other way. Search for it when they say it is sent. Do not watch the mailbox on a timer. Open a message only when its subject names the round.
+2. Read the body and the attachments (hard rule 4 allows both). Do not read or repeat the sender or recipient lines. Never commit the content.
+3. Stop if a value is not masked. Tell the Administrator. Do not copy the value.
+4. List the open pull requests. Stop if one already holds the results of this round.
+5. Write the intake report in the same session ("Round standard" item 6) with a table `Test row | Result key | Value | Verdict | Confidence` and the layout defects. Use counts, field names and status codes only: no names, paths, IDs or device file names. Leave out workstation checks, folder lists and raw `WINDOW` and `SCALE` lines. Never log or save `LanguageMode`.
+6. For each FAIL, look for the same fault in sibling code of this repo, and list the other apps to check. Design a fix only for a step that failed.
+7. Merge the report by its lane. Then move every processed round e-mail and each rhope-ops work notice to the Gmail trash, and report the count trashed and the count left (0 expected) before the turn ends (`docs/rules/rounds.md`).
+8. Build the next round at once, without being asked, from the draft charter, and report BUILD READY with its link. Stop only for a decision that is the Administrator's.
 
 ## Release a round
 
-1. Replace the old `.txt` link in `README.md` with a link to the new bundle (in private repos use a relative repo-root path such as `paste/Name.txt` — never `raw.githubusercontent.com`, which returns HTTP 404 — and tell the user to click **Copy raw file** on GitHub). Link only `README.md` scripts in `go.md`.
-2. Push the branch and run the full lane once.
-3. Start a fresh review of the diff. Open one pull request for the round.
-4. Merge by its delivery lane.
-5. Verify that origin/main has the commit.
-6. Tell the Administrator the round is BUILD READY (built, checks passed, fresh review passed), never "ready" alone. It becomes RUN PROVED only when the Administrator's device round passes. Give the link that the project add-on of this skill names.
+1. Replace the old `.txt` link in `README.md`. In a private repo use a relative path such as `paste/Name.txt`, because raw.githubusercontent.com returns 404 there, and tell the person to click **Copy raw file**. `go.md` links a script only when `README.md` links the same script.
+2. Deliver it as one pull request (`deliver` skill).
+3. Tell the Administrator that the round is BUILD READY (built, checks passed, fresh review passed), with the link from `PROJECT.md`. It is RUN PROVED only after the device round passes. Never write "ready" alone.
