@@ -39,13 +39,14 @@ The Administrator approved this section word for word (2026-12-18; item 6 last s
 
 ## The gate (`scripts/check_round.py`)
 
-`scripts/check.sh` runs it ("round") when go.md or a file under `rounds/` changed against origin/main, and when the round `PROJECT.md` or a `Round sources` file changed while go.md has a size line. It reads the current round text: go.md from the start to the second `## Round` heading. It fails when:
+`scripts/check.sh` runs it ("round") when go.md, `docs/ROUND.md` or a file under `rounds/` changed against origin/main, and when the round `PROJECT.md` or a `Round sources` file changed while go.md has a size line. It reads the current round text: go.md from the start to the second `## Round` heading. A project can keep the parts that only a maintainer reads (goal, test table, results template) in `docs/ROUND.md` (the Administrator, 2026-12-22). Then the gate reads both files as one round, and each rule applies to both. `docs/ROUND.md` starts with the round heading and the `Updated:` line of go.md. The numbered steps and the `Size:` line stay in go.md. It fails when:
 
 - a backtick quote is not in the `Round sources` files (`...` and `<site>` in a quote match any text; keys, text after "type", paths and the results template are skipped);
 - the text says "watch for" or "progress bar", a pass value is "if it shows" without "observe only", or a quote is a string of a `Progress calls` call (`-Activity`, `-Status` and the rest);
 - there is no `Goal:` line, no "What changed since the last round" line, or no test table (header with "Finding" and "Pass value"); a row has no pass value; a tested row names no result key (`UPPER_KEY` in backticks), or a key is not in the fenced block of the "Results block" section;
 - an angle-bracket placeholder other than `<site>` is outside that fenced block and outside backtick quotes;
-- the line `Size: N minutes, M steps` is missing, N is above 30, M is above 40, or M is not the count of numbered steps.
+- the line `Size: N minutes, M steps` is missing, N is above 30, M is above 40, or M is not the count of numbered steps;
+- go.md and `docs/ROUND.md` differ in the round number, the `Updated:` line, the size or the results template, or `docs/ROUND.md` has a numbered step.
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
 
