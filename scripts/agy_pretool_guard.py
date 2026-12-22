@@ -297,7 +297,7 @@ def _map_tool_to_check_content(tool_name, args):
         content = args.get("ReplacementContent", "")
         if not isinstance(target, str) or not isinstance(content, str):
             raise ValueError("replace_file_content requires string TargetFile and ReplacementContent")
-        return "Edit", {"file_path": target, "new_string": content}
+        return "Edit", {"file_path": target, "old_string": args.get("TargetContent"), "new_string": content}
     if tool_name == "multi_replace_file_content":
         target = args.get("TargetFile", "")
         chunks = args.get("ReplacementChunks")
@@ -308,7 +308,8 @@ def _map_tool_to_check_content(tool_name, args):
             if not isinstance(chunk, dict) or not isinstance(chunk.get("ReplacementContent", ""), str):
                 raise ValueError("multi_replace_file_content chunk has invalid ReplacementContent")
             parts.append(chunk.get("ReplacementContent", ""))
-        return "Edit", {"file_path": target, "new_string": "\n".join(parts)}
+        steps = [{"old_string": c.get("TargetContent"), "new_string": c.get("ReplacementContent", "")} for c in chunks]
+        return "Edit", {"file_path": target, "new_string": "\n".join(parts), "edits": steps}
     if tool_name == "attach_project_resource" and args.get("type") == "user/file":
         mapped = dict(args)
         if isinstance(args.get("resource"), str):

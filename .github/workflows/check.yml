@@ -1,9 +1,12 @@
 name: checks
 # Repo checks and content check run in separate isolated jobs (B2 secret isolation), gated by `checks`.
-# The full lane of scripts/check.sh. Pull requests and manual runs only, never on push (.claude/skills/deliver/SKILL.md: Actions minutes).
+# The full lane of scripts/check.sh. Pull requests, main after a merge, and manual runs (hosted runners are free for this public repo).
 # A private repo skips these hosted jobs: they do not start there (billing); reusable-local-checks.yml runs the same checks on the ps51 runner (the Administrator, 2026-12-09). repo-checks is a 3-shard matrix (CHECK_SHARD, scripts/check.sh).
 on:
   pull_request:
+  # A merge can join two green pull requests into a main that is red: the checks run on main too. A newer merge stops the older run.
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

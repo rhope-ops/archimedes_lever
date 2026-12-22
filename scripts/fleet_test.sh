@@ -19,7 +19,7 @@ APPS=${FLEET_APPS:-"anax archon ion kanon schima"}   # active apps; nomos, poros
 # call got an empty answer in one lane while the other ran (once on each side); alone both passed, 2026-12-18.
 SERIAL=${FLEET_SERIAL_APPS-schima kanon anax}
 # Every lane, at any kit ref, inherits the PowerShell 7 telemetry opt-out (a baseline before v2.1.0 does not set it).
-export POWERSHELL_TELEMETRY_OPTOUT=1
+export POWERSHELL_TELEMETRY_OPTOUT=1 POWERSHELL_UPDATECHECK=Off
 SUMMARY_ONLY=0
 if [ "${1:-}" = --summary ]; then
   [ $# -eq 2 ] && [ -d "$2" ] || { echo "usage: $0 --summary <out dir>" >&2; exit 2; }

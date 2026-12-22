@@ -366,8 +366,8 @@ PHONE = [
 SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 SSN_KW = re.compile(r"(?i)\b(?:SSN|social security)\b\D{0,20}?(\d{3}[ -]?\d{2}[ -]?\d{4})\b")
 # Secrets: a private-key header, and the token shapes of the providers. The provider rules are those of gitleaks 8.30.1
-# (config/gitleaks.toml: the same id, pattern and lowest entropy), so one list serves files, commits and the tool hook, and
-# the full gitleaks run of scripts/check.sh stays the wider net. check_content_test.py compares each rule with gitleaks.
+# (config/gitleaks.toml: the same id, pattern and lowest entropy). So one list serves files, commits and the tool hook.
+# The full gitleaks run of scripts/check.sh stays the wider net. check_content_test.py compares each rule with gitleaks.
 _END = r"""(?:[\x60'"\s;]|\\[nr]|$)"""   # what follows a token in gitleaks
 TOKENS = {   # rule id: (lowest Shannon entropy, or 0; the pattern: group 1, when there is one, is the token)
     "github-pat": (3, r"(ghp_[0-9a-zA-Z]{36})"),
@@ -1058,21 +1058,16 @@ def _blob_sizes(root, wanted):
     Returns:
         A dict: (sha, path) -> size in bytes; a path that is not a file in that commit is not in it.
     """
-    sizes, plain = {}, [(s, p) for s, p in wanted if "\n" not in p]
-    if plain:
-        lines = subprocess.run(["git", "cat-file", "--batch-check=%(objecttype) %(objectsize)"], cwd=root,
-                               input="".join(f"{s}:{p}\n" for s, p in plain), check=True, capture_output=True,
-                               text=True, errors="replace").stdout.split("\n")
-        for key, line in zip(plain, lines, strict=False):
+    sizes = {}
+    if wanted:   # a path with a newline: NUL ends each record (-Z, Git 2.42 or later)
+        end, flag = ("\0", ["-Z"]) if any("\n" in p for _, p in wanted) else ("\n", [])
+        lines = subprocess.run(["git", "cat-file", *flag, "--batch-check=%(objecttype) %(objectsize)"], cwd=root,
+                               input="".join(f"{s}:{p}{end}" for s, p in wanted), check=True, capture_output=True,
+                               text=True, errors="replace").stdout.split(end)
+        for key, line in zip(wanted, lines, strict=False):
             kind, _, size = line.partition(" ")
             if kind == "blob" and size.isdigit():
                 sizes[key] = int(size)
-    for s in sorted({s for s, p in wanted if "\n" in p}):   # a newline in a path: the line input cannot hold it
-        for rec in filter(None, git("ls-tree", "-r", "-l", "-z", s, root=root).split("\0")):
-            info, _, name = rec.partition("\t")
-            size = info.split()[-1]
-            if size.isdigit() and (s, name) in wanted:
-                sizes[(s, name)] = int(size)
     return sizes
 
 

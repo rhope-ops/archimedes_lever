@@ -14,6 +14,7 @@ Usage:
     python3 scripts/check_lock.py --test            # self-test; prints LOCK TEST PASS
 Input: the repo at the current folder (or --project DIR). Output: PASS, FAIL and WARN lines on stdout.
 Writes: .check.lock (--relock only). Standard library only.
+The content check hook calls edit_block() before each Write or Edit: a change of a kit file in a project is blocked at once.
 Prevents: a kit-owned file is changed inside a project without the Administrator, or a project runs a kit version that no one can name
 Network: none.
 Credentials: none.
@@ -213,6 +214,64 @@ def verify(root):
     return out, bad
 
 
+def edited(tool_input, text):
+    """The text of a file after a Write or Edit call, or None when the call does not say it.
+
+    Args:
+        tool_input: the tool_input object of the hook input.
+        text: the text of the file now.
+
+    Returns:
+        The new text, or None.
+    """
+    if isinstance(tool_input.get("content"), str):
+        return tool_input["content"]
+    steps = tool_input.get("edits") or [tool_input]   # Antigravity makes several edits in one call
+    for step in steps:
+        old, new = step.get("old_string"), step.get("new_string")
+        if not isinstance(old, str) or not old or not isinstance(new, str):
+            return None
+        text = text.replace(old, new) if step.get("replace_all") else text.replace(old, new, 1)
+    return text
+
+
+def edit_block(tool_input, cwd):
+    """The reason to block a Write, Edit or NotebookEdit call that changes a kit file inside a project, else "".
+    A file that the lock lists as an override passes. In AGENTS.md only the kit's sections are blocked.
+    Limit: a Bash command that writes a kit file is not seen here; --verify finds it at the next check.
+
+    Args:
+        tool_input: the tool_input object of the hook input.
+        cwd: the folder that a relative path starts from.
+
+    Returns:
+        The reason text, or "".
+
+    Raises:
+        ValueError: the lock of the project is broken.
+    """
+    named = tool_input.get("file_path") or tool_input.get("notebook_path")
+    if not isinstance(named, str) or not named:
+        return ""
+    path = (pathlib.Path(cwd) / pathlib.Path(named).expanduser()).resolve()
+    root = next((p for p in path.parents if (p / LOCK).is_file()), None)
+    if root is None:
+        return ""   # the kit itself, or a folder that is no project
+    rel, data = path.relative_to(root).as_posix(), load(root)
+    key = KIT_PART if rel == RULES else rel
+    if rel == LOCK:
+        return f"blocked: only the kit sync and check_lock.py --relock write {LOCK}."
+    if key not in data["files"] or key in data.get("overrides", []):
+        return ""
+    if key == KIT_PART and path.is_file():
+        text = path.read_text(encoding="utf-8", errors="replace")
+        after = edited(tool_input, text)
+        if after is not None and kit_sections(after) == kit_sections(text):
+            return ""
+    return (f"blocked: {key} is a kit file. Change it in the kit (rhope-ops/archimedes_lever); the sync brings it here. Only on the "
+            f"Administrator's request for this project: run python3 scripts/check_lock.py --relock '{key}' first, then edit, then relock again.")
+
+
 def relock(root, files):
     """Accept the named kit files as they are now and list them as overrides; return the exit code.
 
@@ -241,6 +300,53 @@ def relock(root, files):
     write(root, data)
     print("relocked (listed as overrides at each verify): " + ", ".join(files))
     return 0
+
+
+def test_edit_block(root, agents, ok):
+    """The cases of edit_block in the temporary project of self_test.
+
+    Args:
+        root: the project folder; its lock holds AGENTS.md, scripts/a.py and scripts/b.py.
+        agents: the text of its AGENTS.md.
+        ok: the function that records one result (label, passed).
+    """
+    def edit(name, **call):
+        """Ask edit_block about one call on the file name."""
+        return edit_block({"file_path": name, **call}, str(root))
+    (root / RULES).write_text(agents)
+    ok("an edit of a kit file is blocked, by relative and by full path",
+       "scripts/b.py is a kit file" in edit("scripts/b.py", old_string="3", new_string="4") and edit(str(root / "scripts/../scripts/b.py"), content="x"))
+    ok("a notebook call and a call with no text are blocked too", edit_block({"notebook_path": "scripts/b.py"}, str(root)) and edit("scripts/b.py"))
+    ok("the lock itself is blocked", edit(LOCK, content="{}"))
+    ok("a project file passes", edit("scripts/mine.py", content="x") == "" and edit("docs/new.md", content="x") == "")
+    ok("AGENTS.md: a kit rule is blocked, a project rule passes",
+       edit(RULES, old_string="- Kit rule.", new_string="- Kit rule, weaker.") and edit(RULES, old_string="- Mine.", new_string="- Mine too.") == "")
+    ok("AGENTS.md: several edits in one call: one kit rule in them is enough",
+       edit(RULES, edits=[{"old_string": "- Mine.", "new_string": "x"}, {"old_string": "- B.", "new_string": "x"}])
+       and edit(RULES, edits=[{"old_string": "- Mine.", "new_string": "x"}]) == "")
+    ok("AGENTS.md: a full write that drops a kit section is blocked", edit(RULES, content="# P\n\n## Project rules\n\n- Mine.\n"))
+    relock(root, ["scripts/a.py"])
+    ok("an override passes", edit("scripts/a.py", content="x") == "")
+    ok("a folder that is no project passes", edit_block({"file_path": "x.py"}, str(root.parent)) == "")
+
+
+def test_cached(root, agents, ok):
+    """The cases of a project in cached mode: its kit scripts come from the kit package and are locked too.
+
+    Args:
+        root: the project folder of self_test.
+        agents: the text of its AGENTS.md.
+        ok: the function that records one result (label, passed).
+    """
+    (root / "scripts/a.py").write_text("print(2)\n")
+    (root / "scripts/b.py").write_text("print(3)\n")  # a package-installed file (untracked in git) is locked too
+    write(root, build(root, ["scripts/a.py", "scripts/b.py"], "1", "abcdef123", mode="cached"))
+    ok("cached mode: tracked and package-installed kit files both count", verify(root)[0][-1].startswith("LOCK PASS: 3 kit files"))
+    (root / "scripts/b.py").write_text("print(4)\n")
+    ok("cached mode: a changed package-installed file fails", verify(root)[0][0] == "FAIL  kit file changed in this project: scripts/b.py")
+    test_edit_block(root, agents, ok)
+    (root / "scripts/b.py").unlink()
+    ok("cached mode: a missing package-installed file fails", verify(root)[0][0] == "FAIL  kit file missing: scripts/b.py")
 
 
 def self_test():
@@ -297,14 +403,7 @@ def self_test():
         lines, bad = verify(root)
         ok("after a relock: passes, and the override is listed", not bad and any(line.startswith("WARN  kit file with a project override") for line in lines))
         ok("a relocked kit part is not locked text", relock(root, [KIT_PART]) == 0 and not verify(root)[1] and not kit_text_locked(root))
-        (root / "scripts/a.py").write_text("print(2)\n")
-        (root / "scripts/b.py").write_text("print(3)\n")  # a package-installed file (untracked in git) is locked too
-        write(root, build(root, ["scripts/a.py", "scripts/b.py"], "1", "abcdef123", mode="cached"))
-        ok("cached mode: tracked and package-installed kit files both count", verify(root)[0][-1].startswith("LOCK PASS: 3 kit files"))
-        (root / "scripts/b.py").write_text("print(4)\n")
-        ok("cached mode: a changed package-installed file fails", verify(root)[0][0] == "FAIL  kit file changed in this project: scripts/b.py")
-        (root / "scripts/b.py").unlink()
-        ok("cached mode: a missing package-installed file fails", verify(root)[0][0] == "FAIL  kit file missing: scripts/b.py")
+        test_cached(root, agents, ok)
         (root / "scripts/a.py").unlink()
         ok("a missing kit file fails", verify(root)[0][0] == "FAIL  kit file missing: scripts/a.py")
         (root / LOCK).write_text("[]")

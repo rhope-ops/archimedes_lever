@@ -1,0 +1,61 @@
+name: main-checks
+# The checks of ps51.yml and local-checks.yml on main, one time in the night. A pull request is green for its own files; main can
+# have newer files of another pull request. This run tests the files that both made together.
+# It runs at night and not at the merge, so it never takes the runner from a pull request. GitHub writes to the owner when it is red.
+# The job "same-files" ends the run in seconds when main has no new commit since the last night, or when main has exactly the
+# files of the merged pull request: they are tested already.
+# The two required checks of a pull request keep their own names ("runner / ...") and do not come from this workflow.
+# Pin: as in ps51.yml. Keep "with:" and "secrets:" equal to those of the project's own ps51.yml and local-checks.yml.
+on:
+  schedule: [{ cron: "23 8 * * *" }]  # 02:23 or 03:23 in Chicago
+  workflow_dispatch:
+permissions: { contents: read, issues: read, pull-requests: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  same-files:
+    runs-on: ["self-hosted", "ps51"]
+    timeout-minutes: 5
+    outputs:
+      tested: ${{ steps.compare.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Compare main with the merged pull request
+        id: compare
+        shell: powershell
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # HEAD^2 is the last commit of the pull request. No second parent (not a merge), a Git error or a manual run: full run.
+          # 25 hours: one night and one hour, because GitHub can start a planned run late.
+          $now = git rev-parse 'HEAD^{tree}'
+          $was = git rev-parse --verify --quiet 'HEAD^2^{tree}'
+          $tested = 'false'
+          if ($env:EVENT -eq 'schedule' -and $LASTEXITCODE -eq 0 -and $was -and $now -eq $was) { $tested = 'true' }
+          $made = git log -1 --format=%ct
+          $age = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$made
+          if ($env:EVENT -eq 'schedule' -and $LASTEXITCODE -eq 0 -and $age -gt 25 * 3600) { $tested = 'true' }
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "tested=$tested" -Encoding ASCII
+          Write-Host "main needs no new run: $tested"
+          exit 0
+  ps51:
+    needs: same-files
+    if: ${{ needs.same-files.outputs.tested == 'false' }}
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v3.0
+    secrets:
+      PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
+      CHECK_TERMS: ${{ secrets.CHECK_TERMS }}
+      RHOPE_READ_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
+    with:
+      runs_on: '["self-hosted","ps51"]'
+      ps_paths: "scripts/gov,tests"  # as in ps51.yml
+  local-checks:
+    needs: same-files
+    if: ${{ needs.same-files.outputs.tested == 'false' }}
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-local-checks.yml@v3.0
+    secrets:
+      RHOPE_READ_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
+    with:
+      runs_on: '["self-hosted","ps51"]'

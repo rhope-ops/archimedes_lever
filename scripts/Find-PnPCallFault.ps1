@@ -4,14 +4,15 @@
 .DESCRIPTION
   Prevents: a call that always stops on the gov computer because 1.12.0 has no such command, parameter or parameter set
   (a stand-in in a test can accept what the real command refuses), and a delete that skips the Recycle Bin by mistake.
-  Reads the syntax tree of each tracked .ps1 and .psm1 file outside tests/ (it runs nothing) and scripts/pnp-1.12.0.json.
+  Reads the syntax tree of each tracked .ps1 and .psm1 file outside tests/, and scripts/pnp-1.12.0.json. It runs nothing.
   Rules:
     PNP-COMMAND   1.12.0 has no such Verb-PnP command, and the repo defines no function with that name.
     PNP-PARAM     the command has no such parameter (a short form that fits more than one parameter counts too).
     PNP-SET       no parameter set of the command takes all the named parameters together.
-    PNP-RECYCLE   a remove command that can use the Recycle Bin has no -Recycle (or a value that is not $true), the call clears
-                  the Recycle Bin, or the code calls DeleteObject(). A delete that must be permanent (a permission grant has
-                  no Recycle Bin) has the comment "# permanent-delete: <reason>" on its line or the line above; each run prints it as a WARN line.
+    PNP-RECYCLE   a remove command that can use the Recycle Bin has no -Recycle, or a value that is not $true. Also: the call
+                  clears the Recycle Bin, or the code calls DeleteObject().
+                  Some deletes must be permanent: a permission grant has no Recycle Bin. Such a delete has the comment
+                  "# permanent-delete: <reason>" on its line or the line above. Each run prints it as a WARN line.
   Script text in a string (a child script) is read too. A splatted hashtable is read where the same function builds it from
   literal keys. A place that it cannot read is a NOT READ line and a count, never a pass.
   The list is made from the PnP.PowerShell source at the tag v1.12.0, not from the published package. -Prove compares it with

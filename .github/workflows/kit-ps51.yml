@@ -3,6 +3,8 @@ name: kit-ps51
 # An app calls reusable-ps51.yml. That workflow needs a .check.lock, which the kit does not have.
 on:
   pull_request:
+  # A merge can join two green pull requests into a main that is red: the checks run on main too. A newer merge stops the older run.
+  push: {branches: [main]}   # on one line: ps51_suites.py reads a filter line of its own as a filter of pull_request
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 env:
   POWERSHELL_TELEMETRY_OPTOUT: '1'
+  POWERSHELL_UPDATECHECK: 'Off'
 jobs:
   kit-ps51:
     name: kit-ps51
@@ -39,7 +42,7 @@ jobs:
           Remove-Item -LiteralPath $pinScript
           $env:PATH = "$env:ProgramFiles\Git\bin;$env:PATH"
           $fail = 0; $ran = 0
-          bash scripts/lint.sh scripts/Find-PnPCallFault.ps1 tests/ps
+          bash scripts/ps_lint.sh scripts/Find-PnPCallFault.ps1 tests/ps
           if ($LASTEXITCODE) { $fail = 1 }
           foreach ($t in @(Get-ChildItem -LiteralPath tests/ps -Filter 'Test-*.ps1' -File)) {
             & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -File $t.FullName

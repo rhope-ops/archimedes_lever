@@ -18,7 +18,8 @@ Findings:
   PS51-NO-RUN   a tracked tests/**/*.ps1 file that nothing above runs, and that no such suite names (a helper is named by its suite;
                 a name in a comment or in a message is no run)
   PS51-EXE      a line of a test program (.py, .js) starts pwsh by its name: on Windows the program is powershell.exe. A shell
-                script (tests/*.sh, scripts/check.local.sh) that starts pwsh names powershell.exe, or asks CHECK_PS_BY_PS51 first
+                script (tests/*.sh, scripts/check.local.sh) that starts pwsh names powershell.exe, or asks CHECK_PS_BY_PS51 first.
+                A PowerShell test that names pwsh as a program names powershell.exe too, or starts (Get-Process -Id $PID).Path
   PS51-LIST     a line of tests/ps51_suites.txt that is wrong: no such file, no such workflow, a workflow that a filter can skip
   PS51-PATHS    PowerShell files outside each folder of the caller's ps_paths, so PSScriptAnalyzer does not read them on 5.1
   PS51-CALLER   the caller of reusable-ps51.yml does not run on every pull request (a filter, or no such event), or a project
@@ -45,13 +46,14 @@ CALLER = re.compile(r"uses:\s*\S*/\.github/workflows/reusable-ps51\.yml(?:@|\s|$
 # A program start: "pwsh" as the first item of an argument list, shutil.which("pwsh"), or a name that gets "pwsh". A comment or a
 # message is no start.
 START = re.compile(r"""(?:[\[(]|(?<![=!<>])=(?!=))\s*["']pwsh["']""")
+PS_START = re.compile(r"""(?i)(?:["']pwsh(?:\.exe)?["']|\bGet-Command\s+(?:-Name\s+)?pwsh\b|(?:^|[;{(|&=])\s*pwsh(?:\.exe)?\s+-)""", re.M)
 SHELL_START = re.compile(r"(?:^|[\s(;&|])pwsh\s+-")
 FIXTURE = re.compile(r"^tests/(?:fake-pnp/|(?:[^/]+/)*[^/]*fixture)")   # a stand-in module or sample files, no suite
 COMMENT = re.compile(r"<#.*?#>|(?m:(?:^|(?<=\s))#[^\n]*$)|\b(?i:Write-(?:Host|Output|Warning|Error|Verbose|Information)|throw|echo|printf)\b[^\n;|}]*", re.S)
 CONDITION = re.compile(r"^\s+(?:- )?if:\s*(.*)$", re.M)
 # The conditions that a step with suites, and its job, may have.
 TRUE_OR_ALWAYS = re.compile(r"(?:\$\{\{\s*)?(?:always\(\)|(?:needs|steps)\.[\w-]+\.outputs\.[\w-]+\s*==\s*'true')(?:\s*\}\})?")
-# A start in the text of a step: powershell.exe -File, a call with & or a dot-source; then the file, or a variable that holds it.
+# A start in the text of a step: powershell.exe -File, a call with & or a dot-source. Then the file, or a variable that holds it.
 START_OF = r"""(?:\bpowershell(?:\.exe)?\b[^\n]*\s-File|(?m:^|(?<=[\s;{(=]))[&.])\s+["']?"""
 
 
@@ -95,7 +97,7 @@ def every_pull_request(text, conditions=False):
     code = "\n".join(x.split("#")[0] for x in text.splitlines())
     if not re.search(r"^on:.*\bpull_request\b(?!_)|^\s+pull_request:", code, re.M):
         return False
-    if re.search(r"^\s+(paths|paths-ignore|branches|branches-ignore):", code, re.M):
+    if re.search(r"^\s+(paths|paths-ignore|branches|branches-ignore):|\bpull_request:.*\b(?:paths|branches|types)\b", code, re.M):
         return False
     if not all(conditions and (re.search(r"\b(?:needs|steps)\.[\w-]+\.|\brunner\.", c) and not re.search(r"\bfalse\b(?!')", c)
                                or re.fullmatch(r"always\(\)|\$\{\{ *always\(\) *\}\}", c.strip()))
@@ -313,6 +315,11 @@ def check(root):
             if starts and "powershell.exe" not in text and "CHECK_PS_BY_PS51" not in text:
                 bad.append(f"PS51-EXE {f}:{starts[0]}: starts pwsh {len(starts)} times; use powershell.exe on Windows, "
                            "or skip when CHECK_PS_BY_PS51 is 1")
+    for f in files:
+        if f.startswith("tests/") and f.endswith((".ps1", ".psm1")) and not FIXTURE.match(f):
+            text = COMMENT.sub("", read(root / f))
+            if PS_START.search(text) and "powershell.exe" not in text:
+                bad.append(f"PS51-EXE {f}: names pwsh as a program; use powershell.exe on Windows, or (Get-Process -Id $PID).Path")
     seen = covered(root, files, suites)
     for f in files:
         if f.startswith("tests/") and f.endswith(".ps1") and not FIXTURE.match(f) and f not in seen:
@@ -384,6 +391,8 @@ def list_cases(case):
     for name, text, want in (
             ("does not start powershell", "on: pull_request\n" + run.replace("powershell", "pwsh"), red),
             ("has a paths filter", "on:\n  pull_request:\n    paths: [none/**]\n" + run, red),
+            ("has a paths filter on one line", "on:\n  pull_request: {paths: [none/**]}\n" + run, red),
+            ("runs on main too", "on:\n  pull_request:\n  push: {branches: [main]}\n" + run, []),
             ("has a job that never runs", "on: pull_request\n" + run.replace("    steps:", "    if: false\n    steps:"), red),
             ("has an if: of another kind", "on: pull_request\n" + run.replace("    steps:", "    if: github.actor == 'x'\n    steps:"), red),
             ("names the suite only in a comment", "on: pull_request\n" + run.replace("run: ", "run: x\n        # "), red),
@@ -471,6 +480,12 @@ def self_test():
         case("a Python test that sets a name to pwsh", ["PS51-EXE"], files={"tests/test_a.py": 'PS = "pwsh"\nrun([PS, "-File", "x"])\n'})
         case("a Python test that uses powershell.exe on Windows", [],
              files={"tests/test_a.py": 'PS = "powershell.exe" if os.name == "nt" else "pwsh"\nrun([PS, "-File", "x"])\n'})
+        for start in ("$p = (Get-Command pwsh).Source; & $p -File x", "& 'pwsh' -File x", "$x = pwsh -NoProfile -File x"):
+            case(f"a PowerShell test that starts only pwsh: {start}", ["PS51-EXE"], files={"tests/ps/Test-A.ps1": f". ./Lib.ps1\n{start}\n"})
+        case("a PowerShell test that names both programs, and pwsh in a comment", [], files={
+            "tests/ps/Test-A.ps1": ". ./Lib.ps1\n$p = $(if ($core) { 'pwsh' } else { 'powershell.exe' })\n",
+            "tests/ps/Lib.ps1": "1   # pwsh -File x\n"})
+        (root / "tests/ps/Lib.ps1").write_text("1\n")
         case("a suite that is named only in a comment", ["PS51-NO-RUN"],
              files={
             "tests/ps/Test-A.ps1": ". ./Lib.ps1\n# left out: Solo.ps1\n", "tests/ps/Solo.ps1": "1\n", LIST: "tests/Batch.ps1\n"})

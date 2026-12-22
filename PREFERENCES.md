@@ -106,7 +106,7 @@ Git rules are not repeated here: in a repo, AGENTS.md "Git history" and "Deliver
 
 ## Why each rule exists
 
-"Reason by": a README lesson ([README, "The lessons behind the rules"](README.md#the-lessons-behind-the-rules)) or a row in [docs/LOG.md](docs/LOG.md) is a sourced reason; "Agent draft" waits for the Administrator's approval. Rule names follow the headings above.
+"Reason by": a README lesson ([README, "The lessons behind the rules"](README.md#the-lessons-behind-the-rules)) or a row in `docs/LOG.md` is a sourced reason; "Agent draft" waits for the Administrator's approval. Rule names follow the headings above.
 
 | Rule | Why | Reason by |
 |---|---|---|

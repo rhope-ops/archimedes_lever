@@ -301,6 +301,18 @@ def hook(stdin_text):
             signal.alarm(0)
 
 
+def kit_file_edit(name, tool_input, cwd):
+    """Block reason when a Write, Edit or NotebookEdit call changes a kit file inside a project (scripts/check_lock.py), or ""
+    (also when that file is not next to this one: the kit lock check then names it as missing)."""
+    if name not in WRITE_KEYS or not isinstance(tool_input, dict):
+        return ""
+    try:
+        import check_lock
+    except ImportError:
+        return ""
+    return check_lock.edit_block(tool_input, cwd)
+
+
 def deliver_gate(event):
     """Block reason of scripts/deliver_gate.py for this event, or "" (also when that file is not next to this one)."""
     try:
@@ -352,7 +364,8 @@ def _hook(stdin_text):
     cwd = event.get("cwd") or project or "."  # relative paths in the call resolve here
     if not isinstance(cwd, str):
         raise TypeError("cwd is not text")  # bad input blocks (hook() turns any error into exit 2)
-    why = receipt_write(str(event.get("tool_name", "")), tool_input, cwd) or deliver_gate(event)
+    called = str(event.get("tool_name", ""))
+    why = receipt_write(called, tool_input, cwd) or kit_file_edit(called, tool_input, cwd) or deliver_gate(event)
     if why:
         print("check hook: " + why, file=sys.stderr)
         return 2

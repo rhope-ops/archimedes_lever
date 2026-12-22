@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import check_content
 import check_content_scan
@@ -448,6 +449,14 @@ def case_cli_denylist(d, env):
     r = guard(d, ci, "--all", "--no-names")
     check("dod: --no-names in Actions: an e-mail address still fails", r.returncode == 1 and "a.txt:1" in r.stdout)
     pathlib.Path(d, "a.txt").write_text("clean\n")
+    for name in ("go.md", "docs/ROUND.md"):   # the two files of a round
+        page = pathlib.Path(d, name)
+        page.parent.mkdir(exist_ok=True)
+        page.write_text("Ask Alexandra, mail bob" + at + "corp" + dot + "io\n")
+        subprocess.run(["git", "add", name], cwd=d, check=True, capture_output=True)
+        r = guard(d, dict(env, PII_GUARD_DENYLIST="Alexandra"), "--all")
+        check(f"{name}: a name and an e-mail address fail", r.returncode == 1 and r.stdout.count(name + ":1") == 2)
+        subprocess.run(["git", "rm", "-q", "-f", name], cwd=d, check=True, capture_output=True)
     codes = [guard(d, dict(env, GITHUB_ACTIONS=""), "--all", "--no-names").returncode, guard(d, ci, "--all", "--no-names", "--require-denylist").returncode]
     check("--no-names is refused outside Actions and beside --require-denylist", codes == [2, 2])
     r = subprocess.run(ME + ["--hook"], env=dict(env, CLAUDE_PROJECT_DIR=d), capture_output=True, text=True,
@@ -944,6 +953,27 @@ def _hook_cases(mail, d):
     ]
 
 
+def case_blob_sizes():
+    """The size reader gives each file of a commit its size, also for a path with a newline in it; one git process reads all."""
+    with tempfile.TemporaryDirectory() as d:
+        def git(*args):
+            """Run one git command in the test repo; return its output."""
+            return subprocess.run(["git", "-C", d, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+                                   *args], check=True, capture_output=True, text=True).stdout.strip()
+        git("init", "-q")
+        for name, size in (("a.txt", 3), ("b\nc.txt", 5)):
+            pathlib.Path(d, name).write_text("x" * size)
+        git("add", "-A")
+        git("commit", "-q", "-m", "two files")
+        sha, real, runs = git("rev-parse", "HEAD"), subprocess.run, []
+        wanted = [(sha, "a.txt"), (sha, "b\nc.txt"), (sha, "none.txt")]
+        with mock.patch.object(check_content_scan.subprocess, "run", side_effect=lambda *a, **k: runs.append(a) or real(*a, **k)):
+            got = check_content_scan._blob_sizes(d, wanted)
+        check(f"sizes: a path with a newline has its size, a missing file has none, one git process ({len(runs)})",
+              got == {wanted[0]: 3, wanted[1]: 5} and len(runs) == 1)
+        check("sizes: a plain path needs no new Git option", check_content_scan._blob_sizes(d, wanted[:1]) == {wanted[0]: 3})
+
+
 def case_hook_tools():
     """The hook for Write, Edit, NotebookEdit and Bash."""
     mail = "jane" + at + "corp" + dot + "io"
@@ -957,6 +987,14 @@ def case_hook_tools():
             for name, tool, inp, want in _hook_cases(mail, d):
                 code = run_hook_tool(d, tool, inp)
                 check(f"hook: {name} (exit {code})", code == want)
+            pathlib.Path(d, ".check.lock").write_text(   # a project of the kit
+                '{"files": {"scripts/a.py": "0", ".claude/skills/deliver/SKILL.md": "0"}}')
+            for path, want in (("scripts/a.py", 2), ("scripts/b.py", 0), (".claude/skills/deliver/SKILL.md", 2), (".claude/skills/deliver/PROJECT.md", 0)):
+                code = run_hook_tool(d, "Edit", {"file_path": path, "old_string": "a", "new_string": "b"})
+                check(f"hook: Edit of {path} in a project whose lock holds scripts/a.py and one skill (exit {code})", code == want)
+            code = run_hook_tool(d, "Bash", {"command": "python3 ../kit/scripts/sync_baseline.py --apply"})
+            check(f"hook: the kit sync in such a project passes (exit {code})", code == 0)
+            os.remove(os.path.join(d, ".check.lock"))
             with contextlib.redirect_stderr(io.StringIO()):
                 code = check_content.hook(json.dumps({"tool_name": "Write", "cwd": d + "-link",
                                                       "tool_input": {"file_path": "data/x.csv", "content": "x"}}))
@@ -1330,7 +1368,7 @@ def run():
         without_local(kit)
         for case in (case_speed, case_minimum_patterns, case_secrets_and_masks, case_tokens, case_dod_patterns, case_sitepath, case_dod_split_lines,
                      case_profile_lines, case_denylist_and_fingerprint, case_cli, case_commits, case_hook,
-                     case_terms, case_block_lines, case_check_file, case_setting_lines, case_hook_tools,
+                     case_terms, case_block_lines, case_check_file, case_setting_lines, case_blob_sizes, case_hook_tools,
                      case_gates, case_pool):
             case()
         case_local(kit)

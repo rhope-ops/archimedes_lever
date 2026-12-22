@@ -4,18 +4,19 @@
 # Per app: a fresh clone, sync_baseline.py --apply at the released tag, move_kit_pins.py (pins to @vX.Y; the lock ignores pin refs,
 # so there is never a relock), scripts/check.sh --kit-install and --fast, one commit, one push, one pull
 # request (lane A: the kit release PRs had the fresh review and the fleet test), then auto-merge with a merge commit.
+# --no-auto-merge: the pull requests open, and a person or a session merges each one when it is green.
 # Auto-merge waits for the checks that the app's ruleset requires, so a red sync never reaches main; the local fast lane
 # result is shown in the pull request (app checks that fail before and after a sync are common). An app already at the version, or with an
 # open sync PR for it, is skipped. A pull request over the pr-guard size limit needs the large-change label (you).
-# Usage: scripts/sync_fleet.sh <tag vX.Y.Z> [--dry-run]   (FLEET_APPS overrides the active app list)
-#        scripts/sync_fleet.sh --test   (self-test of the tag check)
+# Usage: scripts/sync_fleet.sh <tag vX.Y.Z> [--dry-run] [--no-auto-merge]   (FLEET_APPS overrides the active app list)
+#        scripts/sync_fleet.sh --test   (self-test of the tag check, the options and the merge step)
 # Prevents: a session per app per release doing the sync, pin and relock by hand (133 such PRs, 2026-12-06 to 12-10).
 # Network: github.com (git clone and push of each app) and api.github.com through the gh CLI, REST only.
 # Writes: one branch claude/kit-sync-<tag> and one pull request in each app; temporary clones under a mktemp folder.
 # Credentials: the gh CLI's and git's own sign-in (push access to the apps).
 set -uo pipefail
-# fetch_tag REPO TAG: the local tag is the one on origin; else print why and return 1. A tag of the same name that this
-# clone holds from before (for example a deleted and remade tag) stops the sync: it is never moved and never used.
+# fetch_tag REPO TAG: the local tag is the one on origin; else print why and return 1. This clone can hold
+# a tag of the same name from before (for example a deleted and remade tag). It stops the sync: it is never moved and never used.
 fetch_tag() {
   local want have out
   out=$(git -C "$1" ls-remote --tags origin "refs/tags/$2" 2>&1) || { echo "sync_fleet: cannot read the tags of origin: $out" >&2; return 1; }
@@ -28,13 +29,27 @@ fetch_tag() {
   [ -n "$have" ] || git -C "$1" fetch -q --no-tags origin "refs/tags/$2:refs/tags/$2" || { echo "sync_fleet: cannot fetch tag $2" >&2; return 1; }
   git -C "$1" rev-parse -q --verify "refs/tags/$2^{commit}" >/dev/null || { echo "sync_fleet: tag $2 names no commit" >&2; return 1; }
 }
-# self_test: fetch_tag against a temporary origin (no network)
+# options ARGS: set DRY and AUTO from the words after the tag; return 1 on a word that is no option. A typing error must not merge.
+options() {
+  DRY=0 AUTO=1
+  local w; for w in "$@"; do case "$w" in --dry-run) DRY=1 ;; --no-auto-merge) AUTO=0 ;; *) return 1 ;; esac; done
+}
+# finish APP REPO NUM FAST: turn on auto-merge for the new pull request, or not (AUTO=0); return 1 when it could not be turned on
+finish() {
+  if [ "$AUTO" = 0 ]; then echo "$1: PR #$3 opened, no auto-merge: merge it when green (local: $4)"; return 0; fi
+  if gh api -X PUT "repos/$2/pulls/$3/ccr/auto_merge" -f merge_method=merge > /dev/null 2>&1 \
+     || gh pr merge "$3" -R "$2" --auto --merge > /dev/null 2>&1; then
+    echo "$1: PR #$3 opened, auto-merge on (local: $4)"; return 0
+  fi
+  echo "$1: PR #$3 opened; auto-merge could not be turned on: merge it when green"; return 1
+}
+# self_test: fetch_tag against a temporary origin (no network); options and finish with a gh of this file that only writes down its call
 self_test() {
   # shellcheck disable=SC2046  # one name for each word
   unset $(git rev-parse --local-env-vars)  # a Git hook sets GIT_DIR: with it the sample repos below would be the real one
   local d rc=0; d=$(mktemp -d) || return 1
-  # g FOLDER ARGS: git in one of the sample repos, with a fixed identity
-  g() { git -C "$1" -c user.email=t@t -c user.name=t -c commit.gpgsign=false -c tag.gpgsign=false "${@:2}"; }
+  # g FOLDER ARGS: git in one of the sample repos, with a fixed identity and no clean-up in the background. A clone can fail on it.
+  g() { git -C "$1" -c user.email=t@t -c user.name=t -c commit.gpgsign=false -c tag.gpgsign=false -c maintenance.auto=false -c gc.auto=0 "${@:2}"; }
   git init -q "$d/o" && g "$d/o" commit -q --allow-empty -m a && g "$d/o" tag -a v1.0.0 -m one
   git clone -q "$d/o" "$d/k" && git -C "$d/k" tag -d v1.0.0 >/dev/null
   # want NAME RC TAG: fetch_tag returns RC (0 or 1) for TAG
@@ -48,14 +63,24 @@ self_test() {
   want "a local tag that differs from origin stops" 1 v1.0.0
   git -C "$d/k" remote set-url origin "$d/none"
   want "an origin that cannot be read stops" 1 v1.0.0
+  # gh ARGS: count the call and do nothing
+  gh() { echo call >> "$d/gh"; }
+  # merges NAME CALLS ARGS: options takes ARGS, then finish makes CALLS calls of gh
+  merges() { : > "$d/gh"; if options "${@:3}" && finish a o/a 1 x > /dev/null && [ "$(grep -c call "$d/gh")" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1"; rc=1; fi; }
+  merges "auto-merge is on with no option" 1
+  merges "--no-auto-merge turns nothing on" 0 --no-auto-merge
+  merges "both options together" 0 --dry-run --no-auto-merge
+  if options --no-automerge; then echo "FAIL an unknown option stops"; rc=1; else echo "ok   an unknown option stops"; fi
+  unset -f gh
   rm -rf "$d"; [ "$rc" = 0 ] && echo "SYNC-FLEET SELF-TEST PASS"; return "$rc"
 }
 [ "${1:-}" = --test ] && { self_test; exit $?; }
 KIT=$(cd "$(dirname "$0")/.." && pwd)
 APPS=${FLEET_APPS:-"anax archon ion kanon schima"}   # active apps; nomos, poros, chrysos are frozen (26-12-08)
 OWNER=rhope-ops
-TAG=${1:-}; DRY=0; [ "${2:-}" = --dry-run ] && DRY=1
-[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: $0 <tag vX.Y.Z> [--dry-run]" >&2; exit 2; }
+TAG=${1:-}
+[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && options "${@:2}" || { echo "usage: $0 <tag vX.Y.Z> [--dry-run] [--no-auto-merge]" >&2; exit 2; }
+if [ "$AUTO" = 1 ]; then how="auto-merge waits for them"; else how="merge by hand when they are green"; fi
 VER=${TAG#v}
 command -v gh >/dev/null || { echo "sync_fleet: the gh CLI is missing" >&2; exit 2; }
 fetch_tag "$KIT" "$TAG" || exit 2
@@ -75,7 +100,7 @@ Kit sync to $TAG (\`scripts/sync_fleet.sh\`): kit files, the workflow pins @v${V
 ## Acceptance criteria
 - [$2] \`.check.lock\` version is $VER.
 - [$3] Every kit workflow caller pins @v${VER%.*}.
-- [ ] The checks that the ruleset requires pass (auto-merge waits for them).
+- [ ] The checks that the ruleset requires pass ($how).
 
 Local \`scripts/check.sh --fast\` after the sync: $1
 
@@ -123,16 +148,11 @@ for app in $APPS; do
   lockv=" "; [ "${have%$'\r'}" = "$VER" ] && lockv=x
   pins=x; grep -hE 'uses:.*rhope-ops/archimedes_lever/\.github/workflows/' "$d"/.github/workflows/*.y*ml 2>/dev/null \
     | grep -vqE "@v${VER%.*}([\"' ]|$)" && pins=" "
-  if [ "$DRY" = 1 ]; then echo "$app: dry run (local: $fast; would open a PR with auto-merge)"; continue; fi
+  if [ "$DRY" = 1 ]; then echo "$app: dry run (local: $fast; would open a PR; $how)"; continue; fi
   git -C "$d" -c push.negotiate=true push -q -u origin "$BR" > "$WORK/$app.push.txt" 2>&1 \
     || { echo "$app: FAIL push ($(tail -1 "$WORK/$app.push.txt"))"; bad=1; continue; }
   num=$(gh api "repos/$repo/pulls" -f title="Kit sync to $TAG" -f head="$BR" -f base=main \
         -f body="$(body "$fast" "$lockv" "$pins")" --jq .number 2>/dev/null) || { echo "$app: FAIL open PR"; bad=1; continue; }
-  if gh api -X PUT "repos/$repo/pulls/$num/ccr/auto_merge" -f merge_method=merge > /dev/null 2>&1 \
-     || gh pr merge "$num" -R "$repo" --auto --merge > /dev/null 2>&1; then
-    echo "$app: PR #$num opened, auto-merge on (local: $fast)"
-  else
-    echo "$app: PR #$num opened; auto-merge could not be turned on: merge it when green"; bad=1
-  fi
+  finish "$app" "$repo" "$num" "$fast" || bad=1
 done
 exit $bad
