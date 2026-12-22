@@ -53,6 +53,7 @@ if (@($all).Count -gt 0) { exit 1 }
 
 if [ "${1:-}" = --test ]; then
   t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+  if command -v cygpath > /dev/null; then t=$(cygpath -m "$t"); fi  # Windows: powershell.exe needs C:/..., not /tmp/...
   printf 'function Get-Thing {\n    param([string]$Name)\n    return "x$Name"\n}\n' > "$t/clean.ps1"
   printf 'function Get-Thing {\n    param([string]$Text)\n    Invoke-Expression $Text\n}\n' > "$t/finding.ps1"
   printf 'function Get-Thing {\n    param([string]$Name\n}\n' > "$t/parse.ps1"

@@ -190,14 +190,14 @@ group_lint() {
   ok "no ruff.toml: no Python lint step" "$(c | grep -c 'python lint')" 0
   touch "$t/r/ruff.toml"
   ok "a missing linter is a SKIP line that names the install" \
-    "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  python lint (ruff is missing: pip install ruff==0.17.6)$')" 1
+    "$(cd "$t/r" && GITHUB_ACTIONS='' PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  python lint (ruff is missing: pip install ruff==0.17.6)$')" 1
   rm "$t/r/ruff.toml"
   # The shell lint: a missing tool is a SKIP line that names the install; findings are WARN lines and the step passes.
   ok "a missing shellcheck is a SKIP line that names the install" \
-    "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  shellcheck (shellcheck is missing: pip install shellcheck-py==0.9.0.6)$')" 1
+    "$(cd "$t/r" && GITHUB_ACTIONS='' PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  shellcheck (shellcheck is missing: pip install shellcheck-py==0.9.0.6)$')" 1
   # bandit: full lane only; a missing bandit is a SKIP line that names the install.
   ok "a missing bandit is a SKIP line that names the install (full lane)" \
-    "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
+    "$(cd "$t/r" && GITHUB_ACTIONS='' PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (bandit is missing: pip install bandit==1.9.4)$')" 1
   ok "CHECK_BANDIT_BY_WORKFLOW=1 in Actions: bandit is a SKIP line that names the workflow step" \
     "$(cd "$t/r" && CHECK_BANDIT_BY_WORKFLOW=1 GITHUB_ACTIONS=true bash scripts/check.sh 2>&1 | grep -c '^SKIP  bandit (the workflow step Bandit runs it (CHECK_BANDIT_BY_WORKFLOW=1))$')" 1
   ok "CHECK_BANDIT_BY_WORKFLOW=docs-only in Actions: the SKIP line says docs-only" \
@@ -209,6 +209,7 @@ group_lint() {
   touch "$t/r/ruff.toml"
   ok "in Actions a missing ruff, shellcheck or bandit is red" \
     "$(cd "$t/r" && GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -cE '^FAIL  (python lint|shellcheck|bandit)$')" 3
+  ok "in Actions a missing tool makes the run red" "$(cd "$t/r" && GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh >/dev/null 2>&1; echo $?)" 1
   ok "in Actions the workflow step can run gitleaks: a SKIP line that names it" \
     "$(cd "$t/r" && CHECK_GITLEAKS_BY_WORKFLOW=1 GITHUB_ACTIONS=true PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (the workflow step Gitleaks runs it')" 1
   rm "$t/r/ruff.toml"
@@ -219,7 +220,7 @@ group_lint() {
   rm -f "$t/r/scripts/schima.lock.json"
   ok "the fast lane runs no bandit" "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh --fast 2>&1 | grep -c 'bandit')" 0
   ok "a missing gitleaks is a SKIP line that names the install (full lane)" \
-    "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1)$')" 1
+    "$(cd "$t/r" && GITHUB_ACTIONS='' PATH="$nolint" bash scripts/check.sh 2>&1 | grep -c '^SKIP  gitleaks (gitleaks is missing: go install github.com/zricethezav/gitleaks/v8@v8.30.1)$')" 1
   ok "the fast lane runs no gitleaks" "$(cd "$t/r" && PATH="$nolint" bash scripts/check.sh --fast 2>&1 | grep -c 'gitleaks')" 0
   if command -v shellcheck >/dev/null; then
     # bad.sh holds an unquoted $1 on purpose: the finding under test
