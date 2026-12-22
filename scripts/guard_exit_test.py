@@ -9,6 +9,8 @@ Usage:
 Part 1: the command that scripts/check.sh runs, in a temporary copy of the kit. The clean copy must give exit 0, and the
 copy with one planted defect must give a nonzero exit. A self-test that calls the functions only does not prove this.
 Part 2: one rule of a guard is switched off in a copy; the guard's own self-test (or part 1's command) must then fail.
+Part 3 (always): a test that makes a Git repo clears the variables of a Git hook. With GIT_DIR of the real repo, its
+"git init" and "git commit" write there.
 Inputs: the tracked and untracked files of this repo.
 Outputs: one ok or FAIL line for each case, the time, then the result line; exit 0 or 1.
 Prevents: a guard that prints FAIL and ends with exit 0, and a rule that no test covers.
@@ -22,6 +24,7 @@ from __future__ import annotations
 import concurrent.futures
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -191,6 +194,21 @@ def mutant_case(base, work, case):
     return code != 0, f"mutant: {script}: {old.strip()[:60]}" + ("" if code else ": the self-test still passes")
 
 
+def git_env_case():
+    """Look for a script that runs "git init" and keeps the Git variables of its caller.
+
+    Returns:
+        (True when there is none, the result line).
+    """
+    init = re.compile(r"""["']init["'], *["']-|\bgit\b[^\n#]* init -q""")
+    clear = re.compile(r"""--local-env-vars|startswith\(\(?[^\n)]*["']GIT_["']|^unset GIT_DIR """, re.M)
+    paths = [p for d in ("scripts", "scripts/git-hooks", "tests", "evals") for p in (ROOT / d).glob("*") if p.is_file()]
+    texts = {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8", errors="replace") for p in paths}
+    makes = [name for name, text in texts.items() if init.search(text)]
+    keeps = sorted(name for name in makes if not clear.search(texts[name]))
+    return bool(len(makes) > 20 and not keeps), f"git variables: {len(makes)} scripts make a repo; these keep GIT_DIR of a hook: {keeps}"
+
+
 def main(argv):
     """Run the parts that argv names (default: both).
 
@@ -218,6 +236,9 @@ def main(argv):
                     ok, line = False, f"{case[0]}: {err}"
                 bad += not ok
                 print(("ok   " if ok else "FAIL ") + line)
+    ok, line = git_env_case()
+    bad += not ok
+    print(("ok   " if ok else "FAIL ") + line)
     print(f"TIME  {len(jobs)} cases, {time.monotonic() - start:.1f} s")
     print("GUARD EXIT TEST PASS" if not bad else f"GUARD EXIT TEST FAIL: {bad} of {len(jobs)}")
     return 1 if bad else 0
