@@ -401,7 +401,7 @@ def baseline_sha(base):
 
 
 def log_template(base):
-    """The blank project log: docs/templates/LOG.md (the kit's docs/LOG.md is its own log); older baselines: docs/LOG.md."""
+    """The blank project log: docs/templates/LOG.md (the kit has no docs/LOG.md); older baselines: docs/LOG.md."""
     t = base / "docs/templates/LOG.md"
     return t if t.exists() else base / "docs/LOG.md"
 
