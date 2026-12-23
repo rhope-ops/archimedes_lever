@@ -36,7 +36,7 @@ RE_PS_FLOW_ZIP_CTX = re.compile(
     r"definition\.json|apisMap\.json|connectionsMap\.json|Workflows[/\\]|"
     r"ImportSolution|ExportSolution|FlowPackage|FlowZip|Import\s+solution|Import\s+Package)"
 )
-# The one exception to the zip rule: an exact file, named in `.check` by the SHA-256 of its text (line ends as LF) and its path.
+# The one exception to the zip rule is an exact file. `.check` names it by its path and the SHA-256 of its text (line ends as LF).
 RE_ZIP_READ_LINE = re.compile(r"(?i)^\s*fleet-zip-read\s*:\s*(.*?)\s*$")
 RE_ZIP_READ_VALUE = re.compile(r"([0-9a-f]{64}) (scripts/gov/[\w.-]+\.ps1)")
 RE_PS_PII_MASKER = re.compile(

@@ -149,6 +149,7 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/check_built_strings.py",
     "scripts/check_content.py",
     "scripts/check_content_scan.py",
+    "scripts/check_docs.py",
     "scripts/check_fleet_reuse.py",
     "scripts/check_instructions.py",
     "scripts/check_lock.py",
@@ -166,10 +167,12 @@ COPY_FILES = [  # one path on each line, sorted: two branches that each add a pa
     "scripts/log_check.py",
     "scripts/manifest-requirements.txt",
     "scripts/nipr_guard.py",
+    "scripts/plain_text.py",
     "scripts/playwright-requirements.txt",
     "scripts/pnp-1.12.0.json",
     "scripts/pr_guard.py",
     "scripts/ps51_suites.py",
+    "scripts/ps_lint.sh",
     "scripts/preview_guard.py",
     "scripts/deliver_gate.py",
     "scripts/readme_script_check.py",
@@ -301,6 +304,8 @@ KIT_ONLY_FILES = [  # one path on each line, sorted (see COPY_FILES)
     "scripts/merge_rows_test.py",
     "scripts/new_app.py",
     "scripts/preview_guard_test.py",
+    "scripts/plain_text_test.py",
+    "scripts/plugin_skills.py",
     "scripts/release_guard.py",
     "scripts/release_smoke.py",
     "scripts/skill_slice_guard_test.py",
@@ -521,8 +526,8 @@ def report_leftovers(root, tier, advanced, moved, kit_only=(), repo=None):
         print(f"These files are kit-only (they need the sync tools); delete them by hand: {', '.join(old)}")
     old = [f for f in (".pii-guard", ".code-standard.json", ".bloat-audit.json") if (root / f).exists()]
     if old:
-        print(f"Old settings files ({', '.join(old)}): run 'python3 scripts/check_settings.py --migrate' (it moves "
-              "them into .check and .check.state.json; the lines of .check stay as they are).")
+        print(f"Old settings files ({', '.join(old)}): write their settings as lines in .check and their state in "
+              ".check.state.json, then delete them (docs/check-config-schema.md in the kit).")
 
 
 def write_files(base, root, new, changed, kit_files, mode=None):

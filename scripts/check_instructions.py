@@ -110,7 +110,7 @@ DEV_DOC_MARKER = re.compile(
 )
 COND = {"if", "when", "after", "before", "once", "while", "unless", "otherwise"}  # a sentence that starts so is a branch
 ITEM = re.compile(r"^(\s*)(\d+)[.)]\s+(.*)$")
-FENCE = re.compile(r"^\s*(?:```|~~~)")
+FENCE = re.compile(r"^[ \t>]*(?:(`{3,})[^`]*|(~{3,}).*)$")   # a line with a second ` mark opens nothing
 WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'’-]*")
 CLAUSES = re.compile(r"\s*[,;]?\s*(?:and\s+)?then\s+|;\s*|,\s+and\s+|\s+and\s+|,\s+", re.IGNORECASE)
 SENTENCES = re.compile(r"(?<=[.!?])\s+")
@@ -187,6 +187,30 @@ def _markdown_item_line(line, n, items, stack, blank):
     return False
 
 
+def fence_marks(lines):
+    """Find the fenced code blocks of a Markdown text. Only the mark that opened a block closes it (the same sign, as long or longer).
+
+    Args:
+        lines: the lines of the text.
+
+    Returns:
+        One text for each line: "mark" for a line that opens or closes a block, "code" inside a block, "" outside.
+    """
+    out, mark = [], ""
+    for line in lines:
+        found = FENCE.match(line)
+        sign = (found.group(1) or found.group(2)) if found else ""
+        if not mark:
+            mark = sign
+            out.append("mark" if sign else "")
+        elif sign.startswith(mark) and line.strip(" \t>") == sign:
+            mark = ""
+            out.append("mark")
+        else:
+            out.append("code")
+    return out
+
+
 def markdown_items(text):
     """The numbered list items of a Markdown text, with their parents. Lines inside a fenced code block become one
     word of the item they are in; a bullet or a plain line indented under an item joins that item.
@@ -197,14 +221,12 @@ def markdown_items(text):
     Returns:
         Items as dicts: line (1-based), indent, parts (text pieces), parent (index or None), kids (count).
     """
-    items, stack, fenced, blank = [], [], False, False
-    for n, line in enumerate(text.expandtabs(4).splitlines(), 1):
-        if FENCE.match(line):
-            fenced = not fenced
-            if stack:
-                items[stack[-1]]["parts"].append(TOKEN)
-            continue
-        if not fenced:
+    items, stack, blank = [], [], False
+    lines = text.expandtabs(4).splitlines()
+    for n, (line, mark) in enumerate(zip(lines, fence_marks(lines), strict=True), 1):
+        if mark == "mark" and stack:
+            items[stack[-1]]["parts"].append(TOKEN)
+        if not mark:
             blank = _markdown_item_line(line, n, items, stack, blank)
     return items
 

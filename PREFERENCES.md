@@ -1,5 +1,7 @@
 # Account preferences: the Administrator
 
+Not in use. The Administrator keeps the account text only in the Claude account. This file is an old record.
+
 These are the Administrator's own Claude account preferences. They hold what the Administrator learned about getting reliable, low-effort work from Claude: ask all questions at the start, label recommendations, mark confidence, check before reporting "done", count every click the user must make. They apply in every chat, with or without a repo. Project rules live in AGENTS.md, not here. Kit only: a sync never copies this file to a fleet repo.
 
 This file is the source for the administrator's own account settings (the Administrator, 2026-11-13): a change lands here, with its reason in "Why each rule exists" below, and in the account. One block for everything (the Administrator, 2026-11-13); every rule in it costs attention in every chat.
@@ -104,7 +106,7 @@ Git rules are not repeated here: in a repo, AGENTS.md "Git history" and "Deliver
 
 ## Why each rule exists
 
-"Reason by": a README lesson ([README, "The lessons behind the rules"](README.md#the-lessons-behind-the-rules)) or a row in [docs/LOG.md](docs/LOG.md) is a sourced reason; "Agent draft" waits for the Administrator's approval. Rule names follow the headings above.
+"Reason by": a README lesson ([README, "The lessons behind the rules"](README.md#the-lessons-behind-the-rules)) or a row in `docs/LOG.md` is a sourced reason; "Agent draft" waits for the Administrator's approval. Rule names follow the headings above.
 
 | Rule | Why | Reason by |
 |---|---|---|

@@ -278,20 +278,37 @@ def case_fetch_head_and_timeout(fx):
     with open(fetch_head) as f:
         fx.expect("the shared FETCH_HEAD is not written", f.read(), "marker\n")
 
-    marker, started = os.path.join(root, "hook-child-ran"), os.path.join(root, "hook-started")
-    fx.set_pre_push(f"#!/bin/sh\ntouch '{started}'\n(sleep 2; touch '{marker}') &\nsetsid sleep 30 &\nsleep 30\n")
+    child, started = os.path.join(root, "hook-child-pid"), os.path.join(root, "hook-started")
+    fx.set_pre_push(f"#!/bin/sh\nsleep 30 &\necho $! > '{child}'\ntouch '{started}'\nsetsid sleep 30 &\nsleep 30\n")
     append(t1, msg("m8", "2026-01-01T02:00:09Z"))
     start = time.time()
     r = fx.hook(work, "s1", t1, logs, extra={"TOKEN_LOG_NET_TIMEOUT": "1"})
     took = time.time() - start
-    time.sleep(2.5)
     fx.expect("a push with no answer: the hook started, then was killed; not held by an escaped child; exit 0",
-              (r.returncode, os.path.exists(started), os.path.exists(marker), took < 10), (0, True, False, True))
+              (r.returncode, os.path.exists(started), stopped(child), took < 10), (0, True, True, True))
     for bad in ("x", "0", "-5", "\u00b2"):
         os.environ["TOKEN_LOG_NET_TIMEOUT"] = bad
         fx.expect(f"TOKEN_LOG_NET_TIMEOUT={bad!r}: the default", fx.tl.net_timeout(), 600)
     os.environ.pop("TOKEN_LOG_NET_TIMEOUT")
     os.remove(os.path.join(fx.hooks, "pre-push"))
+
+
+def stopped(pid_file):
+    """True when the process whose id is in pid_file has ended within 2 s (one that waits only for its parent counts as ended).
+
+    Args:
+        pid_file: a file with one process id.
+    Returns:
+        True when the process has ended.
+    """
+    with open(pid_file) as f:
+        pid = f.read().strip()
+    for _ in range(40):
+        state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True).stdout.strip()
+        if not state or state.startswith("Z"):
+            return True
+        time.sleep(0.05)
+    return False
 
 
 def wait_locked(pid, path):

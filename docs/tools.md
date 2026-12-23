@@ -2,7 +2,7 @@
 
 Kit-only inventory of the kit scripts (rule T1: every tool file this repo owns has a row here, with its candidates). A sync never copies this file to a fleet repo. Measured 2026-11-23 ~15:30 America/Chicago on kit main 641023e; the rows that showed 0 lines got their real line count on 2026-12-05, and `scripts/kit` got its row then. The other numbers are still those of 2026-11-23.
 Research input, not a decision: each family's verdict (retire / shrink / keep) comes from the trials
-(`docs/reviews/2026-11-23-tr-*.md`, now in [the archive index](reviews/archive-index.md)) and the plan.
+(`docs/reviews/2026-11-23-tr-*.md`, now only in the git history) and the plan.
 
 How measured (re-run to update):
 - Lines: newline count of each file. Files: `scripts/*.py`, `scripts/*.sh`, `scripts/git-hooks/*`.
@@ -102,7 +102,7 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 |---|---|---|---|---|---|---|---|---|
 | `scripts/nipr_guard.py` | The NIPR code-safety guard (DEC-NIPR): the 7 invariants plus NIPR-RECON, NIPR-ELEV, NIPR-TAMPER and NIPR-HOST on PowerShell, Python, shell, workflow, paste-bundle, .cmd, .bat, .js, .html and .css files. | 807 | check.sh | yes | 2744 | 0 | 0 | PSScriptAnalyzer custom rules, semgrep, InjectionHunter |
 | `scripts/workflow_check.py` | Workflow files: the pinned actionlint, each action at a full commit, no `continue-on-error` on a guard step; `--install DIR` downloads actionlint and checks its SHA-256. | 340 | check.sh (also `--kit-install` in CI) | yes | 452 | 0 | 0 | zizmor, ghalint |
-| `scripts/guard_exit_test.py` | Kit only: the real command of each guard ends with a nonzero exit on a bad sample; a guard with one rule switched off fails its own test. | 230 | check.sh | is a test | 0 | 0 | 0 | mutmut, cosmic-ray |
+| `scripts/guard_exit_test.py` | Kit only: the real command of each guard ends with a nonzero exit on a bad sample. A guard with one rule switched off fails its own test. | 230 | check.sh | is a test | 0 | 0 | 0 | mutmut, cosmic-ray |
 | `scripts/fleet_guard.py` | The fleet guard (2026-12-07): header block (marking, duties, License), pure ASCII, NIPR patterns (imports nipr_guard), PS 5.1 parse, and a `Check:` field on each lesson. Self-test: `scripts/fleet_guard_test.py`. | 415 | check.sh, pre-commit hook | yes | 0 | 0 | 0 | PSScriptAnalyzer custom rules, pre-commit framework, editorconfig-checker (ASCII) |
 | `scripts/pr_guard.py` | The pull-request guard (2026-12-07): PR-SIZE (400 changed lines outside generated paths unless labelled `large-change`) and PR-ACCEPT (a filled Acceptance criteria section). | 215 | reusable-pr-guard.yml, check.sh | yes | 0 | 0 | 0 | Danger JS, pr-size-labeler Actions |
 | `scripts/writer_check.sh` | One writer per repo (2026-12-07): lists open PRs and branches by agent prefix (`claude/`, `antigravity/`, `gemini/`) per repo and warns when another agent's open PR touches the files this branch changes; `--fleet` reads `kit.config.json` `fleet_repos`. | 83 | by hand at session start, worker agent | no | 0 | 0 | 0 | GitHub CODEOWNERS, branch protection, gh pr list |
@@ -110,9 +110,13 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 | `scripts/toolchain_check.py` | Tool versions (K3, 2026-12-17): every tool version and action commit in the workflows, templates, check.sh, lint.sh and the lock files equals `toolchain.json` (synced). | 195 | check.sh | yes | 1 | 195 | 0 | Renovate, Dependabot |
 | `scripts/check_ps51_types.py` | PS 5.1 types (K8, from Ion): a .NET type that Windows PowerShell 5.1 does not load by itself needs its `Add-Type` (synced). | 343 | check.sh | yes | 1 | 343 | 0 | PSScriptAnalyzer PSUseCompatibleTypes (does not see Add-Type) |
 | `scripts/ps51_suites.py` | PowerShell suites (3.0.0): lists what the ps51 job runs on Windows PowerShell 5.1 and FAILs for a suite with no such run (synced; docs/rules/powershell-tests.md). | 511 | check.sh | yes | 1 | 511 | 397 | none found |
-| `scripts/Find-PnPCallFault.ps1` | PnP calls (3.0.0): each PnP command, parameter and parameter set in gov-device scripts exists in 1.12.0 (`scripts/pnp-1.12.0.json`), and each delete uses the Recycle Bin or names its reason (synced). Test: `tests/ps/Test-PnpCalls.ps1`. | 286 | reusable-ps51.yml, check.sh | is tested by a file | 1 | 286 | 289 | PSScriptAnalyzer PSUseCompatibleCommands (no profile for PnP) |
+| `scripts/Find-PnPCallFault.ps1` | PnP calls (3.0.0): each PnP command, parameter and parameter set in gov-device scripts exists in 1.12.0 (`scripts/pnp-1.12.0.json`). Each delete uses the Recycle Bin or names its reason (synced). Test: `tests/ps/Test-PnpCalls.ps1`. | 286 | reusable-ps51.yml, check.sh | is tested by a file | 1 | 286 | 289 | PSScriptAnalyzer PSUseCompatibleCommands (no profile for PnP) |
+| `scripts/plugin_skills.py` | Kit only (3.0.0): shows what changed in the kit copy and the plugin copy of the six shared skills since the last compare. A release stops when a kit copy was not compared. | 165 | release_guard.py, by hand at a release | yes | 0 | 0 | 0 | none (kit glue) |
+| `scripts/check_docs.py` | Docs (3.0.0): a link inside the repo leads to a file, and a new plan has a Status line; old findings are a WARN (synced). | 219 | check.sh | yes | 1 | 219 | 0 | lychee, markdown-link-check (web links too; no list of old findings) |
+| `scripts/plain_text.py` | Plain text (3.0.0): the text that people read is Simple English (sentence length, contractions, steps). A new finding fails, an old one is a WARN (synced). | 554 | check.sh | yes | 1 | 554 | 0 | Vale, textlint, proselint (none reads tutorials, code messages and flow e-mails) |
+| `scripts/plain_text_test.py` | Self-test cases of scripts/plain_text.py (run: python3 scripts/plain_text.py --test). | 197 | check.sh | is a test | 0 | 0 | 0 | the same |
 | `scripts/check_built_strings.py` | Built strings (2026-12-17): a value the content check blocks, built from clean parts in code, FAILs (synced). | 361 | check.sh | yes | 1 | 361 | 0 | Semgrep string-concat rules |
-| `scripts/lint.sh` | Kit lint runner (T1): a parser pass and PSScriptAnalyzer 1.23.0 with the synced settings; pass = `LINT findings=0` (kit only, not synced yet). | 84 | check.sh (self-test) | yes | 1 | 84 | 0 | PSScriptAnalyzer `Invoke-ScriptAnalyzer` alone |
+| `scripts/ps_lint.sh` | Kit lint runner (T1): a parser pass and PSScriptAnalyzer 1.23.0 with the synced settings; pass = `LINT findings=0` (synced). | 84 | check.sh (self-test) | yes | 1 | 84 | 0 | PSScriptAnalyzer `Invoke-ScriptAnalyzer` alone |
 | `scripts/workflow_pins.py` | Kit only (2026-12-07): each caller template in `docs/templates/workflows/` pins kit.config.json `kit_tag` and passes only inputs and secrets that the reusable workflow defines, in the work tree and at the pinned ref. | 259 | check.sh | yes | 0 | 0 | 0 | actionlint (checks inputs of local reusable workflows only) |
 | `scripts/ag_setup.sh` | Antigravity session setup: skill copy, missing check tools, name-list presence (2026-11-30). | 64 | by hand at session start (README.md); the Antigravity SessionStart hook runs `--skills-only` (.agents/hooks.json); named by the pre-push hook and the personal-data skill | yes | 0 | 0 | 0 | Antigravity workspace setup scripts (none known that link Claude skills), devcontainer postCreateCommand, mise |
 | `scripts/fleet_base_sync.py` | The baseline sync of the kit fleet test (2026-12-17): runs the baseline kit's own sync, leaving out each file that the candidate kit lists as moved and the app owns (not in its kit lock). | 267 | fleet_test.sh, check.sh | yes | 0 | 0 | 0 | none (fleet-test glue) |
@@ -165,7 +169,7 @@ Lines and jobs of the token log rows re-measured 2026-11-25 (token log follow-up
 
 One line per check of `scripts/check.sh` and for the audit skill: **REC** (a recommendation of the fleet audit), not a
 decision; the Administrator decides each retire or shrink. Evidence and method: the 2026-11-24 fleet audit report, now in
-[the archive index](reviews/archive-index.md#2026-11-24-fleet-audit-md) (all 5 repos read). The repo names are those of 2026-11-24:
+the fleet audit of 2026-11-24 (in the git history) (all 5 repos read). The repo names are those of 2026-11-24:
 RADE is now anax, 90-161.Z is now kanon, 33-332.Z is now ion, and ICF-Source left the fleet. "Decided" names the dated choice that the line follows.
 
 | Check (check.sh step) | REC | Evidence |

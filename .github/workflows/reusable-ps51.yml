@@ -1,7 +1,7 @@
 name: reusable-ps51
 # Reusable Windows PowerShell 5.1 Defender scan, parser check, pinned PSScriptAnalyzer 1.23.0 lint,
 # unit test suite, and live WebBridge HTTP contract smoke runner (G13, Kit 1C.5). The ConstrainedLanguage pass is off
-# (the Administrator, 2026-12-18): the input clm_tests stays only so that a caller that still passes it does not fail.
+# (the Administrator, 2026-12-18), and since 3.0.0 its input clm_tests is gone: scripts/move_kit_pins.py takes the line out of a caller.
 #
 # Runners (the Administrator, 2026-12-07): a private repo passes runs_on '["self-hosted","ps51"]' to use the
 # self-hosted Windows PowerShell 5.1 runner, but only for trusted runs: the caller picks runs_on by an expression, so a
@@ -36,11 +36,6 @@ on:
         description: "true: on a draft pull request run only the light checks (the heavy steps run when the PR is marked ready for review). The caller must add ready_for_review to its pull_request types"
         type: boolean
         default: false
-      clm_tests:
-        description: "Deprecated: CLM is OFF (the Administrator, 2026-12-18); the value is ignored. Removed after every app relocks"
-        type: string
-        default: ""
-
     secrets:
       PII_GUARD_DENYLIST:
         description: "Name denylist for the content check (newline or comma separated). The check fails when it is missing."
@@ -58,6 +53,7 @@ permissions:
 # PowerShell 7 sends usage data to a public host at start: off for every step (hard rule 2; fleet audit 2026-12-14, item 4).
 env:
   POWERSHELL_TELEMETRY_OPTOUT: '1'
+  POWERSHELL_UPDATECHECK: 'Off'
 
 jobs:
   # One job: it runs on every pull request and has no job-level if:, so the required check "runner / ps51" never passes

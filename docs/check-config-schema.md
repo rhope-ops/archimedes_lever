@@ -127,9 +127,9 @@ object. The file is written by `save_part` (`scripts/check_settings.py`).
 |---|---|---|---|
 | `code_standard` | `{"debt": {<kind>: {<file>: <value>}}}` | `scripts/code_standard.py` (`save`; `--init`, `--update` and `--adopt`) | `scripts/code_standard.py` (`settings.load_state`) |
 | `audit` | `{"last_audit": {"date": "YYYY-MM-DD", "commit": "<sha>", "report": "<path>"}}` | The full audit (`.claude/skills/audit/SKILL.md`) | The full audit (by hand) |
-| `timings` | `{"<name>": {"cmd": "<command>", "seconds": <number>, "max_slowdown": <number>, "steps": {...}}}` | `scripts/check_settings.py --migrate` (from an old `.bloat-audit.json`); the `audit` skill by hand | The `audit` skill (by hand) |
+| `timings` | `{"<name>": {"cmd": "<command>", "seconds": <number>, "max_slowdown": <number>, "steps": {...}}}` | The `audit` skill by hand | The `audit` skill (by hand) |
 
 Notes:
 
 - A part that is not in the file means "not set". A repo with no `code_standard` part has not adopted the code standard.
-- `scripts/check_settings.py --migrate` moves the old files `.code-standard.json`, `.bloat-audit.json` and `.pii-guard` into this layout.
+- An old file `.code-standard.json` or `.bloat-audit.json` stops the checks. Write its settings as lines in `.check` and its state in `.check.state.json`, then delete it. Kit 3.0.0 is the last version with a command for this (`check_settings.py --migrate`).

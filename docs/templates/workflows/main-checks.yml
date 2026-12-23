@@ -1,0 +1,86 @@
+name: main-checks
+# The checks of ps51.yml and local-checks.yml on main, one time in the night. A pull request is green for its own files; main can
+# have newer files of another pull request. This run tests the files that both made together.
+# It runs at night and not at the merge, so it never takes the runner from a pull request. GitHub writes to the owner when it is red.
+# The job "same-files" ends the run in seconds when the last run of this commit was green, or when main has exactly the files of
+# the merged pull request (they are tested already) and no run of this commit was red. The job "result" keeps the result of each
+# run in the GitHub cache. When the cache has no result, the checks run.
+# The two required checks of a pull request keep their own names ("runner / ...") and do not come from this workflow.
+# Pin: as in ps51.yml. Keep "with:" and "secrets:" equal to those of the project's own ps51.yml and local-checks.yml.
+on:
+  schedule: [{ cron: "23 8 * * *" }]  # 02:23 or 03:23 in Chicago
+  workflow_dispatch:
+permissions: { contents: read, issues: read, pull-requests: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  same-files:
+    runs-on: ["self-hosted", "ps51"]
+    timeout-minutes: 5
+    outputs:
+      tested: ${{ steps.compare.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Read the last result of this commit
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+        with:
+          path: main-checks-result
+          key: main-checks-${{ github.sha }}-
+          restore-keys: main-checks-${{ github.sha }}-
+      - name: Compare main with the merged pull request
+        id: compare
+        shell: powershell
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # HEAD^2 is the last commit of the pull request. No second parent (not a merge), a Git error or a manual run: full run.
+          # $last: green or red, or empty when no run of this commit has a result.
+          $now = git rev-parse 'HEAD^{tree}'
+          $was = git rev-parse --verify --quiet 'HEAD^2^{tree}'
+          $tested = 'false'
+          $same = $LASTEXITCODE -eq 0 -and $was -and $now -eq $was
+          $last = ''
+          if (Test-Path -LiteralPath 'main-checks-result/last.txt') { $last = (Get-Content -LiteralPath 'main-checks-result/last.txt' -Raw).Trim() }
+          if ($env:EVENT -eq 'schedule' -and ($last -eq 'green' -or ($same -and $last -ne 'red'))) { $tested = 'true' }
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "tested=$tested" -Encoding ASCII
+          Write-Host "last result of this commit: '$last'; main needs no new run: $tested"
+          exit 0
+  ps51:
+    needs: same-files
+    if: ${{ needs.same-files.outputs.tested == 'false' }}
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v3.0
+    secrets:
+      PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
+      CHECK_TERMS: ${{ secrets.CHECK_TERMS }}
+      RHOPE_READ_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
+    with:
+      runs_on: '["self-hosted","ps51"]'
+      ps_paths: "scripts/gov,tests"  # as in ps51.yml
+  local-checks:
+    needs: same-files
+    if: ${{ needs.same-files.outputs.tested == 'false' }}
+    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-local-checks.yml@v3.0
+    secrets:
+      RHOPE_READ_TOKEN: ${{ secrets.RHOPE_READ_TOKEN }}
+    with:
+      runs_on: '["self-hosted","ps51"]'
+  result:
+    needs: [same-files, ps51, local-checks]
+    if: ${{ always() && needs.same-files.outputs.tested == 'false' }}
+    runs-on: ["self-hosted", "ps51"]
+    timeout-minutes: 5
+    steps:
+      - name: Write the result
+        shell: powershell
+        env:
+          RESULT: ${{ needs.ps51.result == 'success' && needs.local-checks.result == 'success' && 'green' || 'red' }}
+        run: |
+          $null = New-Item -ItemType Directory -Force -Path main-checks-result
+          Set-Content -LiteralPath main-checks-result/last.txt -Value $env:RESULT -Encoding ASCII
+      - name: Keep the result for the next night
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+        with:
+          path: main-checks-result
+          key: main-checks-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}

@@ -18,7 +18,6 @@ Credentials: none.
 
 import contextlib
 import io
-import json
 import os
 import shutil
 import subprocess
@@ -324,7 +323,7 @@ def self_test_kinds(cs, root, g, config):
 
 
 def self_test_main(cs, root, g):
-    """Self-test of the comparison with main, invalid `.check` keys, and migration from `.code-standard.json`.
+    """Self-test of the comparison with main, of invalid `.check` keys, and of a file of the old layout.
 
     Args:
         cs: the check module.
@@ -350,31 +349,10 @@ def self_test_main(cs, root, g):
     for bad in ('code-max-function-line: 900\n', 'code-max-function-lines: lots\n'):
         write(root, SMALL + bad)
         assert main(cs) == 1, 'an unknown code- key or a bad value fails the check: ' + bad
-    self_test_transition(cs, root, g)
-
-
-def self_test_transition(cs, root, g):
-    """Self-test of the first change after a migration from `.code-standard.json`.
-
-    Args:
-        cs: the check module.
-        root: the sample repo folder.
-        g: git command runner.
-    """
-    old = {'config': {'caps': {'max_function_lines': 5, 'max_file_lines': 50}, 'include': ['*']},
-           'debt': {'comment': {'a.py::x': 1}}}
-    (root / settings.STATE).unlink()
-    (root / settings.CHECK).unlink()
-    (root / settings.OLD_CODE).write_text(json.dumps(old))
-    (root / 'docs' / 'DECISIONS.md').write_text('# Decisions\n')
-    commit(g, 'old layout')
-    assert main(cs) == 1, 'the old file in the working tree fails the check (run the migration)'
+    (root / settings.OLD_CODE).write_text('{}')
+    write(root, SMALL, debt)
+    assert main(cs) == 1, 'a settings file of the old layout fails the check'
     (root / settings.OLD_CODE).unlink()
-    write(root, SMALL, old['debt'])
-    config = settings.code_config(root)
-    assert cs.against_main(config, old['debt'])[0] == [], 'after a migration the same settings and debt pass'
-    assert cs.against_main(config, {'comment': {'a.py::x': 1, 'a.py::y': 1}})[0], 'debt added in a migration fails'
-    assert cs.against_main(config_of(root, SMALL.replace(': 5', ': 9')), old['debt'])[0], 'a cap raised in a migration fails'
     write(root, SMALL)
 
 
@@ -570,6 +548,24 @@ def self_test_adopt_ratchet(cs, root, g, full):
     assert cs.against_main(full, on)[0], 'the same list fails with no DECISIONS row'
 
 
+def environment_kept(cs, d):
+    """Self-test: measure_ref() writes only its own variables. On Windows, to write one with an empty text deletes it, and
+    the job local-checks sets such a variable for git.
+
+    Args:
+        cs: the check module.
+        d: the sample repo.
+    """
+    real, wrote = (os.putenv, os.unsetenv), set()
+    os.putenv = lambda k, v: (wrote.add(os.fsdecode(k)), real[0](k, v))
+    os.unsetenv = lambda k: (wrote.add(os.fsdecode(k)), real[1](k))
+    try:
+        cs.measure_ref(settings.code_config(d), 'HEAD', set())
+    finally:
+        os.putenv, os.unsetenv = real
+    assert wrote == {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'}, 'measure_ref() writes another variable: %s' % sorted(wrote)
+
+
 def merge_base_edges(cs, d, g, head, func):
     """Self-test of the third copy, a kit file, --update, and a repo with no merge base (the sample repo is spent after).
 
@@ -592,6 +588,7 @@ def merge_base_edges(cs, d, g, head, func):
     (d / 'n.py').unlink()
     g('add', '-A')
     assert main(cs, '--update') == 0 and not any(cs.load()[1].values()), 'old debt is not written into the baseline'
+    environment_kept(cs, d)
     g('update-ref', '-d', 'refs/remotes/origin/main')
     saved = os.environ.pop('CI', None)
     try:
@@ -603,6 +600,8 @@ def merge_base_edges(cs, d, g, head, func):
         assert main(cs) == 0, 'no merge base and no finding passes on a computer'
         os.environ['CI'] = 'true'
         assert main(cs) == 1, 'no merge base in CI fails'
+        found = cs.against_main(*cs.load())[0][0]
+        assert '(git exit ' in found and 'origin/main' in found.split('(git exit ')[1], 'the FAIL line has the answer of git: ' + found
     finally:
         os.environ.pop('CI', None)
         if saved is not None:
@@ -1131,7 +1130,7 @@ class CodeStandardTest(unittest.TestCase):
     def test_header_dod_check(self):
         """`code-header-dod: on` passes a complete T3 PowerShell header and fails an incomplete one."""
         good = '\n'.join([
-            '# UNCLASSIFIED. Not for public release. For use on DoD systems by authorized users.',
+            '# UNCONTROLLED. Not for public release. For use on DoD systems by authorized users.',
             '# Use of this script implies it is within the scope of your official duties.',
             '# License: U.S. Government work (17 U.S.C. 105). See LICENSE.',
             '#',
@@ -1146,10 +1145,8 @@ class CodeStandardTest(unittest.TestCase):
             '# Credentials: none',
         ])
         self.assertTrue(cs_mod.header_dod_ok(good))
-        # The marking move (2026-12-19): the new UNCONTROLLED line passes, the old line passes for one release,
-        # and a header with neither fails.
-        self.assertTrue(cs_mod.header_dod_ok(good.replace('# UNCLASSIFIED.', '# UNCONTROLLED.')))
-        self.assertFalse(cs_mod.header_dod_ok(good.replace('# UNCLASSIFIED.', '# PUBLIC.')))
+        for word in ('UNCLASSIFIED', 'PUBLIC'):   # the old marking (until 3.0.0) and a wrong word
+            self.assertFalse(cs_mod.header_dod_ok(good.replace('# UNCONTROLLED.', '# ' + word + '.')))
         self.assertFalse(cs_mod.header_dod_ok(good.replace('17 U.S.C. 105', 'MIT')))
         self.assertFalse(cs_mod.header_dod_ok(good.replace('Credentials: none', 'Credentials:')))
 
@@ -1213,14 +1210,16 @@ class C7C8Test(unittest.TestCase):
         cs_mod.check_c8_ps_ascii(v, 'src/App.ps1', lines, [(6, 8)])
         keys = sorted(v['c8'])
         self.assertEqual(len(keys), 5, keys)
-        self.assertIn(':2 ', keys[1])
-        self.assertIn(':5 ', keys[4])
-        self.assertIn(':16 ', keys[0])
-        self.assertIn(':20 ', keys[2])
-        self.assertIn(':21 ', keys[3])
+        for part in ('Header with em dash', 'smart quote', 'em dash ? ', 'bad ?'):
+            self.assertTrue(any(part in k for k in keys), (part, keys))
+        moved = {'c8': {}}
+        cs_mod.check_c8_ps_ascii(moved, 'src/App.ps1', ['$new = 1'] + lines, [(7, 9)])
+        self.assertEqual(moved, v, 'a line above the comment does not make its finding new')
+        cs_mod.check_c8_ps_ascii(moved, 'src/App.ps1', lines, [(6, 8)])
+        self.assertEqual(set(moved['c8'].values()), {2}, 'the value counts equal comments, so one more of them is new')
 
     def test_c8_prose_sentence_limits_and_exemptions(self):
-        """C8 warns on prose sentences over 25 words and exempts directives, code, URLs, paths, versions, and abbreviations."""
+        """C8 finds prose sentences over 25 words and exempts directives, code, URLs, paths, versions, and abbreviations."""
         w25 = ' '.join(['word'] * 25) + '.'
         w26 = ' '.join(['word'] * 26) + '.'
         wrapped = [' '.join(['word'] * 14), ' '.join(['word'] * 14) + '.']
@@ -1253,6 +1252,10 @@ class C7C8Test(unittest.TestCase):
         bad_py = ['# ' + w26, 'x = 1', '# ' + wrapped[0], '# ' + wrapped[1]]
         cs_mod.check_c8_file(v, 'scripts/bad.py', bad_py, 'python', [])
         self.assertEqual(len(v['c8']), 2, v['c8'])
+        short_v = {'c8': {}}
+        cs_mod.check_c8_file(short_v, 'scripts/short.py', ["# The app doesn't start.", 'x = 1',
+                                                             '# The text "it doesn\'t" and the owner\'s file are good.'], 'python', [])
+        self.assertEqual([k.split(' (')[1][:19] for k in short_v['c8']], ["contraction doesn't"], short_v['c8'])
         no_num_v = {'c8': {}}
         cs_mod.check_c8_file(no_num_v, 'scripts/nonum.py',
                              ['# ' + ' '.join(['word'] * 21) + ' no. 5 ' + ' '.join(['word'] * 7) + '.'], 'python', [])
@@ -1271,26 +1274,16 @@ class C7C8Test(unittest.TestCase):
         cs_mod.check_c8_file(sh_v, 'scripts/bad.sh', ['# ' + w26], 'shell', [])
         self.assertEqual(len(sh_v['c8']), 1, sh_v['c8'])
 
-    def test_c7_fails_and_c8_warns(self):
-        """A new C7 finding fails compare(); a C8 finding is a WARN line and is never written into .check.state.json."""
-        self.assertIn('c8', cs_mod.WARN_KINDS)
-        now = {'c7': {'a.py::badName (non-snake_case Python function)': 1}, 'c8': {'a.py:3 (prose sentence has 28 words > 25)': 1}}
+    def test_c7_and_c8_fail(self):
+        """A new C7 or C8 finding fails compare(); one that the merge base has too does not; both can be old debt."""
+        self.assertNotIn('c8', cs_mod.WARN_KINDS)
+        keys = ('a.py::badName (non-snake_case Python function)', 'a.py (prose sentence has 28 words > 25: "One two")')
+        now = {'c7': {keys[0]: 1}, 'c8': {keys[1]: 1}}
         new, fixed = cs_mod.compare(now, {}, {'max_function_lines': 60})
-        self.assertEqual((len(new), fixed), (1, []), new)
-        self.assertTrue(new[0].startswith('FAIL  c7 '), new)
-        self.assertEqual(cs_mod.compare(now, {}, {'max_function_lines': 60}, {('c7', 'a.py::badName (non-snake_case Python function)')}), ([], []))
-        warns = cs_mod.warn_lines(now, {'max_function_lines': 60})
-        self.assertFalse(any(w.startswith('WARN  c7 ') for w in warns), warns)
-        self.assertTrue(any(w.startswith('WARN  c8 ') for w in warns), warns)
-        saved_root = cs_mod.ROOT
-        try:
-            with tempfile.TemporaryDirectory() as d:
-                cs_mod.ROOT = Path(d)
-                cs_mod.save(now)
-                debt = settings.load_state(cs_mod.ROOT)['code_standard']['debt']
-                self.assertNotIn('c8', debt)
-        finally:
-            cs_mod.ROOT = saved_root
+        self.assertEqual((len(new), fixed), (2, []), new)
+        self.assertTrue(new[0].startswith('FAIL  c7 ') and new[1].startswith('FAIL  c8 '), new)
+        self.assertEqual(cs_mod.compare(now, {}, {'max_function_lines': 60}, set(zip(('c7', 'c8'), keys, strict=True))), ([], []))
+        self.assertEqual(cs_mod.path_of(keys[1]), 'a.py')
 
 
 if __name__ == '__main__':

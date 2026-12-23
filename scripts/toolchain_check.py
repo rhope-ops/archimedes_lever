@@ -35,7 +35,7 @@ import sys
 import tempfile
 
 GLOBS = (".github/workflows/*.yml", "docs/templates/workflows/*.yml", "scripts/check.sh", "scripts/check_sh_test.sh",
-         "scripts/check.local.sh", "scripts/lint.sh", "scripts/playwright-requirements.txt", "requirements*.txt")
+         "scripts/check.local.sh", "scripts/lint.sh", "scripts/ps_lint.sh", "scripts/playwright-requirements.txt", "requirements*.txt")
 VER = r"([0-9][0-9A-Za-z.]*[0-9A-Za-z])"
 XYZ = r"([0-9]+\.[0-9]+\.[0-9]+)"
 Q = "[\"']"

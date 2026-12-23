@@ -1,0 +1,40 @@
+{
+  "version": "3.0.0",
+  "commit_tested": "dcab7208b4f4dd8f258124072139911a52d29494",
+  "extra_release": "The Administrator, 2026-12-22, about 8:55 PM America/Chicago: \"i want 3.0.0 and engine 1.0.0 done before 6am\". The last kit release, v2.4.0, was made on 2026-12-20.",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "pass"
+  },
+  "method": "2026-12-23 (UTC), on Linux, with the kit at commit_tested. For each app: a fresh clone of its prepared commit, sync_baseline.py --apply, move_kit_pins.py, check.sh --kit-install, npm ci where the app has a package-lock.json, then the full scripts/check.sh. An app passes when the last line is CHECK PASS (exit code 0). There was no compare with a baseline run. PowerShell suites ran on PowerShell 7.4.6: a quick look, no proof for Windows PowerShell 5.1. CHECK_DEADLINE was 2300 s (default 900 s), because the project checks of Ion need more time. No test limit was raised.",
+  "deviations": [
+    "On its main of today, no app was tested with kit 3.0.0 alone. Each app was tested with its prepared commit. The corrections of the apps are on the branch claude/kit-3.0.0-sync-wip of each app, not on its main.",
+    "Prepared commits, each with its main merged in: ion 986a9bf4 (main 8ecc3f77); archon d7da4644 (main 9bb276e4); anax f8a33272 (main fabbb172); kanon f99843d9 (main 31003f50); schima 94ac159b (main 928e384e); chrysos e657a8ad (main d7f6d57c). They correct findings of the stricter checks and use the new names of kit files.",
+    "The main of Ion moved to c0e8c01a and the main of Archon moved to d6c0ae5b while the work ran. These newer commits did not run with this kit. The sync pull requests of Ion and Archon merge them in and run all checks.",
+    "Schima: tests/test_ps_suites.py now reads the list of suites from scripts/ps51_suites.py --list. Kit 3.0.0 removed the shell function that the test read before. The compares of the test are the same.",
+    "Anax: tests/lint_runner_test.py permits scripts/ps_lint.sh in place of scripts/lint.sh as the one script that starts PSScriptAnalyzer. scripts/lint.sh makes the list of files and calls ps_lint.sh. The files (9), the settings file and the severity are the same as before. A start of the analyzer in scripts/lint.sh is red. The fresh review of the Anax sync pull request judges this change.",
+    "Anax: the same test permits one exact line of scripts/workflow_check.py, which only names the analyzer. The Administrator approved this one line on 2026-12-22, 12:26 PM America/Chicago.",
+    "Kanon: its own names check permits the date form 2026-12-22 in the header line of go.md. The Administrator approved this on 2026-12-22.",
+    "Not proved: no app ran on Windows PowerShell 5.1 with this kit commit. The kit itself did (check kit-ps51, green). The sync pull request of each app runs ps51 and local-checks before the kit gets to the app.",
+    "The kit was installed from a local folder that pip made from commit_tested, not from GitHub. The browser tests used the Chromium of the test computer.",
+    "Other work ran on the same computer during the runs."
+  ],
+  "notes": [
+    "ion: run 1, prepared commit 986a9bf4, 03:58:40Z to 04:25:18Z, load 51.15 at the start: PASS: 56 passed, 2 warned, 2 skipped, of 60.",
+    "archon: run 1, prepared commit d7da4644, 04:17:59Z to 04:25:39Z, load 41.77 at the start: PASS: 58 passed, 2 warned, 0 skipped, of 60.",
+    "anax: run 1, prepared commit 5d34fee7, 03:57:41Z to 04:10:52Z, load 29.20 at the start: FAIL: 2 failed, 54 passed, 0 warned, 2 skipped, of 58; run 2, prepared commit f8a33272, 04:25:31Z to 04:36:10Z, load 5.62 at the start: PASS: 56 passed, 0 warned, 2 skipped, of 58.",
+    "kanon: run 1, prepared commit f99843d9, 04:36:10Z to 04:44:08Z, load 2.97 at the start: PASS: 57 passed, 2 warned, 1 skipped, of 60.",
+    "schima: run 1, prepared commit 94ac159b, 04:10:52Z to 04:16:19Z, load 3.92 at the start: PASS: 55 passed, 2 warned, 2 skipped, of 59.",
+    "chrysos: run 1, prepared commit e657a8ad, 04:16:19Z to 04:17:59Z, load 51.65 at the start: PASS: 56 passed, 0 warned, 1 skipped, of 57.",
+    "anax, run 1: red. Causes: one long comment, one line of more than 200 characters, and a second script that starts PSScriptAnalyzer. All are corrected in the prepared commit of the last run.",
+    "Before these runs, five of the apps passed with the earlier kit head af7ea2cc, and the run of Anax was stopped before its end. A review then found one MAJOR in scripts/ps51_suites.py. After the correction, each app ran again at commit_tested. Only the runs at commit_tested count here.",
+    "Warnings are soft findings: python lint (long lines), the approval quote in the decisions, and in Schima the fleet reuse. Skipped steps: the project log (it is in a private repo) and, in Anax, Ion and Schima, the round check (no round file changed).",
+    "nomos, poros: frozen (paused by the Administrator, 2026-12-22); no run."
+  ]
+}

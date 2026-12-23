@@ -20,6 +20,9 @@ hard  kit      lint self-test
 hard  kit      toolchain_check self-test
 hard  kit      workflow_check self-test
 hard  kit      check_ps51_types self-test
+hard  kit      check_docs self-test
+hard  kit      plugin_skills self-test
+hard  kit      plain_text self-test
 hard  kit      ps51_suites self-test
 hard  kit      check_built_strings self-test
 hard  kit      merge_rows self-test
@@ -84,6 +87,8 @@ hard  kit      ps51 types
 hard  kit      ps51 suites
 hard  kit      pnp calls
 hard  kit      built strings
+hard  kit      docs links
+hard  kit      plain text
 hard  kit      workflow pins
 soft  kit      instructions
 soft  kit      project log

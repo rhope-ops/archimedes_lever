@@ -410,11 +410,6 @@ def bandit_probe_case():
 def main():
     blocks = [step_block(p) for p in WORKFLOWS]
     fails = 0
-    # CLM is off (the Administrator, 2026-12-18), but app callers still pass clm_tests: the input stays until they relock.
-    with open(os.path.join(ROOT, ".github/workflows/reusable-ps51.yml"), encoding="utf-8") as fh:
-        ok = re.search(r"^      clm_tests:\n        description: [^\n]*\n        type: string\n", fh.read(), re.M) is not None
-    fails += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} reusable-ps51.yml keeps the deprecated clm_tests input (app callers pass it)")
     # The blocks differ only in the SKIP line that names what each workflow leaves out.
     same = [[ln for ln in b.splitlines() if "SKIP: docs-only change" not in ln] for b in blocks]
     if same[0] != same[1]:

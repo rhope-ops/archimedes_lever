@@ -62,13 +62,13 @@ import tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import nipr_guard  # noqa: E402 - scripts/nipr_guard.py: the one home of the NIPR banned patterns
 from check_instructions import glob_regex  # noqa: E402 - the kit's one path-glob helper ("**" spans folders)
-from code_standard import DOD_HEADER_NOTICES, DOD_HEADER_OLD_MARKING  # noqa: E402 - the one home of the DoD header lines (rule C1 T3)
+from code_standard import DOD_HEADER_NOTICES  # noqa: E402 - the one home of the DoD header lines (rule C1 T3)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # The fleet-wide marking, duties and License lines live in scripts/code_standard.py DOD_HEADER_NOTICES (its T3 DoD
 # header check reads the same tuple): change the marking there only (the Administrator, 2026-12-07).
 MARKING, DUTIES = DOD_HEADER_NOTICES[0], DOD_HEADER_NOTICES[1]
-OLD_MARKING = DOD_HEADER_OLD_MARKING  # accepted for one release; --add-headers writes MARKING only
+OLD_MARKING = MARKING.replace('UNCONTROLLED', 'UNCLASSIFIED')  # not accepted; move_into_block still finds it, to replace it
 LICENSE_TEXT = DOD_HEADER_NOTICES[2].split("License:", 1)[1].strip()  # what --add-headers writes after "License:"
 RE_LICENSE = re.compile(r"License:\s*\S")
 HEADER_SCAN_LINES = 40  # the header block sits at the top; 40 lines leaves room for a shebang and #Requires lines
@@ -177,7 +177,7 @@ def check_header(rel: str, text: str) -> list[str]:
     """
     top = text.splitlines()[:HEADER_SCAN_LINES]
     missing = []
-    if not any(MARKING in line or OLD_MARKING in line for line in top):
+    if not any(MARKING in line for line in top):
         missing.append("the marking line")
     if not any(DUTIES in line for line in top):
         missing.append("the official-duties line")

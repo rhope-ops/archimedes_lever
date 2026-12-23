@@ -11,6 +11,7 @@ Rules (each finding starts with its code):
              It runs without shellcheck and pyflakes, so each computer gives the same result.
     WF-PIN   an action or an image is not pinned: `uses:` needs the full 40-hex commit, a container action its sha256
              digest. A workflow of the kit may use its version tag (vX.Y or vX.Y.Z).
+    WF-INPUT a caller passes an input that the kit removed (REMOVED below) to a kit workflow: GitHub then starts no job, with no clear cause.
     WF-SOFT  `continue-on-error` is on for a step or a job that runs a guard (GUARDS below): a guard that fails must fail
              the job. The PR guard step warns by decision (the owner, 2026-12-08), so it is not in GUARDS.
 Inputs: .github/workflows/*.yml and *.yaml, action.yml files under .github/actions/, docs/templates/workflows/*.yml;
@@ -48,6 +49,7 @@ GLOBS = (".github/workflows/*.yml", ".github/workflows/*.yaml", ".github/actions
 HOSTS = "github.com, then release-assets.githubusercontent.com"   # where --install downloads from
 CONFIG = "self-hosted-runner:\n  labels: [ps51]\n"   # the runner labels of the fleet, for actionlint
 KIT = "rhope-ops/archimedes_lever/.github/workflows/"
+REMOVED = {"clm_tests": 3}   # the input, and the first major version of the kit without it
 USES = re.compile(r"""^\s*(?:-\s+)?(?:\{(?:.*?[\s,{])?)?["']?uses["']?\s*:\s*["']?([^\s"'#,}]+)""")
 SOFT = re.compile(r"""["']?continue-on-error["']?\s*:\s*(?!["']?false\b)\S""", re.I)
 GUARDS = re.compile(r"check\.sh|check\.local\.sh|check_content\.py|gitleaks|bandit|nipr_guard|fleet_guard|check_lock|kit_package|code_standard"
@@ -79,6 +81,23 @@ def pin_findings(rel, lines):
         if not good and not (name.startswith(KIT) and re.fullmatch(r"v\d+\.\d+(?:\.\d+)?", ref)):
             out.append(f"WF-PIN {rel}:{i}: {m.group(1)} is not pinned: use the full 40-hex commit (a container action: its sha256 digest)")
     return out
+
+
+def input_findings(rel, lines):
+    """Find the inputs that the kit removed, in a caller of a kit workflow.
+
+    Args:
+        rel: the path to print.
+        lines: the lines of the file.
+
+    Returns:
+        The WF-INPUT lines.
+    """
+    calls = [m.group(1) for m in map(USES.match, lines) if m and m.group(1).startswith(KIT)]
+    major = max((int(m.group(1)) for c in calls if (m := re.search(r"@v(\d+)", c))), default=99 if calls else 0)
+    way = "so GitHub starts no job: run python3 ../archimedes_lever/scripts/move_kit_pins.py ."
+    return [f"WF-INPUT {rel}:{i}: the kit workflow has no input {m.group(1)} now, {way}"
+            for i, line in enumerate(lines, 1) if (m := re.match(r"\s+([\w-]+):", line)) and major >= REMOVED.get(m.group(1), 100)]
 
 
 def block(lines, i):
@@ -127,6 +146,11 @@ def soft_findings(rel, lines):
             if m:
                 out.append(f"WF-SOFT {rel}:{i + 1}: continue-on-error is on where {m.group(0)} runs: a guard that fails must fail the job")
     return out
+
+
+def file_findings(rel, lines):
+    """Run each rule except WF-LINT on one file. Args: rel: the path to print; lines: its lines."""
+    return pin_findings(rel, lines) + input_findings(rel, lines) + soft_findings(rel, lines)
 
 
 def pinned(root, tool="actionlint"):
@@ -196,7 +220,7 @@ def check(root):
     found, skipped = lint(root, paths)
     for p in paths:
         rel, lines = p.relative_to(root).as_posix(), p.read_text(encoding="utf-8", errors="replace").splitlines()
-        found += pin_findings(rel, lines) + soft_findings(rel, lines)
+        found += file_findings(rel, lines)
     for f in found:
         print("FAIL  " + f)
     if skipped:
@@ -414,6 +438,9 @@ def self_test():
         ("no ref", head + step.replace("@" + sha, ""), "WF-PIN"),
         ("a kit workflow at its minor tag", "on: [push]\njobs:\n  a:\n    uses: " + KIT + "x.yml@v3.0\n", ""),
         ("a kit workflow at a branch", "on: [push]\njobs:\n  a:\n    uses: " + KIT + "x.yml@main\n", "WF-PIN"),
+        ("a removed input", "on: [push]\njobs:\n  a:\n    uses: " + KIT + "x.yml@v3.0\n    with:\n      clm_tests: \"\"\n", "WF-INPUT"),
+        ("a removed input at a commit", "on: [push]\njobs:\n  a:\n    uses: " + KIT + "x.yml@" + sha + "\n    with:\n      clm_tests: x\n", "WF-INPUT"),
+        ("an input that the older kit has", "on: [push]\njobs:\n  a:\n    uses: " + KIT + "x.yml@v2.4\n    with:\n      clm_tests: \"\"\n", ""),
         ("a local workflow", "on: [push]\njobs:\n  a:\n    uses: ./.github/workflows/a.yml\n", ""),
         ("an image tag", head + "    steps:\n      - uses: docker://alpine:3\n", "WF-PIN"),
         ("a guard step", head + step + guard, ""),
@@ -428,7 +455,7 @@ def self_test():
     ]
     for label, text, want in cases:
         lines = text.splitlines()
-        got = pin_findings("a.yml", lines) + soft_findings("a.yml", lines)
+        got = file_findings("a.yml", lines)
         ok = [g.split()[0] for g in got] == ([want] if want else [])
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {label}: {got}")

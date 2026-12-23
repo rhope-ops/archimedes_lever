@@ -12,6 +12,10 @@ Inputs: go.md of the repo, and the slots of `.claude/skills/round/PROJECT.md` (a
 regex of quoted words that are not screen text). With no go.md it prints a SKIP line and exits 0.
 The current round text is go.md from the start to the second `## Round` heading. Fenced blocks are not checked, except
 the first fenced block after a heading that names "Results block": that is the results template.
+docs/ROUND.md (optional; the Administrator, 2026-12-22): the parts of the round that only a maintainer reads (goal, test table, results
+template). When it exists, both files are one round: each check below reads both, and a part can be in either file. Its first
+`## Round` heading has the number of go.md. It has the same `Updated:` line. Each `Size:` line and results template that both
+files have is equal. The numbered steps stay in go.md.
 Checks (the Administrator's round standard, 2026-12-18):
   (a) each backtick quote is in the source files (`...` matches any text); keys, typed answers, hex build IDs, file
       names, Windows paths and URLs are skipped;
@@ -23,7 +27,7 @@ Checks (the Administrator's round standard, 2026-12-18):
       row needs no key;
   (d) no angle-bracket placeholder outside the results template and outside backtick quotes;
   (e) a line `Size: N minutes, M steps` with N <= 30, M <= 40, and M = the count of numbered list lines.
-Outputs: one line per finding as `go.md:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
+Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
 Prevents: ion Round 6 (2026-12-18): a step waited on the progress-bar text `Done:`, and go.md quoted lines that the
 script does not print; a round with no pass values, no results block or no size limit.
 Network: none.
@@ -38,12 +42,16 @@ import re
 import sys
 import tempfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from check_instructions import fence_marks  # noqa: E402 - the one reader of fenced code blocks
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECT = ".claude/skills/round/PROJECT.md"
+GO, NOTES = "go.md", "docs/ROUND.md"
 MAX_MINUTES = 30
 MAX_STEPS = 40
 ROUND_HEAD = re.compile(r"^## Round\b")
-FENCE = re.compile(r"^\s*(```|~~~)")
+ROUND_NUMBER = re.compile(r"^## Round\s+R?0*(\d+)\b")
 QUOTE = re.compile(r"`([^`\n]+)`")
 # Keys, typed answers and build IDs: not screen text.
 SKIP = re.compile(
@@ -207,8 +215,8 @@ def round_lines(text):
     heads = [i for i, line in enumerate(lines) if ROUND_HEAD.match(line)]
     end = heads[1] if len(heads) > 1 else len(lines)
     out, fence, results_head, template_done = [], False, False, False
-    for i, line in enumerate(lines[:end]):
-        if FENCE.match(line):
+    for i, (line, mark) in enumerate(zip(lines[:end], fence_marks(lines[:end]), strict=True)):
+        if mark == "mark":
             if not fence and results_head and not template_done:
                 fence = "template"
             elif fence == "template":
@@ -385,6 +393,50 @@ def _size_findings(text, bad):
         bad(n, f"the size line says {count} steps, the round has {steps} numbered steps")
 
 
+def _template(lines):
+    """Return the lines of the results template.
+
+    Args:
+        lines: the (place, line, kind) items of one file.
+
+    Returns:
+        The lines of the results template of that file; empty when it has none.
+    """
+    return [line for _, line, kind in lines if kind == "template"]
+
+
+def _same_round(go, notes, bad):
+    """docs/ROUND.md is about the same round as go.md, and the two do not contradict each other.
+
+    Args:
+        go: the (place, line, kind) items of go.md.
+        notes: the same of docs/ROUND.md.
+        bad: the function that adds a finding (place, text).
+    """
+    def first(lines, pattern):
+        """The first text line that matches pattern: (place, line), or (None, None)."""
+        return next(((at, line) for at, line, kind in lines if kind == "text" and pattern.match(line)), (None, None))
+    for lines in (go, notes):
+        for at, line, kind in lines:
+            if kind == "text" and ROUND_HEAD.match(line) and not ROUND_NUMBER.match(line):
+                bad(at, f"the round heading has no number, so {GO} and {NOTES} cannot be compared")
+    mine, other = first(go, ROUND_NUMBER), first(notes, ROUND_NUMBER)
+    if mine[1] and other[1] and ROUND_NUMBER.match(mine[1]).group(1) != ROUND_NUMBER.match(other[1]).group(1):
+        bad(other[0], f"another round than {GO}: move the parts of the old round out of {NOTES}")
+    stamp = re.compile(r"^\s*(?:\*\*)?Updated\b")
+    mine, other = first(go, stamp), first(notes, stamp)
+    if (mine[1] or "").strip() != (other[1] or "").strip():
+        bad(other[0] or (NOTES, 1), f"the `Updated:` line (date, round, build) is not the one of {GO}")
+    mine, other = first(go, SIZE), first(notes, SIZE)
+    if other[1] and (not mine[1] or SIZE.match(mine[1]).groups() != SIZE.match(other[1]).groups()):
+        bad(other[0], f"the size line is not the one of {GO}")
+    if _template(go) and _template(notes) and _template(go) != _template(notes):
+        bad((NOTES, 1), f"the results template is not the one of {GO}: keep it in one file")
+    for at, line, kind in notes:
+        if kind == "text" and STEP.match(line):
+            bad(at, f"a numbered step: the steps stay in {GO}, where the size line counts them")
+
+
 def check(root):
     """Return (go.md exists, [finding lines]).
 
@@ -394,31 +446,37 @@ def check(root):
     Returns:
         (go.md exists, [finding lines]).
     """
-    go = root / "go.md"
-    if not go.is_file():
+    if not (root / GO).is_file():
         return False, []
     findings = []
 
-    def bad(n, msg):
-        """Add one finding: n is the go.md line, msg the text."""
-        findings.append(f"go.md:{n}: {msg}")
+    def bad(at, msg):
+        """Add one finding: at is (file, line), or 1 for a part that the whole round misses; msg is the text."""
+        name, n = at if isinstance(at, tuple) else (GO, at)
+        findings.append(f"{name}:{n}: {msg}")
 
-    lines, has_round = round_lines(go.read_text(encoding="utf-8"))
-    if not has_round:
-        bad(1, "no `## Round` heading: the current round starts at the first `## Round` heading")
+    parts = {}
+    for name in (GO, NOTES):
+        if (root / name).is_file():
+            lines, has_round = round_lines((root / name).read_text(encoding="utf-8"))
+            if not has_round:
+                bad((name, 1), "no `## Round` heading: the current round starts at the first `## Round` heading")
+            parts[name] = [((name, n), line, kind) for n, line, kind in lines]
+    if NOTES in parts:
+        _same_round(parts[GO], parts[NOTES], bad)
     conf = slots(root)
     src = _sources(root, conf, bad)
     src, bars = progress_calls(src, ticks(conf.get("progress calls")) or ["Write-Progress"])
     bar_texts = progress_texts(bars)
     extra = ticks(conf.get("quote skip"))
     extra_skip = re.compile(extra[0]) if extra else None
-    text = [(n, line) for n, line, kind in lines if kind == "text"]
-    template = [line for _, line, kind in lines if kind == "template"]
-    for n, line in text:
-        _quote_findings(n, line, src, bar_texts, extra_skip, bad)
-        _word_findings(n, line, bad)
+    text = [(at, line) for lines in parts.values() for at, line, kind in lines if kind == "text"]
+    template = next((t for t in map(_template, parts.values()) if t), [])
+    for at, line in text:
+        _quote_findings(at, line, src, bar_texts, extra_skip, bad)
+        _word_findings(at, line, bad)
     _table_findings(text, template, bad)
-    _size_findings(text, bad)
+    _size_findings([(at, line) for at, line in text if at[0] == GO], bad)
     return True, findings
 
 
@@ -570,6 +628,69 @@ def _cases():
     ]
 
 
+HEADER = "Updated: 2026-12-20 (Round R3, Anax engine-v90, kit 2.4.0, build abcd1234)."
+
+
+def _two_files():
+    """Return the cases of a round in two files: (name, go.md, docs/ROUND.md, expected finding text or None for PASS).
+
+    Returns:
+        The cases.
+    """
+    go = GOOD_GO.replace("Goal:", HEADER + "\n\nGoal:")
+    cut = [go.index("Goal:"), go.index("**Size:**"), go.index("**What"), go.index("### Part A"), go.index("### Results"), go.index("## Round 2")]
+    steps = go[:cut[0]] + go[cut[1]:cut[2]] + go[cut[3]:cut[4]] + go[cut[5]:]
+    notes = "# Kestrel: notes\n\n## Round 3\n\n" + HEADER + "\n\n" + go[cut[0]:cut[1]] + go[cut[2]:cut[3]] + go[cut[4]:cut[5]]
+    old = notes + "## Round 2: old\n\nLook at the progress bar.\n"
+    return [
+        ("the maintainer parts in docs/ROUND.md", steps, notes, None),
+        ("an old round in docs/ROUND.md is not read", steps, old, None),
+        ("the same go.md without docs/ROUND.md", steps, None, "no test table"),
+        ("a part that is in neither file", steps, notes.replace("Goal:", "Aim:"), "no `Goal:` line"),
+        ("no results template in both", steps, notes.replace("### Results block", "### Other"), "no results template"),
+        ("a missing key in docs/ROUND.md", steps, notes.replace("LABELS_FOUND: <count>\n", ""), "docs/ROUND.md:14: result key"),
+        ("an empty pass value in docs/ROUND.md", steps, notes.replace("| `LABELS_FOUND` >= 1 |", "|  |"), "no pass value"),
+        ("a wrong quote in docs/ROUND.md", steps, notes.replace("`Resumed after: ... s`", "`Invented line`"), "`Invented line` is not in the round sources"),
+        ("a wrong quote in go.md", steps.replace("`Round mode done.`", "`Invented line`"), notes, "go.md:12: `Invented line`"),
+        ("a forbidden word in docs/ROUND.md", steps, notes.replace("Goal: prove", "Goal: watch for the end, prove"), "watch for"),
+        ("a placeholder in docs/ROUND.md", steps, notes.replace("Goal: prove", "Goal: with <file count> files prove"), "placeholder"),
+        ("another round number", steps, notes.replace("## Round 3", "## Round 2"), "another round than go.md"),
+        ("a heading with no number", steps, notes.replace("## Round 3", "## Round three"), "has no number"),
+        ("no round heading", steps, notes.replace("## Round 3", "## Notes"), "docs/ROUND.md:1: no `## Round` heading"),
+        ("another build", steps, notes.replace("abcd1234", "abcd9999"), "is not the one of go.md"),
+        ("another date", steps, notes.replace("2026-12-20", "2026-12-19"), "is not the one of go.md"),
+        ("no Updated line in one of them", steps, notes.replace(HEADER, ""), "is not the one of go.md"),
+        ("another size", steps, notes.replace("Goal:", "Size: 10 minutes, 4 steps\n\nGoal:"), "the size line is not the one"),
+        ("the size line only in docs/ROUND.md", steps.replace("**Size:** 20 minutes, 4 steps", ""),
+         notes.replace("Goal:", "Size: 20 minutes, 4 steps\n\nGoal:"), "no size line"),
+        ("two results templates that differ", go, notes.replace("RESUME_S: <seconds>", "RESUME_S: <minutes>"), "the results template is not the one"),
+        ("a numbered step in docs/ROUND.md", steps, notes.replace("Goal:", "1. Press `F5`.\n\nGoal:"), "a numbered step"),
+    ]
+
+
+def _run_two_files(tmp):
+    """Run the cases of _two_files.
+
+    Args:
+        tmp: the temporary folder.
+
+    Returns:
+        (the number of cases, the number of wrong results).
+    """
+    wrong = 0
+    cases = _two_files()
+    for k, (name, go, notes, want) in enumerate(cases):
+        root = _repo(tmp, f"p{k}", go)
+        if notes is not None:
+            (root / "docs").mkdir()
+            (root / NOTES).write_text(notes, encoding="utf-8")
+        _, found = check(root)
+        if bool(found) if want is None else not any(want in f for f in found):
+            wrong += 1
+            print(f"FAIL two files, {name}: want {want or 'PASS'}, got {found or 'PASS'}")
+    return len(cases), wrong
+
+
 def self_test():
     """Run the fixture cases; return 0 when each case gives its expected result.
 
@@ -581,14 +702,15 @@ def self_test():
     with tempfile.TemporaryDirectory() as tmp:
         for k, (name, go, want, project, src) in enumerate(cases):
             _, found = check(_repo(tmp, f"c{k}", go, project, src))
-            ok = not found if want is None else any(want in f for f in found)
-            if not ok:
+            if bool(found) if want is None else not any(want in f for f in found):
                 failed += 1
                 print(f"FAIL case {name}: want {want or 'PASS'}, got {found or 'PASS'}")
+        pairs, wrong = _run_two_files(tmp)
         good = _repo(tmp, "run", GOOD_GO)
         old = _repo(tmp, "old", GOOD_GO.replace("**Size:** 20 minutes, 4 steps", ""))
         for name, root, changed, want in [
             ("go.md changed", old, ["go.md"], True), ("rounds/ changed", old, ["rounds/r3.md"], True),
+            ("docs/ROUND.md changed", old, [NOTES], True),
             ("source changed, standard go.md", good, ["src/Round.psm1"], True),
             ("PROJECT.md changed, standard go.md", good, [PROJECT], True),
             ("source changed, old go.md", old, ["src/Round.psm1"], False),
@@ -624,17 +746,17 @@ def self_test():
             if code != want:
                 failed += 1
                 print(f"FAIL header with changed {changed_text!r}: exit {code}, want {want}")
-    if failed:
-        print(f"ROUND TEST FAIL: {failed} cases")
+    if failed + wrong:
+        print(f"ROUND TEST FAIL: {failed + wrong} cases")
         return 1
-    print(f"ROUND TEST PASS ({len(cases) + 12} cases)")
+    print(f"ROUND TEST PASS ({len(cases) + pairs + 13} cases)")
     return 0
 
 
 def should_run(root, changed):
     """True when the gate must run for these changed paths (repo-relative, one per line).
 
-    go.md or a file under rounds/ changed: always. The round PROJECT.md or a round source file changed: only when go.md
+    go.md, docs/ROUND.md or a file under rounds/ changed: always. The round PROJECT.md or a round source file changed: only when go.md
     has a size line (it follows the standard), so a code change cannot drop a quoted line while an old go.md does not
     fail at a kit sync.
 
@@ -646,7 +768,7 @@ def should_run(root, changed):
         True or False.
     """
     paths = {c.strip() for c in changed if c.strip()}
-    if "go.md" in paths or any(c.startswith("rounds/") for c in paths):
+    if {GO, NOTES} & paths or any(c.startswith("rounds/") for c in paths):
         return True
     go = root / "go.md"
     if not go.is_file() or not any(SIZE.match(line) for line in go.read_text(encoding="utf-8").splitlines()):
@@ -677,7 +799,7 @@ def main(argv=None):
     if args.changed is not None:
         changed = pathlib.Path(args.changed).read_text(encoding="utf-8").splitlines()
         if not should_run(root, changed):
-            print("SKIP round: go.md, rounds/, the round PROJECT.md and the round sources did not change")
+            print("SKIP round: go.md, docs/ROUND.md, rounds/, the round PROJECT.md and the round sources did not change")
             return 0
     exists, found = check(root)
     if not exists:

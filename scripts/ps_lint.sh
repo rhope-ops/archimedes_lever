@@ -2,17 +2,18 @@
 # Kit lint runner (T1 of the v89 plan, rhope-ops/anax docs/plans/2026-12-17-v89-unification.md): one PowerShell lint for
 # the fleet. A parser pass (a parse error is a finding) and PSScriptAnalyzer with the synced PSScriptAnalyzerSettings.psd1
 # (repo root; Windows PowerShell 5.1 syntax, commands and types). The settings file is required: without it the lint stops.
-# Usage: scripts/lint.sh [PATH...]   PATH: a .ps1/.psm1 file, or a folder (every .ps1/.psm1 below it).
+# Usage: scripts/ps_lint.sh [PATH...]   PATH: a .ps1/.psm1 file, or a folder (every .ps1/.psm1 below it).
 #        No PATH: every tracked .ps1 and .psm1 file (git ls-files).
-#        scripts/lint.sh --test      self-test: a planted finding and a parse error FAIL, a clean file PASSes.
+#        scripts/ps_lint.sh --test      self-test: a planted finding and a parse error FAIL, a clean file PASSes.
 # Pass = last line "LINT findings=0"; exit 1 on any finding, on 0 files, or when pwsh or PSScriptAnalyzer is missing.
 # Needs: pwsh 7 and PSScriptAnalyzer 1.23.0, in the module path or at $PSSA (default /opt/psmods/PSScriptAnalyzer/PSScriptAnalyzer.psd1).
 # Prevents: a PowerShell file that does not parse, or that breaks a PSScriptAnalyzer rule for Windows PowerShell 5.1, reaching main.
-# Not synced to apps yet: anax and kanon own a scripts/lint.sh (docs/DECISIONS.md, T1 row).
+# Synced to each app. The name is not lint.sh, because anax and kanon own a scripts/lint.sh with their own list of files.
+# Such a script builds or lists its files and calls this one. The ps51 job of an app does not need it: it lints on its own.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 PSSA="${PSSA:-/opt/psmods/PSScriptAnalyzer/PSScriptAnalyzer.psd1}"; export PSSA
-export POWERSHELL_TELEMETRY_OPTOUT=1  # pwsh 7 sends usage data to a public host at start (as check.sh sets it)
+export POWERSHELL_TELEMETRY_OPTOUT=1 POWERSHELL_UPDATECHECK=Off  # pwsh 7 calls a public host at start (as check.sh sets it)
 
 # lint: run the parser pass and PSScriptAnalyzer on the paths.
 lint() {   # $1 settings file; $2.. paths; prints the table and the LINT lines; returns 1 on a finding

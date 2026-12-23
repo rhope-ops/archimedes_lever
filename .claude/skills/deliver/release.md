@@ -33,4 +33,4 @@ At each kit release:
 3. Keep fleet text in the kit section only. Move fleet text that you find in the body to the kit section.
 4. Record the plugin commit that you compared against in the release notes.
 
-No script does this. If the same drift shows at 2 releases in a row, propose a drift check.
+`python3 scripts/plugin_skills.py --plugin <clone of archimedes_plugins>` shows what changed in each copy since the last compare; `--record` writes `docs/releases/plugin-skills.json` after steps 1 to 3. `release_guard.py --tag` refuses a release when a kit copy changed after that record.

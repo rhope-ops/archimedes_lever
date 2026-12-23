@@ -1,8 +1,8 @@
 # Kit handoff: archimedes_lever
 
-Kit · v2.4.0 + SEC-FIX · 2026-12-21
+Kit · v3.0.0 · 2026-12-22
 
-Updated: 2026-12-21. Current release: `v2.4.0` (tag `v2.4` -> `160d30ed`). Full release notes: `docs/CHANGELOG.md`; fleet test record: `docs/releases/2.4.0-fleet-test.json`.
+Updated: 2026-12-22. Release in this commit: `v3.0.0`. The tag comes from `release.yml` after the merge. What changed: `docs/CHANGELOG.md`. Test record: `docs/releases/3.0.0-fleet-test.json`.
 
 ## Done (since 2026-12-14)
 
@@ -10,25 +10,26 @@ Updated: 2026-12-21. Current release: `v2.4.0` (tag `v2.4` -> `160d30ed`). Full 
 - `v2.3.0` (2026-12-19, PR #639): round standard (`scripts/check_round.py`), `docs/rules/python.md`, rule-guard audit cuts, docs-only CI skip, deny rules.
 - `v2.3.1` (2026-12-19, PR #643): `docs/rules/python.md` stdin `-c` loader, `UNCONTROLLED.` DoD header marking (transition accepts old `UNCLASSIFIED.`), round intake builds the next round (#642).
 - `v2.4.0` (2026-12-20, PRs #644, #645): warn-only Rule C7 naming, warn-only Rule C8 ASCII STE100 comments, warn-only `go.md` header check, stale `docs/standards/fleet-modules.md` cleanup. All 5 active apps passed fleet test; 3 frozen.
-- `SEC-FIX` (2026-12-21, branch `antigravity/sec-fix-and-handoff`, PATCH for `v2.4.1`): `SECURITY.md` replaces `"the Administrator"` with `"maintainers"` (AGENTS.md Default 9); change note in `docs/changes/antigravity-sec-fix-and-handoff.md`.
+- `v3.0.0` (2026-12-22, PRs #646 to #649, #651, #652): hard checks, PowerShell tests on 5.1 only, agent instructions in strict ASD-STE100.
 
 ## Do not
 
 - Edit `docs/NEXT_PROMPT.md` with kit-specific status: it is the template with `{{PROJECT_NAME}}` placeholders.
 
-## Next coordinator (next MINOR `v2.5.0` and open audit items)
+## Next coordinator
 
-- Next MINOR (`v2.5.0`) header transition: drop old `UNCLASSIFIED.` acceptance from FG-HEADER and C1 T3 (`scripts/code_standard.py`) after apps move to `UNCONTROLLED.`.
-- `v3.0.0`: change note `docs/changes/claude-busy-rubin-w6ci30.md`. After the release sync all 8 apps: `scripts/sync_fleet.sh v3.0.0`, then `FLEET_APPS="nomos poros chrysos" scripts/sync_fleet.sh v3.0.0`. The freeze of `nomos`, `poros` and `chrysos` ended on 2026-12-21 (the Administrator's decision; the row is in the fleet decisions of 2026-12-21 in rhope-ops/logs).
+- Plugin (`release.md` "Plugin skills"): copy `audit` `full-audit.md` item 3, and `instructions` without the "Pressure" table and with strict ASD-STE100. `delegate` waits: two versions of it would make sessions act in two ways.
+- After the tag: make sure that `v3.0.0` and `v3.0` are on origin. Sync Schima first. When its jobs are green, sync Ion, Chrysos and Anax. Kanon waits for the result of its open round. Archon waits for its open round pull request. Nomos and Poros: the freeze ended on 2026-12-21, and the Administrator paused the work on them on 2026-12-22.
+- `scripts/sync_fleet.sh` turns on auto-merge; its switch `--no-auto-merge` does not. Do not use it for this release: each project also needs its own commit. Open each sync pull request by hand (`kit-update` skill), and only when the project has no open round that it changes.
+- Proposal, not approved: `.claude/skills/deliver/identity.md` names the new banner in place of the Fulcrum card, and the blue triangle in place of the red triangle emoji.
 - Audit item 17: `scripts/session_checkin.sh` currently prints a reminder to run `--kit-install`; auto-install runs in `scripts/check.sh`.
-- Gap: `POWERSHELL_UPDATECHECK=Off` is not set in `scripts/` or `.github/`.
 - Unverified from 2026-12-14 (other repos): anax `fetch_file` SHA-256 (item 9) and lane speed (item 13); kanon weekly ps51/local-checks (item 14), T21/D4 tests (item 16), round e-mail rule exception after 2026-12-24 (item 11); branch-cleanup re-enablement (item 15).
 - Unverified from 2026-12-14: ion Run-Tests empty result line; open bundle text mismatches (Kanon, Ion, Archon).
 
 ## Needs the Administrator
 
 1. Runner VM: add vCPUs when home (audit item 1, option B).
-2. Confirm whether `rhope-ops/logs` central log row for `v2.4.0` and `SEC-FIX` is logged.
-3. Frozen repos (`nomos`, `poros`, `chrysos`), when ready: add `RHOPE_READ_TOKEN` secret (`ps51` fails without it after the engine relock) and `local-checks.yml` (after the VM upgrade).
+2. Confirm whether `rhope-ops/logs` central log row for `v2.4.0` is logged.
+3. `nomos`, `poros` (paused) and `chrysos`: add `RHOPE_READ_TOKEN` secret (`ps51` fails without it after the engine relock) and `local-checks.yml` (after the VM upgrade).
 4. Open choices from 2026-12-14: anax clean-up round key (`Y` moves items, `Enter` keeps them); schima DECISIONS row "Round id stays R03" superseded by R04 (confirm).
 5. Older open check: Incident column of `docs/reviews/2026-12-10-check-incident-map.md`; drift check between account and kit skill copies.

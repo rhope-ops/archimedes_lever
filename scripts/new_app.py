@@ -195,11 +195,10 @@ def _write_meta_and_workflows(dest: pathlib.Path, cfg: dict[str, str]) -> None:
         "audit-instructions: README.md\naudit-instructions: go.md\n",
     )
     _write_text(dest / "AGENTS.md", _render_agents(cfg["name"], cfg["repo"], cfg["subtitle"]))
-    check_tpl = (KIT_ROOT / "docs/templates/workflows/check.yml").read_text(encoding="utf-8")
-    ps51_tpl = (KIT_ROOT / "docs/templates/workflows/ps51.yml").read_text(encoding="utf-8")
     pin = re.compile(r"(/\.github/workflows/[\w.-]+\.ya?ml)@\S+")  # the kit workflow ref of each "uses:" line
-    _write_text(dest / ".github/workflows/check.yml", pin.sub(rf"\1@{cfg['kit_tag']}", check_tpl))
-    _write_text(dest / ".github/workflows/ps51.yml", pin.sub(rf"\1@{cfg['kit_tag']}", ps51_tpl))
+    for wf in ("check.yml", "ps51.yml", "local-checks.yml"):
+        text = (KIT_ROOT / "docs/templates/workflows" / wf).read_text(encoding="utf-8")
+        _write_text(dest / ".github/workflows" / wf, pin.sub(rf"\1@{cfg['kit_tag']}", text))
     lock_doc = _resolve_anax_lock(cfg)
     if lock_doc is not None:
         _write_text(dest / "scripts/anax.lock.json", json.dumps(lock_doc, indent=2) + "\n")
@@ -430,7 +429,7 @@ def _run_self_tests() -> int:
         for rel in ("scripts/usaf_palette.py", "scripts/build_teams_card.py", "docs/brand/usaf.json", "docs/brand/tiles.json"):
             assert not (dest / rel).exists(), f"{rel}: a kit v2.2.0 UI-check file was copied into the new app"
         # The generated callers pin the given tag on every kit workflow (the templates hold kit_tag; re-review of #402).
-        for wf in ("check.yml", "ps51.yml"):
+        for wf in ("check.yml", "ps51.yml", "local-checks.yml"):
             text = (dest / ".github/workflows" / wf).read_text(encoding="utf-8")
             assert "@v0.0.0-test" in text and "@TODO-TAG" not in text, f"{wf}: the kit tag was not written"
         lock_file = dest / "scripts/anax.lock.json"

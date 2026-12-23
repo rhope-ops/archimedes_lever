@@ -71,7 +71,7 @@ CHECK_TIMEOUT_S = 900  # one check.sh run; the CI job has its own limit (release
 STEP_TIMEOUT_S = 600   # sync, clone, kit install, ag_setup.sh (ag_setup may pip-install or go-install a tool)
 
 
-# The watcher of one command (not on Windows): it waits until its stdin closes or the time is over, then ends the command's
+# The watcher of one command (not on Windows). It waits until its stdin closes or the time is over. Then it ends the command's
 # whole process group. Its stdin closes when run() is done, and also when this script itself is killed.
 WATCH = "import os, select, signal, sys; select.select([0], [], [], float(sys.argv[2])); os.killpg(int(sys.argv[1]), signal.SIGKILL)"
 
@@ -383,6 +383,9 @@ def smoke_env(tmp):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update({"ARCHIMEDES_KIT_CACHE": str(tmp / "kit-cache"), "PII_GUARD_DENYLIST": "",
                 "PII_GUARD_DENYLIST_FILE": str(deny), "CHECK_TERMS": "", "CHECK_TERMS_FILE": str(tmp / "no-terms.txt"),
+                # No clean-up in the background after a commit: a clone of the same folder can fail on it.
+                "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+                "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0",
                 "GIT_TERMINAL_PROMPT": "0", "GIT_NO_LAZY_FETCH": "1", "PYTHONUTF8": "1"})
     return env
 
