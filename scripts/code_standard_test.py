@@ -1282,7 +1282,7 @@ class C7C8Test(unittest.TestCase):
         new, fixed = cs_mod.compare(now, {}, {'max_function_lines': 60})
         self.assertEqual((len(new), fixed), (2, []), new)
         self.assertTrue(new[0].startswith('FAIL  c7 ') and new[1].startswith('FAIL  c8 '), new)
-        self.assertEqual(cs_mod.compare(now, {}, {'max_function_lines': 60}, set(zip(('c7', 'c8'), keys))), ([], []))
+        self.assertEqual(cs_mod.compare(now, {}, {'max_function_lines': 60}, set(zip(('c7', 'c8'), keys, strict=True))), ([], []))
         self.assertEqual(cs_mod.path_of(keys[1]), 'a.py')
 
 
