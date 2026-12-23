@@ -83,7 +83,7 @@ FLOW_VALUE = re.compile(r"@\{(?:[^{}']|'(?:[^']|'')*')*\}")
 MESSAGE = re.compile(r"^[A-Z][^{}=<>\\]*[.?!]$")   # a message for a person, not code or a pattern
 PS_BLOCK = re.compile(r"@(['\"])[ \t]*\n(.*?)\n\1@", re.S)   # a here-string
 JS_BLOCK = re.compile(r"/\*.*?\*/|//[^\n]*|'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\""
-    r"|[=(,:!&|?;{}\[]\s*/(?![*/])(?:\[(?:[^\]\\\n]|\\.)*\]|[^/\\\n\[]|\\.)+/"   # a pattern: a quote mark in it opens nothing
+    r"|(?:[=(,:!&|?;{}\[]|=>|\breturn)\s*/(?![*/])(?:\[(?:[^\]\\\n]|\\.)*\]|[^/\\\n\[]|\\.)+/"   # a pattern: a quote mark in it opens nothing
     r"|`((?:[^`\\]|\\.)*)`", re.S)   # group 1: a template text
 PART = collections.namedtuple("PART", "line text step")   # step: "" a sentence, else the kind of the step (step, lead, action)
 
@@ -498,6 +498,7 @@ def old_keys(root, rules):
         text = git(root, "show", f"{base}:{path}") if kind else None
         if text is not None:
             try:
+                text = text.removeprefix("\ufeff")   # the byte-order mark: the new text is read without it too
                 keys.update(key(rule, unit) for rule, _, unit, _ in judge(read(kind, path, text, rules), rules))
             except ValueError:
                 pass   # a file that could not be parsed on the merge base has no old findings

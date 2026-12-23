@@ -85,6 +85,8 @@ READER_CASES = [   # path, good text, bad text, the rule of the one finding
     ("scripts/gov/A.ps1", "$x = @'\nIt is good.\nIt is short.\n'@\n", f"$x = @'\nGood day.\n\n{LONG.replace(' ', chr(10), 1)}\n'@\n", "long"),
     ("app/src/a.js", "// It is `not\nconst a = `It is good.\nIt is short.`;\n", f"const a = `Good day.\n\n{LONG}`;\n", "long"),
     ("app/src/a.js", "const b = a / 2; const c = `It is good.\nIt is ok.`;\n", f"const b = x.replace(/`/g, '');\nconst a = `Good day.\n\n{LONG}`;\n", "long"),
+    ("app/src/a.js", "const f = (a, b) => a / b;\n", f"const f = x => /`/.test(x);\nconst a = `Good day.\n\n{LONG}`;\n", "long"),
+    ("app/src/a.js", "return a / 2;\n", f"return /`/.test(x);\nconst a = `Good day.\n\n{LONG}`;\n", "long"),
     ("app/src/a.js", "const a = `<p>\nIt is good.</p>`;\n", f"const a = `<p>\n{LONG}</p>`;\n", "long"),
     ("app/src/a.js", "// It doesn't count here.\nconst a = 'It is a good text.';\n", "say('The app doesn\\'t start now.');\n", "contraction"),
     ("flow/solution/defs/a.json", '{"Body": "<p>It is good.</p>", "expression": "it doesn\'t count here"}',
@@ -124,6 +126,10 @@ def old_cases(root, ok):
     old = LONG.replace("shows", "2.4.0 of 2026-12-01 shows")
     put(root, {"docs/a.md": f"# A\n\n{old}\n", "docs/b.md": f"{ORDER}\n"}, base=True)
     ok("old text warns", result() == (0, 2))
+    put(root, {"docs/m.md": f"\ufeff{LONG}\n"}, base=True)
+    put(root, {"docs/m.md": f"\ufeff{LONG}\n\nA new line.\n"})
+    ok("old text after a byte-order mark warns", result() == (0, 3))
+    put(root, {"docs/m.md": None}, base=True)
     put(root, {"docs/a.md": f"# A\n\nA new line.\n\n{old}\n"})
     ok("old text that moves in its file warns", result() == (0, 2))
     put(root, {"docs/a.md": f"# A\n\n{old.replace('2.4.0', '3.0.0').replace('12-01', '12-22')}\n"})

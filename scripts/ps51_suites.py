@@ -97,13 +97,15 @@ def every_pull_request(text, conditions=False):
     code = "\n".join(x.split("#")[0] for x in text.splitlines())
     if not re.search(r"^on:.*\bpull_request\b(?!_)|^\s+pull_request:", code, re.M):
         return False
-    if re.search(r"^\s+(paths|paths-ignore|branches|branches-ignore):|\bpull_request:.*\b(?:paths|branches|types)\b", code, re.M):
+    if re.search(r"^\s+(paths|paths-ignore|branches|branches-ignore):|\bpull_request:.*\b(?:paths|branches)\b", code, re.M):
         return False
     if not all(conditions and (re.search(r"\b(?:needs|steps)\.[\w-]+\.|\brunner\.", c) and not re.search(r"\bfalse\b(?!')", c)
                                or re.fullmatch(r"always\(\)|\$\{\{ *always\(\) *\}\}", c.strip()))
                for c in CONDITION.findall(code)):
         return False
-    return not re.search(r"^\s+types:", code, re.M) or all(re.search(r"\b" + t + r"\b", code) for t in ("opened", "synchronize"))
+    line = re.search(r"\bpull_request:.*\btypes:(.*)", code)   # the events on the line of pull_request itself, else on their own lines
+    types = line.group(1) if line else code if re.search(r"^\s+types:", code, re.M) else None
+    return types is None or all(re.search(r"\b" + t + r"\b", types) for t in ("opened", "synchronize"))
 
 
 def callers(root, files):
@@ -112,8 +114,17 @@ def callers(root, files):
     return [t for t in texts if CALLER.search(t)]
 
 
+def proof_callers(root, files):
+    """Return the callers whose settings count: those that run on each pull request, so a night run hides nothing.
+
+    With no such caller (PS51-CALLER names that) it returns every caller.
+    """
+    texts = callers(root, files)
+    return [t for t in texts if every_pull_request(t)] or texts
+
+
 def unread(root, files):
-    """Find the PowerShell files that PSScriptAnalyzer does not read in the ps51 job.
+    """Find the PowerShell files that PSScriptAnalyzer does not read in the ps51 job. Each caller of a pull request must name them all.
 
     Args:
         root: The repo folder.
@@ -122,17 +133,17 @@ def unread(root, files):
     Returns:
         The findings: one line for each folder.
     """
-    texts = callers(root, files)
-    if not texts:
-        return []
-    paths = [x.strip().rstrip("+").strip("/") for x in (caller_value(texts[0], "ps_paths") or LINT_DEFAULT).split(",") if x.strip()]
-    left = {}
-    for f in files:
-        if f.endswith((".ps1", ".psm1")) and "/paste/" not in "/" + f and not FIXTURE.match(f) and not f.startswith("rounds/") \
-                and not any(f.startswith(p + "/") for p in paths):
-            left.setdefault(f.rsplit("/", 1)[0] if "/" in f else ".", []).append(f)
-    return [f"PS51-PATHS {folder}: {len(names)} PowerShell files are in no folder of ps_paths ({','.join(paths)})"
-            for folder, names in sorted(left.items())]
+    bad = []
+    for value in sorted({caller_value(t, "ps_paths") or LINT_DEFAULT for t in proof_callers(root, files)}):
+        paths = [x.strip().rstrip("+").strip("/") for x in value.split(",") if x.strip()]
+        left = {}
+        for f in files:
+            if f.endswith((".ps1", ".psm1")) and "/paste/" not in "/" + f and not FIXTURE.match(f) and not f.startswith("rounds/") \
+                    and not any(f.startswith(p + "/") for p in paths):
+                left.setdefault(f.rsplit("/", 1)[0] if "/" in f else ".", []).append(f)
+        bad += [f"PS51-PATHS {folder}: {len(names)} PowerShell files are in no folder of ps_paths ({','.join(paths)})"
+                for folder, names in sorted(left.items())]
+    return bad
 
 
 def job_suites(root, files):
@@ -145,13 +156,14 @@ def job_suites(root, files):
     Returns:
         (has_caller, suites): has_caller is False when no workflow of this repo calls reusable-ps51.yml.
     """
-    texts = callers(root, files)
-    if not texts:
-        return False, []
-    test_dir = caller_value(texts[0], "test_dir") or "tests/ps"
-    smoke = caller_value(texts[0], "smoke_script")
-    suites = [f for f in files if fnmatch.fnmatchcase(f, test_dir + "/" + SUITE_GLOB) and "/" not in f[len(test_dir) + 1:]]
-    return True, suites + ([smoke] if smoke else [s for s in SMOKES if s in files])
+    suites = []
+    texts = proof_callers(root, files)
+    for text in texts:   # each of these jobs runs its own suites
+        test_dir = caller_value(text, "test_dir") or "tests/ps"
+        smoke = caller_value(text, "smoke_script")
+        suites += [f for f in files if fnmatch.fnmatchcase(f, test_dir + "/" + SUITE_GLOB) and "/" not in f[len(test_dir) + 1:]]
+        suites += [smoke] if smoke else [s for s in SMOKES if s in files]
+    return bool(texts), suites
 
 
 def part(text, start, indent):
@@ -374,7 +386,32 @@ def path_cases(root, case, flow):
     same = same_rule_as_the_job()
     for name, on in (("a paths filter", "on:\n  pull_request:\n    paths: [app/**]\n"), ("a manual run only", "on: [workflow_dispatch]\n")):
         case("the caller has " + name, ["PS51-CALLER"], files={".github/workflows/ps51.yml": on + flow[flow.index("jobs:"):]})
+    two_caller_cases(root, case, flow)
     return same
+
+
+def two_caller_cases(root, case, flow):
+    """The caller that runs on each pull request is the proof, not the first file name; and the events of a caller on one line.
+
+    Args:
+        root: the temporary repo.
+        case: the case function of self_test().
+        flow: the text of a correct caller workflow.
+    """
+    ps51, night = ".github/workflows/ps51.yml", ".github/workflows/main-checks.yml"
+    for text, want in (("{types: [opened, synchronize, reopened, ready_for_review]}", []), ("{types: [opened]}", ["PS51-CALLER"]),
+                       ("{types: [reopened, synchronize]}", ["PS51-CALLER"]), ("{branches: [main]}", ["PS51-CALLER"])):
+        case(f"the caller has on one line: {text}", want, files={ps51: flow.replace("pull_request:", "pull_request: " + text)})
+    main = flow.replace("pull_request:", "schedule: [{ cron: '23 8 * * *' }]")
+    case("a night run beside a correct caller", [], files={ps51: flow, night: main})
+    case("a bad ps_paths, and a night run with a good one", ["PS51-PATHS"], files={ps51: flow.replace("scripts/gov,app,tests", "scripts/gov,tests")})
+    case("a bad test_dir, and a night run with a good one", ["PS51-NO-RUN"], files={ps51: flow + "      test_dir: tests/none\n"})
+    case("a night run with a bad ps_paths and a bad test_dir", [], files={
+        ps51: flow, night: main.replace("scripts/gov,app,tests", "none") + "      test_dir: tests/none\n"})
+    case("two callers on each pull request, one with a bad ps_paths", ["PS51-PATHS"], files={
+        ps51: flow.replace("scripts/gov,app,tests", "scripts/gov,tests"), night: flow})
+    (root / night).unlink()
+    case("one correct caller again", [], files={ps51: flow})
 
 
 def list_cases(case):

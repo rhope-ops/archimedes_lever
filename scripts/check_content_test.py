@@ -994,6 +994,14 @@ def case_hook_tools():
                 check(f"hook: Edit of {path} in a project whose lock holds scripts/a.py and one skill (exit {code})", code == want)
             code = run_hook_tool(d, "Bash", {"command": "python3 ../kit/scripts/sync_baseline.py --apply"})
             check(f"hook: the kit sync in such a project passes (exit {code})", code == 0)
+            for bad in ('<<<<<<< HEAD\n{"files": {}}\n=======\n', '{"files": 1}', ""):
+                pathlib.Path(d, ".check.lock").write_text(bad)
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code = check_content.hook(json.dumps({"tool_name": "Edit", "cwd": d, "tool_input": {
+                        "file_path": "scripts/b.py", "old_string": "a", "new_string": "b"}}))
+                check(f"hook: a lock that cannot be read blocks, and the text names the file and the repair ({bad[:12]!r}, exit {code})",
+                      code == 2 and ".check.lock" in err.getvalue() and "kit sync" in err.getvalue())
             os.remove(os.path.join(d, ".check.lock"))
             with contextlib.redirect_stderr(io.StringIO()):
                 code = check_content.hook(json.dumps({"tool_name": "Write", "cwd": d + "-link",

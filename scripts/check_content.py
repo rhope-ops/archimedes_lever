@@ -302,15 +302,28 @@ def hook(stdin_text):
 
 
 def kit_file_edit(name, tool_input, cwd):
-    """Block reason when a Write, Edit or NotebookEdit call changes a kit file inside a project (scripts/check_lock.py), or ""
-    (also when that file is not next to this one: the kit lock check then names it as missing)."""
+    """Block reason when a Write, Edit or NotebookEdit call changes a kit file inside a project (scripts/check_lock.py).
+
+    Args:
+        name: the name of the tool.
+        tool_input: the tool_input object of the hook input.
+        cwd: the folder that a relative path starts from.
+
+    Returns:
+        The reason, also when .check.lock cannot be read; "" when the call may run, or when check_lock.py is not next to this file
+        (the kit lock check then names it as missing).
+    """
     if name not in WRITE_KEYS or not isinstance(tool_input, dict):
         return ""
     try:
         import check_lock
     except ImportError:
         return ""
-    return check_lock.edit_block(tool_input, cwd)
+    try:
+        return check_lock.edit_block(tool_input, cwd)
+    except (OSError, ValueError) as err:   # a conflict mark, no JSON, or no list of files: still blocked
+        return (f"blocked: .check.lock of this project cannot be read ({err.__class__.__name__}), so the kit files are not known. After a merge "
+                "conflict: take the .check.lock of one side with git checkout --ours or --theirs, then run the kit sync again.")
 
 
 def deliver_gate(event):
