@@ -1,8 +1,8 @@
 # Kit handoff: archimedes_lever
 
-Kit · v3.0.0 · 2026-12-22
+Kit · v3.1.0 · 2026-12-30
 
-Updated: 2026-12-22. Release in this commit: `v3.0.0`. The tag comes from `release.yml` after the merge. What changed: `docs/CHANGELOG.md`. Test record: `docs/releases/3.0.0-fleet-test.json`.
+Updated: 2026-12-30. Release in this commit: `v3.1.0`. The tag comes from `release.yml` after the merge. What changed: `docs/CHANGELOG.md`. Test record: `docs/releases/3.1.0-fleet-test.json`.
 
 ## Done (since 2026-12-14)
 
@@ -11,6 +11,7 @@ Updated: 2026-12-22. Release in this commit: `v3.0.0`. The tag comes from `relea
 - `v2.3.1` (2026-12-19, PR #643): `docs/rules/python.md` stdin `-c` loader, `UNCONTROLLED.` DoD header marking (transition accepts old `UNCLASSIFIED.`), round intake builds the next round (#642).
 - `v2.4.0` (2026-12-20, PRs #644, #645): warn-only Rule C7 naming, warn-only Rule C8 ASCII STE100 comments, warn-only `go.md` header check, stale `docs/standards/fleet-modules.md` cleanup. All 5 active apps passed fleet test; 3 frozen.
 - `v3.0.0` (2026-12-22, PRs #646 to #649, #651, #652): hard checks, PowerShell tests on 5.1 only, agent instructions in strict ASD-STE100.
+- `v3.1.0` (2026-12-30, PR #656): go.md always shows the current round (`scripts/check_round.py`), and a change of only go.md is docs only.
 
 ## Do not
 
@@ -19,8 +20,8 @@ Updated: 2026-12-22. Release in this commit: `v3.0.0`. The tag comes from `relea
 ## Next coordinator
 
 - Plugin (`release.md` "Plugin skills"): copy `audit` `full-audit.md` item 3, and `instructions` without the "Pressure" table and with strict ASD-STE100. `delegate` waits: two versions of it would make sessions act in two ways.
-- After the tag: make sure that `v3.0.0` and `v3.0` are on origin. Sync Schima first. When its jobs are green, sync Ion, Chrysos and Anax. Kanon waits for the result of its open round. Archon waits for its open round pull request. Nomos and Poros: the freeze ended on 2026-12-21, and the Administrator paused the work on them on 2026-12-22.
-- `scripts/sync_fleet.sh` turns on auto-merge; its switch `--no-auto-merge` does not. Do not use it for this release: each project also needs its own commit. Open each sync pull request by hand (`kit-update` skill), and only when the project has no open round that it changes.
+- After the tag: make sure that `v3.1.0` and `v3.1` are on origin. Sync Archon, Kanon and Schima: `FLEET_APPS="archon kanon schima" scripts/sync_fleet.sh v3.1.0`. Without the app list, the script opens pull requests with auto-merge in all 5 apps. Ion and Anax wait until the results of their open rounds are read: do not merge a sync pull request into them before that. Chrysos had no fleet test of 3.1.0. The Administrator paused Nomos and Poros on 2026-12-22.
+- `scripts/sync_fleet.sh` turns on auto-merge; its switch `--no-auto-merge` does not. For an app that waits, open no sync pull request with auto-merge.
 - Proposal, not approved: `.claude/skills/deliver/identity.md` names the new banner in place of the Fulcrum card, and the blue triangle in place of the red triangle emoji.
 - Audit item 17: `scripts/session_checkin.sh` currently prints a reminder to run `--kit-install`; auto-install runs in `scripts/check.sh`.
 - Unverified from 2026-12-14 (other repos): anax `fetch_file` SHA-256 (item 9) and lane speed (item 13); kanon weekly ps51/local-checks (item 14), T21/D4 tests (item 16), round e-mail rule exception after 2026-12-24 (item 11); branch-cleanup re-enablement (item 15).
