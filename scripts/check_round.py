@@ -4,6 +4,7 @@
 Usage:
     python3 scripts/check_round.py [FOLDER]   # check a repo (scripts/check.sh "round"); default: this repo
     python3 scripts/check_round.py --changed FILE [FOLDER]   # the same, only when the paths in FILE touch the round
+    python3 scripts/check_round.py --resume [FOLDER]   # before BUILD READY: read the result of the resume test from GitHub
     python3 scripts/check_round.py --test     # self-test; prints ROUND TEST PASS
 
 Inputs: go.md of the repo, and the slots of `.claude/skills/round/PROJECT.md` (a Markdown table `| Slot | Value |`):
@@ -54,11 +55,13 @@ Checks (the Administrator's round standard, 2026-12-18):
       with its number, no step that no row uses, and no script file that nothing in use names. A script with no Anax list
       (one paste that runs from top to bottom) has no rows to read: the review of the round looks for its older parts;
   (n) after a stop the round goes on from its step: the `Resume test` slot of PROJECT.md names a test that the ps51 job starts
-      (scripts/ps51_suites.py), and docs/ROUND.md has its result (RESUME) with fail=0, a
-      pass count above 0 and the build of the script that go.md links. The result of an older build does not count. The
-      script cannot prove that the line is true: the ps51 job of the pull request and the review open the run and prove it.
+      (scripts/ps51_suites.py). That job is a required check on the same commit, so a failure stops the merge. The result
+      itself comes from GitHub with --resume, never from a line that a person writes.
 (g) to (n) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
 A new build ID or date in the page of an older round (no table of words) does not count as a change.
+--resume reads the log of the ps51 job of HEAD, or of the newest earlier commit with the same scripts of the round and the same test.
+It prints `RESUME PASS: ...` (exit 0) only when the job passed on Windows PowerShell 5.1 and the last `pass=N fail=0` line of the test
+has N above 0. Else it prints `RESUME FAIL: <why>` (exit 1). The result of another build never counts.
 Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
 Prevents: ion Round 6 (2026-12-18): a step waited on the progress-bar text `Done:`, and go.md quoted lines that the
 script does not print; a round with no pass values, no results block or no size limit. ion Round 16 (2026-12-29): the round
@@ -67,14 +70,15 @@ was merged in docs/ROUND-16.md and rounds/, and go.md still said "You have no te
 round refused the address of a Teams site, its tests used only a /sites/ address, and no check read what was asked for. archon
 Round R19 (2026-12-30): one round showed 3 rows. kanon Round R60: the script still had 15 steps of older rounds. archon Round
 R18 (2026-12-29): the round started again at its first step after a stop, and the code and the docs said that it goes on.
-Network: none.
+Network: none; only --resume reads the checks and the log of this repo on GitHub, with `gh api`.
 Writes: nothing (the self-test: temporary folders).
-Credentials: none.
+Credentials: none (--resume: the sign-in of gh, which this script does not read).
 """
 import argparse
 import contextlib
 import fnmatch
 import io
+import json
 import os
 import pathlib
 import re
@@ -163,8 +167,7 @@ ONLY_SITES = re.compile(r"(?:(?<!\w)-[ic]?(?:not)?(?:like|match)\s*|\.startswith
 ROW_LINE = re.compile(r"^\$apps \+= @\{ Name = '((?:[^'\n]|'')*)'(.*)$", re.MULTILINE)
 STEP_LINE = re.compile(r"^\$steps \+= @\{ Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
 FILE_LINE = re.compile(r"^\$files \+= @\{ Dir = '[^'\n]*'; Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
-# The build writes file names here too: the note above the file, the contents table at the top, $known, and the clean-up lists of old
-# files. A data file of a round can hold the text of another bundle: there these lines are in quotes.
+# The build writes file names here too: the note above the file, the contents table, $known, and the clean-up lists. A data file of a round can hold the text of another bundle: there these lines are in quotes.
 FILE_NOTE = re.compile(r"^(?:'\s*\")?(?:# ---- File \d+ of \d+: |#   line +\d+ |\$known = |\$cleanup \+= |\$appCleanupGlobs = ).*$", re.MULTILINE)
 # A block with a text of its own: a file, or a part that files share (each of these files has the line "# @@SHARED key@@").
 BLOCK_LINE = re.compile(r"^\$(?:files \+= @\{ Dir = '[^'\n]*'; Name = '(?P<file>(?:[^'\n]|'')*)'|shared\['(?P<key>[^'\n]+)'\] = )(?P<text>.*)$",
@@ -179,9 +182,9 @@ TWO_ROWS_ONCE = {"Anax Update Test", "Anax Round R05"}
 TEST_ROW = re.compile(r"\b(?:round|test)\b|\bR\d+\b", re.IGNORECASE)
 ROW_ROUND = re.compile(r"\b(?:R|[Rr]ound[ -]R?)0*(\d+)\b")
 REVIEW = re.compile(r"^Round review: PASS, by (?P<by>[^,]+), built by (?P<built>[^,]+), head (?P<sha>[0-9a-f]{7,40})\.?\s*$")
-RESUME = re.compile(r"^Resume test: [A-Z][A-Z -]* pass=(?P<passed>\d+) fail=(?P<failed>\d+), build (?P<build>[0-9a-f]{8}), "
-                    r"Windows PowerShell 5\.1, run https://github\.com/[\w.-]+/[\w.-]+/actions/runs/\d+\S*$")
-RESUME_HINT = "Resume test: ROUND PLAY pass=<N> fail=0, build <id>, Windows PowerShell 5.1, run <address of the GitHub Actions run>"
+RESULT = re.compile(r"^(?:[A-Z][A-Z0-9 -]* )?pass=(\d+) fail=(\d+)\s*$")
+LOG_TIME = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ")
+SAME_BUILD = 30   # how many commits --resume looks back for a run of the same build
 REVIEW_HINT = "Round review: PASS, by <session>, built by <other session>, head <commit>"
 UPDATED_HEADER_HINT = "Updated: YYYY-MM-DD (Round R<N>, Anax engine-v<N>, kit <X.Y.Z>, build <id>)."
 
@@ -987,7 +990,7 @@ def row_findings(root):
 
 
 def resume_findings(root):
-    """(n): a test on Windows PowerShell 5.1 stopped this build and started it again, and the round went on from its step.
+    """(n): the ps51 job starts a test that stops the round and starts it again.
 
     Args:
         root: the repo folder.
@@ -995,28 +998,91 @@ def resume_findings(root):
     Returns:
         the finding lines.
     """
-    out, tests = [], ticks(slots(root).get("resume test"))
+    tests = ticks(slots(root).get("resume test"))
     files = [f for f in _git(root, "ls-files")[1].splitlines() if (root / f).is_file()]
     suites = {*ps51_suites.job_suites(root, files)[1], *ps51_suites.listed(root, files)[0]}
-    if not tests or not all(t in suites for t in tests):
-        out.append(f"{PROJECT}:1: the `Resume test` slot names no test that the ps51 job starts on Windows PowerShell 5.1: it stops the round (window closed, "
-                   "time limit, failed step), pastes the script again, and the round goes on from its step")
-    mine, texts = _script_texts(root)
-    own = [text for name, text in texts.items() if _own(_script_rows(name, text, mine)[1] or [], mine)] or list(texts.values())
-    builds = {found.group(1) for text in own if (found := BUILD.search("\n".join(text.split("\n", 60)[:60])))}
-    notes = _seen((root / NOTES).read_text(encoding="utf-8")).splitlines() if (root / NOTES).is_file() else []
-    lines = [(i, line.strip()) for i, (line, mark) in enumerate(zip(notes, fence_marks(notes), strict=True), 1)
-             if not mark and re.match(r"\W*Resume test\b", line)]
-    n, last = lines[-1] if lines else (1, "")   # the last one counts
-    found = RESUME.match(last)
-    if not found:
-        return [*out, f"{NOTES}:{n}: no line `{RESUME_HINT}`: only the result of the test shows that the round goes on after a stop"]
-    if int(found["failed"]) or not int(found["passed"]):
-        out.append(f"{NOTES}:{n}: the resume test did not pass (pass={found['passed']} fail={found['failed']})")
-    if found["build"] not in builds:
-        out.append(f"{NOTES}:{n}: the resume test ran on build {found['build']}, and the script of this round is build "
-                   f"{', '.join(sorted(builds)) or 'unknown'}: run it again on this build")
-    return out
+    if tests and all(t in suites for t in tests):
+        return []
+    return [f"{PROJECT}:1: the `Resume test` slot names no test that the ps51 job starts on Windows PowerShell 5.1: it stops the round (window closed, "
+            "time limit, failed step), pastes the script again, and the round goes on from its step"]
+
+
+def _gh(path):
+    """Read one address of the GitHub REST API with gh.
+
+    Args:
+        path: the path after api.github.com/.
+
+    Returns:
+        the text, or None when the call fails.
+    """
+    try:
+        done = subprocess.run(["gh", "api", path], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def _suite_result(log, test):
+    """Return the result of one suite in the log of the ps51 job.
+
+    Args:
+        log: the text of the log.
+        test: the path of the test.
+
+    Returns:
+        (pass count, fail count) of its last result line; None when the job did not start it, when it did not pass, or with no such line.
+    """
+    names = (test, test.rsplit("/", 1)[-1])
+    inside, last, passed = False, None, False
+    for line in (LOG_TIME.sub("", raw).rstrip() for raw in log.splitlines()):
+        start = re.match(r"Running (?:suite|unit test|WebBridge smoke test) (\S+)(?: .*)? \.\.\.$", line)
+        if start:
+            inside = start.group(1) in names
+            if inside:
+                last, passed = None, False
+        elif inside and line in {f"{state} {name}" for state in ("PASS", "FAIL") for name in names}:
+            inside, passed = False, line.startswith("PASS ")
+        elif inside and (found := RESULT.match(line)):
+            last = int(found.group(1)), int(found.group(2))
+    return last if passed else None
+
+
+def resume_result(root, api=_gh):
+    """--resume: read the result of the resume test for this build from GitHub.
+
+    Args:
+        root: the repo folder.
+        api: the reader of the REST API (the self-test gives its own).
+
+    Returns:
+        (True or False, one line for the person).
+    """
+    if resume_findings(root):
+        return False, resume_findings(root)[0]
+    tests, scripts = ticks(slots(root).get("resume test")), sorted(_script_texts(root)[1])
+    slug = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", _git(root, "remote", "get-url", "origin")[1].strip())
+    if not scripts or not slug:
+        return False, "go.md names no script of the round" if slug else "origin is not a repo on github.com"
+    if _git(root, "diff", "--quiet", "HEAD", "--", *scripts, *tests)[0]:
+        return False, "the scripts of the round are not committed: no job ran this build"
+    looked = 0
+    for sha in _git(root, "rev-list", f"-{SAME_BUILD}", "HEAD")[1].split():
+        if _git(root, "diff", "--quiet", sha, "HEAD", "--", *scripts, *tests)[0]:
+            continue   # another build
+        looked += 1
+        runs = json.loads(api(f"repos/{slug.group(1)}/commits/{sha}/check-runs?per_page=100") or "{}").get("check_runs", [])
+        jobs = [r for r in runs if "ps51" in r["name"] and r["conclusion"] in ("success", "failure") and r["app"]["slug"] == "github-actions"]
+        for job in sorted(jobs, key=lambda r: r["id"], reverse=True):   # the newest run of this build counts, also when it failed
+            log = api(f"repos/{slug.group(1)}/actions/jobs/{job['id']}/logs")
+            if log is None:
+                return False, f"the log of {job['name']} at {sha[:8]} is not readable: {job['html_url']}"
+            got = [_suite_result(log, test) for test in tests]
+            where = f"{', '.join(tests)} at {sha[:8]}: {job['html_url']}"
+            if job["conclusion"] == "success" and all(r and r[0] and not r[1] for r in got):
+                return True, f"pass={sum(r[0] for r in got)} fail=0, {where}"
+            return False, f"the resume test did not pass on this build ({job['name']}: {job['conclusion']}, results {got}), {where}"
+    return False, f"no finished ps51 job for this build ({looked} commits with these scripts): start the checks, then try again"
 
 
 def named_table(rows, heads):
@@ -1290,8 +1356,6 @@ _CUT = [_ONE.index("| Finding"), _ONE.index("### Part A"), _ONE.index("### Resul
 PAGE_GO = _ONE[:_CUT[0]] + _ONE[_CUT[1]:_CUT[2]]
 FORMS = ("https://usaf.dps.mil/sites/example", "https://usaf.dps.mil/teams/example", "https://usaf.dps.mil/teams/example/Shared%20Documents",
          "https://dod.teams.microsoft.us/l/team/example?groupId=1", "https://dod.teams.microsoft.us/l/channel/example/General?groupId=1")
-RESUMED = ("Resume test: ROUND PLAY pass=26 fail=0, build abcd1234, Windows PowerShell 5.1, "
-           "run https://github.com/example/kestrel/actions/runs/123456/job/7")
 PAGE_NOTES = f"""# Kestrel: notes
 
 ## Round 3
@@ -1303,8 +1367,6 @@ PAGE_NOTES = f"""# Kestrel: notes
 | "it has to go on after a stop" (2026-12-19) | `RESUME_S` | `tests/Resume.Tests.ps1` |
 
 {NO_INPUT}
-
-{RESUMED}
 
 {_ONE[_CUT[0]:_CUT[1]]}{_ONE[_CUT[2]:]}
 """
@@ -1709,21 +1771,102 @@ def _asked_cases():
         ("a resume test that is not there", PAGE_GO, {"tests/Test-Resume.ps1": None}, "`Resume test` slot"),
         ("a resume test that Windows PowerShell does not run", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Test-Resume.ps1", "Skip.Tests.py")},
          "`Resume test` slot"),
-        ("only words about the resume", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, "The round goes on from its step.")}, "no line `Resume test:"),
-        ("a resume result with no run", PAGE_GO, {NOTES: PAGE_NOTES.replace("run https", "seen https")}, "no line `Resume test:"),
-        ("a resume result of PowerShell 7", PAGE_GO, {NOTES: PAGE_NOTES.replace("Windows PowerShell 5.1", "PowerShell 7.4")}, "no line `Resume test:"),
-        ("a resume test that failed", PAGE_GO, {NOTES: PAGE_NOTES.replace("fail=0", "fail=2")}, "did not pass (pass=26 fail=2)"),
-        ("a resume test with no case", PAGE_GO, {NOTES: PAGE_NOTES.replace("pass=26", "pass=0")}, "did not pass (pass=0 fail=0)"),
-        ("another count of cases", PAGE_GO, {NOTES: PAGE_NOTES.replace("pass=26", "pass=9")}, None),
-        ("the resume result of an older build", PAGE_GO, {NOTES: PAGE_NOTES.replace("build abcd1234, Windows", "build 0a1b2c3d, Windows")},
-         "the resume test ran on build 0a1b2c3d, and the script of this round is build abcd1234"),
         ("a resume test that the ps51 job does not start", PAGE_GO, {"tests/ps51_suites.txt": "# none\n"}, "`Resume test` slot"),
-        ("a resume result in a comment", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, f"<!-- {RESUMED} -->")}, "no line `Resume test:"),
-        ("a resume result in a code block", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, f"```\n{RESUMED}\n```")}, "no line `Resume test:"),
-        ("a later resume line that does not read", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, RESUMED + "\n\n**Resume test:** it failed")},
-         "no line `Resume test:"),
-        ("the last result counts", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, RESUMED.replace("abcd1234", "0a1b2c3d") + "\n\n" + RESUMED)}, None),
     ]
+
+
+def _resume_log(result, end="PASS", start="Running suite tests/Test-Resume.ps1 ..."):
+    """Return the log of a ps51 job: another suite with its result, the resume test, one more suite.
+
+    Args:
+        result: the last line of the resume test.
+        end: PASS or FAIL, as the job writes it.
+        start: the line that the job writes before the test.
+
+    Returns:
+        the text.
+    """
+    lines = ["Running suite tests/Test-Other.ps1 ...", "OTHER pass=9 fail=0", "PASS tests/Test-Other.ps1", start, "PASS part 1", result,
+             f"{end} tests/Test-Resume.ps1", "Running suite tests/Test-Last.ps1 ...", "LAST pass=3 fail=0", "PASS tests/Test-Last.ps1"]
+    return "\n".join("2026-12-30T20:50:59.9588741Z " + line for line in lines)
+
+
+def _resume_cases(old, built, head):
+    """Return the cases of --resume: (name, {commit: [(how its job ended, its log)]}, the expected text; with ! it must fail).
+
+    Args:
+        old: a commit with another build.
+        built: the first commit with this build.
+        head: the last commit; it has the same build.
+
+    Returns:
+        The cases.
+    """
+    log = _resume_log
+    good, bad = log("ROUND PLAY pass=26 fail=0"), log("ROUND PLAY pass=24 fail=2", "FAIL")
+    return [
+        ("the job of HEAD", {head: [("success", good)]}, "pass=26 fail=0"),
+        ("the job of the same build, before a change of the notes", {built: [("success", good)]}, "pass=26 fail=0"),
+        ("another count of cases", {head: [("success", log("ROUND PLAY pass=9 fail=0"))]}, "pass=9 fail=0"),
+        ("only the job of an older build", {old: [("success", good)]}, "!no finished ps51 job for this build"),
+        ("no job", {}, "!no finished ps51 job for this build"),
+        ("a job that runs now", {head: [(None, "")]}, "!no finished ps51 job for this build"),
+        ("a cancelled job", {head: [("cancelled", "")]}, "!no finished ps51 job for this build"),
+        ("a failed test", {head: [("failure", bad)]}, "!did not pass on this build"),
+        ("a failed test after a pass of the same build", {built: [("success", good)], head: [("failure", bad)]}, "!did not pass on this build"),
+        ("a new run after a failed one", {head: [("failure", bad), ("success", good)]}, "pass=26 fail=0"),
+        ("a result line with a failure in a green job", {head: [("success", log("ROUND PLAY pass=24 fail=2"))]}, "!did not pass on this build"),
+        ("no case ran", {head: [("success", log("ROUND PLAY pass=0 fail=0"))]}, "!did not pass on this build"),
+        ("no result line", {head: [("success", log("done"))]}, "!did not pass on this build"),
+        ("the job did not start the test", {head: [("success", log("ROUND PLAY pass=26 fail=0", start="tests/Test-Resume.ps1"))]},
+         "!did not pass on this build"),
+        ("a log that is gone", {head: [("success", None)]}, "!is not readable"),
+    ]
+
+
+def _run_resume(tmp):
+    """Run the cases of --resume on a repo with two builds and a stand-in for GitHub.
+
+    Args:
+        tmp: the temporary folder.
+
+    Returns:
+        (the number of cases, the number of wrong results).
+    """
+    root = _page_repo(tmp, "resume", PAGE_GO)
+    who = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null")
+    old = _git(root, "rev-parse", "HEAD")[1].strip()
+    _git(root, "remote", "add", "origin", "https://github.com/example/kestrel.git")
+    _write(root, {"paste/Kestrel.txt": "Kestrel, build 0a1b2c3d\n"})
+    _git(root, *who, "commit", "-qam", "build 2")
+    built = _git(root, "rev-parse", "HEAD")[1].strip()
+    _write(root, {NOTES: PAGE_NOTES + "\nA later note.\n"})
+    _git(root, *who, "commit", "-qam", "notes only")
+    head = _git(root, "rev-parse", "HEAD")[1].strip()
+
+    wrong, cases = 0, _resume_cases(old, built, head)
+    for name, jobs, want in cases:
+        logs = {}
+
+        def api(path, jobs=jobs, logs=logs):
+            """The stand-in for GitHub: the check runs of a commit, or the log of a job."""
+            if "/logs" in path:
+                return logs[int(path.split("/")[-2])]
+            runs = []
+            for n, (end, text) in enumerate(jobs.get(path.split("/")[4], []), 1):
+                logs[n] = text
+                runs.append({"id": n, "name": "runner / ps51", "conclusion": end, "html_url": "https://github.com/example", "app": {"slug": "github-actions"}})
+            return json.dumps({"check_runs": runs})
+        ok, line = resume_result(root, api)
+        if ok == want.startswith("!") or want.lstrip("!") not in line:
+            wrong += 1
+            print(f"FAIL resume result, {name}: want {want}, got {ok} {line}")
+    _write(root, {"paste/Kestrel.txt": "Kestrel, build ffff2c3d\n"})
+    ok, line = resume_result(root, lambda path: None)
+    if ok or "not committed" not in line:
+        wrong += 1
+        print(f"FAIL resume result, a script that is not committed: got {ok} {line}")
+    return len(cases) + 1, wrong
 
 
 def _review_cases():
@@ -1912,7 +2055,8 @@ def self_test():
         more, bad = _run_current(tmp)
         pages, faults = _run_pages(tmp)
         builds, broken = _run_builds(tmp)
-        pairs, wrong = pairs + more + pages + builds, wrong + bad + faults + broken
+        results, lost = _run_resume(tmp)
+        pairs, wrong = pairs + more + pages + builds + results, wrong + bad + faults + broken + lost
         good = _repo(tmp, "run", GOOD_GO)
         old = _repo(tmp, "old", GOOD_GO.replace("**Size:** 20 minutes, 4 steps", ""))
         failed += _run_triggers(good, old)
@@ -2043,9 +2187,14 @@ def main(argv=None):
     ap.add_argument("folder", nargs="?", default=str(ROOT))
     ap.add_argument("--test", action="store_true")
     ap.add_argument("--changed", metavar="FILE", help="a file of changed paths: run only when they touch the round")
+    ap.add_argument("--resume", action="store_true", help="read the result of the resume test for this build from GitHub")
     args = ap.parse_args(argv)
     if args.test:
         return self_test()
+    if args.resume:
+        ok, line = resume_result(pathlib.Path(args.folder))
+        print(f"RESUME {'PASS' if ok else 'FAIL'}: {line}")
+        return 0 if ok else 1
     root, changed = pathlib.Path(args.folder), []
     if args.changed is not None:
         changed = pathlib.Path(args.changed).read_text(encoding="utf-8").splitlines()

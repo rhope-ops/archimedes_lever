@@ -65,13 +65,15 @@ The Administrator approved this section word for word (2026-12-18; item 6 last s
 - the `Skip test` slot names no test file with a skipped step (item 12);
 - `docs/ROUND.md` has no review line of item 13, the two session names are the same, the commit is not in the branch, or go.md, `docs/ROUND.md` or a script of the round changed after that commit;
 - the scripts of the round with an Anax list have together more than one row that is not for an installation of the app (a test row, or a name with "Test", "Round" or a round number); no row has the number of the round; or a part of another round stays: a row or a file with its number, a step that no row uses, or a script file that nothing in use names (item 14). One exception, by its exact names: Round R05 of Anax has 2 rows ("once. one time only", the Administrator, 2026-12-30);
-- the `Resume test` slot names no test that the `ps51` job starts; or `docs/ROUND.md` has no line `Resume test: ROUND PLAY pass=<N> fail=0, build <id>, Windows PowerShell 5.1, run <address of the GitHub Actions run>` with a pass count above 0 and the build of this script. The test stops the round (window closed, time limit, failed step) and pastes the script again. Words in the code or in `docs/ROUND.md` are no proof.
+- the `Resume test` slot names no test that the `ps51` job starts. The test stops the round (window closed, time limit, failed step), pastes the script again, and ends with a line `<NAME> pass=<N> fail=0`.
 
 The last 8 points do not run for a closed round. For an older round (with no table of item 10) they do not run when go.md gets only a new build ID, version or date.
 
-The gate proves that these parts exist and agree with each other. It cannot prove that a step does what a quote says, that the inputs table names each question of the app, that the clean-up finds each item, that the resume result is true, or who did the review. The review opens the run of the resume result. It reads no rows in a script that has no Anax list, and it does not find old code inside a file that is in use. It does not see a file that a script loads with a name that it makes while it runs, or with `*.ps1`: look for a caller before you take a named file out. The review and the tests prove these things, but not who did the review. Only the round on the work computer proves the real site. Say so in the report.
+The gate proves that these parts exist and agree with each other. It cannot prove that a step does what a quote says, that the inputs table names each question of the app, that the clean-up finds each item, or who did the review. It reads no rows in a script that has no Anax list, and it does not find old code inside a file that is in use. It does not see a file that a script loads with a name that it makes while it runs, or with `*.ps1`: look for a caller before you take a named file out. The review and the tests prove these things, but not who did the review. Only the round on the work computer proves the real site. Say so in the report.
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
+
+Before BUILD READY: `python3 scripts/check_round.py --resume` prints `RESUME PASS`. It reads the result of the resume test from the `ps51` job on GitHub, for this build. Words in the code or in `docs/ROUND.md` are no proof, and nobody writes the result in a file.
 
 ## Build a round bundle
 
