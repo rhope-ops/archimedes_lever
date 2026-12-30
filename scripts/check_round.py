@@ -63,6 +63,7 @@ Credentials: none.
 import argparse
 import contextlib
 import io
+import os
 import pathlib
 import re
 import subprocess
@@ -919,7 +920,10 @@ def _git(root, *args):
     Returns:
         (the exit code, the output).
     """
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
+    # A Git hook sets GIT_DIR and more: with them the self-test would write to the real repo.
+    names = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=False).stdout.split()
+    env = {k: v for k, v in os.environ.items() if k not in names}
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False, env=env)
     return done.returncode, done.stdout
 
 
@@ -969,9 +973,9 @@ def asked_findings(root):
     steps = "\n".join([*page.splitlines()[:_older(page, mine)], *(_seen(text) for _, number, _, text in round_files(root, slots(root)) if text and number == mine)])
     test = _test_text(root, slots(root).get("skip test", ""))
     if test is None or "SKIP" not in test:
-        out.append(f"{PROJECT}:1: the `Skip test` slot names no test file with a skipped step: prove that the first line of the results does not say PASSED then")
+        out.append(f"{PROJECT}:1: the `Skip test` slot names no test file with a skipped step: prove that the results do not say PASSED then")
     if not (root / NOTES).is_file():
-        out.append(f"{NOTES}:1: no such file: it holds the words of the Administrator, the inputs, the test table, the results template and the review")
+        out.append(f"{NOTES}:1: no such file: it holds the words of the Administrator, the inputs, the test table, the results and the review")
     lines, _ = round_lines((root / NOTES).read_text(encoding="utf-8") if (root / NOTES).is_file() else "")
     rows = [(n, line) for n, line, kind in lines if kind == "text"]
     template = [line for _, line, kind in lines if kind == "template"]
@@ -1336,8 +1340,8 @@ def _asked_cases():
         ("no link of a channel", site, {NOTES: notes.replace(f", `{FORMS[4]}`", "")}, "no form is the copied Teams link of a channel"),
         ("a form that the test does not use", site, {NOTES: notes, "tests/Site.Tests.ps1": "\n".join(FORMS[:4])}, "the test does not use the form"),
         ("an input test that is not there", site, {NOTES: notes, "tests/Site.Tests.ps1": None}, "the row names no test file"),
-        ("an input with no forms", PAGE_GO, {NOTES: notes.replace("Site address", "File path").replace("`http", "http").replace("`,", ",").replace("` | `tests", " | `tests")},
-         "no forms"),
+        ("an input with no forms", PAGE_GO, {NOTES: notes.replace("Site address", "File path").replace("`http", "http").replace("`,", ",").replace(
+            "` | `tests", " | `tests")}, "no forms"),
         ("a stand-in that takes only /sites/", site, {NOTES: notes, "tests/fake/Fake.psm1": fake}, "tests/fake/Fake.psm1:1: this stand-in"),
         ("no test of a skipped step", PAGE_GO, {"tests/Skip.Tests.ps1": "# test\n"}, "`Skip test` slot"),
         ("no skip slot", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Skip test", "Notes")}, "`Skip test` slot"),
@@ -1355,7 +1359,8 @@ def _review_cases():
         ("another file changed after the review", ("", ""), {"README.md": "new\n"}, None),
         ("no review", ("Round review:", "Review:"), {}, "no line `Round review"),
         ("the builder is the reviewer", ("built by session B", "built by Session A"), {}, "cannot review it"),
-        ("a commit that is not there", ("\nRound review:", "\nRound review: PASS, by session A, built by session B, head 0badc0de\nRound review:"), {}, "is not in this branch"),
+        ("a commit that is not there",
+         ("\nRound review:", "\nRound review: PASS, by session A, built by session B, head 0badc0de\nRound review:"), {}, "is not in this branch"),
         ("the script changed after the review", ("", ""), {"paste/Kestrel.txt": "Kestrel, build abcd1234 b\n"}, "changed after the review"),
         ("the page changed after the review", ("", ""), {GO: PAGE_GO + "\nNew.\n"}, "changed after the review"),
         ("a request came after the review", ("it has to go on", "it has to run in Teams and go on"), {}, "docs/ROUND.md. Review the round again"),
