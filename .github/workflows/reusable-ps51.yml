@@ -49,6 +49,7 @@ on:
 
 permissions:
   contents: read
+  checks: read   # docs_only.sh --since-pass; a caller must give each permission here, or GitHub starts no job
 
 # PowerShell 7 sends usage data to a public host at start: off for every step (hard rule 2; fleet audit 2026-12-14, item 4).
 env:
@@ -93,6 +94,10 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}   # --since-pass reads check runs; the caller gives it "checks: read"
+          CHECK: runner / ps51
           NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe from the PR checkout
         run: |
           set -uo pipefail
@@ -100,7 +105,8 @@ jobs:
           # The detector comes from the PR base, never from the PR (a PR cannot change its own skip): the kit commit that
           # the base .check.lock names, else scripts/docs_only.sh of the base commit (the kit itself). Fail safe: no
           # detector there, a fetch error, or any output that is not exactly "true" = full run.
-          if [ "$EVENT" = pull_request ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+          # A pull request into another branch gets a full run: it can move to main later, and no new run starts then.
+          if [ "$EVENT" = pull_request ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ] && [ "${BASE_REF:-}" = "${DEFAULT_BRANCH:-}" ]; then
             det="$RUNNER_TEMP/trusted-docs-only/docs_only.sh"
             rm -rf "$RUNNER_TEMP/trusted-docs-only" && mkdir -p "$RUNNER_TEMP/trusted-docs-only"
             if git cat-file -e "$BASE_SHA:.check.lock" 2>/dev/null; then
@@ -115,6 +121,11 @@ jobs:
             if [ -s "$det" ]; then
               out="$(bash "$det" "$BASE_SHA" "$HEAD_SHA")" || out=""
               [ "$out" = true ] && flag=true
+              # Only documents changed since a commit of this pull request where this required check passed: the tests of that commit count.
+              if [ "$flag" = false ]; then
+                since="$(bash "$det" --since-pass "$BASE_SHA" "$HEAD_SHA" "$CHECK")" || since=""
+                if [[ "$since" =~ ^[0-9a-f]{40}$ ]]; then flag=true; echo "NOT RUN AGAIN: the tests passed on $since, and only documents changed since"; fi
+              fi
             else
               echo "no scripts/docs_only.sh on the PR base kit: full run"
             fi

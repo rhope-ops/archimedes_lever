@@ -138,7 +138,7 @@ for app in $APPS; do
     git checkout -q -b "$BR"
     git config user.email "$EMAIL"; git config user.name "$NAME"
     python3 "$K/scripts/sync_baseline.py" --apply --baseline "$K" > "$WORK/$app.sync.txt" 2>&1 || { echo "sync failed"; exit 1; }
-    python3 "$KIT/scripts/move_kit_pins.py" . > /dev/null || { echo "pin move failed"; exit 1; }   # the lock ignores pin refs: no relock
+    python3 "$KIT/scripts/move_kit_pins.py" . | grep 'not placed' || [ "${PIPESTATUS[0]}" = 0 ] || { echo "pin move failed"; exit 1; }   # the lock ignores pin refs: no relock
     bash scripts/check.sh --kit-install > "$WORK/$app.install.txt" 2>&1 < /dev/null || { echo "kit install failed"; exit 1; }
     timeout 1200 bash scripts/check.sh --fast < /dev/null > "$WORK/$app.fast.txt" 2>&1; echo "rc=$?" >> "$WORK/$app.fast.txt"
     git add -A && git commit -q -m "Kit sync to $TAG" -m "scripts/sync_fleet.sh in the kit" || { echo "nothing to commit"; exit 1; }

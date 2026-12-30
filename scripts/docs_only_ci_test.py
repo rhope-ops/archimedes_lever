@@ -7,15 +7,19 @@ scripts/docs_only.sh (the one detector), so the cases test the detector as the s
 Plans: docs/plans/2026-12-16-docs-only-ci.md, docs/plans/2026-12-17-simple-fleet-checks.md (PR 3),
 docs/plans/2026-12-19-docs-only-job-skip.md. ps51 and local-checks are each one job with no job-level if:; run_plan() works
 out which steps run, and the job's result, for each kind of pull request.
-Network: none (a lock case fetches from a local kit repo: url.insteadOf). Writes: temporary folders only. Credentials: none.
+Network: none (a lock case fetches from a local kit repo: url.insteadOf; a stand-in for the GitHub API listens on
+127.0.0.1). Writes: temporary folders only. Credentials: none.
 Prevents: a change to the step or the detector that skips the heavy CI steps for a pull request that changes code or rule
 files, or that lets a pull request choose its own detector.
 """
+import http.server
+import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import threading
 
 # a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
 for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
@@ -129,9 +133,10 @@ PS51_PLANS = [
     ("the docs step fails: a full run, no token step, and red", "pull_request", "", "false", ("Docs only?",),
      {CONTENT, CACHE, CACHE_GATE}, "failure"),
 ]
+RERUN = "A run after a time-out needs a cause"
 # local-checks: the order of its named steps. The guards come before the first step that runs code of the pull request.
 LOCAL_ORDER = [
-    "Keep repository line endings", "Put Git for Windows bash on PATH", "Docs only?", "The python3 name", "Gitleaks (working tree)",
+    "Keep repository line endings", "Put Git for Windows bash on PATH", "Docs only?", "The python3 name", RERUN, "Gitleaks (working tree)",
     "PR guard (size, acceptance criteria, review line)", "Python venv, pinned tools and the python3 name",
     "Tool versions (one line each; a missing tool is a SKIP, not a failure)", "Draft PR?",
     'Kit package (package mode only; else it prints "not used")',
@@ -139,20 +144,22 @@ LOCAL_ORDER = [
     "Playwright WebUI matrix and stress gate (only a repo that has the gate)", "Bandit (medium severity and higher)",
 ]
 HEAVY = set(LOCAL_ORDER[-2:])   # the steps that a docs-only change and a draft with draft_fast leave out
-GITLEAKS, PR_GUARD = LOCAL_ORDER[4], LOCAL_ORDER[5]
+GITLEAKS, PR_GUARD = LOCAL_ORDER[5], LOCAL_ORDER[6]
+STOPPED = {LOCAL_ORDER[7], *LOCAL_ORDER[10:]}   # the steps that a run after a time-out with no cause leaves out
 # (name, event, the "Docs only?" output, the "Draft PR?" output, steps that fail, steps left out, result of the job)
 PLANS = [
     ("a ready pull request", "pull_request", "false", "false", (), set(), "success"),
     ("a docs-only change", "pull_request", "true", "false", (), HEAVY, "success"),
     ("a draft with draft_fast", "pull_request", "false", "true", (), HEAVY, "success"),
     ("a docs-only draft", "pull_request", "true", "true", (), HEAVY, "success"),
-    ("a run by hand", "workflow_dispatch", "false", "false", (), {PR_GUARD}, "success"),
+    ("a run by hand", "workflow_dispatch", "false", "false", (), {PR_GUARD, RERUN}, "success"),
     ("gitleaks fails: every later step still runs, the job is red", "pull_request", "false", "false", (GITLEAKS,), set(), "failure"),
     ("gitleaks fails on a docs-only change", "pull_request", "true", "false", (GITLEAKS,), HEAVY, "failure"),
     ("the PR guard only warns", "pull_request", "false", "false", (PR_GUARD,), set(), "success"),
     ("Repo checks fails", "pull_request", "false", "false", ("Repo checks",), set(), "failure"),
     ("Repo checks fails on a docs-only change", "pull_request", "true", "false", ("Repo checks",), HEAVY, "failure"),
     ("the docs step fails: a full run, and red", "pull_request", "", "false", ("Docs only?",), set(), "failure"),
+    ("a time-out with no cause: no heavy step, and red", "pull_request", "false", "false", (RERUN,), STOPPED, "failure"),
 ]
 
 
@@ -169,7 +176,8 @@ def run_plan(job_steps, event, docs, draft, failing):
     Returns:
         (names of the steps that did not run, "success" or "failure").
     """
-    values = {"github.event_name": event, "steps.docs.outputs.docs_only": docs, "steps.draft.outputs.fast": draft}
+    values = {"github.event_name": event, "steps.docs.outputs.docs_only": docs, "steps.draft.outputs.fast": draft,
+              "steps.rerun.outputs.stop": ""}
     values |= {f"steps.{x['id']}.outcome": "skipped" for x in job_steps if "id" in x}
     red, left_out = False, set()
     for step in job_steps:
@@ -187,6 +195,8 @@ def run_plan(job_steps, event, docs, draft, failing):
             left_out.add(name)
             continue
         values[f"steps.{step.get('id', '-')}.outcome"] = "failure" if name in failing else "success"
+        if name == RERUN and name in failing:
+            values["steps.rerun.outputs.stop"] = "true"
         red = red or (name in failing and step.get("continue-on-error") != "true")
     return left_out, "failure" if red else "success"
 
@@ -240,7 +250,7 @@ def write(repo, path, text):
 
 
 def run_case(block, tmp, files, event="pull_request", base=True, rename=None, base_detector=REAL_DETECTOR,
-             head_detector=None, lock=None, kit_detector=None, suite=None, special=None):
+             head_detector=None, lock=None, kit_detector=None, suite=None, special=None, base_ref="main"):
     """suite: the text of tests/Go.Tests.ps1 on the base. special: "link" (go.md becomes a symbolic link) or "delete" (the PR deletes go.md).
 
     files: paths the PR adds; rename: (old, new) the PR renames; base_detector: the base's scripts/docs_only.sh (None:
@@ -291,7 +301,7 @@ def run_case(block, tmp, files, event="pull_request", base=True, rename=None, ba
     head_sha = git(repo, "rev-parse", "HEAD")
     out = os.path.join(repo, ".gh_output")
     runner_temp = tempfile.mkdtemp(dir=tmp)
-    env = dict(os.environ, EVENT=event, BASE_SHA=base_sha if base else "", HEAD_SHA=head_sha, GITHUB_OUTPUT=out,
+    env = dict(os.environ, EVENT=event, BASE_REF=base_ref, DEFAULT_BRANCH="main", BASE_SHA=base_sha if base else "", HEAD_SHA=head_sha, GITHUB_OUTPUT=out,
                RUNNER_TEMP=runner_temp, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", **cfg)
     subprocess.run(["bash", "-c", block], cwd=repo, env=env, check=True, capture_output=True, text=True)
     with open(out, encoding="utf-8") as fh:
@@ -337,6 +347,11 @@ CASES = [
     ("a suite asks for \\.md at the end", ["docs/a.md"], {"suite": "gci docs | ? { $_.Name -match '\\.md$' }\n"}, "false"),
     ("a docs name that git prints in quotes", ["docs/caf\u00e9.md"], {}, "false"),
     ("a suite names go.md only in a comment", ["go.md"], {"suite": "  # see go.md\n$x = 1\n"}, "true"),
+    ("a suite names go.md only in a help block", ["docs/a.md"], {"suite": "<#\nSee docs/a.md\n#>\n$x = 1\n"}, "true"),
+    ("a help block with text beside its end", ["docs/a.md"], {"suite": "<#\nText. #>\ngc docs/a.md\n<#\nx\n#>\n"}, "false"),
+    ("a help block that ends before code", ["docs/a.md"], {"suite": "<#\nx\n#> param()\ngc docs/a.md\n<#\nx\n#>\n"}, "false"),
+    ("a here-string with an open help mark", ["docs/a.md"], {"suite": "$h = @'\n<#\n'@\ngc docs/a.md\n<#\nx\n#>\n"}, "false"),
+    ("a pull request into another branch", ["docs/a.md"], {"base_ref": "feature"}, "false"),
     ("a suite reads another document", ["go.md"], {"suite": "Get-Content 'README.md', 'cargo.md'\n"}, "true"),
     ("a rename of code into docs/", [], {"rename": ("x.py", "docs/x.md")}, "false"),
     ("no changed files", [], {}, "false"),
@@ -399,6 +414,119 @@ def run_draft_case(block, tmp, base, head, draft_fast, is_draft):
         return fh.read().strip().removeprefix("fast=")
 
 
+class Api(http.server.BaseHTTPRequestHandler):
+    """A stand-in for api.github.com: answers maps the start of a path to a JSON value; any other path is a 403."""
+    answers = {}
+
+    def do_GET(self):
+        """Answer one request from the map."""
+        got = next((v for k, v in self.answers.items() if self.path.startswith("/repos/o/r/" + k)), None)
+        self.send_response(403 if got is None else 200)
+        self.end_headers()
+        self.wfile.write(json.dumps(got).encode())
+
+    def log_message(self, *_args):
+        """Say nothing."""
+
+
+def api_env(url, **more):
+    """The environment of a step that reads the stand-in API."""
+    return dict(os.environ, GITHUB_API_URL=url, GITHUB_REPOSITORY="o/r", GH_TOKEN="x", GIT_CONFIG_GLOBAL="/dev/null",
+                GIT_CONFIG_NOSYSTEM="1", no_proxy="127.0.0.1", NO_PROXY="127.0.0.1", **more)
+
+
+def since_cases(url, tmp):
+    """Test scripts/docs_only.sh --since-pass and the step around it: main, then code (c1), a document (c2), a document (c3).
+
+    Args:
+        url: the address of the stand-in API.
+        tmp: a temporary folder.
+
+    Returns:
+        The count of failed cases.
+    """
+    repo, fails, sha = tempfile.mkdtemp(dir=tmp), 0, {}
+
+    def commit(name, path, text):
+        """Write one file and commit it as NAME."""
+        write(repo, path, text)
+        git(repo, "add", "-A")
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", name)
+        sha[name] = git(repo, "rev-parse", "HEAD")
+    git(repo, "init", "-q", "-b", "main")
+    write(repo, DETECTOR, REAL_DETECTOR)
+    commit("base", "engine.ps1", "<#\nSee docs/a.md\n#>\n$x = 1\n")
+    git(repo, "checkout", "-q", "-b", "work")
+    commit("c1", "x.py", "x = 1\n")
+    commit("c2", "docs/a.md", "one\n")
+    commit("c3", "docs/a.md", "two\n")
+    git(repo, "checkout", "-q", "main")
+    commit("main2", "y.py", "y = 1\n")
+    git(repo, "checkout", "-q", "-b", "drafts", sha["base"])
+    commit("light", ".github/workflows/ps51.yml", OPTED)
+    git(repo, "checkout", "-q", "work")
+
+    def runs(*said):
+        """The check runs of one commit."""
+        return {"check_runs": [{"conclusion": c} for c in said]}
+    good, red = runs("success"), runs("failure")
+    for label, base, answers, want in [
+            ("the code commit passed, then two documents", "base", {"c1": good, "c2": red}, "c1"),
+            ("the newest commit that passed counts", "base", {"c1": good, "c2": good}, "c2"),
+            ("no commit passed", "base", {"c1": red, "c2": red}, ""),
+            ("one of two runs is red", "base", {"c1": runs("success", "failure"), "c2": red}, ""),
+            ("a run that still goes on", "base", {"c1": runs(None), "c2": red}, ""),
+            ("no run at all", "base", {"c1": runs(), "c2": runs()}, ""),
+            ("GitHub refuses (no checks: read)", "base", {}, ""),
+            ("main moved and the branch does not have it", "main2", {"c1": good, "c2": good}, ""),
+            ("light runs of drafts have the name of the required check", "light", {"c1": good, "c2": good}, "")]:
+        Api.answers = {f"commits/{sha[k]}/check-runs?app_id=15368&filter=latest&check_name=runner%20/%20ps51": v for k, v in answers.items()}
+        out = os.path.join(tempfile.mkdtemp(dir=tmp), "out")
+        env = api_env(url, EVENT="pull_request", BASE_SHA=sha[base], HEAD_SHA=sha["c3"], CHECK="runner / ps51",
+                      BASE_REF="main", DEFAULT_BRANCH="main", GITHUB_OUTPUT=out, RUNNER_TEMP=os.path.dirname(out))
+        subprocess.run(["bash", "-c", step_block(PS51)], cwd=repo, check=True, capture_output=True, text=True, env=env)
+        with open(out, encoding="utf-8") as fh:
+            ok = fh.read() == f"docs_only={'true' if want else 'false'}\n"
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} ps51: tests that passed before: {label}")
+    return fails
+
+
+def rerun_cases(url, tmp):
+    """Test the step "A run after a time-out needs a cause" with the tries before it and the text of the pull request.
+
+    Args:
+        url: the address of the stand-in API.
+        tmp: a temporary folder.
+
+    Returns:
+        The count of failed cases.
+    """
+    block, head, fails = next(x["run"] for x in steps(LOCAL) if x.get("name") == RERUN), "abcdef0" * 6, 0
+
+    def tried(end, minutes):
+        """The jobs of one try whose Repo checks ended END after MINUTES."""
+        return {"jobs": [{"steps": [{"name": "Repo checks", "conclusion": end, "started_at": "2026-12-30T10:00:00Z",
+                                     "completed_at": f"2026-12-30T10:{minutes:02d}:30Z"}]}]}
+    cause = f"Text.\r\n- Timeout cause {head[:7]}: two checks ran beside each other in the VM\r\n"
+    late, gone = tried("failure", 18), {"jobs": [{"steps": []}]}
+    for label, attempt, tries, body, want in [
+            ("the first try", 1, {}, "", 0), ("a try that failed fast", 2, {1: tried("failure", 9)}, "", 0),
+            ("a time-out, no cause", 2, {1: late}, "Text", 1), ("a time-out, a cause", 2, {1: late}, cause, 0),
+            ("a cause for another commit", 2, {1: late}, cause.replace("abcdef0", "1234567"), 1),
+            ("a cause of two words", 2, {1: late}, f"Timeout cause {head[:7]}: was slow", 1),
+            ("a time-out, a cancelled try, no cause", 3, {1: late, 2: gone}, None, 1),
+            ("a slow try that passed", 2, {1: tried("success", 19)}, "", 0), ("GitHub gives no answer", 2, {}, "", 0)]:
+        Api.answers = {f"actions/runs/7/attempts/{n}/jobs": v for n, v in tries.items()} | {"pulls/5": {"body": body}}
+        out = os.path.join(tempfile.mkdtemp(dir=tmp), "out")
+        got = subprocess.run(["bash", "-c", block], capture_output=True, text=True, check=False, env=api_env(
+            url, ATTEMPT=str(attempt), RUN="7", PR="5", HEAD_SHA=head[:40], GITHUB_OUTPUT=out))
+        ok = got.returncode == want and os.path.exists(out) == bool(want) and ("Traceback" not in got.stderr)
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} reusable-local-checks.yml: a run after a time-out: {label}{'' if ok else got.stdout + got.stderr}")
+    return fails
+
+
 def bandit_probe_case():
     """The Bandit step's pip probe (final review, 2026-12-18): with a help text that names --python early and goes on
     (a pipe into grep -q could break under pipefail) and a Windows-style path that ends in CRLF, the probe takes the new
@@ -424,8 +552,10 @@ def bandit_probe_case():
 def main():
     blocks = [step_block(p) for p in WORKFLOWS]
     fails = 0
-    # The blocks differ only in the SKIP line that names what each workflow leaves out.
-    same = [[ln for ln in b.splitlines() if "SKIP: docs-only change" not in ln] for b in blocks]
+    # The blocks differ in two places. One is the SKIP line that names what each workflow leaves out. The other is the part for
+    # the tests that passed before. Only ps51 has it: the local checks of a project read more files than its code.
+    before = re.compile(r" *# Only documents changed since a commit.*?\n *fi\n", re.S)
+    same = [[ln for ln in before.sub("", b).splitlines() if "SKIP: docs-only change" not in ln] for b in blocks]
     if same[0] != same[1]:
         print("FAIL the two workflows hold different 'Docs only?' blocks")
         fails += 1
@@ -465,6 +595,12 @@ def main():
                 fails += not ok
                 print(f"{'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: Draft PR?: {name}: fast={got} (want {want})")
     fails += bandit_probe_case()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Api)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with tempfile.TemporaryDirectory() as tmp:
+        url = f"http://127.0.0.1:{server.server_port}"
+        fails += since_cases(url, tmp) + rerun_cases(url, tmp)
+    server.shutdown()
     print("DOCS-ONLY SELF-TEST " + ("PASS" if not fails else "FAIL"))
     return 1 if fails else 0
 

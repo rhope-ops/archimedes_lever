@@ -8,10 +8,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
-permissions: { contents: read }
+permissions: { contents: read, checks: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   runner:
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'draft' || 'runner' }}   # a light run of a draft never has the name of the required check
     uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v3.2
     secrets:
       PII_GUARD_DENYLIST: ${{ secrets.PII_GUARD_DENYLIST }}
