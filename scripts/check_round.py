@@ -52,8 +52,12 @@ Checks (the Administrator's round standard, 2026-12-18):
   (m) one round is one row in the script: each script of the round with an Anax list has at most one row that is not for an
       installation of the app, one of these rows has the number of the round, and nothing of an older round stays: no row or
       file with its number, no step that no row uses, and no script file that nothing names. A script with no Anax list
-      (one paste that runs from top to bottom) has no rows to read: the review of the round looks for its older parts.
-(g) to (m) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
+      (one paste that runs from top to bottom) has no rows to read: the review of the round looks for its older parts;
+  (n) after a stop the round goes on from its step: the `Resume test` slot of PROJECT.md names a PowerShell test under tests/
+      (the ps51 job runs each of these on Windows PowerShell 5.1), and docs/ROUND.md has its result (RESUME) with fail=0, a
+      pass count above 0 and the build of the script that go.md links. The result of an older build does not count. The
+      script cannot prove that the line is true: the ps51 job of the pull request and the review open the run and prove it.
+(g) to (n) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
 A new build ID or date in the page of an older round (no table of words) does not count as a change.
 Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
 Prevents: ion Round 6 (2026-12-18): a step waited on the progress-bar text `Done:`, and go.md quoted lines that the
@@ -61,7 +65,8 @@ script does not print; a round with no pass values, no results block or no size 
 was merged in docs/ROUND-16.md and rounds/, and go.md still said "You have no test round to do now." anax Round R04
 (2026-12-30): go.md had no link to the script and a table of files that nobody runs; rounds left test items behind. The
 round refused the address of a Teams site, its tests used only a /sites/ address, and no check read what was asked for. archon
-Round R19 (2026-12-30): one round showed 3 rows. kanon Round R60: the script still had 15 steps of older rounds.
+Round R19 (2026-12-30): one round showed 3 rows. kanon Round R60: the script still had 15 steps of older rounds. archon Round
+R18 (2026-12-29): the round started again at its first step after a stop, and the code and the docs said that it goes on.
 Network: none.
 Writes: nothing (the self-test: temporary folders).
 Credentials: none.
@@ -163,6 +168,9 @@ TWO_ROWS_ONCE = ["Anax Update Test", "Anax Round R05"]
 TEST_ROW = re.compile(r"\b(?:round|test)\b|\bR\d+\b", re.IGNORECASE)
 ROW_ROUND = re.compile(r"\b(?:R|[Rr]ound[ -]R?)0*(\d+)\b")
 REVIEW = re.compile(r"^Round review: PASS, by (?P<by>[^,]+), built by (?P<built>[^,]+), head (?P<sha>[0-9a-f]{7,40})\.?\s*$")
+RESUME = re.compile(r"^Resume test: [A-Z][A-Z -]* pass=(?P<passed>\d+) fail=(?P<failed>\d+), build (?P<build>[0-9a-f]{8}), "
+                    r"Windows PowerShell 5\.1, run https://github\.com/[\w.-]+/[\w.-]+/actions/runs/\d+\S*$")
+RESUME_HINT = "Resume test: ROUND PLAY pass=<N> fail=0, build <id>, Windows PowerShell 5.1, run <address of the GitHub Actions run>"
 REVIEW_HINT = "Round review: PASS, by <session>, built by <other session>, head <commit>"
 UPDATED_HEADER_HINT = "Updated: YYYY-MM-DD (Round R<N>, Anax engine-v<N>, kit <X.Y.Z>, build <id>)."
 
@@ -739,7 +747,7 @@ def _number(page):
 
 
 def open_round(root):
-    """True when go.md has a round to do. A page that says that its round passed is a record, and (g) to (m) skip it.
+    """True when go.md has a round to do. A page that says that its round passed is a record, and (g) to (n) skip it.
 
     Args:
         root: the repo folder.
@@ -833,6 +841,22 @@ def _round_scripts(root, mine):
     return {name for name, number, _, page in files if page is None and name.endswith(".txt") and number is not None and number == mine}
 
 
+def _script_texts(root):
+    """Read the scripts of the round: these with its number, and these that go.md names.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        (the round number of go.md or None, {path: text}).
+    """
+    page = _seen((root / GO).read_text(encoding="utf-8"))
+    mine = _number(page)
+    page = "\n".join(page.splitlines()[:_older(page, mine)])
+    names = _round_scripts(root, mine) | {n for n in SCRIPT_NAMED.findall(page) if (root / n).is_file()}
+    return mine, {name: (root / name).read_text(encoding="utf-8", errors="replace") for name in sorted(names)}
+
+
 def _script_rows(name, text, mine):
     """(m) for one script.
 
@@ -881,15 +905,41 @@ def row_findings(root):
     Returns:
         the finding lines.
     """
-    page = _seen((root / GO).read_text(encoding="utf-8"))
-    mine, out, named = _number(page), [], []
-    page = "\n".join(page.splitlines()[:_older(page, mine)])
-    for name in sorted(_round_scripts(root, mine) | {n for n in SCRIPT_NAMED.findall(page) if (root / n).is_file()}):
-        found, own = _script_rows(name, (root / name).read_text(encoding="utf-8", errors="replace"), mine)
+    (mine, texts), out, named = _script_texts(root), [], []
+    for name, text in texts.items():
+        found, own = _script_rows(name, text, mine)
         out += found
         named += [] if own is None else [own]
     if named and not any(named):
         out.append(f"{GO}:1: no script has a row with the number of this round (R{mine})")
+    return out
+
+
+def resume_findings(root):
+    """(n): a test on Windows PowerShell 5.1 stopped this build and started it again, and the round went on from its step.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        the finding lines.
+    """
+    out, tests = [], ticks(slots(root).get("resume test"))
+    if not tests or not all(t.startswith("tests/") and t.endswith(".ps1") and (root / t).is_file() for t in tests):
+        out.append(f"{PROJECT}:1: the `Resume test` slot names no PowerShell test under tests/ that exists: it stops the round (window closed, "
+                   "time limit, failed step), pastes the script again, and the round goes on from its step")
+    mine, texts = _script_texts(root)
+    own = [text for name, text in texts.items() if _script_rows(name, text, mine)[1]] or list(texts.values())
+    builds = {found.group(1) for text in own if (found := BUILD.search("\n".join(text.split("\n", 60)[:60])))}
+    lines = (root / NOTES).read_text(encoding="utf-8").splitlines() if (root / NOTES).is_file() else []
+    n, found = next(((i, m) for i, line in reversed(list(enumerate(lines, 1))) if (m := RESUME.match(line.strip()))), (1, None))   # the last one counts
+    if not found:
+        return [*out, f"{NOTES}:1: no line `{RESUME_HINT}`: only the result of the test shows that the round goes on after a stop"]
+    if int(found["failed"]) or not int(found["passed"]):
+        out.append(f"{NOTES}:{n}: the resume test did not pass (pass={found['passed']} fail={found['failed']})")
+    if found["build"] not in builds:
+        out.append(f"{NOTES}:{n}: the resume test ran on build {found['build']}, and the script of this round is build "
+                   f"{', '.join(sorted(builds)) or 'unknown'}: run it again on this build")
     return out
 
 
@@ -1164,6 +1214,8 @@ _CUT = [_ONE.index("| Finding"), _ONE.index("### Part A"), _ONE.index("### Resul
 PAGE_GO = _ONE[:_CUT[0]] + _ONE[_CUT[1]:_CUT[2]]
 FORMS = ("https://usaf.dps.mil/sites/example", "https://usaf.dps.mil/teams/example", "https://usaf.dps.mil/teams/example/Shared%20Documents",
          "https://dod.teams.microsoft.us/l/team/example?groupId=1", "https://dod.teams.microsoft.us/l/channel/example/General?groupId=1")
+RESUMED = ("Resume test: ROUND PLAY pass=26 fail=0, build abcd1234, Windows PowerShell 5.1, "
+           "run https://github.com/example/kestrel/actions/runs/123456/job/7")
 PAGE_NOTES = f"""# Kestrel: notes
 
 ## Round 3
@@ -1176,12 +1228,16 @@ PAGE_NOTES = f"""# Kestrel: notes
 
 {NO_INPUT}
 
+{RESUMED}
+
 {_ONE[_CUT[0]:_CUT[1]]}{_ONE[_CUT[2]:]}
 """
 SITE_ROW = "| Input | Forms | Test |\n|---|---|---|\n| Site address | " + ", ".join(f"`{f}`" for f in FORMS) + " | `tests/Site.Tests.ps1` |"
 PAGE_SRC = GOOD_SRC + f"Write-Host '{CLEAN}'\nWrite-Host '{STAYS} '\n"
-PAGE_PROJECT = GOOD_PROJECT + "| Clean-up test | `tests/Cleanup.Tests.ps1` |\n| Skip test | `tests/Skip.Tests.ps1` |\n"
+PAGE_PROJECT = GOOD_PROJECT + "| Clean-up test | `tests/Cleanup.Tests.ps1` |\n| Skip test | `tests/Skip.Tests.ps1` |\n"\
+                "| Resume test | `tests/Test-Resume.ps1` |\n"
 PAGE_FILES = {"paste/Kestrel.txt": "Kestrel, build abcd1234\n", "tests/Cleanup.Tests.ps1": "# test\n", "tests/Skip.Tests.ps1": "# SKIP\n",
+              "tests/Test-Resume.ps1": "# test\n",
               "tests/Resume.Tests.ps1": "# test\n", "tests/Site.Tests.ps1": "\n".join(FORMS) + "\n"}
 
 
@@ -1493,7 +1549,7 @@ def _once_failures():
 
 
 def _asked_cases():
-    """Return the cases of (i) to (l), in the form of _page_cases.
+    """Return the cases of (i) to (l) and (n), in the form of _page_cases.
 
     Returns:
         The cases.
@@ -1533,6 +1589,19 @@ def _asked_cases():
         ("the name of a list is not a site", site, {NOTES: typed, "tests/Resume.Tests.ps1": "Role list\n"}, None),
         ("no test of a skipped step", PAGE_GO, {"tests/Skip.Tests.ps1": "# test\n"}, "`Skip test` slot"),
         ("no skip slot", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Skip test", "Notes")}, "`Skip test` slot"),
+        ("no resume slot", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Resume test", "Notes")}, "`Resume test` slot"),
+        ("a resume test that is not there", PAGE_GO, {"tests/Test-Resume.ps1": None}, "`Resume test` slot"),
+        ("a resume test that Windows PowerShell does not run", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Test-Resume.ps1", "Skip.Tests.py")},
+         "`Resume test` slot"),
+        ("only words about the resume", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, "The round goes on from its step.")}, "no line `Resume test:"),
+        ("a resume result with no run", PAGE_GO, {NOTES: PAGE_NOTES.replace("run https", "seen https")}, "no line `Resume test:"),
+        ("a resume result of PowerShell 7", PAGE_GO, {NOTES: PAGE_NOTES.replace("Windows PowerShell 5.1", "PowerShell 7.4")}, "no line `Resume test:"),
+        ("a resume test that failed", PAGE_GO, {NOTES: PAGE_NOTES.replace("fail=0", "fail=2")}, "did not pass (pass=26 fail=2)"),
+        ("a resume test with no case", PAGE_GO, {NOTES: PAGE_NOTES.replace("pass=26", "pass=0")}, "did not pass (pass=0 fail=0)"),
+        ("another count of cases", PAGE_GO, {NOTES: PAGE_NOTES.replace("pass=26", "pass=9")}, None),
+        ("the resume result of an older build", PAGE_GO, {NOTES: PAGE_NOTES.replace("build abcd1234, Windows", "build 0a1b2c3d, Windows")},
+         "the resume test ran on build 0a1b2c3d, and the script of this round is build abcd1234"),
+        ("the last result counts", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, RESUMED.replace("abcd1234", "0a1b2c3d") + "\n\n" + RESUMED)}, None),
     ]
 
 
@@ -1573,7 +1642,7 @@ def _run_pages(tmp):
         todo.append((name, root, want))
     wrong = 0
     for name, root, want in todo:
-        found = check(root)[1] + page_findings(root) + row_findings(root) + cleanup_findings(root) + asked_findings(root) if open_round(root) else []
+        found = check(root)[1] + round_findings(root) if open_round(root) else []
         if bool(found) if want is None else not any(want in f for f in found):
             wrong += 1
             print(f"FAIL page, {name}: want {want or 'PASS'}, got {found or 'PASS'}")
@@ -1623,7 +1692,7 @@ def _write(root, files):
 
 
 def _page_repo(tmp, name, go, files=None):
-    """Make a repo that meets (g) to (m): the script, its source, the slots, the tests, docs/ROUND.md, a commit and its review line.
+    """Make a repo that meets (g) to (n): the script, its source, the slots, the tests, docs/ROUND.md, a commit and its review line.
 
     Args:
         tmp: the temporary folder.
@@ -1761,6 +1830,18 @@ def self_test():
     return 0
 
 
+def round_findings(root):
+    """(g) to (n), for an open round.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        the finding lines.
+    """
+    return page_findings(root) + row_findings(root) + resume_findings(root) + cleanup_findings(root) + asked_findings(root)
+
+
 def touches_page(changed):
     """True when the changed paths have go.md, a docs/ROUND file, a file under rounds/ or the round PROJECT.md.
 
@@ -1860,7 +1941,7 @@ def main(argv=None):
     found += current_findings(root)
     # A change of the app code alone does not ask for a new page of an older round.
     if open_round(root) and (args.changed is None or (touches_page(changed) and not only_build(root, changed))):
-        found += page_findings(root) + row_findings(root) + cleanup_findings(root) + asked_findings(root)
+        found += round_findings(root)
     if "go.md" in changed:   # this change edits the round text, so it also brings the header line up to date
         found += header_findings(root)
     else:

@@ -2,9 +2,11 @@ MINOR
 
 - Round standard (round skill): item 14 is new, word for word as the Administrator approved it on 2026-12-30: one round is one row in the script, and the script holds only the current round.
 - `scripts/check_round.py` (m): fails when a script of the round has more than one row that is not for an installation of the app, when no row has the number of the round, and when a part of another round stays: a row or a file with its number, a step that no row uses, or a script file that nothing names. Round R05 of Anax may have its 2 rows, one time.
+- `scripts/check_round.py` (n): fails when no test on Windows PowerShell 5.1 stopped this build and pasted it again. The new slot `Resume test` names the test, and `docs/ROUND.md` has its result with fail=0, the build and the run.
 
 A project must do this:
 
+- In the next round: name the test in the slot `Resume test`, and write its result line in `docs/ROUND.md` before the review.
 - Archon: make one row of the 3 rows of Round R19, and take the other test rows out of the round script.
 - Kanon: before the next round, take out the 15 steps that no row uses, and make `Kanon flow zip` a part of the app or of the round.
 - Ion: the test `test_round_page_passes_the_round_gate` of `scripts/build_paste_test.py` gives the page of the ended Round 16 to the round check as an open round. Change that test in the sync pull request (it fails since kit 3.2.0).

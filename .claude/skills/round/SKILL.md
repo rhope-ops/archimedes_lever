@@ -21,6 +21,7 @@ Each app repo keeps a `PROJECT.md` slot table under `.claude/skills/round/PROJEC
 | Round sources | (gate) Repo-relative globs, in backticks, of the files that hold each screen line and workbook row, for example `src/**/*.psm1` |
 | Clean-up test | (gate) Repo path, in backticks, of the test that runs the round on a stand-in and compares the folders, lists and settings before and after |
 | Skip test | (gate) Repo path, in backticks, of the test that runs the round with a skipped step and reads the first line of the results |
+| Resume test | (gate) Repo path, in backticks, of the PowerShell test that stops the round, pastes the script again, and reads that the round goes on from its step |
 | Progress calls | (gate) Words, in backticks, of the code calls that only change a progress bar (default `Write-Progress`) |
 | Quote skip | (gate) One regex, in backticks, of quoted words in go.md that are not screen text (keys and text after "type" are skipped already) |
 | Exceptions | Each item of the round standard that this app does not follow, with its DEC date |
@@ -63,11 +64,12 @@ The Administrator approved this section word for word (2026-12-18; item 6 last s
 - `docs/ROUND.md` has no table `| Input | Forms | Test |` and no line `The person types and pastes nothing.`; the test of a row does not hold each of its forms; a site or a team does not have the 5 forms of item 11; or a stand-in under `tests/` takes only `/sites/` addresses;
 - the `Skip test` slot names no test file with a skipped step (item 12);
 - `docs/ROUND.md` has no review line of item 13, the two session names are the same, the commit is not in the branch, or go.md, `docs/ROUND.md` or a script of the round changed after that commit;
-- a script of the round with an Anax list has more than one row that is not for an installation of the app (a test row, or a name with "Test", "Round" or a round number); no row has the number of the round; or a part of another round stays: a row or a file with its number, a step that no row uses, or a script file that nothing names (item 14). One exception, by its exact names: Round R05 of Anax has 2 rows ("once. one time only", the Administrator, 2026-12-30).
+- a script of the round with an Anax list has more than one row that is not for an installation of the app (a test row, or a name with "Test", "Round" or a round number); no row has the number of the round; or a part of another round stays: a row or a file with its number, a step that no row uses, or a script file that nothing names (item 14). One exception, by its exact names: Round R05 of Anax has 2 rows ("once. one time only", the Administrator, 2026-12-30);
+- the `Resume test` slot names no PowerShell test under `tests/` that exists; or `docs/ROUND.md` has no line `Resume test: ROUND PLAY pass=<N> fail=0, build <id>, Windows PowerShell 5.1, run <address of the GitHub Actions run>` with a pass count above 0 and the build of this script. The test stops the round (window closed, time limit, failed step) and pastes the script again. Words in the code or in `docs/ROUND.md` are no proof.
 
-The last 7 points do not run for a closed round. For an older round (with no table of item 10) they do not run when go.md gets only a new build ID, version or date.
+The last 8 points do not run for a closed round. For an older round (with no table of item 10) they do not run when go.md gets only a new build ID, version or date.
 
-The gate proves that these parts exist and agree with each other. It cannot prove that a step does what a quote says, that the inputs table names each question of the app, that the clean-up finds each item, or who did the review. It reads no rows in a script that has no Anax list, and it does not find old code inside a file that is in use. The review and the tests prove these things, but not who did the review. Only the round on the work computer proves the real site. Say so in the report.
+The gate proves that these parts exist and agree with each other. It cannot prove that a step does what a quote says, that the inputs table names each question of the app, that the clean-up finds each item, that the resume result is true, or who did the review. The review opens the run of the resume result. It reads no rows in a script that has no Anax list, and it does not find old code inside a file that is in use. The review and the tests prove these things, but not who did the review. Only the round on the work computer proves the real site. Say so in the report.
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
 
