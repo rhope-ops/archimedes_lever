@@ -5,5 +5,6 @@ MINOR
 
 A project must do this:
 
-- Sync. Nothing fails until the next change of go.md, `docs/ROUND*.md`, `rounds/` or the round PROJECT.md.
+- Sync. Nothing fails until the next change of go.md, `docs/ROUND*.md`, `rounds/` or the round PROJECT.md. A new build ID or date in the page of an older round does not count.
+- Correct a round PROJECT.md that tells you to keep finished rounds in go.md (Kanon: section 1 step 5 and section 5).
 - In the next round: make `docs/ROUND.md` with the parts of items 3, 10, 11 and 13, put the script link in its step, build the clean-up step, and name the two tests in the slots `Clean-up test` and `Skip test` of `.claude/skills/round/PROJECT.md`.
