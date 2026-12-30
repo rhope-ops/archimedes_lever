@@ -1,5 +1,6 @@
 # Plan: go.md always shows the current round, and a correction lands fast (2026-12-30)
 
+Status: in work
 Problem: on 2026-12-29 Ion's Round 16 was on main, but go.md said "You have no test round to do now." The person starts each round from go.md. Two causes:
 1. `scripts/check_round.py` compares go.md only with `docs/ROUND.md`. Ion had its steps in `docs/ROUND-16.md`, so the check printed ROUND PASS on both merges (ion 028583d, d319597). Ion's own test and handoff said that go.md holds the normal scan.
 2. `scripts/docs_only.sh` starts a full run when a PowerShell file names go.md. It does in ion, archon and kanon, also when the name is only in a help text. A one-file correction then waits for all Windows tests.
