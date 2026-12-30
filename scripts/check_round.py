@@ -566,7 +566,7 @@ def round_files(root, conf):
 
 
 def _closed(text, number):
-    """True when the page says that there is no round to do and that this round passed.
+    """True when the page says that there is no round to do, and a heading or a Status line starts with "Round <N> passed".
 
     Args:
         text: the text of go.md that the person sees.
@@ -575,7 +575,8 @@ def _closed(text, number):
     Returns:
         True or False.
     """
-    return bool(NO_ROUND.search(text) and re.search(rf"\bRound\s+R?0*{number}\s+passed\b", text, re.IGNORECASE))
+    passed = rf"^(?:#+\s*|\*\*Status:\*\*\s*|Status:\s*)Round\s+R?0*{number}\s+passed\b"
+    return bool(NO_ROUND.search(text) and re.search(passed, text, re.IGNORECASE | re.MULTILINE))
 
 
 def _file_findings(text, mine, files):
@@ -632,7 +633,7 @@ def current_findings(root):
         out.append(f"the `Updated:` line names build {own.group(1)}, and no script of this round has that build")
     newest = max([mine, *numbers])
     if NO_ROUND.search(text) and not _closed(text, newest):
-        out.append(f"this page says that there is no round, but it does not say \"Round {newest} passed\"")
+        out.append(f"this page says that there is no round, but it does not say \"Round {newest} passed\" in a heading or in the Status line")
     return [f"{GO}:1: {line}" for line in out]
 
 
@@ -839,7 +840,7 @@ def _current_cases():
     three = {"rounds/Kestrel-round-3.txt": "Kestrel, build abcd1234 (generated)\n"}
     four = {"rounds/Kestrel-round-4.txt": "Kestrel, build beef0004 (generated)\n"}
     page = "# Kestrel: Round 4\n\n" + HEADER.replace("R3", "R4").replace("abcd1234", "beef0004") + "\n\n1. Press `F5`.\n"
-    closed = go.replace("Goal:", "Round 3 passed on 2026-12-21. You have no test round to do now.\n\nGoal:", 1)
+    closed = go.replace("Goal:", "**Status:** Round 3 passed on 2026-12-21. You have no test round to do now.\n\nGoal:", 1)
     steps = "# Kestrel\n\n" + "".join(line + "\n" for line in GOOD_GO.splitlines() if STEP.match(line))
     guide = "# Kestrel Round R03 (engine-v90, build abcd1234)\n\n1. Open the app.\n"
     linked = go.replace("### Part A", "Guide: [the steps](rounds/r3/go.md)\n\n### Part A")
@@ -863,6 +864,8 @@ def _current_cases():
          {"docs/ROUND-3.md": page.replace("R4", "R3"), "rounds/Kestrel-round-3.txt": "Kestrel, build beef0004 (generated)\n",
           "src/Round.psm1": "Kestrel, build beef0009 (generated)\n"}, None),
         ("a passed round with no \"no round\" text is not closed", go.replace("Goal:", "Send the e-mail when Round 3 passed.\n\nGoal:", 1),
+         {"rounds/Kestrel-round-3.txt": "Kestrel, build beef0004 (generated)\n"}, "is build beef0004"),
+        ("the words of a closed round in a sentence do not close it", go.replace("Goal:", "After Round 3 passed, you have no test round to do.\n\nGoal:", 1),
          {"rounds/Kestrel-round-3.txt": "Kestrel, build beef0004 (generated)\n"}, "is build beef0004"),
         ("no round now, and no result", closed.replace("Round 3 passed", "Round 2 passed"), three, "there is no round"),
         ("no round now, and a newer script", closed, three | four, "does not say \"Round 4 passed\""),

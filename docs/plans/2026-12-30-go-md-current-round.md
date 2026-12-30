@@ -22,8 +22,8 @@ What can go wrong:
 
 - The check cannot see 2 faults: a new header and build above the old steps, and an Anax guide with no round number in its title. The author finds them: step 4 of "Release a round".
 
-Review (fresh, 2026-12-30): MAJOR 2, MINOR 3. Corrected: a closed round in ion failed the check; a new archon test lost its guard and started itself again. The 3 MINOR are limits above.
+Review (fresh, 2026-12-30): MAJOR 2, MINOR 3. Corrected: a closed round in ion failed the check; a new archon test lost its guard and started itself again. The 3 MINOR are limits above. Second fresh review of the corrections and of the ion part: MAJOR 0, MINOR 2, both corrected.
 
-Test: 25 new cases in `check_round.py --test`, 6 in `docs_only_ci_test.py`, and the shipped check on the real merges: ion 028583d and d319597 FAIL, main of archon, anax, kanon and schima PASS.
+Test: 26 new cases in `check_round.py --test`, 6 in `docs_only_ci_test.py`, and the shipped check on the real merges: ion 028583d and d319597 FAIL, main of archon, anax, kanon and schima PASS.
 
 Order: this pull request, a kit release (MINOR), the sync of each app, and the small change of `scripts/check.local.sh` in ion, archon and anax. Lane B: the short path is a weaker guard, and the skill text needs the Administrator's yes.
