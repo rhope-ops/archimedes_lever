@@ -167,7 +167,8 @@ ONLY_SITES = re.compile(r"(?:(?<!\w)-[ic]?(?:not)?(?:like|match)\s*|\.startswith
 ROW_LINE = re.compile(r"^\$apps \+= @\{ Name = '((?:[^'\n]|'')*)'(.*)$", re.MULTILINE)
 STEP_LINE = re.compile(r"^\$steps \+= @\{ Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
 FILE_LINE = re.compile(r"^\$files \+= @\{ Dir = '[^'\n]*'; Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
-# The build writes file names here too: the note above the file, the contents table, $known, and the clean-up lists. A data file of a round can hold the text of another bundle: there these lines are in quotes.
+# The build writes file names here too: the note above the file, the contents table, $known, and the clean-up lists.
+# A data file of a round can hold the text of another bundle: there these lines are in quotes.
 FILE_NOTE = re.compile(r"^(?:'\s*\")?(?:# ---- File \d+ of \d+: |#   line +\d+ |\$known = |\$cleanup \+= |\$appCleanupGlobs = ).*$", re.MULTILINE)
 # A block with a text of its own: a file, or a part that files share (each of these files has the line "# @@SHARED key@@").
 BLOCK_LINE = re.compile(r"^\$(?:files \+= @\{ Dir = '[^'\n]*'; Name = '(?P<file>(?:[^'\n]|'')*)'|shared\['(?P<key>[^'\n]+)'\] = )(?P<text>.*)$",
