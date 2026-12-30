@@ -120,14 +120,16 @@ NOT_RUN = re.compile(r"\bnot (?:tested|in this round)\b|\bthis round (?:leaves o
                      r"|\bno round needs\b|\bnot part of this round\b", re.IGNORECASE)
 BY_HAND = re.compile(r"\bdelete (?:it|them|that|this|those|these)\b[^.|]*\b(?:after|later)\b|\b(?:after|later)\b[^.|]*\byou can delete\b"
                      r"|\buntil you delete\b", re.IGNORECASE)
-BY_STEP = re.compile(r"\b(?:delete|remove)\b(?![^.]*\bfrom (?:the|that|your) (?:body|e-mail|draft)\b)"
-                     r"[^.]*\b(?:lists?|folders?|drafts?|files?|by hand)\b", re.IGNORECASE)
+BY_STEP = re.compile(r"(?<!\bnot )(?<![*`])\b(?:delete|remove)\b(?![^.]*\bfrom (?:the|that|your) (?:body|e-mail|draft)\b)"
+                     r"(?:[^.`]|`[^`]*`)*(?:\b(?:lists?|items?|folders?|drafts?|files?|by hand)\b|`[^`]*\.\w{2,4}`)", re.IGNORECASE)
 CLEAN = "Clean-up: nothing of this round stays"
+BUILD_WORDS = re.compile(r"\d{4}-\d{2}-\d{2}|\bengine-v\d+|\b(?:kit|engine|Anax) v?\d+\.\d+\.\d+"
+                         r"|\b(?=\d*[a-f])[0-9a-f]{8}\b|\b[0-9a-f]{12}\.\.\.[0-9a-f]{4}\b|\b[0-9a-f]{64}\b")
 STAYS = "Clean-up: these items stay:"
 OLD_HEAD = re.compile(r"\b(?:earlier|previous|older|past) rounds?\b", re.IGNORECASE)
 HEAD_NUMBER = re.compile(r"^#+ .*?\bRound\s+R?0*(\d+)\b")
 OLD_ITEM = re.compile(r"^\s*[-*]\s+(?:\*\*)?R0*(\d+)\b"
-                      r"(?=.*(?:\bpassed\b|\bshipped\b|\bnever ran\b|\bdid not run\b|\bneeds review\b|\d{4}|\d{1,2} [A-Z][a-z]{2}\b))", re.IGNORECASE)
+                      r"(?=.*(?:\bpassed\b|\bshipped\b|\bnever ran\b|\bdid not run\b|\bneeds review\b|\d{4}|\d{1,2} (?-i:[A-Z][a-z]{2})\b))", re.IGNORECASE)
 SKIP_PASSES = re.compile(r"\bPASSED\b[^.|]*\b(?:when|if|although)\b[^.|]*\bskip", re.IGNORECASE)
 WORDS = ("the administrator's words", "step", "proof")
 INPUTS = ("input", "forms", "test")
@@ -143,7 +145,8 @@ SITE_FORMS = (
     ("the copied Teams link of a team", re.compile(r"^https://[^/\s]+/l/team/\S+")),
     ("the copied Teams link of a channel", re.compile(r"^https://[^/\s]+/l/channel/\S+")),
 )
-ONLY_SITES = re.compile(r"(?:like|match|startswith|startsWith|test)\W+[^'\"/]*['\"/]?\^?https:[^'\"\s]*/sites\\?/(?:\.?\*)?['\"/]", re.IGNORECASE)
+ONLY_SITES = re.compile(r"(?:-[ic]?(?:not)?(?:like|match)\s*|\.startswith\(\s*)\(?['\"][^'\"]*/sites\\?/"
+                        r"(?:\.?\*|\[\^[^\]]*\][+*]|\([^)]*\))?\$?['\"]", re.IGNORECASE)
 REVIEW = re.compile(r"^Round review: PASS, by (?P<by>[^,]+), built by (?P<built>[^,]+), head (?P<sha>[0-9a-f]{7,40})\.?\s*$")
 REVIEW_HINT = "Round review: PASS, by <session>, built by <other session>, head <commit>"
 UPDATED_HEADER_HINT = "Updated: YYYY-MM-DD (Round R<N>, Anax engine-v<N>, kit <X.Y.Z>, build <id>)."
@@ -1324,8 +1327,11 @@ def _page_cases():
         ("a heading of older rounds", PAGE_GO + "\n## Earlier rounds\n", {}, "an older round"),
         ("what changed since an older round is no older round",
          PAGE_GO.replace("### Part A", "### What changed since the last round (Round R2)\n\n### Part A"), {}, None),
-        ("a step ID is no older round", PAGE_GO.replace("### Part A", "- **R05 Update by paste**: you paste it.\n\n### Part A"), {}, None),
+        ("a step ID is no older round", PAGE_GO.replace("### Part A", "- **R05 Update by paste** (10 min): you paste it.\n\n### Part A"), {}, None),
         ("a step that deletes a list", PAGE_GO.replace("You do not need to stay at the window.", "Then delete the 2 test lists."), {}, "do not leave that"),
+        ("a step that deletes a file by its name", PAGE_GO.replace("You do not need to stay at the window.", "Delete `R3.txt` from Downloads."), {},
+         "do not leave that"),
+        ("a step that keeps a list", PAGE_GO.replace("You do not need to stay at the window.", "Do not delete the list."), {}, None),
         ("a file that goes out of the e-mail", PAGE_GO.replace("You do not need to stay at the window.", "Remove that file from the e-mail."), {}, None),
         ("the second part of this round", PAGE_GO + "\n## Round 3, part 2\n\n- R3 goes on.\n", {}, None),
         ("the results template on the page", PAGE_GO + PAGE_NOTES[PAGE_NOTES.index("### Results"):], {}, "the results template is not for the person"),
@@ -1374,6 +1380,9 @@ def _asked_cases():
         ("the same stand-in with a pattern", site, {NOTES: notes, "tests/fake/Fake.psm1": "if ($u -notmatch '^https://usaf\\.dps\\.mil/sites/') { throw }\n"},
          "this stand-in"),
         ("the same stand-in in Python", site, {NOTES: notes, "tests/fake.py": "ok = url.startswith('https://usaf.dps.mil/sites/')\n"}, "this stand-in"),
+        ("the same stand-in with any host", site, {NOTES: notes, "tests/fake/Fake.psm1": "if ($u -match '^https://[^/]+/sites/[^/]+$') { 1 }\n"},
+         "this stand-in"),
+        ("a call of a test with one address", site, {NOTES: notes, "tests/A.ps1": "Test-SiteUrl 'https://usaf.dps.mil/sites/'\n"}, None),
         ("a test that compares one address", site, {NOTES: notes, "tests/A.ps1": "$x -match 'https://usaf.dps.mil/sites/example'\n"}, None),
         ("words of the Administrator with words that a page may not have", PAGE_GO, {NOTES: said}, None),
         ("the name of a list is not a site", site, {NOTES: typed, "tests/Resume.Tests.ps1": "Role list\n"}, None),
@@ -1424,6 +1433,32 @@ def _run_pages(tmp):
             wrong += 1
             print(f"FAIL page, {name}: want {want or 'PASS'}, got {found or 'PASS'}")
     return len(todo), wrong
+
+
+def _run_builds(tmp):
+    """Run the cases of only_build: the page of an older round, then an edit of it.
+
+    Args:
+        tmp: the temporary folder.
+
+    Returns:
+        (the number of cases, the number of wrong results).
+    """
+    page = "Updated: 2026-12-23 (Round R3, Anax engine-v94, kit 3.0.0, build 1a2b3c4d).\n1. Type `1610`.\n"
+    cases = (
+        ("a new build and date", page.replace("12-23", "12-30").replace("1a2b3c4d", "5e6f7a8b"), None, True),
+        ("a new number in a step", page.replace("1610", "4394").replace("1a2b3c4d", "5e6f7a8b"), None, False),
+        ("a round with the words table", page.replace("1a2b3c4d", "5e6f7a8b"), PAGE_NOTES, False),
+    )
+    wrong = 0
+    for k, (name, new, notes, want) in enumerate(cases):
+        root = _page_repo(tmp, f"b{k}", page, {NOTES: notes})
+        _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+        _write(root, {"go.md": new})
+        if only_build(root, ["go.md", "paste/A.txt"]) != want:
+            wrong += 1
+            print(f"FAIL build, {name}: want {want}")
+    return len(cases), wrong
 
 
 def _write(root, files):
@@ -1539,7 +1574,8 @@ def self_test():
         pairs, wrong = _run_two_files(tmp)
         more, bad = _run_current(tmp)
         pages, faults = _run_pages(tmp)
-        pairs, wrong = pairs + more + pages, wrong + bad + faults
+        builds, broken = _run_builds(tmp)
+        pairs, wrong = pairs + more + pages + builds, wrong + bad + faults + broken
         good = _repo(tmp, "run", GOOD_GO)
         old = _repo(tmp, "old", GOOD_GO.replace("**Size:** 20 minutes, 4 steps", ""))
         failed += _run_triggers(good, old)
@@ -1592,7 +1628,7 @@ def touches_page(changed):
 
 
 def only_build(root, changed):
-    """True when the changed pages differ from origin/main only in build IDs, hashes, dates and versions, and the round is an older one.
+    """True when the changed pages differ from their base on origin/main only in build IDs, hashes, dates and versions, and the round is an older one.
 
     An older round has no table with the words of the Administrator. A new build of it asks for no new page. A round with
     that table always gets its checks, so a script that changed after the review is found.
@@ -1604,17 +1640,15 @@ def only_build(root, changed):
     Returns:
         True or False.
     """
-    def plain(text):
-        """The text without build IDs, hashes, dates and versions."""
-        return re.sub(r"\b[0-9a-f]{4,64}\b|\d{4}-\d{2}-\d{2}|\d+\.\d+\.\d+|engine-v\d+", "", text)
     if (root / NOTES).is_file():
         lines = [(n, line) for n, line in enumerate((root / NOTES).read_text(encoding="utf-8").splitlines(), 1)]
         if named_table(lines, WORDS):
             return False
     pages = [c.strip() for c in changed if touches_page([c]) and not c.strip().endswith(".txt")]
+    base = _git(root, "merge-base", "HEAD", "origin/main")[1].strip()
     for page in pages:
-        code, old = _git(root, "show", f"origin/main:{page}")
-        if code or not (root / page).is_file() or plain(old) != plain((root / page).read_text(encoding="utf-8")):
+        code, old = _git(root, "show", f"{base}:{page}")
+        if code or not (root / page).is_file() or BUILD_WORDS.sub("", old) != BUILD_WORDS.sub("", (root / page).read_text(encoding="utf-8")):
             return False
     return bool(pages)
 
