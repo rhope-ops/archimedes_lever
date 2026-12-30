@@ -240,8 +240,8 @@ def write(repo, path, text):
 
 
 def run_case(block, tmp, files, event="pull_request", base=True, rename=None, base_detector=REAL_DETECTOR,
-             head_detector=None, lock=None, kit_detector=None, suite=None):
-    """suite: the text of tests/Go.Tests.ps1 on the base.
+             head_detector=None, lock=None, kit_detector=None, suite=None, special=None):
+    """suite: the text of tests/Go.Tests.ps1 on the base. special: "link" (go.md becomes a symbolic link) or "delete" (the PR deletes go.md).
 
     files: paths the PR adds; rename: (old, new) the PR renames; base_detector: the base's scripts/docs_only.sh (None:
     none); head_detector: the PR's new copy; lock: the base's .check.lock text; kit_detector: a local kit repo holds this
@@ -266,6 +266,8 @@ def run_case(block, tmp, files, event="pull_request", base=True, rename=None, ba
         write(repo, ".check.lock", lock)
     if suite is not None:
         write(repo, "tests/Go.Tests.ps1", suite)
+    if special:
+        write(repo, "go.md", "old\n")
     git(repo, "add", "-A")
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "base")
     if rename:
@@ -277,6 +279,10 @@ def run_case(block, tmp, files, event="pull_request", base=True, rename=None, ba
         write(repo, f, "text\n")
     if head_detector is not None:
         write(repo, DETECTOR, head_detector)
+    if special:
+        os.remove(os.path.join(repo, "go.md"))
+    if special == "link":
+        os.symlink("docs/other.md", os.path.join(repo, "go.md"))
     if rename:
         os.makedirs(os.path.dirname(os.path.join(repo, rename[1])), exist_ok=True)
         git(repo, "mv", rename[0], rename[1])
@@ -294,6 +300,7 @@ def run_case(block, tmp, files, event="pull_request", base=True, rename=None, ba
     return lines[0].split("=", 1)[1]
 
 
+GO_SUITE = "$t = Get-Content (Join-Path $root '..\\go.md') -Raw\n"
 CASES = [
     ("docs and agent rule .md files", ["docs/plans/x.md", "docs/a.md", ".agents/rules/r.md"], {}, "true"),
     ("AGENTS.md", ["AGENTS.md"], {}, "false"),
@@ -315,7 +322,14 @@ CASES = [
     ("an image under docs/brand/", ["docs/brand/logo.png"], {}, "false"),
     ("README.md and a script", ["README.md", "scripts/x.py"], {}, "false"),
     # A document that a PowerShell suite reads starts the job ps51: no other job runs the suites.
-    ("go.md that a suite reads", ["go.md"], {"suite": "$t = Get-Content (Join-Path $root '..\\go.md') -Raw\n"}, "false"),
+    # go.md alone is the short path (the Administrator, 2026-12-30), also when a suite reads it; one more file ends it.
+    ("go.md alone, and a suite reads it", ["go.md"], {"suite": GO_SUITE}, "true"),
+    ("go.md that a suite reads, and a docs file", ["go.md", "docs/a.md"], {"suite": GO_SUITE}, "false"),
+    ("go.md and a script", ["go.md", "scripts/x.py"], {}, "false"),
+    ("go.md and a workflow", ["go.md", ".github/workflows/x.yml"], {}, "false"),
+    ("go.md and the round script", ["go.md", "rounds/App-round-3.txt"], {}, "false"),
+    ("go.md becomes a link", [], {"special": "link"}, "false"),
+    ("go.md is deleted", [], {"special": "delete"}, "false"),
     ("README.md that a suite reads, no quotes", ["README.md"], {"suite": "Get-Content $root/readme.md\n"}, "false"),
     ("a docs file that a suite reads", ["docs/a.md", "docs/b.md"], {"suite": "Test-Path 'docs/b.md'\n"}, "false"),
     ("a suite reads all .md files", ["docs/a.md"], {"suite": "Get-ChildItem docs -Filter *.md\n"}, "false"),

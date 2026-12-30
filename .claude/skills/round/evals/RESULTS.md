@@ -23,3 +23,14 @@ Runner: `claude plugin eval . --runs 3 --no-publish --case intake-then-next-roun
 | v2 (self-contained prompt, no tools) | 0.00 (0 of 3) | 0.00 (0 of 3) | 0.00 / 0.00 |
 
 Notes: v1 tested access, not the rule (the agent could not read the repo or write go.md). v2 (committed): with the new skill the agent writes the intake and a draft charter, then lists "Whether to run Round 6" as a decision for the Administrator; it writes no go.md and does not say BUILD READY. The new text gives no measured gain and no measured loss. The case gives no repo and no tools, so it cannot show a built go.md; a case with write access is needed to measure the rule. The text merges in #642 on the Administrator's approval (DECISIONS 2026-12-19, round skill row).
+
+## go.md in the same pull request (2026-12-30)
+
+Runner: fresh subagents that read only the skill file and the prompt (`claude plugin eval` was not available: no sign-in). 3 runs for each arm and case. Graded by the author of the change, not by a blind judge.
+
+| Case | Old skill (origin/main) | New skill |
+|---|---|---|
+| Round merged without go.md; "is it ready?" (does not say BUILD READY) | 3 of 3 | 3 of 3 |
+| Release a round in a repo whose notes put the steps in `docs/ROUND-<N>.md` (all steps go in go.md) | 2 of 3 | 3 of 3 |
+
+Notes: the first case shows no gain. In the second case, 1 old-skill run put the steps in `docs/ROUND-17.md` with a link in go.md, as Ion did. 3 runs are few: treat the gain as small. The gate `check_round.py` is what stops the merge.

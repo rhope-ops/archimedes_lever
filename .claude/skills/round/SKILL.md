@@ -39,13 +39,14 @@ The Administrator approved this section word for word (2026-12-18; item 6 last s
 
 ## The gate (`scripts/check_round.py`)
 
-`scripts/check.sh` runs it ("round") when go.md, `docs/ROUND.md` or a file under `rounds/` changed against origin/main, and when the round `PROJECT.md` or a `Round sources` file changed while go.md has a size line. It reads the current round text: go.md from the start to the second `## Round` heading. A project can keep the parts that only a maintainer reads (goal, test table, results template) in `docs/ROUND.md` (the Administrator, 2026-12-22). Then the gate reads both files as one round, and each rule applies to both. `docs/ROUND.md` starts with the round heading and the `Updated:` line of go.md. The numbered steps and the `Size:` line stay in go.md. It fails when:
+`scripts/check.sh` runs it ("round") when go.md, `docs/ROUND.md`, a `docs/ROUND-<N>.md` or a file under `rounds/` changed against origin/main, and when the round `PROJECT.md` or a `Round sources` file changed while go.md has a size line. It reads the current round text: go.md from the start to the second `## Round` heading. A project can keep the parts that only a maintainer reads (goal, test table, results template) in `docs/ROUND.md` (the Administrator, 2026-12-22). Then the gate reads both files as one round, and each rule applies to both. `docs/ROUND.md` starts with the round heading and the `Updated:` line of go.md. The numbered steps and the `Size:` line stay in go.md. It fails when:
 
 - a backtick quote is not in the `Round sources` files (`...` and `<site>` in a quote match any text; keys, text after "type", paths and the results template are skipped);
 - the text says "watch for" or "progress bar", a pass value is "if it shows" without "observe only", or a quote is a string of a `Progress calls` call (`-Activity`, `-Status` and the rest);
 - there is no `Goal:` line, no "What changed since the last round" line, or no test table (header with "Finding" and "Pass value"); a row has no pass value; a tested row names no result key (`UPPER_KEY` in backticks), or a key is not in the fenced block of the "Results block" section;
 - an angle-bracket placeholder other than `<site>` is outside that fenced block and outside backtick quotes;
 - the line `Size: N minutes, M steps` is missing, N is above 30, M is above 40, or M is not the count of numbered steps;
+- go.md is not the page of the newest round: a `docs/ROUND-<N>.md`, a go.md or script under `rounds/`, or a `Round sources` file has a higher round number; go.md does not name the build of each file of its round; a numbered step of `docs/ROUND-<N>.md` is not in go.md; go.md has neither the steps of a guide `rounds/<name>/go.md` nor a link to it; or go.md says that there is no round and does not say "Round <N> passed" for the newest round;
 - go.md and `docs/ROUND.md` differ in the round number, the `Updated:` line, the size or the results template, or `docs/ROUND.md` has a numbered step.
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
@@ -81,5 +82,7 @@ The `instructions` skill holds the step form. A round adds:
 ## Release a round
 
 1. Replace the old `.txt` link in `README.md`. In a private repo use a relative path such as `paste/Name.txt`, because raw.githubusercontent.com returns 404 there, and tell the person to click **Copy raw file**. `go.md` links a script only when `README.md` links the same script.
-2. Deliver it as one pull request (`deliver` skill).
-3. Tell the Administrator that the round is BUILD READY (built, checks passed, fresh review passed), with the link from `PROJECT.md`. It is RUN PROVED only after the device round passes. Never write "ready" alone.
+2. Put the round in go.md, in the same pull request as the round script. The person opens go.md on the work computer and starts each round from there. go.md has the round number, the build and all numbered steps, or a link to the guide `rounds/<name>/go.md` that has the steps. A page such as `docs/ROUND-16.md` does not replace it. Do not leave go.md for a later pull request or for another session.
+3. Deliver it as one pull request (`deliver` skill).
+4. After the merge, open go.md on main: `git fetch origin main`, then `git show origin/main:go.md`. Compare its round number, its build and its steps with the round script on main. If one of them is not correct, the round is not BUILD READY. Correct go.md first.
+5. Tell the Administrator that the round is BUILD READY (built, checks passed, fresh review passed, go.md on main opened and correct), with the link from `PROJECT.md`. It is RUN PROVED only after the device round passes. Never write "ready" alone.
