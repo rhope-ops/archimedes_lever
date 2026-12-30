@@ -35,16 +35,27 @@ Checks (the Administrator's round standard, 2026-12-18):
       (then the files of that round stay as a record). Text in an HTML comment does not count: the person does not see it.
   (g) the page is for the person who does the round: each .txt script that go.md names, and each script of this round,
       has a clickable link in a numbered step; a step with "Copy raw file" has that link itself; no text about what is
-      not tested or not run (it goes in docs/ROUND.md);
+      not tested or not run, no older round, no test table and no results template (they go in docs/ROUND.md);
   (h) the round cleans up: the round sources print both closing lines (CLEAN, STAYS), the results template has a
       Clean-up line, the `Clean-up test` slot of PROJECT.md names a test file that exists, and go.md does not tell the
       person to delete things later. This proves that the text and the test exist. It does not prove that the clean-up
-      finds each item: the named test proves that on a stand-in, and the line of the round proves it on the real site.
+      finds each item: the named test proves that on a stand-in, and the line of the round proves it on the real site;
+  (i) docs/ROUND.md has the words of the Administrator (WORDS table): each row has a quote, a step that is a line of the
+      results template, and a test file as proof;
+  (j) docs/ROUND.md has what the person types or pastes (INPUTS table, or the line NO_INPUT): each row has the forms that
+      people have, and its test file holds each form. A site or a Teams channel has the 5 forms of SITE_FORMS. A
+      stand-in under tests/ that takes only /sites/ addresses fails;
+  (k) the `Skip test` slot of PROJECT.md names a test file that has the word SKIP: a skipped step never reads as PASSED;
+  (l) docs/ROUND.md has a REVIEW line of a session that did not build the round. go.md, docs/ROUND.md and the scripts of
+      the round did not change after the head commit of that review. The script reads the names and the commit. It
+      cannot prove who did the review.
+(g) to (l) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
 Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
 Prevents: ion Round 6 (2026-12-18): a step waited on the progress-bar text `Done:`, and go.md quoted lines that the
 script does not print; a round with no pass values, no results block or no size limit. ion Round 16 (2026-12-29): the round
 was merged in docs/ROUND-16.md and rounds/, and go.md still said "You have no test round to do now." anax Round R04
-(2026-12-30): go.md had no link to the script and a table of files that nobody runs; rounds left test items behind.
+(2026-12-30): go.md had no link to the script and a table of files that nobody runs; rounds left test items behind. The
+round refused the address of a Teams site, its tests used only a /sites/ address, and no check read what was asked for.
 Network: none.
 Writes: nothing (the self-test: temporary folders).
 Credentials: none.
@@ -54,6 +65,7 @@ import contextlib
 import io
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 
@@ -108,6 +120,27 @@ BY_HAND = re.compile(r"\bdelete (?:it|them|that|this|those|these)\b[^.|]*\b(?:af
                      r"|\buntil you delete\b", re.IGNORECASE)
 CLEAN = "Clean-up: nothing of this round stays"
 STAYS = "Clean-up: these items stay:"
+OLD_HEAD = re.compile(r"\b(?:earlier|previous|older|past) rounds?\b", re.IGNORECASE)
+HEAD_NUMBER = re.compile(r"^#+ .*?\bRound\s+R?0*(\d+)\b")
+OLD_ITEM = re.compile(r"^\s*[-*]\s+(?:\*\*)?R0*(\d+)\b")
+SKIP_PASSES = re.compile(r"\bPASSED\b[^.|]*\b(?:when|if|although)\b[^.|]*\bskip", re.IGNORECASE)
+WORDS = ("the administrator's words", "step", "proof")
+INPUTS = ("input", "forms", "test")
+NO_INPUT = "The person types and pastes nothing."
+SAID = re.compile(r"[\"\u201c][^\"\u201d]*\w[^\"\u201d]*[\"\u201d]")
+SITE_INPUT = re.compile(r"\b(?:site|sharepoint|teams?|channel)\b", re.IGNORECASE)
+ASKS_SITE = re.compile(r"\b(?:type|paste|copy)\b.*\b(?:site|teams?|channel)\b.*\b(?:address|link)\b|"
+                       r"\b(?:type|paste|copy)\b.*\b(?:address|link)\b.*\b(?:site|teams?|channel)\b", re.IGNORECASE)
+SITE_FORMS = (
+    ("a /sites/ address", re.compile(r"^https://[^/\s]+/sites/[^/\s?#]+/?$")),
+    ("a /teams/ address", re.compile(r"^https://[^/\s]+/teams/[^/\s?#]+/?$")),
+    ("a site address with text after the name", re.compile(r"^https://[^/\s]+/(?:sites|teams)/[^/\s?#]+(?:/[^\s]+|[?#]\S+)$")),
+    ("the copied Teams link of a team", re.compile(r"^https://[^/\s]+/l/team/\S+")),
+    ("the copied Teams link of a channel", re.compile(r"^https://[^/\s]+/l/channel/\S+")),
+)
+ONLY_SITES = re.compile(r"like\s+['\"][^'\"]*/sites/\*['\"]", re.IGNORECASE)
+REVIEW = re.compile(r"^Round review: PASS, by (?P<by>[^,]+), built by (?P<built>[^,]+), head (?P<sha>[0-9a-f]{7,40})\.?\s*$")
+REVIEW_HINT = "Round review: PASS, by <session>, built by <other session>, head <commit>"
 UPDATED_HEADER_HINT = "Updated: YYYY-MM-DD (Round R<N>, Anax engine-v<N>, kit <X.Y.Z>, build <id>)."
 
 
@@ -364,6 +397,18 @@ def _word_findings(n, line, bad):
         bad(n, f"placeholder `<{inner}>`: write a fixed text (a site stays the invented `<site>`, AGENTS.md hard rule 4)")
 
 
+def _keys(template):
+    """Return the result keys of a results template: the text before the first `:` or `=` of each line.
+
+    Args:
+        template: the lines of the results template.
+
+    Returns:
+        the set of the keys.
+    """
+    return {m.group(1).strip() for m in (re.match(r"^\s*([^:=]+?)\s*[:=]", t) for t in template) if m}
+
+
 def _table_findings(text, template, bad):
     """(c): the charter lines, the test table, a pass value in each row and each result key in the results block.
 
@@ -381,7 +426,7 @@ def _table_findings(text, template, bad):
         bad(1, "no test table (a header with \"Finding\" and \"Pass value\")")
     elif not template:
         bad(1, "no results template (a fenced block after a heading that names \"Results block\")")
-    keys = {m.group(1).strip() for m in (re.match(r"^\s*([^:=]+?)\s*[:=]", t) for t in template) if m}
+    keys = _keys(template)
     for n, cells, col in rows:
         row = " | ".join(cells)
         cell = cells[col] if col < len(cells) else ""
@@ -539,7 +584,7 @@ def _seen(text):
     Returns:
         the text without its HTML comments.
     """
-    return re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.DOTALL)
+    return re.sub(r"<!--.*?(?:-->|\Z)", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.DOTALL)   # the line numbers stay
 
 
 def _steps(text):
@@ -654,6 +699,73 @@ def current_findings(root):
     return [f"{GO}:1: {line}" for line in out]
 
 
+def _number(page):
+    """Return the round number of a page: its `Updated:` line, else its first round heading; None when it has neither.
+
+    Args:
+        page: the text that the person sees.
+
+    Returns:
+        the round number, or None.
+    """
+    found = STAMP.search(page) or next((m for m in map(ROUND_NUMBER.match, page.splitlines()) if m), None)
+    return int(found.group(1)) if found else None
+
+
+def open_round(root):
+    """True when go.md has a round to do. A page that says that its round passed is a record, and (g) to (l) skip it.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        True or False.
+    """
+    page = _seen((root / GO).read_text(encoding="utf-8"))
+    return not _closed(page, _number(page) or 0)
+
+
+def _older(page, mine):
+    """Return the index of the first line about an older round: a heading or a list item; None when there is none.
+
+    Args:
+        page: the text of go.md that the person sees.
+        mine: the round number of go.md, or None.
+
+    Returns:
+        the index of the line, or None.
+    """
+    lines = page.splitlines()
+    for i, (line, mark) in enumerate(zip(lines, fence_marks(lines), strict=True)):
+        numbers = {int(m.group(1)) for m in (HEAD_NUMBER.match(line), OLD_ITEM.match(line)) if m}
+        if not mark and ((line.startswith("#") and OLD_HEAD.search(line)) or (mine is not None and numbers - {mine})):
+            return i
+    return None
+
+
+def _extra_findings(page, mine):
+    """(g), the parts that are not for the person: older rounds, the test table and the results template.
+
+    Args:
+        page: the text of go.md that the person sees.
+        mine: the round number of go.md, or None.
+
+    Returns:
+        the finding lines.
+    """
+    out, end = [], _older(page, mine)
+    if end is not None:
+        out.append(f"{GO}:{end + 1}: an older round: this page has only the steps of the round to do now")
+    lines = page.splitlines()[:end]
+    out += [f"{GO}:{n}: a round with a skipped step may not say PASSED" for n, line in enumerate(lines, 1) if SKIP_PASSES.search(line)]
+    rows, _ = round_lines("\n".join(lines))
+    if any(kind == "template" for _, _, kind in rows):
+        out.append(f"{GO}:1: the results template is not for the person: move it to {NOTES}")
+    if any(True for _ in table_rows([(n, line) for n, line, kind in rows if kind == "text"])):
+        out.append(f"{GO}:1: the test table is not for the person: move it to {NOTES}")
+    return out
+
+
 def page_findings(root):
     """(g): go.md is a page for the person who does the round: a link to each script in its step, and nothing that is not run.
 
@@ -663,19 +775,12 @@ def page_findings(root):
     Returns:
         the finding lines.
     """
-    text = _seen((root / GO).read_text(encoding="utf-8"))
-    stamp = STAMP.search(text)
-    files = round_files(root, slots(root))
-    lines = text.splitlines()
-    heads = [i for i, line in enumerate(lines) if ROUND_NUMBER.match(line)]
-    mine = int(stamp.group(1)) if stamp else None
-    old = [i for i in heads if mine is not None and int(ROUND_NUMBER.match(lines[i]).group(1)) != mine]
-    lines = lines[:old[0]] if old else lines   # an older round below stays as it was
-    named = set(SCRIPT_NAMED.findall("\n".join(lines)))
-    if not _closed(text, mine or 0):
-        named |= {name for name, number, _, page in files if page is None and name.endswith(".txt") and number is not None and number == mine}
-    linked, out = set(), []
-    for n, line in enumerate(lines, 1):
+    page = _seen((root / GO).read_text(encoding="utf-8"))
+    mine = _number(page)
+    linked, out = set(), _extra_findings(page, mine)
+    page = "\n".join(page.splitlines()[:_older(page, mine)])   # the older rounds go away, so their text gives no more findings
+    named = set(SCRIPT_NAMED.findall(page)) | _round_scripts(root, mine)
+    for n, line in enumerate(page.splitlines(), 1):
         here = SCRIPT_LINK.findall(line)
         if STEP.match(line):
             linked.update(here)
@@ -688,6 +793,191 @@ def page_findings(root):
     return out
 
 
+def _round_scripts(root, mine):
+    """Return the .txt scripts of the round of go.md.
+
+    Args:
+        root: the repo folder.
+        mine: the round number of go.md, or None.
+
+    Returns:
+        the set of their paths.
+    """
+    files = round_files(root, slots(root))
+    return {name for name, number, _, page in files if page is None and name.endswith(".txt") and number is not None and number == mine}
+
+
+def named_table(rows, heads):
+    """Return the body rows of the first table whose header has each word of heads, or None when there is no such table.
+
+    Args:
+        rows: the (line number, line) pairs of the text.
+        heads: the header words, in the order of the cells that the caller wants.
+
+    Returns:
+        [(line number, [the cell under each word of heads])], or None.
+    """
+    for i, (_, line) in enumerate(rows):
+        cells = [c.strip().lower() for c in line.strip().strip("|").split("|")]
+        if not line.lstrip().startswith("|") or not all(any(c.startswith(h) for c in cells) for h in heads):
+            continue
+        cols = [next(k for k, c in enumerate(cells) if c.startswith(h)) for h in heads]
+        out = []
+        for n, body in rows[i + 2:]:
+            if not body.lstrip().startswith("|"):
+                break
+            got = [c.strip() for c in body.strip().strip("|").split("|")]
+            out.append((n, [got[c] if c < len(got) else "" for c in cols]))
+        return out
+    return None
+
+
+def _test_text(root, cell):
+    """Return the text of the test files that a cell names in backticks; None when it names none or one is missing.
+
+    Args:
+        root: the repo folder.
+        cell: the cell.
+
+    Returns:
+        the text, or None.
+    """
+    paths = [root / name for name in ticks(cell)]
+    if not paths or not all(p.is_file() for p in paths):
+        return None
+    return "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in paths)
+
+
+def words_findings(root, rows, template):
+    """(i): what the Administrator asked for, in the words they used, each with its step and its proof.
+
+    Args:
+        root: the repo folder.
+        rows: the (line number, line) pairs of docs/ROUND.md.
+        template: the lines of the results template.
+
+    Returns:
+        the finding lines.
+    """
+    table = named_table(rows, WORDS)
+    if not table:
+        return [f"{NOTES}:1: no table `| The Administrator's words | Step | Proof |`: nothing compares this round with what was asked for"]
+    keys, out = _keys(template), []
+    for n, (words, step, proof) in table:
+        if not SAID.search(words):
+            out.append(f"{NOTES}:{n}: no quote: write the words of the Administrator as they said them")
+        if not ticks(step) or not all(k.strip() in keys for k in ticks(step)):
+            out.append(f"{NOTES}:{n}: the step is not a line of the results template: this request has no step that tests it")
+        if _test_text(root, proof) is None:
+            out.append(f"{NOTES}:{n}: the proof names no test file that exists")
+    return out
+
+
+def input_findings(root, rows, page):
+    """(j): each thing that the person types or pastes has a test with the forms that people have.
+
+    Args:
+        root: the repo folder.
+        rows: the (line number, line) pairs of docs/ROUND.md.
+        page: the text of go.md, and of each guide of this round, that the person sees.
+
+    Returns:
+        the finding lines.
+    """
+    table, out = named_table(rows, INPUTS), []
+    if not table and not any(line.strip() == NO_INPUT for _, line in rows):
+        out.append(f"{NOTES}:1: no table `| Input | Forms | Test |`, and no line `{NO_INPUT}`")
+    for n, (name, cell, test) in table or []:
+        forms, text = ticks(cell), _test_text(root, test)
+        if not forms:
+            out.append(f"{NOTES}:{n}: no forms: give each form that a person can have, in backticks")
+        if text is None:
+            out.append(f"{NOTES}:{n}: the row names no test file that exists")
+        else:
+            out += [f"{NOTES}:{n}: the test does not use the form `{f}`" for f in forms if f not in text]
+        if SITE_INPUT.search(name):
+            out += [f"{NOTES}:{n}: no form is {what}" for what, form in SITE_FORMS if not any(form.match(f) for f in forms)]
+    site = any(SITE_INPUT.search(name) for _, (name, _, _) in table or [])
+    asked = next((part.strip() for line in page.splitlines() for part in line.split(". ") if ASKS_SITE.search(part)), None)
+    if asked and not site:
+        out.append(f"{GO}:1: the person gives a site or a Teams channel (\"{asked[:80]}\"), and the Input table of {NOTES} has no row for it")
+    if asked or site:
+        for path in sorted(p for p in (root / "tests").rglob("*") if p.suffix in (".ps1", ".psm1", ".py", ".js") and p.is_file()):
+            for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if ONLY_SITES.search(line) and "teams" not in line.lower():
+                    out.append(f"{path.relative_to(root).as_posix()}:{n}: this stand-in takes only /sites/ addresses, so it hides that a Teams site fails")
+    return out
+
+
+def _git(root, *args):
+    """Run git in the repo.
+
+    Args:
+        root: the repo folder.
+        args: the arguments.
+
+    Returns:
+        (the exit code, the output).
+    """
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
+    return done.returncode, done.stdout
+
+
+def review_findings(root, rows):
+    """(l): a session that did not build the round checked it, and the round did not change after that.
+
+    Args:
+        root: the repo folder.
+        rows: the (line number, line) pairs of docs/ROUND.md.
+
+    Returns:
+        the finding lines.
+    """
+    n, found = next(((n, m) for n, line in rows if (m := REVIEW.match(line.strip()))), (1, None))
+    if not found:
+        return [f"{NOTES}:1: no line `{REVIEW_HINT}`: a session that did not build this round checks it before BUILD READY"]
+    out, sha = [], found.group("sha")
+    if found.group("by").strip().casefold() == found.group("built").strip().casefold():
+        out.append(f"{NOTES}:{n}: the session that built the round cannot review it")
+    if _git(root, "merge-base", "--is-ancestor", sha, "HEAD")[0]:
+        return [*out, f"{NOTES}:{n}: the commit {sha} is not in this branch"]
+    page = _seen((root / GO).read_text(encoding="utf-8"))
+    paths = sorted({GO, *_round_scripts(root, _number(page)), *SCRIPT_NAMED.findall(page)})
+    late = _git(root, "diff", "--name-only", sha, "--", *paths)[1].split()
+
+    def without(text):
+        """The lines of docs/ROUND.md that are not the review line."""
+        return [line.rstrip() for line in text.splitlines() if line.strip() and not line.startswith("Round review:")]
+    if without(_git(root, "show", f"{sha}:{NOTES}")[1]) != without((root / NOTES).read_text(encoding="utf-8")):
+        late.append(NOTES)
+    if late:
+        out.append(f"{NOTES}:{n}: changed after the review of {sha}: {', '.join(late)}. Review the round again")
+    return out
+
+
+def asked_findings(root):
+    """(i) to (l): the round does what the Administrator asked for, with the inputs that people have, and another session checked it.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        the finding lines.
+    """
+    page, out = _seen((root / GO).read_text(encoding="utf-8")), []
+    mine = _number(page)
+    steps = "\n".join([*page.splitlines()[:_older(page, mine)], *(_seen(text) for _, number, _, text in round_files(root, slots(root)) if text and number == mine)])
+    test = _test_text(root, slots(root).get("skip test", ""))
+    if test is None or "SKIP" not in test:
+        out.append(f"{PROJECT}:1: the `Skip test` slot names no test file with a skipped step: prove that the first line of the results does not say PASSED then")
+    if not (root / NOTES).is_file():
+        out.append(f"{NOTES}:1: no such file: it holds the words of the Administrator, the inputs, the test table, the results template and the review")
+    lines, _ = round_lines((root / NOTES).read_text(encoding="utf-8") if (root / NOTES).is_file() else "")
+    rows = [(n, line) for n, line, kind in lines if kind == "text"]
+    template = [line for _, line, kind in lines if kind == "template"]
+    return out + words_findings(root, rows, template) + input_findings(root, rows, steps) + review_findings(root, rows)
+
+
 def cleanup_findings(root):
     """(h): the round removes what it made, says so on the screen and in the results, and a test proves it on a stand-in.
 
@@ -695,12 +985,9 @@ def cleanup_findings(root):
         root: the repo folder.
 
     Returns:
-        the finding lines; none when the round is closed.
+        the finding lines.
     """
     page = _seen((root / GO).read_text(encoding="utf-8"))
-    stamp = STAMP.search(page) or next((m for m in map(ROUND_NUMBER.match, page.splitlines()) if m), None)
-    if stamp and _closed(page, int(stamp.group(1))):
-        return []
     conf, out = slots(root), []
     src, _ = source_text(root, ticks(conf.get("round sources")) or ticks(conf.get("paste path")))
     out += [f"{GO}:1: the round sources do not print `{line}`: the last step of a round removes what the round made, and says so"
@@ -766,12 +1053,33 @@ GOOD_PROJECT = """| Slot | Value |
 """
 
 
-PAGE_GO = GOOD_GO.split("## Round 2", 1)[0].replace("| PDF time | none yet | not tested this round: needs a PDF site | - |\n", "").replace(
+HEADER = "Updated: 2026-12-20 (Round R3, Anax engine-v90, kit 2.4.0, build abcd1234)."
+_ONE = GOOD_GO.split("## Round 2", 1)[0].replace("| PDF time | none yet | not tested this round: needs a PDF site | - |\n", "").replace(
     "1. Press `F5`.", "1. On the page [Kestrel.txt](paste/Kestrel.txt), click **Copy raw file**. Paste it in ISE. Press `F5`.").replace(
-    "LABELS_FOUND: <count>\n", "LABELS_FOUND: <count>\nClean-up: <state>\n").replace(
-    "Goal:", "Updated: 2026-12-20 (Round R3, Anax engine-v90, kit 2.4.0, build abcd1234).\n\nGoal:", 1)
+    "LABELS_FOUND: <count>\n", "LABELS_FOUND: <count>\nClean-up: <state>\n").replace("Goal:", HEADER + "\n\nGoal:", 1)
+_CUT = [_ONE.index("| Finding"), _ONE.index("### Part A"), _ONE.index("### Results")]
+PAGE_GO = _ONE[:_CUT[0]] + _ONE[_CUT[1]:_CUT[2]]
+FORMS = ("https://usaf.dps.mil/sites/example", "https://usaf.dps.mil/teams/example", "https://usaf.dps.mil/teams/example/Shared%20Documents",
+         "https://dod.teams.microsoft.us/l/team/example?groupId=1", "https://dod.teams.microsoft.us/l/channel/example/General?groupId=1")
+PAGE_NOTES = f"""# Kestrel: notes
+
+## Round 3
+
+{HEADER}
+
+| The Administrator's words | Step | Proof |
+|---|---|---|
+| "it has to go on after a stop" (2026-12-19) | `RESUME_S` | `tests/Resume.Tests.ps1` |
+
+{NO_INPUT}
+
+{_ONE[_CUT[0]:_CUT[1]]}{_ONE[_CUT[2]:]}
+"""
+SITE_ROW = "| Input | Forms | Test |\n|---|---|---|\n| Site address | " + ", ".join(f"`{f}`" for f in FORMS) + " | `tests/Site.Tests.ps1` |"
 PAGE_SRC = GOOD_SRC + f"Write-Host '{CLEAN}'\nWrite-Host '{STAYS} '\n"
-PAGE_PROJECT = GOOD_PROJECT + "| Clean-up test | `tests/Cleanup.Tests.ps1` |\n"
+PAGE_PROJECT = GOOD_PROJECT + "| Clean-up test | `tests/Cleanup.Tests.ps1` |\n| Skip test | `tests/Skip.Tests.ps1` |\n"
+PAGE_FILES = {"paste/Kestrel.txt": "Kestrel, build abcd1234\n", "tests/Cleanup.Tests.ps1": "# test\n", "tests/Skip.Tests.ps1": "# SKIP\n",
+              "tests/Resume.Tests.ps1": "# test\n", "tests/Site.Tests.ps1": "\n".join(FORMS) + "\n"}
 
 
 def _repo(tmp, name, go, project=GOOD_PROJECT, src=GOOD_SRC):
@@ -851,9 +1159,6 @@ def _cases():
         ("activity title is not the prompt", GOOD_GO, None, GOOD_PROJECT,
          GOOD_SRC + "Write-Progress -Id 1 -Activity 'Start round' -Completed\n"),
     ]
-
-
-HEADER = "Updated: 2026-12-20 (Round R3, Anax engine-v90, kit 2.4.0, build abcd1234)."
 
 
 def _two_files():
@@ -976,7 +1281,7 @@ def _page_cases():
     link = "[Kestrel.txt](https://github.com/example/kestrel/blob/main/paste/Kestrel.txt)"
     ask = PAGE_GO.replace("[Kestrel.txt](paste/Kestrel.txt)", "`paste/Kestrel.txt`")
     closed = PAGE_GO.replace("Goal:", "**Status:** Round 3 passed on 2026-12-21. You have no test round to do now.\n\nGoal:", 1)
-    bare = {"src/Round.psm1": GOOD_SRC, PROJECT: GOOD_PROJECT}
+    table = PAGE_NOTES[PAGE_NOTES.index("| Finding"):PAGE_NOTES.index("### Results")]
     return [
         ("a page with its link and its clean-up", PAGE_GO, {}, None),
         ("a full address of this repo", PAGE_GO.replace("[Kestrel.txt](paste/Kestrel.txt)", link), {}, None),
@@ -987,22 +1292,78 @@ def _page_cases():
          "clickable link to rounds/Kestrel-round-3.txt"),
         ("a link to a file that is not there", PAGE_GO.replace("paste/Kestrel.txt", "paste/Kestrle.txt"), {}, "which is not in the repo"),
         ("a list of files that nobody runs", PAGE_GO.replace("### Part A", "## Files that you do not run\n\n### Part A"), {}, "not tested or not run"),
-        ("a row that is not tested", PAGE_GO.replace("| Labels missing", "| PDF | none | not tested this round: no site | - |\n| Labels missing"), {},
-         "not tested or not run"),
+        ("a line that is not tested", PAGE_GO.replace("### Part A", "PDF: not tested this round.\n\n### Part A"), {}, "not tested or not run"),
         ("do not run it as administrator is a step", PAGE_GO.replace("Press `F5`.", "Press `F5`. Do not run it as administrator."), {}, None),
-        ("an older round below", PAGE_GO + "\n## Round 2: old\n\nNot tested in this round: `paste/Old.txt`\n", {}, None),
+        ("an older round below", PAGE_GO + "\n## Round 2: old\n\nIt passed.\n", {}, "an older round"),
+        ("a list of older rounds", PAGE_GO + "\n### Done\n\n- **R02** (2026-12-01): passed.\n", {}, "an older round"),
+        ("a heading of older rounds", PAGE_GO + "\n## Earlier rounds\n", {}, "an older round"),
+        ("the second part of this round", PAGE_GO + "\n## Round 3, part 2\n\n- R3 goes on.\n", {}, None),
+        ("the results template on the page", PAGE_GO + PAGE_NOTES[PAGE_NOTES.index("### Results"):], {}, "the results template is not for the person"),
+        ("the test table on the page", PAGE_GO + table, {}, "the test table is not for the person"),
+        ("a skipped step can pass", PAGE_GO + "\nThe first line can say PASSED when you skipped steps.\n", {}, "may not say PASSED"),
         ("no clean-up in the script", PAGE_GO, {"src/Round.psm1": GOOD_SRC}, f"do not print `{CLEAN}`"),
         ("no line for the items that stay", PAGE_GO, {"src/Round.psm1": PAGE_SRC.replace(STAYS, "Clean-up failed")}, f"do not print `{STAYS}`"),
-        ("no clean-up in the results", PAGE_GO.replace("Clean-up: <state>\n", ""), {}, "no Clean-up line"),
+        ("no clean-up in the results", PAGE_GO, {NOTES: PAGE_NOTES.replace("Clean-up: <state>\n", "")}, "no Clean-up line"),
         ("no clean-up test", PAGE_GO, {PROJECT: GOOD_PROJECT}, "`Clean-up test` slot"),
         ("a clean-up test that is not there", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Cleanup.", "Gone.")}, "`Clean-up test` slot"),
         ("the person deletes it", PAGE_GO.replace("### Part A", "You can delete them after the round.\n\n### Part A"), {}, "do not leave that to the person"),
-        ("a closed round needs no clean-up", closed, bare, None),
+        ("a closed round is a record", closed, {"src/Round.psm1": GOOD_SRC, PROJECT: GOOD_PROJECT, NOTES: None}, None),
+    ]
+
+
+def _asked_cases():
+    """Return the cases of (i) to (l), in the form of _page_cases.
+
+    Returns:
+        The cases.
+    """
+    site = PAGE_GO.replace("Sign in with your CAC.", "Paste the address of your site.")
+    notes = PAGE_NOTES.replace(NO_INPUT, SITE_ROW)
+    fake = "function Assert-Host($Url) { if ($Url -notlike 'https://usaf.dps.mil/sites/*') { throw 'wrong host' } }\n"
+    return [
+        ("no docs/ROUND.md", PAGE_GO, {NOTES: None}, "no such file"),
+        ("no words of the Administrator", PAGE_GO, {NOTES: PAGE_NOTES.replace("| The Administrator's words", "| Request")}, "what was asked for"),
+        ("a request in our own words", PAGE_GO, {NOTES: PAGE_NOTES.replace('"it has to go on after a stop"', "resume works")}, "no quote"),
+        ("a request with no step", PAGE_GO, {NOTES: PAGE_NOTES.replace("| `RESUME_S` | `tests", "| | `tests")}, "no step that tests it"),
+        ("a request with a step that is not in the results", PAGE_GO, {NOTES: PAGE_NOTES.replace("| `RESUME_S` | `tests", "| `TEAMS` | `tests")},
+         "no step that tests it"),
+        ("a request with no proof", PAGE_GO, {NOTES: PAGE_NOTES.replace("`tests/Resume.Tests.ps1`", "seen")}, "the proof names no test file"),
+        ("a proof that is not there", PAGE_GO, {NOTES: PAGE_NOTES.replace("Resume.Tests", "Gone.Tests")}, "the proof names no test file"),
+        ("no word about the inputs", PAGE_GO, {NOTES: PAGE_NOTES.replace(NO_INPUT, "")}, "no table `| Input"),
+        ("a site with the forms that people have", site, {NOTES: notes}, None),
+        ("the page asks for a site, and the notes say nothing is typed", site, {}, "has no row for it"),
+        ("no /teams/ address", site, {NOTES: notes.replace(f"`{FORMS[1]}`, ", "")}, "no form is a /teams/ address"),
+        ("no link of a channel", site, {NOTES: notes.replace(f", `{FORMS[4]}`", "")}, "no form is the copied Teams link of a channel"),
+        ("a form that the test does not use", site, {NOTES: notes, "tests/Site.Tests.ps1": "\n".join(FORMS[:4])}, "the test does not use the form"),
+        ("an input test that is not there", site, {NOTES: notes, "tests/Site.Tests.ps1": None}, "the row names no test file"),
+        ("an input with no forms", PAGE_GO, {NOTES: notes.replace("Site address", "File path").replace("`http", "http").replace("`,", ",").replace("` | `tests", " | `tests")},
+         "no forms"),
+        ("a stand-in that takes only /sites/", site, {NOTES: notes, "tests/fake/Fake.psm1": fake}, "tests/fake/Fake.psm1:1: this stand-in"),
+        ("no test of a skipped step", PAGE_GO, {"tests/Skip.Tests.ps1": "# test\n"}, "`Skip test` slot"),
+        ("no skip slot", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Skip test", "Notes")}, "`Skip test` slot"),
+    ]
+
+
+def _review_cases():
+    """Return the cases of the REVIEW line: (name, the edit of docs/ROUND.md, {path: text} changed after the review, expected finding text or None).
+
+    Returns:
+        The cases.
+    """
+    return [
+        ("reviewed, then only the line of the review", ("", ""), {}, None),
+        ("another file changed after the review", ("", ""), {"README.md": "new\n"}, None),
+        ("no review", ("Round review:", "Review:"), {}, "no line `Round review"),
+        ("the builder is the reviewer", ("built by session B", "built by Session A"), {}, "cannot review it"),
+        ("a commit that is not there", ("\nRound review:", "\nRound review: PASS, by session A, built by session B, head 0badc0de\nRound review:"), {}, "is not in this branch"),
+        ("the script changed after the review", ("", ""), {"paste/Kestrel.txt": "Kestrel, build abcd1234 b\n"}, "changed after the review"),
+        ("the page changed after the review", ("", ""), {GO: PAGE_GO + "\nNew.\n"}, "changed after the review"),
+        ("a request came after the review", ("it has to go on", "it has to run in Teams and go on"), {}, "docs/ROUND.md. Review the round again"),
     ]
 
 
 def _run_pages(tmp):
-    """Run the cases of _page_cases.
+    """Run the cases of _page_cases, _asked_cases and _review_cases.
 
     Args:
         tmp: the temporary folder.
@@ -1010,34 +1371,57 @@ def _run_pages(tmp):
     Returns:
         (the number of cases, the number of wrong results).
     """
-    wrong, cases = 0, _page_cases()
-    for k, (name, go, files, want) in enumerate(cases):
-        root = _page_repo(tmp, f"g{k}", go)
-        for path, text in files.items():
-            (root / path).parent.mkdir(parents=True, exist_ok=True)
-            (root / path).write_text(text, encoding="utf-8")
-        found = page_findings(root) + cleanup_findings(root)
+    todo = [(name, _page_repo(tmp, f"g{k}", go, files), want) for k, (name, go, files, want) in enumerate(_page_cases() + _asked_cases())]
+    for k, (name, (old, new), late, want) in enumerate(_review_cases()):
+        root = _page_repo(tmp, f"r{k}", PAGE_GO, {})
+        text = (root / NOTES).read_text(encoding="utf-8")
+        _write(root, late | {NOTES: text.replace(old, new) if old else text})
+        todo.append((name, root, want))
+    wrong = 0
+    for name, root, want in todo:
+        found = page_findings(root) + cleanup_findings(root) + asked_findings(root) if open_round(root) else []
         if bool(found) if want is None else not any(want in f for f in found):
             wrong += 1
             print(f"FAIL page, {name}: want {want or 'PASS'}, got {found or 'PASS'}")
-    return len(cases), wrong
+    return len(todo), wrong
 
 
-def _page_repo(tmp, name, go):
-    """Make a repo that meets (g) and (h): the script, its source, the slots and the clean-up test.
+def _write(root, files):
+    """Write the files of a test repo; a file with the text None goes away.
+
+    Args:
+        root: the repo folder.
+        files: {path: text}.
+    """
+    for path, text in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        if text is None:
+            (root / path).unlink(missing_ok=True)
+        else:
+            (root / path).write_text(text, encoding="utf-8")
+
+
+def _page_repo(tmp, name, go, files=None):
+    """Make a repo that meets (g) to (l): the script, its source, the slots, the tests, docs/ROUND.md, a commit and its review line.
 
     Args:
         tmp: the temporary folder.
         name: the folder name of the repo.
         go: the text of go.md.
+        files: {path: text} of the files that differ.
 
     Returns:
         The repo folder.
     """
     root = _repo(tmp, name, go, PAGE_PROJECT, PAGE_SRC)
-    for path, text in (("paste/Kestrel.txt", "Kestrel, build abcd1234\n"), ("tests/Cleanup.Tests.ps1", "# test\n")):
-        (root / path).parent.mkdir(parents=True, exist_ok=True)
-        (root / path).write_text(text, encoding="utf-8")
+    _write(root, PAGE_FILES | {NOTES: PAGE_NOTES} | (files or {}))
+    who = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null")
+    for args in (("init", "-q"), ("add", "-A"), (*who, "commit", "-qm", "round")):
+        _git(root, *args)
+    if (root / NOTES).is_file():
+        head = _git(root, "rev-parse", "HEAD")[1].strip()
+        with (root / NOTES).open("a", encoding="utf-8") as fh:
+            fh.write(f"\nRound review: PASS, by session A, built by session B, head {head}\n")
     return root
 
 
@@ -1139,7 +1523,8 @@ def self_test():
             if hdr_found or bool(warns) != want_warn:
                 failed += 1
                 print(f"FAIL header case {name}: found={hdr_found}, warns={warns}, want_warn={want_warn}")
-        cmd = _page_repo(tmp, "cmd", PAGE_GO.replace(" (Round R3, Anax engine-v90, kit 2.4.0, build abcd1234).", " (Round 3)."))
+        short = (" (Round R3, Anax engine-v90, kit 2.4.0, build abcd1234).", " (Round 3).")
+        cmd = _page_repo(tmp, "cmd", PAGE_GO.replace(*short), {NOTES: PAGE_NOTES.replace(*short)})
         for changed_text, want in (("go.md\n", 1), ("paste/a.txt\nrounds/r3/a.md\n", 0)):   # the whole command
             (pathlib.Path(tmp) / "changed").write_text(changed_text, encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
@@ -1152,6 +1537,18 @@ def self_test():
         return 1
     print(f"ROUND TEST PASS ({len(cases) + pairs + 13} cases)")
     return 0
+
+
+def touches_page(changed):
+    """True when the changed paths have go.md, a docs/ROUND file, a file under rounds/ or the round PROJECT.md.
+
+    Args:
+        changed: the changed paths, repo-relative.
+
+    Returns:
+        True or False.
+    """
+    return any(c.strip() in (GO, NOTES, PROJECT) or c.strip().startswith(("rounds/", "docs/ROUND-")) for c in changed)
 
 
 def should_run(root, changed):
@@ -1169,7 +1566,7 @@ def should_run(root, changed):
         True or False.
     """
     paths = {c.strip() for c in changed if c.strip()}
-    if {GO, NOTES} & paths or any(c.startswith(("rounds/", "docs/ROUND-")) for c in paths):
+    if touches_page(paths - {PROJECT}):
         return True
     go = root / "go.md"
     if not go.is_file() or not any(SIZE.match(line) for line in go.read_text(encoding="utf-8").splitlines()):
@@ -1210,7 +1607,10 @@ def main(argv=None):
     if not exists:
         print("SKIP round: no go.md")
         return 0
-    found += current_findings(root) + page_findings(root) + cleanup_findings(root)
+    found += current_findings(root)
+    # A change of the app code alone does not ask for a new page of an older round.
+    if open_round(root) and (args.changed is None or touches_page(changed)):
+        found += page_findings(root) + cleanup_findings(root) + asked_findings(root)
     if "go.md" in changed:   # this change edits the round text, so it also brings the header line up to date
         found += header_findings(root)
     else:

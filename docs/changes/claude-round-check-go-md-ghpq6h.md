@@ -1,9 +1,9 @@
 MINOR
 
-- Round standard items 3, 8 and 9 (round skill): go.md has all steps and a clickable link to each script in its step, and nothing that is not tested or not run. The last step of each round removes everything that the round made.
-- `scripts/check_round.py`: fails when a script has no clickable link in a numbered step, when go.md has text about something that is not tested or not run, when the steps are only in `rounds/<name>/go.md`, and when the round has no clean-up line, no Clean-up result or no clean-up test.
+- Round standard (round skill): items 3 and 8 changed, items 9 to 13 new. The words of the Administrator are the measure of a round, each input is tested with the forms that people have, a skipped step never reads as PASSED, the round removes what it made, and a session that did not build the round reviews it before BUILD READY.
+- `scripts/check_round.py`: fails when `docs/ROUND.md` has no quotes with their step and proof, no input forms with a test, or no current review line; when a stand-in takes only `/sites/` addresses; when go.md has an older round, the test table, the results template or a list of things that are not tested; when a script has no clickable link in its step; and when the round has no clean-up line, no clean-up test or no test of a skipped step.
 
 A project must do this:
 
-- Sync. Nothing fails until the next change of go.md or of a round file.
-- In the next round: put the script link in its step, move the "not tested" rows to `docs/ROUND.md`, build the clean-up step, and name its test in the new slot `Clean-up test` of `.claude/skills/round/PROJECT.md`.
+- Sync. Nothing fails until the next change of go.md, `docs/ROUND*.md`, `rounds/` or the round PROJECT.md.
+- In the next round: make `docs/ROUND.md` with the parts of items 3, 10, 11 and 13, put the script link in its step, build the clean-up step, and name the two tests in the slots `Clean-up test` and `Skip test` of `.claude/skills/round/PROJECT.md`.
