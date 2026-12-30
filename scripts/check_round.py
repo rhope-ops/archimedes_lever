@@ -59,7 +59,7 @@ Checks (the Administrator's round standard, 2026-12-18):
       itself comes from GitHub with --resume, never from a line that a person writes.
 (g) to (n) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
 A new build ID or date in the page of an older round (no table of words) does not count as a change.
---resume reads the log of the ps51 job of HEAD, or of the newest earlier commit with the same scripts of the round and the same test.
+--resume reads the log of the ps51 job of HEAD, or of the newest earlier commit that differs from HEAD only in pages (.md files).
 It prints `RESUME PASS: ...` (exit 0) only when the job passed on Windows PowerShell 5.1 and the last `pass=N fail=0` line of the test
 has N above 0. Else it prints `RESUME FAIL: <why>` (exit 1). The result of another build never counts.
 Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
@@ -1001,7 +1001,9 @@ def resume_findings(root):
     """
     tests = ticks(slots(root).get("resume test"))
     files = [f for f in _git(root, "ls-files")[1].splitlines() if (root / f).is_file()]
-    suites = {*ps51_suites.job_suites(root, files)[1], *ps51_suites.listed(root, files)[0]}
+    listed = (root / ps51_suites.LIST).read_text(encoding="utf-8").splitlines() if (root / ps51_suites.LIST).is_file() else []
+    # A "by:" line names a suite of another workflow: --resume cannot read its result, so it does not count here.
+    suites = {*ps51_suites.job_suites(root, files)[1], *(words[0] for line in listed if (words := line.split("#")[0].split()) and words[0] in files)}
     if tests and all(t in suites for t in tests):
         return []
     return [f"{PROJECT}:1: the `Resume test` slot names no test that the ps51 job starts on Windows PowerShell 5.1: it stops the round (window closed, "
@@ -1015,13 +1017,41 @@ def _gh(path):
         path: the path after api.github.com/.
 
     Returns:
-        the text, or None when the call fails.
+        (True or False, the text; after an error the answer of GitHub, or an empty text).
     """
     try:
         done = subprocess.run(["gh", "api", path], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     except OSError:
-        return None
-    return done.stdout if done.returncode == 0 else None
+        return False, ""
+    return done.returncode == 0, done.stdout
+
+
+def _ps51_jobs(slug, sha, api):
+    """Return the finished ps51 jobs of a commit, the newest first.
+
+    Args:
+        slug: owner/repo.
+        sha: the commit.
+        api: the reader of the REST API.
+
+    Returns:
+        the check runs; an empty list for a commit that GitHub does not have; None when GitHub gave no answer that this script can use.
+    """
+    out = []
+    for page in range(1, 6):
+        ok, text = api(f"repos/{slug}/commits/{sha}/check-runs?per_page=100&page={page}")
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return None
+        if not ok:
+            return [] if str(data.get("status")) in ("404", "422") else None
+        out += data["check_runs"]
+        if len(out) >= data["total_count"]:
+            break
+    ends = ("success", "failure", "timed_out", "startup_failure")   # a cancelled or skipped job proves nothing
+    jobs = [r for r in out if re.search(r"(?:^|/ )ps51$", r["name"]) and r["conclusion"] in ends and r["app"]["slug"] == "github-actions"]
+    return sorted(jobs, key=lambda r: r["id"], reverse=True)
 
 
 def _suite_result(log, test):
@@ -1061,29 +1091,31 @@ def resume_result(root, api=_gh):
     """
     if resume_findings(root):
         return False, resume_findings(root)[0]
-    tests, scripts = ticks(slots(root).get("resume test")), sorted(_script_texts(root)[1])
+    tests = ticks(slots(root).get("resume test"))
     slug = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", _git(root, "remote", "get-url", "origin")[1].strip())
-    if not scripts or not slug:
-        return False, "go.md names no script of the round" if slug else "origin is not a repo on github.com"
-    if _git(root, "diff", "--quiet", "HEAD", "--", *scripts, *tests)[0]:
-        return False, "the scripts of the round are not committed: no job ran this build"
-    looked = 0
+    if not slug:
+        return False, "origin is not a repo on github.com"
+    if any(not line.endswith(".md") for line in _git(root, "status", "--porcelain")[1].splitlines()):
+        return False, "a file that is not a page is not committed: no job ran this build"
     for sha in _git(root, "rev-list", f"-{SAME_BUILD}", "HEAD")[1].split():
-        if _git(root, "diff", "--quiet", sha, "HEAD", "--", *scripts, *tests)[0]:
-            continue   # another build
-        looked += 1
-        runs = json.loads(api(f"repos/{slug.group(1)}/commits/{sha}/check-runs?per_page=100") or "{}").get("check_runs", [])
-        jobs = [r for r in runs if "ps51" in r["name"] and r["conclusion"] in ("success", "failure") and r["app"]["slug"] == "github-actions"]
-        for job in sorted(jobs, key=lambda r: r["id"], reverse=True):   # the newest run of this build counts, also when it failed
-            log = api(f"repos/{slug.group(1)}/actions/jobs/{job['id']}/logs")
-            if log is None:
+        # The same build: only pages differ. Any other file can change the script, the test, or what the test starts.
+        if any(not name.endswith(".md") for name in _git(root, "diff", "--name-only", sha, "HEAD")[1].splitlines()):
+            continue
+        jobs = _ps51_jobs(slug.group(1), sha, api)
+        if jobs is None:
+            return False, f"GitHub did not give the checks of {sha[:8]}: try again"
+        for job in jobs:
+            ok, log = api(f"repos/{slug.group(1)}/actions/jobs/{job['id']}/logs")
+            if not ok:
                 return False, f"the log of {job['name']} at {sha[:8]} is not readable: {job['html_url']}"
+            if job["conclusion"] == "success" and not re.search(r"^(?:\S+Z )?PS51 SUITES RUN \d", log, re.MULTILINE):
+                continue   # a change of only pages: the job started no suite, so the run before it counts
             got = [_suite_result(log, test) for test in tests]
             where = f"{', '.join(tests)} at {sha[:8]}: {job['html_url']}"
             if job["conclusion"] == "success" and all(r and r[0] and not r[1] for r in got):
                 return True, f"pass={sum(r[0] for r in got)} fail=0, {where}"
             return False, f"the resume test did not pass on this build ({job['name']}: {job['conclusion']}, results {got}), {where}"
-    return False, f"no finished ps51 job for this build ({looked} commits with these scripts): start the checks, then try again"
+    return False, "no finished ps51 job for this build: start the checks, then try again"
 
 
 def named_table(rows, heads):
@@ -1772,6 +1804,8 @@ def _asked_cases():
         ("a resume test that is not there", PAGE_GO, {"tests/Test-Resume.ps1": None}, "`Resume test` slot"),
         ("a resume test that Windows PowerShell does not run", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Test-Resume.ps1", "Skip.Tests.py")},
          "`Resume test` slot"),
+        ("a resume test that another workflow starts", PAGE_GO, {"tests/ps51_suites.txt": "by: .github/workflows/w.yml tests/Test-Resume.ps1\n"},
+         "`Resume test` slot"),
         ("a resume test that the ps51 job does not start", PAGE_GO, {"tests/ps51_suites.txt": "# none\n"}, "`Resume test` slot"),
     ]
 
@@ -1788,7 +1822,8 @@ def _resume_log(result, end="PASS", start="Running suite tests/Test-Resume.ps1 .
         the text.
     """
     lines = ["Running suite tests/Test-Other.ps1 ...", "OTHER pass=9 fail=0", "PASS tests/Test-Other.ps1", start, "PASS part 1", result,
-             f"{end} tests/Test-Resume.ps1", "Running suite tests/Test-Last.ps1 ...", "LAST pass=3 fail=0", "PASS tests/Test-Last.ps1"]
+             f"{end} tests/Test-Resume.ps1", "Running suite tests/Test-Last.ps1 ...", "LAST pass=3 fail=0", "PASS tests/Test-Last.ps1",
+             "PS51 SUITES RUN 3"]
     return "\n".join("2026-12-30T20:50:59.9588741Z " + line for line in lines)
 
 
@@ -1822,6 +1857,11 @@ def _resume_cases(old, built, head):
         ("the job did not start the test", {head: [("success", log("ROUND PLAY pass=26 fail=0", start="tests/Test-Resume.ps1"))]},
          "!did not pass on this build"),
         ("a log that is gone", {head: [("success", None)]}, "!is not readable"),
+        ("a job that ran too long, after a pass of the same build", {built: [("success", good)], head: [("timed_out", "")]}, "!did not pass on this build"),
+        ("a job that started no suite, because only pages changed", {built: [("success", good)], head: [("success", "docs only")]}, "pass=26 fail=0"),
+        ("only jobs that started no suite", {head: [("success", "docs only")]}, "!no finished ps51 job for this build"),
+        ("GitHub gives an error", {built: [("success", good)], head: 500}, "!GitHub did not give the checks"),
+        ("GitHub does not have the last commit yet", {built: [("success", good)], head: 422}, "pass=26 fail=0"),
     ]
 
 
@@ -1850,24 +1890,35 @@ def _run_resume(tmp):
         logs = {}
 
         def api(path, jobs=jobs, logs=logs):
-            """The stand-in for GitHub: the check runs of a commit, or the log of a job."""
+            """The stand-in for GitHub: the check runs of a commit, or the log of a job. A newer job of another workflow is always there."""
             if "/logs" in path:
-                return logs[int(path.split("/")[-2])]
-            runs = []
-            for n, (end, text) in enumerate(jobs.get(path.split("/")[4], []), 1):
+                text = logs[int(path.split("/")[-2])]
+                return text is not None, text or ""
+            of = jobs.get(path.split("/")[4], [])
+            if isinstance(of, int):
+                return False, json.dumps({"message": "error", "status": str(of)})
+            runs = [{"id": 99, "name": "ps51-core", "conclusion": "success", "html_url": "", "app": {"slug": "github-actions"}}]
+            for n, (end, text) in enumerate(of, 1):
                 logs[n] = text
                 runs.append({"id": n, "name": "runner / ps51", "conclusion": end, "html_url": "https://github.com/example", "app": {"slug": "github-actions"}})
-            return json.dumps({"check_runs": runs})
+            return True, json.dumps({"total_count": len(runs), "check_runs": runs})
         ok, line = resume_result(root, api)
         if ok == want.startswith("!") or want.lstrip("!") not in line:
             wrong += 1
             print(f"FAIL resume result, {name}: want {want}, got {ok} {line}")
-    _write(root, {"paste/Kestrel.txt": "Kestrel, build ffff2c3d\n"})
-    ok, line = resume_result(root, lambda path: None)
-    if ok or "not committed" not in line:
-        wrong += 1
-        print(f"FAIL resume result, a script that is not committed: got {ok} {line}")
-    return len(cases) + 1, wrong
+    more = [("a new file that is not committed", {"tests/helper.py": "x = 1\n"}, "not committed"),
+            ("a file that the test starts, committed with no new run", None, "no finished ps51 job for this build")]
+    for name, files, want in more:
+        if files:
+            _write(root, files)
+        else:
+            _git(root, "add", "-A")
+            _git(root, *who, "commit", "-qm", "helper")
+        ok, line = resume_result(root, lambda path: (False, '{"status": "404"}'))
+        if ok or want not in line:
+            wrong += 1
+            print(f"FAIL resume result, {name}: got {ok} {line}")
+    return len(cases) + len(more), wrong
 
 
 def _review_cases():
