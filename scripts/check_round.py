@@ -910,6 +910,31 @@ def _run_current(tmp):
     return len(cases) + 2, wrong
 
 
+def _run_triggers(good, old):
+    """Run the cases of should_run: which changed paths start the round gate.
+
+    Args:
+        good: a repo folder whose go.md has a size line.
+        old: a repo folder whose go.md has no size line.
+
+    Returns:
+        the number of failed cases.
+    """
+    failed = 0
+    for name, root, changed, want in [
+        ("go.md changed", old, ["go.md"], True), ("rounds/ changed", old, ["rounds/r3.md"], True),
+        ("docs/ROUND.md changed", old, [NOTES], True),
+        ("source changed, standard go.md", good, ["src/Round.psm1"], True),
+        ("PROJECT.md changed, standard go.md", good, [PROJECT], True),
+        ("source changed, old go.md", old, ["src/Round.psm1"], False),
+        ("other file changed", good, ["README.md"], False),
+    ]:
+        if should_run(root, changed) != want:
+            failed += 1
+            print(f"FAIL trigger case {name}: want {want}")
+    return failed
+
+
 def self_test():
     """Run the fixture cases; return 0 when each case gives its expected result.
 
@@ -929,17 +954,7 @@ def self_test():
         pairs, wrong = pairs + more, wrong + bad
         good = _repo(tmp, "run", GOOD_GO)
         old = _repo(tmp, "old", GOOD_GO.replace("**Size:** 20 minutes, 4 steps", ""))
-        for name, root, changed, want in [
-            ("go.md changed", old, ["go.md"], True), ("rounds/ changed", old, ["rounds/r3.md"], True),
-            ("docs/ROUND.md changed", old, [NOTES], True),
-            ("source changed, standard go.md", good, ["src/Round.psm1"], True),
-            ("PROJECT.md changed, standard go.md", good, [PROJECT], True),
-            ("source changed, old go.md", old, ["src/Round.psm1"], False),
-            ("other file changed", good, ["README.md"], False),
-        ]:
-            if should_run(root, changed) != want:
-                failed += 1
-                print(f"FAIL trigger case {name}: want {want}")
+        failed += _run_triggers(good, old)
         exists, found = check(_repo(tmp, "nogo", None))
         if exists or found:
             failed += 1
