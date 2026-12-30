@@ -73,7 +73,7 @@ The gate proves that these parts exist and agree with each other. It cannot prov
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
 
-Before BUILD READY: `python3 scripts/check_round.py --resume` prints `RESUME PASS`. It reads the result of the resume test from the `ps51` job on GitHub, for this build. A later change of only pages (`.md` files) keeps the result; each other change needs a new run. Words in the code or in `docs/ROUND.md` are no proof, and nobody writes the result in a file.
+Before BUILD READY: `python3 scripts/check_round.py --resume` prints `RESUME PASS`. It reads the result of the resume test from the `ps51` job on GitHub, for this build. A later change of only pages (`.md` files) keeps the result, if go.md links the same scripts. Each other change needs a new run. Words in the code or in `docs/ROUND.md` are no proof, and nobody writes the result in a file.
 
 ## Build a round bundle
 

@@ -59,7 +59,8 @@ Checks (the Administrator's round standard, 2026-12-18):
       itself comes from GitHub with --resume, never from a line that a person writes.
 (g) to (n) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
 A new build ID or date in the page of an older round (no table of words) does not count as a change.
---resume reads the log of the ps51 job of HEAD, or of the newest earlier commit that differs from HEAD only in pages (.md files).
+--resume reads the log of the ps51 job of HEAD, or of the newest earlier commit of the same build: that commit differs from HEAD only
+in pages (.md files), and go.md links the same scripts.
 It prints `RESUME PASS: ...` (exit 0) only when the job passed on Windows PowerShell 5.1 and the last `pass=N fail=0` line of the test
 has N above 0. Else it prints `RESUME FAIL: <why>` (exit 1). The result of another build never counts.
 Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
@@ -1001,7 +1002,7 @@ def resume_findings(root):
     """
     tests = ticks(slots(root).get("resume test"))
     files = [f for f in _git(root, "ls-files")[1].splitlines() if (root / f).is_file()]
-    listed = (root / ps51_suites.LIST).read_text(encoding="utf-8").splitlines() if (root / ps51_suites.LIST).is_file() else []
+    listed = ps51_suites.read(root / ps51_suites.LIST).splitlines()
     # A "by:" line names a suite of another workflow: --resume cannot read its result, so it does not count here.
     suites = {*ps51_suites.job_suites(root, files)[1], *(words[0] for line in listed if (words := line.split("#")[0].split()) and words[0] in files)}
     if tests and all(t in suites for t in tests):
@@ -1079,6 +1080,25 @@ def _suite_result(log, test):
     return last if passed else None
 
 
+def _same_build(root, sha):
+    """True when HEAD differs from a commit only in pages (.md files), and go.md links the same scripts.
+
+    Any other file can change the script, the test, or what the test starts. A test can paste what go.md links.
+
+    Args:
+        root: the repo folder.
+        sha: the commit.
+
+    Returns:
+        True or False.
+    """
+    code, names = _git(root, "diff", "--name-only", "--no-renames", sha, "HEAD")
+    if code or any(not name.strip('"').endswith(".md") for name in names.splitlines()):
+        return False
+    links = [SCRIPT_LINK.findall(_git(root, "show", f"{at}:{GO}")[1]) for at in (sha, "HEAD")]
+    return links[0] == links[1]
+
+
 def resume_result(root, api=_gh):
     """--resume: read the result of the resume test for this build from GitHub.
 
@@ -1095,11 +1115,11 @@ def resume_result(root, api=_gh):
     slug = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", _git(root, "remote", "get-url", "origin")[1].strip())
     if not slug:
         return False, "origin is not a repo on github.com"
-    if any(not line.endswith(".md") for line in _git(root, "status", "--porcelain")[1].splitlines()):
-        return False, "a file that is not a page is not committed: no job ran this build"
+    code, left = _git(root, "status", "--porcelain", "--no-renames", "-uall")
+    if code or any(not line.strip('"').endswith(".md") or line[3:].strip('"') == GO for line in left.splitlines()):
+        return False, f"{GO} or a file that is not a page is not committed: no job ran this build"
     for sha in _git(root, "rev-list", f"-{SAME_BUILD}", "HEAD")[1].split():
-        # The same build: only pages differ. Any other file can change the script, the test, or what the test starts.
-        if any(not name.endswith(".md") for name in _git(root, "diff", "--name-only", sha, "HEAD")[1].splitlines()):
+        if not _same_build(root, sha):
             continue
         jobs = _ps51_jobs(slug.group(1), sha, api)
         if jobs is None:
@@ -1865,6 +1885,40 @@ def _resume_cases(old, built, head):
     ]
 
 
+def _hub(jobs):
+    """Return a stand-in for GitHub: the check runs of a commit, or the log of a job. A newer job of another workflow is always there.
+
+    Args:
+        jobs: {commit: [(how its job ended, its log)], or the number of an error}.
+
+    Returns:
+        a function that takes a path of the REST API and gives (True or False, the text).
+    """
+    logs = {}
+
+    def api(path):
+        """Answer one call.
+
+        Args:
+            path: the path of the REST API.
+
+        Returns:
+            (True or False, the text).
+        """
+        if "/logs" in path:
+            text = logs[int(path.split("/")[-2])]
+            return text is not None, text or ""
+        of = jobs.get(path.split("/")[4], [])
+        if isinstance(of, int):
+            return False, json.dumps({"message": "error", "status": str(of)})
+        runs = [{"id": 99, "name": "ps51-core", "conclusion": "success", "html_url": "", "app": {"slug": "github-actions"}}]
+        for n, (end, text) in enumerate(of, 1):
+            logs[n] = text
+            runs.append({"id": n, "name": "runner / ps51", "conclusion": end, "html_url": "https://github.com/example", "app": {"slug": "github-actions"}})
+        return True, json.dumps({"total_count": len(runs), "check_runs": runs})
+    return api
+
+
 def _run_resume(tmp):
     """Run the cases of --resume on a repo with two builds and a stand-in for GitHub.
 
@@ -1887,27 +1941,25 @@ def _run_resume(tmp):
 
     wrong, cases = 0, _resume_cases(old, built, head)
     for name, jobs, want in cases:
-        logs = {}
-
-        def api(path, jobs=jobs, logs=logs):
-            """The stand-in for GitHub: the check runs of a commit, or the log of a job. A newer job of another workflow is always there."""
-            if "/logs" in path:
-                text = logs[int(path.split("/")[-2])]
-                return text is not None, text or ""
-            of = jobs.get(path.split("/")[4], [])
-            if isinstance(of, int):
-                return False, json.dumps({"message": "error", "status": str(of)})
-            runs = [{"id": 99, "name": "ps51-core", "conclusion": "success", "html_url": "", "app": {"slug": "github-actions"}}]
-            for n, (end, text) in enumerate(of, 1):
-                logs[n] = text
-                runs.append({"id": n, "name": "runner / ps51", "conclusion": end, "html_url": "https://github.com/example", "app": {"slug": "github-actions"}})
-            return True, json.dumps({"total_count": len(runs), "check_runs": runs})
-        ok, line = resume_result(root, api)
+        ok, line = resume_result(root, _hub(jobs))
         if ok == want.startswith("!") or want.lstrip("!") not in line:
             wrong += 1
             print(f"FAIL resume result, {name}: want {want}, got {ok} {line}")
     more = [("a new file that is not committed", {"tests/helper.py": "x = 1\n"}, "not committed"),
             ("a file that the test starts, committed with no new run", None, "no finished ps51 job for this build")]
+    done = {built: [("success", _resume_log("ROUND PLAY pass=26 fail=0"))]}
+    _write(root, {GO: PAGE_GO.replace("Sign in with your CAC.", "Sign in with your card."), "docs/new folder/a b.md": "A page.\n"})
+    _git(root, "add", "-A")
+    _git(root, *who, "commit", "-qm", "a word in go.md, and a page with a space in its name")
+    ok = resume_result(root, _hub(done))[0]
+    _write(root, {"docs/new folder/c.md": "Not committed.\n"})
+    ok = ok and resume_result(root, _hub(done))[0]
+    _write(root, {GO: PAGE_GO.replace("paste/Kestrel.txt", "paste/Other.txt")})
+    _git(root, "add", "-A")
+    _git(root, *who, "commit", "-qm", "another link")
+    if not ok or resume_result(root, _hub(done))[0]:
+        wrong += 1
+        print("FAIL resume result, go.md: a new word keeps the result, another link of a script does not")
     for name, files, want in more:
         if files:
             _write(root, files)
@@ -1918,7 +1970,7 @@ def _run_resume(tmp):
         if ok or want not in line:
             wrong += 1
             print(f"FAIL resume result, {name}: got {ok} {line}")
-    return len(cases) + len(more), wrong
+    return len(cases) + len(more) + 1, wrong
 
 
 def _review_cases():
