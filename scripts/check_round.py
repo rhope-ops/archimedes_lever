@@ -120,11 +120,12 @@ NOT_RUN = re.compile(r"\bnot (?:tested|in this round)\b|\bthis round (?:leaves o
                      r"|\bno round needs\b|\bnot part of this round\b", re.IGNORECASE)
 BY_HAND = re.compile(r"\bdelete (?:it|them|that|this|those|these)\b[^.|]*\b(?:after|later)\b|\b(?:after|later)\b[^.|]*\byou can delete\b"
                      r"|\buntil you delete\b", re.IGNORECASE)
-BY_STEP = re.compile(r"(?<!\bnot )(?<![*`])\b(?:delete|remove)\b(?![^.]*\bfrom (?:the|that|your) (?:body|e-mail|draft)\b)"
+BY_STEP = re.compile(r"(?<!\bnot )(?<!\bnever )(?<!n't )(?<!\*\*not\*\* )(?<![*`])\b(?:delete|remove)\b"
+                     r"(?![^.]*\bfrom (?:the|that|your) (?:body|e-mail|draft)\b)"
                      r"(?:[^.`]|`[^`]*`)*(?:\b(?:lists?|items?|folders?|drafts?|files?|by hand)\b|`[^`]*\.\w{2,4}`)", re.IGNORECASE)
 CLEAN = "Clean-up: nothing of this round stays"
 BUILD_WORDS = re.compile(r"\d{4}-\d{2}-\d{2}|\bengine-v\d+|\b(?:kit|engine|Anax) v?\d+\.\d+\.\d+"
-                         r"|\b(?=\d*[a-f])[0-9a-f]{8}\b|\b[0-9a-f]{12}\.\.\.[0-9a-f]{4}\b|\b[0-9a-f]{64}\b")
+                         r"|\bbuild(?: id)? `?[0-9a-f]{8}\b|\b(?=\d*[a-f])[0-9a-f]{8}\b|\b[0-9a-f]{12}\.\.\.[0-9a-f]{4}\b|\b[0-9a-f]{64}\b")
 STAYS = "Clean-up: these items stay:"
 OLD_HEAD = re.compile(r"\b(?:earlier|previous|older|past) rounds?\b", re.IGNORECASE)
 HEAD_NUMBER = re.compile(r"^#+ .*?\bRound\s+R?0*(\d+)\b")
@@ -145,8 +146,7 @@ SITE_FORMS = (
     ("the copied Teams link of a team", re.compile(r"^https://[^/\s]+/l/team/\S+")),
     ("the copied Teams link of a channel", re.compile(r"^https://[^/\s]+/l/channel/\S+")),
 )
-ONLY_SITES = re.compile(r"(?:-[ic]?(?:not)?(?:like|match)\s*|\.startswith\(\s*)\(?['\"][^'\"]*/sites\\?/"
-                        r"(?:\.?\*|\[\^[^\]]*\][+*]|\([^)]*\))?\$?['\"]", re.IGNORECASE)
+ONLY_SITES = re.compile(r"(?:(?<!\w)-[ic]?(?:not)?(?:like|match)\s*|\.startswith\(\s*)\(?['\"][^'\"]*/sites\\?/(?![\w<)])[^'\"]*['\"]", re.IGNORECASE)
 REVIEW = re.compile(r"^Round review: PASS, by (?P<by>[^,]+), built by (?P<built>[^,]+), head (?P<sha>[0-9a-f]{7,40})\.?\s*$")
 REVIEW_HINT = "Round review: PASS, by <session>, built by <other session>, head <commit>"
 UPDATED_HEADER_HINT = "Updated: YYYY-MM-DD (Round R<N>, Anax engine-v<N>, kit <X.Y.Z>, build <id>)."
@@ -1332,6 +1332,7 @@ def _page_cases():
         ("a step that deletes a file by its name", PAGE_GO.replace("You do not need to stay at the window.", "Delete `R3.txt` from Downloads."), {},
          "do not leave that"),
         ("a step that keeps a list", PAGE_GO.replace("You do not need to stay at the window.", "Do not delete the list."), {}, None),
+        ("a step that never deletes a list", PAGE_GO.replace("You do not need to stay at the window.", "Never delete the list."), {}, None),
         ("a file that goes out of the e-mail", PAGE_GO.replace("You do not need to stay at the window.", "Remove that file from the e-mail."), {}, None),
         ("the second part of this round", PAGE_GO + "\n## Round 3, part 2\n\n- R3 goes on.\n", {}, None),
         ("the results template on the page", PAGE_GO + PAGE_NOTES[PAGE_NOTES.index("### Results"):], {}, "the results template is not for the person"),
@@ -1380,7 +1381,7 @@ def _asked_cases():
         ("the same stand-in with a pattern", site, {NOTES: notes, "tests/fake/Fake.psm1": "if ($u -notmatch '^https://usaf\\.dps\\.mil/sites/') { throw }\n"},
          "this stand-in"),
         ("the same stand-in in Python", site, {NOTES: notes, "tests/fake.py": "ok = url.startswith('https://usaf.dps.mil/sites/')\n"}, "this stand-in"),
-        ("the same stand-in with any host", site, {NOTES: notes, "tests/fake/Fake.psm1": "if ($u -match '^https://[^/]+/sites/[^/]+$') { 1 }\n"},
+        ("the same stand-in with any host", site, {NOTES: notes, "tests/fake/Fake.psm1": "if ($u -match '^https://[^/]+/sites/([^/?#]+)/?$') { 1 }\n"},
          "this stand-in"),
         ("a call of a test with one address", site, {NOTES: notes, "tests/A.ps1": "Test-SiteUrl 'https://usaf.dps.mil/sites/'\n"}, None),
         ("a test that compares one address", site, {NOTES: notes, "tests/A.ps1": "$x -match 'https://usaf.dps.mil/sites/example'\n"}, None),
@@ -1447,6 +1448,7 @@ def _run_builds(tmp):
     page = "Updated: 2026-12-23 (Round R3, Anax engine-v94, kit 3.0.0, build 1a2b3c4d).\n1. Type `1610`.\n"
     cases = (
         ("a new build and date", page.replace("12-23", "12-30").replace("1a2b3c4d", "5e6f7a8b"), None, True),
+        ("a new build with only digits", page.replace("1a2b3c4d", "11852273"), None, True),
         ("a new number in a step", page.replace("1610", "4394").replace("1a2b3c4d", "5e6f7a8b"), None, False),
         ("a round with the words table", page.replace("1a2b3c4d", "5e6f7a8b"), PAGE_NOTES, False),
     )
@@ -1646,6 +1648,8 @@ def only_build(root, changed):
             return False
     pages = [c.strip() for c in changed if touches_page([c]) and not c.strip().endswith(".txt")]
     base = _git(root, "merge-base", "HEAD", "origin/main")[1].strip()
+    if not base:
+        return False
     for page in pages:
         code, old = _git(root, "show", f"{base}:{page}")
         if code or not (root / page).is_file() or BUILD_WORDS.sub("", old) != BUILD_WORDS.sub("", (root / page).read_text(encoding="utf-8")):
