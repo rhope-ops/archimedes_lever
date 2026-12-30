@@ -261,10 +261,11 @@ push_guards() {
   return $blocked
 }
 
-# text_checks TOP REMOTE INPUT: the checks of the text of code and documents, where check.sh runs them. They need no
-# Windows and take less than 30 seconds, so a finding stops the push here and starts no job in the test VM (on
-# 2026-12-30 two pushes lost a VM run to such a finding). The checks read the work files. So a pushed file whose work
-# copy is not the pushed one blocks too: a pass would not count for the pushed commit. All run, and each prints its line.
+# text_checks TOP REMOTE INPUT: the checks of the text of code and documents, where check.sh runs them.
+# They need no Windows and take less than 45 seconds. A finding stops the push here, so no job starts in the test VM.
+# On 2026-12-30 two pushes lost a VM run to such a finding.
+# The checks read the work files, so a pass counts only when these are the pushed files. A pushed file whose work copy
+# is different blocks too. All checks run, and each prints its line.
 text_checks() {
   local top=$1 remote=$2 input=$3 blocked=0 ref sha other name file o path=$PATH
   local -a list=()
