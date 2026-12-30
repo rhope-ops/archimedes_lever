@@ -48,15 +48,20 @@ Checks (the Administrator's round standard, 2026-12-18):
   (k) the `Skip test` slot of PROJECT.md names a test file that has the word SKIP: a skipped step never reads as PASSED;
   (l) docs/ROUND.md has a REVIEW line of a session that did not build the round. go.md, docs/ROUND.md and the scripts of
       the round did not change after the head commit of that review. The script reads the names and the commit. It
-      cannot prove who did the review.
-(g) to (l) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
+      cannot prove who did the review;
+  (m) one round is one row in the script: each script of the round with an Anax list has at most one row that is not for an
+      installation of the app, one of these rows has the number of the round, and nothing of an older round stays: no row or
+      file with its number, no step that no row uses, and no script file that nothing names. A script with no Anax list
+      (one paste that runs from top to bottom) has no rows to read: the review of the round looks for its older parts.
+(g) to (m) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
 A new build ID or date in the page of an older round (no table of words) does not count as a change.
 Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
 Prevents: ion Round 6 (2026-12-18): a step waited on the progress-bar text `Done:`, and go.md quoted lines that the
 script does not print; a round with no pass values, no results block or no size limit. ion Round 16 (2026-12-29): the round
 was merged in docs/ROUND-16.md and rounds/, and go.md still said "You have no test round to do now." anax Round R04
 (2026-12-30): go.md had no link to the script and a table of files that nobody runs; rounds left test items behind. The
-round refused the address of a Teams site, its tests used only a /sites/ address, and no check read what was asked for.
+round refused the address of a Teams site, its tests used only a /sites/ address, and no check read what was asked for. archon
+Round R19 (2026-12-30): one round showed 3 rows. kanon Round R60: the script still had 15 steps of older rounds.
 Network: none.
 Writes: nothing (the self-test: temporary folders).
 Credentials: none.
@@ -147,6 +152,13 @@ SITE_FORMS = (
     ("the copied Teams link of a channel", re.compile(r"^https://[^/\s]+/l/channel/\S+")),
 )
 ONLY_SITES = re.compile(r"(?:(?<!\w)-[ic]?(?:not)?(?:like|match)\s*|\.startswith\(\s*)\(?['\"][^'\"]*/sites\\?/(?![\w<)])[^'\"]*['\"]", re.IGNORECASE)
+# The lists of an Anax bundle, one line for each entry: a row that the person can select, a step, an embedded file.
+ROW_LINE = re.compile(r"^\$apps \+= @\{ Name = '((?:[^'\n]|'')*)'(.*)$", re.MULTILINE)
+STEP_LINE = re.compile(r"^\$steps \+= @\{ Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
+FILE_LINE = re.compile(r"^\$files \+= @\{ Dir = '[^'\n]*'; Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
+ROW_STEPS = re.compile(r"; (?:Steps|Uninstall) = @\(([\d, ]*)\)")
+TEST_ROW = re.compile(r"\b(?:round|test)\b|\bR\d+\b", re.IGNORECASE)
+ROW_ROUND = re.compile(r"\b(?:R|[Rr]ound[ -]R?)0*(\d+)\b")
 REVIEW = re.compile(r"^Round review: PASS, by (?P<by>[^,]+), built by (?P<built>[^,]+), head (?P<sha>[0-9a-f]{7,40})\.?\s*$")
 REVIEW_HINT = "Round review: PASS, by <session>, built by <other session>, head <commit>"
 UPDATED_HEADER_HINT = "Updated: YYYY-MM-DD (Round R<N>, Anax engine-v<N>, kit <X.Y.Z>, build <id>)."
@@ -724,7 +736,7 @@ def _number(page):
 
 
 def open_round(root):
-    """True when go.md has a round to do. A page that says that its round passed is a record, and (g) to (l) skip it.
+    """True when go.md has a round to do. A page that says that its round passed is a record, and (g) to (m) skip it.
 
     Args:
         root: the repo folder.
@@ -816,6 +828,66 @@ def _round_scripts(root, mine):
     """
     files = round_files(root, slots(root))
     return {name for name, number, _, page in files if page is None and name.endswith(".txt") and number is not None and number == mine}
+
+
+def _script_rows(name, text, mine):
+    """(m) for one script.
+
+    Args:
+        name: the path of the script.
+        text: its text.
+        mine: the round number of go.md, or None.
+
+    Returns:
+        (the finding lines, True when a row has the number of the round). ([], None) for a script with no Anax list.
+    """
+    rows = ROW_LINE.findall(text)
+    if not rows:
+        return [], None
+    mode = "; Mode = 'test';"
+    tests = [row for row, rest in rows if mode in rest or TEST_ROW.search(row)]
+    out = []
+    if len(tests) > 1:
+        out.append(f"{name}:1: {len(tests)} rows that are not for an installation of the app ({'; '.join(tests)}): one round is one row, "
+                   "and it runs all its parts in order")
+    used = {int(i) for _, rest in rows for part in ROW_STEPS.findall(rest) for i in part.replace(",", " ").split()}
+    steps = list(STEP_LINE.finditer(text))
+    left = [m for i, m in enumerate(steps) if i not in used]
+    files = FILE_LINE.findall(text)
+    old = [row for row, _ in rows if {int(n) for n in ROW_ROUND.findall(row)} - {mine}]
+    old += [f for f in files if (found := SCRIPT_NAME.search(f)) and int(found.group(1)) != mine]
+    if old:
+        out.append(f"{name}:1: parts of another round: {'; '.join(old)}. The script holds only the current round")
+    if left:
+        out.append(f"{name}:1: {len(left)} steps that no row uses ({'; '.join(m.group(1) for m in left)}): a new round replaces the old one, with its code")
+    rest = FILE_LINE.sub("", text)
+    for m in left:
+        rest = rest.replace(m.group(0), "")
+    lost = [f for f in files if f.endswith((".ps1", ".psm1")) and f not in rest]
+    if lost:
+        out.append(f"{name}:1: script files that no step in use and no other file names ({'; '.join(lost)}): a new round replaces the old one, with its code")
+    return out, any(mine in {int(n) for n in ROW_ROUND.findall(row)} for row in tests)
+
+
+def row_findings(root):
+    """(m): one round is one row in the script, and the script holds only the current round.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        the finding lines.
+    """
+    page = _seen((root / GO).read_text(encoding="utf-8"))
+    mine, out, named = _number(page), [], []
+    page = "\n".join(page.splitlines()[:_older(page, mine)])
+    for name in sorted(_round_scripts(root, mine) | {n for n in SCRIPT_NAMED.findall(page) if (root / n).is_file()}):
+        found, own = _script_rows(name, (root / name).read_text(encoding="utf-8", errors="replace"), mine)
+        out += found
+        named += [] if own is None else [own]
+    if named and not any(named):
+        out.append(f"{GO}:1: no script has a row with the number of this round (R{mine})")
+    return out
 
 
 def named_table(rows, heads):
@@ -1348,6 +1420,56 @@ def _page_cases():
     ]
 
 
+def _bundle(rows, steps=("T01 Part one", "T02 Part two"), files=("Kestrel-T01.ps1",), text=""):
+    """Return the text of a small Anax bundle in the form that the engine build writes.
+
+    Args:
+        rows: (name, mode, step numbers, uninstall step numbers) of each row.
+        steps: the step names; each runs Kestrel-T01.ps1.
+        files: the embedded script files.
+        text: more lines.
+
+    Returns:
+        The text.
+    """
+    out = ["Kestrel, build abcd1234", "$files = @()"]
+    out += [f"$files += @{{ Dir = 'T01'; Name = '{f}'; Kind = 'text'; Sha = '0'; Data = (@(" for f in files]
+    out += [f"$steps += @{{ Name = '{s}'; Title = 'A title'; Dir = 'T01'; File = 'Kestrel-T01.ps1'; Note = '' }}" for s in steps]
+    out += [f"$apps += @{{ Name = '{name}'; Summary = 'Runs its parts'; Steps = @({runs}); Mode = '{mode}'; Uninstall = @({gone}) }}"
+            for name, mode, runs, gone in rows]
+    return "\n".join([*out, text, ""])
+
+
+def _row_cases():
+    """Return the cases of (m), in the form of _page_cases.
+
+    Returns:
+        The cases.
+    """
+    app, own = ("Kestrel", "deploy", "0", "1"), ("Kestrel R3", "test", "0, 1", "")
+    script = "paste/Kestrel.txt"
+    return [(f"rows, {name}", PAGE_GO, {script: text}, want) for name, text, want in [
+        ("the app and one round row", _bundle([app, own]), None),
+        ("the round row has the word Round", _bundle([app, ("Kestrel Round R03 E2E", "test", "0, 1", "")]), None),
+        ("a name with a quote mark", _bundle([("Kestrel''s desk", "deploy", "0", ""), own]), None),
+        ("a script with no list", "Kestrel, build abcd1234\n# Round 2 found this fault.\n", None),
+        ("a comment about an older round", _bundle([app, own], text="# Round R2 found this fault."), None),
+        ("a round of three rows", _bundle([app, own, ("Kestrel R3 E-Mail", "test", "0", ""), ("Kestrel R3 Clean-Up", "test", "1", "")]),
+         "3 rows that are not for an installation"),
+        ("a test row beside the round", _bundle([own, ("Kestrel Walkthrough", "test", "0", "")]), "2 rows that are not for an installation"),
+        ("a test app beside the round", _bundle([("Kestrel Update Test", "deploy", "0", ""), own]), "2 rows that are not for an installation"),
+        ("an older round is still a row", _bundle([app, own, ("Kestrel R2", "test", "0", "")]), "parts of another round: Kestrel R2"),
+        ("a file of an older round", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-Round-R02.ps1")), "parts of another round: Kestrel-Round-R02.ps1"),
+        ("steps of an older round that no row uses", _bundle([app, own], steps=("T01 Part one", "T02 Part two", "T09 Old part")),
+         "1 steps that no row uses (T09 Old part)"),
+        ("a script file of an older round that nothing names", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-T09-old-r1.ps1")),
+         "no other file names (Kestrel-T09-old-r1.ps1)"),
+        ("a script file that another file loads", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-Lib.ps1"), text=". ./Kestrel-Lib.ps1"), None),
+        ("only the app", _bundle([app]), "no script has a row with the number of this round (R3)"),
+        ("the row has no round number", _bundle([app, ("Kestrel test", "test", "0, 1", "")]), "no script has a row with the number"),
+    ]]
+
+
 def _asked_cases():
     """Return the cases of (i) to (l), in the form of _page_cases.
 
@@ -1413,7 +1535,7 @@ def _review_cases():
 
 
 def _run_pages(tmp):
-    """Run the cases of _page_cases, _asked_cases and _review_cases.
+    """Run the cases of _page_cases, _row_cases, _asked_cases and _review_cases.
 
     Args:
         tmp: the temporary folder.
@@ -1421,7 +1543,7 @@ def _run_pages(tmp):
     Returns:
         (the number of cases, the number of wrong results).
     """
-    todo = [(name, _page_repo(tmp, f"g{k}", go, files), want) for k, (name, go, files, want) in enumerate(_page_cases() + _asked_cases())]
+    todo = [(name, _page_repo(tmp, f"g{k}", go, files), want) for k, (name, go, files, want) in enumerate(_page_cases() + _row_cases() + _asked_cases())]
     for k, (name, (old, new), late, want) in enumerate(_review_cases()):
         root = _page_repo(tmp, f"r{k}", PAGE_GO, {})
         text = (root / NOTES).read_text(encoding="utf-8")
@@ -1429,7 +1551,7 @@ def _run_pages(tmp):
         todo.append((name, root, want))
     wrong = 0
     for name, root, want in todo:
-        found = check(root)[1] + page_findings(root) + cleanup_findings(root) + asked_findings(root) if open_round(root) else []
+        found = check(root)[1] + page_findings(root) + row_findings(root) + cleanup_findings(root) + asked_findings(root) if open_round(root) else []
         if bool(found) if want is None else not any(want in f for f in found):
             wrong += 1
             print(f"FAIL page, {name}: want {want or 'PASS'}, got {found or 'PASS'}")
@@ -1479,7 +1601,7 @@ def _write(root, files):
 
 
 def _page_repo(tmp, name, go, files=None):
-    """Make a repo that meets (g) to (l): the script, its source, the slots, the tests, docs/ROUND.md, a commit and its review line.
+    """Make a repo that meets (g) to (m): the script, its source, the slots, the tests, docs/ROUND.md, a commit and its review line.
 
     Args:
         tmp: the temporary folder.
@@ -1716,7 +1838,7 @@ def main(argv=None):
     found += current_findings(root)
     # A change of the app code alone does not ask for a new page of an older round.
     if open_round(root) and (args.changed is None or (touches_page(changed) and not only_build(root, changed))):
-        found += page_findings(root) + cleanup_findings(root) + asked_findings(root)
+        found += page_findings(root) + row_findings(root) + cleanup_findings(root) + asked_findings(root)
     if "go.md" in changed:   # this change edits the round text, so it also brings the header line up to date
         found += header_findings(root)
     else:
