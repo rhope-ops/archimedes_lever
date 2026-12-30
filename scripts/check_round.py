@@ -31,12 +31,20 @@ Checks (the Administrator's round standard, 2026-12-18):
   (e) a line `Size: N minutes, M steps` with N <= 30, M <= 40, and M = the count of numbered list lines;
   (f) go.md is the page of the newest round: no other round file has a higher number; the `Updated:` line and the first
       round heading have the same number; go.md names the build of each file of this round; it has each numbered step of
-      docs/ROUND-<N>.md, and the steps of a rounds/**/go.md or a link to it; it says that there is no round only when it
-      also says "Round <N> passed" (then the files of that round stay as a record). Text in an HTML comment does not count: the person does not see it.
+      docs/ROUND-<N>.md and of rounds/**/go.md; it says that there is no round only when it also says "Round <N> passed"
+      (then the files of that round stay as a record). Text in an HTML comment does not count: the person does not see it.
+  (g) the page is for the person who does the round: each .txt script that go.md names, and each script of this round,
+      has a clickable link in a numbered step; a step with "Copy raw file" has that link itself; no text about what is
+      not tested or not run (it goes in docs/ROUND.md);
+  (h) the round cleans up: the round sources print both closing lines (CLEAN, STAYS), the results template has a
+      Clean-up line, the `Clean-up test` slot of PROJECT.md names a test file that exists, and go.md does not tell the
+      person to delete things later. This proves that the text and the test exist. It does not prove that the clean-up
+      finds each item: the named test proves that on a stand-in, and the line of the round proves it on the real site.
 Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
 Prevents: ion Round 6 (2026-12-18): a step waited on the progress-bar text `Done:`, and go.md quoted lines that the
 script does not print; a round with no pass values, no results block or no size limit. ion Round 16 (2026-12-29): the round
-was merged in docs/ROUND-16.md and rounds/, and go.md still said "You have no test round to do now."
+was merged in docs/ROUND-16.md and rounds/, and go.md still said "You have no test round to do now." anax Round R04
+(2026-12-30): go.md had no link to the script and a table of files that nobody runs; rounds left test items behind.
 Network: none.
 Writes: nothing (the self-test: temporary folders).
 Credentials: none.
@@ -91,6 +99,15 @@ TITLE = re.compile(r"^# .*?\bRound\s+R?0*(\d+)\b.*$", re.IGNORECASE | re.MULTILI
 SAVES_IN = re.compile(r"\bRounds\\R0*(\d+)\b")   # the first lines of an Anax bundle name the folder of its round
 BUILD = re.compile(r"\b(?:build|buildId\s*=)\s+'?([0-9a-f]{8})\b")
 NO_ROUND = re.compile(r"\b(?:have|has|is|are)\s+no\s+(?:\w+\s+)?rounds?\b|\bno\s+(?:\w+\s+)?rounds?\s+(?:is|are)\s+(?:open|active)\b", re.IGNORECASE)
+SCRIPT_LINK = re.compile(r"\]\((?:https://github\.com/[^/\s()]+/[^/\s()]+/(?:blob|raw)/main/|https://raw\.githubusercontent\.com/[^/\s()]+/"
+                         r"[^/\s()]+/main/|\./)?((?!https?:)[^\s()?#]+\.txt)\)")
+SCRIPT_NAMED = re.compile(r"\b((?:paste|rounds)/[\w./-]+\.txt)\b")
+NOT_RUN = re.compile(r"\bnot (?:tested|in this round)\b|\bthis round (?:leaves out|does not test)\b|\b(?:you|we) do not (?:run|paste)\b"
+                     r"|\bno round needs\b|\bnot part of this round\b", re.IGNORECASE)
+BY_HAND = re.compile(r"\bdelete (?:it|them|that|this|those|these)\b[^.|]*\b(?:after|later)\b|\b(?:after|later)\b[^.|]*\byou can delete\b"
+                     r"|\buntil you delete\b", re.IGNORECASE)
+CLEAN = "Clean-up: nothing of this round stays"
+STAYS = "Clean-up: these items stay:"
 UPDATED_HEADER_HINT = "Updated: YYYY-MM-DD (Round R<N>, Anax engine-v<N>, kit <X.Y.Z>, build <id>)."
 
 
@@ -599,7 +616,7 @@ def _file_findings(text, mine, files):
             continue
         if build and build not in text:
             out.append(f"{name} is build {build}, and this page does not name that build")
-        if page is None or (name.startswith("rounds/") and f"]({name})" in text):
+        if page is None:
             continue
         lost = len(_steps(_seen(page)) - _steps(text))
         if lost:
@@ -635,6 +652,68 @@ def current_findings(root):
     if NO_ROUND.search(text) and not _closed(text, newest):
         out.append(f"this page says that there is no round, but it does not say \"Round {newest} passed\" in a heading or in the Status line")
     return [f"{GO}:1: {line}" for line in out]
+
+
+def page_findings(root):
+    """(g): go.md is a page for the person who does the round: a link to each script in its step, and nothing that is not run.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        the finding lines.
+    """
+    text = _seen((root / GO).read_text(encoding="utf-8"))
+    stamp = STAMP.search(text)
+    files = round_files(root, slots(root))
+    lines = text.splitlines()
+    heads = [i for i, line in enumerate(lines) if ROUND_NUMBER.match(line)]
+    mine = int(stamp.group(1)) if stamp else None
+    old = [i for i in heads if mine is not None and int(ROUND_NUMBER.match(lines[i]).group(1)) != mine]
+    lines = lines[:old[0]] if old else lines   # an older round below stays as it was
+    named = set(SCRIPT_NAMED.findall("\n".join(lines)))
+    if not _closed(text, mine or 0):
+        named |= {name for name, number, _, page in files if page is None and name.endswith(".txt") and number is not None and number == mine}
+    linked, out = set(), []
+    for n, line in enumerate(lines, 1):
+        here = SCRIPT_LINK.findall(line)
+        if STEP.match(line):
+            linked.update(here)
+            if "copy raw file" in line.lower() and not here:
+                out.append(f"{GO}:{n}: the step says Copy raw file, but it has no link to the script: put the link in this step")
+        out.extend(f"{GO}:{n}: link to {name}, which is not in the repo" for name in here if not (root / name).is_file())
+        if NOT_RUN.search(line):
+            out.append(f"{GO}:{n}: the person does not need what is not tested or not run: move it to {NOTES}")
+    out.extend(f"{GO}:1: no numbered step has a clickable link to {name}" for name in sorted(named - linked))
+    return out
+
+
+def cleanup_findings(root):
+    """(h): the round removes what it made, says so on the screen and in the results, and a test proves it on a stand-in.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        the finding lines; none when the round is closed.
+    """
+    page = _seen((root / GO).read_text(encoding="utf-8"))
+    stamp = STAMP.search(page) or next((m for m in map(ROUND_NUMBER.match, page.splitlines()) if m), None)
+    if stamp and _closed(page, int(stamp.group(1))):
+        return []
+    conf, out = slots(root), []
+    src, _ = source_text(root, ticks(conf.get("round sources")) or ticks(conf.get("paste path")))
+    out += [f"{GO}:1: the round sources do not print `{line}`: the last step of a round removes what the round made, and says so"
+            for line in (CLEAN, STAYS) if line not in src]
+    both = [round_lines((root / name).read_text(encoding="utf-8"))[0] for name in (GO, NOTES) if (root / name).is_file()]
+    if not any(kind == "template" and re.search(r"\bclean-up\b", line, re.IGNORECASE) for lines in both for _, line, kind in lines):
+        out.append(f"{GO}:1: the results template has no Clean-up line")
+    tests = ticks(conf.get("clean-up test"))
+    if not tests or not all((root / t).is_file() for t in tests):
+        out.append(f"{PROJECT}:1: the `Clean-up test` slot names no test file that exists: a test runs the round on a stand-in and compares before and after")
+    out += [f"{GO}:{n}: the round removes its items itself: do not leave that to the person"
+            for n, line in enumerate(page.splitlines(), 1) if BY_HAND.search(line)]
+    return out
 
 
 GOOD_GO = """# Kestrel: test round
@@ -685,6 +764,14 @@ GOOD_PROJECT = """| Slot | Value |
 | Paste path | `paste/Kestrel.txt` |
 | Round sources | `src/*.psm1` |
 """
+
+
+PAGE_GO = GOOD_GO.split("## Round 2", 1)[0].replace("| PDF time | none yet | not tested this round: needs a PDF site | - |\n", "").replace(
+    "1. Press `F5`.", "1. On the page [Kestrel.txt](paste/Kestrel.txt), click **Copy raw file**. Paste it in ISE. Press `F5`.").replace(
+    "LABELS_FOUND: <count>\n", "LABELS_FOUND: <count>\nClean-up: <state>\n").replace(
+    "Goal:", "Updated: 2026-12-20 (Round R3, Anax engine-v90, kit 2.4.0, build abcd1234).\n\nGoal:", 1)
+PAGE_SRC = GOOD_SRC + f"Write-Host '{CLEAN}'\nWrite-Host '{STAYS} '\n"
+PAGE_PROJECT = GOOD_PROJECT + "| Clean-up test | `tests/Cleanup.Tests.ps1` |\n"
 
 
 def _repo(tmp, name, go, project=GOOD_PROJECT, src=GOOD_SRC):
@@ -844,6 +931,7 @@ def _current_cases():
     steps = "# Kestrel\n\n" + "".join(line + "\n" for line in GOOD_GO.splitlines() if STEP.match(line))
     guide = "# Kestrel Round R03 (engine-v90, build abcd1234)\n\n1. Open the app.\n"
     linked = go.replace("### Part A", "Guide: [the steps](rounds/r3/go.md)\n\n### Part A")
+    copied = "# Kestrel Round R03 (engine-v90, build abcd1234)\n\n" + steps.split("\n", 2)[2]
     return [
         ("the round and its script", go, three, None),
         ("an app bundle with the round in its first lines", go, {"src/Round.psm1": app + GOOD_SRC}, None),
@@ -873,9 +961,84 @@ def _current_cases():
         ("a step only in docs/ROUND-3.md", go, {"docs/ROUND-3.md": steps + "5. Close the window.\n"}, "1 numbered steps of docs/ROUND-3.md"),
         ("a link to docs/ROUND-3.md is not its steps", go + "[steps](docs/ROUND-3.md)\n", {"docs/ROUND-3.md": "# Round 3\n\n1. Open the app.\n"},
          "1 numbered steps of docs/ROUND-3.md"),
-        ("a guide under rounds/ with a link", linked, {"rounds/r3/go.md": guide}, None),
+        ("a link to a guide under rounds/ is not its steps", linked, {"rounds/r3/go.md": guide}, "1 numbered steps of rounds/r3/go.md"),
+        ("a guide under rounds/ with the same steps", go, {"rounds/r3/go.md": copied}, None),
         ("a guide under rounds/ with no link", go, {"rounds/r3/go.md": guide}, "1 numbered steps of rounds/r3/go.md"),
     ]
+
+
+def _page_cases():
+    """Return the cases of (g) and (h): (name, go.md, {path: text} of the files that differ, expected finding text or None for PASS).
+
+    Returns:
+        The cases.
+    """
+    link = "[Kestrel.txt](https://github.com/example/kestrel/blob/main/paste/Kestrel.txt)"
+    ask = PAGE_GO.replace("[Kestrel.txt](paste/Kestrel.txt)", "`paste/Kestrel.txt`")
+    closed = PAGE_GO.replace("Goal:", "**Status:** Round 3 passed on 2026-12-21. You have no test round to do now.\n\nGoal:", 1)
+    bare = {"src/Round.psm1": GOOD_SRC, PROJECT: GOOD_PROJECT}
+    return [
+        ("a page with its link and its clean-up", PAGE_GO, {}, None),
+        ("a full address of this repo", PAGE_GO.replace("[Kestrel.txt](paste/Kestrel.txt)", link), {}, None),
+        ("the script only in code marks", ask, {}, "no numbered step has a clickable link to paste/Kestrel.txt"),
+        ("the step that copies has no link", ask, {}, "it has no link to the script"),
+        ("the link stands above the steps", ask.replace("Goal:", "[Kestrel.txt](paste/Kestrel.txt)\n\nGoal:", 1), {}, "no numbered step has a clickable link"),
+        ("a script of this round that the page does not name", PAGE_GO, {"rounds/Kestrel-round-3.txt": "Kestrel, build abcd1234\n"},
+         "clickable link to rounds/Kestrel-round-3.txt"),
+        ("a link to a file that is not there", PAGE_GO.replace("paste/Kestrel.txt", "paste/Kestrle.txt"), {}, "which is not in the repo"),
+        ("a list of files that nobody runs", PAGE_GO.replace("### Part A", "## Files that you do not run\n\n### Part A"), {}, "not tested or not run"),
+        ("a row that is not tested", PAGE_GO.replace("| Labels missing", "| PDF | none | not tested this round: no site | - |\n| Labels missing"), {},
+         "not tested or not run"),
+        ("do not run it as administrator is a step", PAGE_GO.replace("Press `F5`.", "Press `F5`. Do not run it as administrator."), {}, None),
+        ("an older round below", PAGE_GO + "\n## Round 2: old\n\nNot tested in this round: `paste/Old.txt`\n", {}, None),
+        ("no clean-up in the script", PAGE_GO, {"src/Round.psm1": GOOD_SRC}, f"do not print `{CLEAN}`"),
+        ("no line for the items that stay", PAGE_GO, {"src/Round.psm1": PAGE_SRC.replace(STAYS, "Clean-up failed")}, f"do not print `{STAYS}`"),
+        ("no clean-up in the results", PAGE_GO.replace("Clean-up: <state>\n", ""), {}, "no Clean-up line"),
+        ("no clean-up test", PAGE_GO, {PROJECT: GOOD_PROJECT}, "`Clean-up test` slot"),
+        ("a clean-up test that is not there", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Cleanup.", "Gone.")}, "`Clean-up test` slot"),
+        ("the person deletes it", PAGE_GO.replace("### Part A", "You can delete them after the round.\n\n### Part A"), {}, "do not leave that to the person"),
+        ("a closed round needs no clean-up", closed, bare, None),
+    ]
+
+
+def _run_pages(tmp):
+    """Run the cases of _page_cases.
+
+    Args:
+        tmp: the temporary folder.
+
+    Returns:
+        (the number of cases, the number of wrong results).
+    """
+    wrong, cases = 0, _page_cases()
+    for k, (name, go, files, want) in enumerate(cases):
+        root = _page_repo(tmp, f"g{k}", go)
+        for path, text in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text, encoding="utf-8")
+        found = page_findings(root) + cleanup_findings(root)
+        if bool(found) if want is None else not any(want in f for f in found):
+            wrong += 1
+            print(f"FAIL page, {name}: want {want or 'PASS'}, got {found or 'PASS'}")
+    return len(cases), wrong
+
+
+def _page_repo(tmp, name, go):
+    """Make a repo that meets (g) and (h): the script, its source, the slots and the clean-up test.
+
+    Args:
+        tmp: the temporary folder.
+        name: the folder name of the repo.
+        go: the text of go.md.
+
+    Returns:
+        The repo folder.
+    """
+    root = _repo(tmp, name, go, PAGE_PROJECT, PAGE_SRC)
+    for path, text in (("paste/Kestrel.txt", "Kestrel, build abcd1234\n"), ("tests/Cleanup.Tests.ps1", "# test\n")):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text, encoding="utf-8")
+    return root
 
 
 def _run_current(tmp):
@@ -951,7 +1114,8 @@ def self_test():
                 print(f"FAIL case {name}: want {want or 'PASS'}, got {found or 'PASS'}")
         pairs, wrong = _run_two_files(tmp)
         more, bad = _run_current(tmp)
-        pairs, wrong = pairs + more, wrong + bad
+        pages, faults = _run_pages(tmp)
+        pairs, wrong = pairs + more + pages, wrong + bad + faults
         good = _repo(tmp, "run", GOOD_GO)
         old = _repo(tmp, "old", GOOD_GO.replace("**Size:** 20 minutes, 4 steps", ""))
         failed += _run_triggers(good, old)
@@ -975,10 +1139,11 @@ def self_test():
             if hdr_found or bool(warns) != want_warn:
                 failed += 1
                 print(f"FAIL header case {name}: found={hdr_found}, warns={warns}, want_warn={want_warn}")
+        cmd = _page_repo(tmp, "cmd", PAGE_GO.replace(" (Round R3, Anax engine-v90, kit 2.4.0, build abcd1234).", " (Round 3)."))
         for changed_text, want in (("go.md\n", 1), ("paste/a.txt\nrounds/r3/a.md\n", 0)):   # the whole command
             (pathlib.Path(tmp) / "changed").write_text(changed_text, encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
-                code = main([str(hdr_bad), "--changed", str(pathlib.Path(tmp) / "changed")])
+                code = main([str(cmd), "--changed", str(pathlib.Path(tmp) / "changed")])
             if code != want:
                 failed += 1
                 print(f"FAIL header with changed {changed_text!r}: exit {code}, want {want}")
@@ -1045,7 +1210,7 @@ def main(argv=None):
     if not exists:
         print("SKIP round: no go.md")
         return 0
-    found += current_findings(root)
+    found += current_findings(root) + page_findings(root) + cleanup_findings(root)
     if "go.md" in changed:   # this change edits the round text, so it also brings the header line up to date
         found += header_findings(root)
     else:

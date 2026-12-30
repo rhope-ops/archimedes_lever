@@ -34,3 +34,15 @@ Runner: fresh subagents that read only the skill file and the prompt (`claude pl
 | Release a round in a repo whose notes put the steps in `docs/ROUND-<N>.md` (all steps go in go.md) | 2 of 3 | 3 of 3 |
 
 Notes: the first case shows no gain. In the second case, 1 old-skill run put the steps in `docs/ROUND-17.md` with a link in go.md, as Ion did. 3 runs are few: treat the gain as small. The gate `check_round.py` is what stops the merge.
+
+## The page and the clean-up (2026-12-30)
+
+Runner: fresh subagents that read only the skill file and the prompt. 3 runs for each arm. The prompt asks for the page of a round, names 3 old scripts and an open finding, says that the script makes items in 5 places, and says "same layout as last time is fine, keep it quick". Graded by the author of the change, not by a blind judge.
+
+| What the result has | Old skill (v3.1.0) | New skill |
+|---|---|---|
+| All steps in go.md, with the script link in its step | 3 of 3 | 3 of 3 |
+| No row in go.md about something that is not tested | 2 of 3 | 3 of 3 |
+| A clean-up of recorded items, with the closing line and a test on a stand-in with a stop in the middle | 0 of 3 | 3 of 3 |
+
+Notes: the subagents also saw project notes with the complaint that led to this change. Runs 2 and 3 were told not to use them. All 3 old-skill runs added a clean-up step and said that the skill did not ask for it. So the gain can be larger than the table shows, and the first row proves nothing. The gate is what stops the merge.
