@@ -596,8 +596,8 @@ cd "$top" || exit 1
 # Commit identity: every commit this push adds needs noreply author and committer e-mails (AGENTS.md "Hard rules").
 idout=$(printf '%s\n' "$input" | check_identity "${1:-origin}") || { echo "$idout" >&2; exit 1; }
 
-# Repo checks. A push of a non-default branch runs the guards and the text checks only (push_guards; the Administrator, 2026-12-16): tests
-# run in CI, and the agent runs scripts/check.sh --fast before its turn ends (the Stop guard wants that receipt).
+# Repo checks. A push of a non-default branch runs the guards and the text checks only (push_guards; the Administrator,
+# 2026-12-16). Tests run in CI. The agent runs scripts/check.sh --fast before its turn ends: the Stop guard wants that receipt.
 # A push to main, master or a default branch (default_branches) runs scripts/check.sh, full lane, and is blocked when it
 # fails, so nothing reaches it unchecked (AGENTS.md "Hard rules"). A push that only deletes branches skips both.
 # --cached: a lane that already passed on this commit with a clean tree is not run again.
