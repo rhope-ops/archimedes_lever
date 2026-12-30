@@ -1,0 +1,32 @@
+{
+  "version": "3.1.0",
+  "commit_tested": "ce6289d2f290d1856d15057d8dafee8d2899267a",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "frozen"
+  },
+  "method": "2026-12-30, 11:38Z to 12:36Z, on Linux: scripts/fleet_test.sh v3.0.0 ce6289d. Each app ran the full scripts/check.sh from a fresh clone of its main, one time with kit 3.0.0 (baseline) and one time with this kit (candidate). An app passes when the candidate fails no check that the baseline passes. CHECK_DEADLINE was 2300 s (default 900 s). No test limit was raised.",
+  "deviations": [
+    "In all 5 apps, on both sides, one check failed: project checks (scripts/check.local.sh). No other check failed. Cause: the test computer. PowerShell 7.4.6 ran as a .NET tool, so a test that starts its own PowerShell again gets the program dotnet. PSScriptAnalyzer 1.23.0 could not be installed, because the network blocks the PowerShell Gallery.",
+    "So this record is weaker than the record of 3.0.0, where each app ended with CHECK PASS. Here it proves only that this kit adds no failed check. The failed lines inside the project checks were compared by hand, see notes.",
+    "Not proved: no app ran on Windows PowerShell 5.1 with this kit commit. The kit itself did (check kit-ps51, green on commit_tested). The sync pull request of each app runs ps51 and local-checks on Windows before the kit gets to the app.",
+    "The mains of Ion and Archon moved while the work ran, to 61368797 and ec404da1. These newer commits did not run with this kit.",
+    "Chrysos had no run: the default list of the fleet test has 5 apps, and this session has no access to the repo.",
+    "Other work ran on the same computer during the runs of Archon and Ion."
+  ],
+  "notes": [
+    "App commits: anax 65ad3654, archon 74e850f, ion b1dd8003, kanon 94529027, schima 1a49392.",
+    "archon: both sides 1 failed, 54 passed, 2 warned, 3 skipped, of 60. The same failed lines on both sides.",
+    "ion: both sides 1 failed, 53 passed, 2 warned, 4 skipped, of 60. The same failed lines on both sides.",
+    "kanon: both sides 1 failed, 53 passed, 2 warned, 4 skipped, of 60. The same failed lines on both sides.",
+    "anax: both sides 1 failed, 52 passed, 1 warned, 4 skipped, of 58. Only the candidate printed 2 lines of tests/tools_unit.ps1 (child end). Run alone, that test gives the same 2 lines with both kits (baseline 2 runs, candidate 1 run).",
+    "schima: both sides 1 failed, 51 passed, 3 warned, 4 skipped, of 59. The candidate had 4 more failed lines in the class RoundStepT06Test, because another copy of Schima was still open (its single-instance lock). Run alone, the class passes with both kits (2 runs each).",
+    "This kit changes no file that a project check of these apps runs. The kit files that change are check_round.py, docs_only.sh, comments and one step condition in check.sh, the round skill, powershell-tests.md, docs and the pins."
+  ]
+}
