@@ -63,7 +63,7 @@ The Administrator approved this section word for word (2026-12-18; item 6 last s
 - `docs/ROUND.md` has no table `| Input | Forms | Test |` and no line `The person types and pastes nothing.`; the test of a row does not hold each of its forms; a site or a team does not have the 5 forms of item 11; or a stand-in under `tests/` takes only `/sites/` addresses;
 - the `Skip test` slot names no test file with a skipped step (item 12);
 - `docs/ROUND.md` has no review line of item 13, the two session names are the same, the commit is not in the branch, or go.md, `docs/ROUND.md` or a script of the round changed after that commit;
-- a script of the round with an Anax list has more than one row that is not for an installation of the app (a test row, or a name with "Test", "Round" or a round number); no row has the number of the round; or a part of another round stays: a row or a file with its number, a step that no row uses, or a script file that nothing names (item 14).
+- a script of the round with an Anax list has more than one row that is not for an installation of the app (a test row, or a name with "Test", "Round" or a round number); no row has the number of the round; or a part of another round stays: a row or a file with its number, a step that no row uses, or a script file that nothing names (item 14). One exception, by its exact names: Round R05 of Anax has 2 rows ("once. one time only", the Administrator, 2026-12-30).
 
 The last 7 points do not run for a closed round. For an older round (with no table of item 10) they do not run when go.md gets only a new build ID, version or date.
 

@@ -157,6 +157,9 @@ ROW_LINE = re.compile(r"^\$apps \+= @\{ Name = '((?:[^'\n]|'')*)'(.*)$", re.MULT
 STEP_LINE = re.compile(r"^\$steps \+= @\{ Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
 FILE_LINE = re.compile(r"^\$files \+= @\{ Dir = '[^'\n]*'; Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
 ROW_STEPS = re.compile(r"; (?:Steps|Uninstall) = @\(([\d, ]*)\)")
+# The one round that may have 2 rows, by its exact names (the Administrator, 2026-12-30: "once. one time only"). The next round of
+# Anax fails with 2 rows. Remove this line when Round R05 of Anax leaves its script.
+TWO_ROWS_ONCE = ["Anax Update Test", "Anax Round R05"]
 TEST_ROW = re.compile(r"\b(?:round|test)\b|\bR\d+\b", re.IGNORECASE)
 ROW_ROUND = re.compile(r"\b(?:R|[Rr]ound[ -]R?)0*(\d+)\b")
 REVIEW = re.compile(r"^Round review: PASS, by (?P<by>[^,]+), built by (?P<built>[^,]+), head (?P<sha>[0-9a-f]{7,40})\.?\s*$")
@@ -847,7 +850,7 @@ def _script_rows(name, text, mine):
     mode = "; Mode = 'test';"
     tests = [row for row, rest in rows if mode in rest or TEST_ROW.search(row)]
     out = []
-    if len(tests) > 1:
+    if len(tests) > 1 and [row for row, _ in rows] != TWO_ROWS_ONCE:
         out.append(f"{name}:1: {len(tests)} rows that are not for an installation of the app ({'; '.join(tests)}): one round is one row, "
                    "and it runs all its parts in order")
     used = {int(i) for _, rest in rows for part in ROW_STEPS.findall(rest) for i in part.replace(",", " ").split()}
@@ -1458,6 +1461,8 @@ def _row_cases():
          "3 rows that are not for an installation"),
         ("a test row beside the round", _bundle([own, ("Kestrel Walkthrough", "test", "0", "")]), "2 rows that are not for an installation"),
         ("a test app beside the round", _bundle([("Kestrel Update Test", "deploy", "0", ""), own]), "2 rows that are not for an installation"),
+        ("the next round of Anax with two rows", _bundle([("Anax Update Test", "deploy", "0", ""), ("Anax Round R3", "test", "1", "")]),
+         "2 rows that are not for an installation"),
         ("an older round is still a row", _bundle([app, own, ("Kestrel R2", "test", "0", "")]), "parts of another round: Kestrel R2"),
         ("a file of an older round", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-Round-R02.ps1")), "parts of another round: Kestrel-Round-R02.ps1"),
         ("steps of an older round that no row uses", _bundle([app, own], steps=("T01 Part one", "T02 Part two", "T09 Old part")),
@@ -1468,6 +1473,23 @@ def _row_cases():
         ("only the app", _bundle([app]), "no script has a row with the number of this round (R3)"),
         ("the row has no round number", _bundle([app, ("Kestrel test", "test", "0, 1", "")]), "no script has a row with the number"),
     ]]
+
+
+def _once_failures():
+    """Run the one exception of (m): Round R05 of Anax may have its 2 rows, and nothing else may.
+
+    Returns:
+        The number of wrong results.
+    """
+    wrong, two = 0, [("Anax Update Test", "deploy", "0", ""), ("Anax Round R05", "test", "1", "")]
+    for name, rows, mine, want in (("Anax R05", two, 5, 0), ("Anax R06", [two[0], ("Anax Round R06", "test", "1", "")], 6, 1),
+                                   ("Anax R05 with a third row", [*two, ("Anax Round R05 Mail", "test", "1", "")], 5, 1),
+                                   ("the rows of R05 in Round 6", two, 6, 1)):
+        found, _ = _script_rows("x.txt", _bundle(rows), mine)
+        if len(found) != want:
+            wrong += 1
+            print(f"FAIL once, {name}: want {want} findings, got {found}")
+    return wrong
 
 
 def _asked_cases():
@@ -1702,7 +1724,7 @@ def self_test():
         pairs, wrong = pairs + more + pages + builds, wrong + bad + faults + broken
         good = _repo(tmp, "run", GOOD_GO)
         old = _repo(tmp, "old", GOOD_GO.replace("**Size:** 20 minutes, 4 steps", ""))
-        failed += _run_triggers(good, old)
+        failed += _run_triggers(good, old) + _once_failures()
         exists, found = check(_repo(tmp, "nogo", None))
         if exists or found:
             failed += 1
@@ -1735,7 +1757,7 @@ def self_test():
     if failed + wrong:
         print(f"ROUND TEST FAIL: {failed + wrong} cases")
         return 1
-    print(f"ROUND TEST PASS ({len(cases) + pairs + 13} cases)")
+    print(f"ROUND TEST PASS ({len(cases) + pairs + 17} cases)")
     return 0
 
 
