@@ -57,7 +57,8 @@
 #   5e. the README script links (scripts/readme_script_check.py: N raw .txt links on README.md, none other in go.md and the
 #      step files; with N = 1 the standard script block), both lanes, when .check has the line `readme-scripts: <N>`,
 #   5e2. go.md is the page of the newest round and meets the round standard (scripts/check_round.py), both lanes.
-#      It runs when go.md or rounds/ changed against origin/main, or (go.md with a size line) PROJECT.md or a round source,
+#      It needs a go.md here or on origin/main. It runs when go.md, docs/ROUND*.md or rounds/ changed.
+#      When go.md has a size line, a change of the round PROJECT.md or of a round source also starts it,
 #   5f. only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), both lanes, when docs/changes/
 #      exists (the kit),
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in
