@@ -1,6 +1,6 @@
 # Plan: a round does what was asked for (2026-12-30)
 
-Status: in work
+Status: done (PR #658, kit 3.2.0)
 
 Problem: Anax Round R04 had to test an update from Teams. It put its files in a folder outside every channel, and the site card refused the address of a Teams site. Each check was green. They compare our work with our own work: the page with the build, the build with its tests. Nothing compares the round with what the Administrator asked for. The stand-in site had the same wrong rule as the app, so the tests agreed with the fault. An audit of 5 rounds on main (2026-12-30) found the same causes: no rule for the inputs, for the clean-up, or for a skipped step that reads as PASSED. Item 3 of the round standard itself put the "not tested" rows on the page.
 
