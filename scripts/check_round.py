@@ -16,6 +16,8 @@ docs/ROUND.md (optional; the Administrator, 2026-12-22): the parts of the round 
 template). When it exists, both files are one round: each check below reads both, and a part can be in either file. Its first
 `## Round` heading has the number of go.md. It has the same `Updated:` line. Each `Size:` line and results template that both
 files have is equal. The numbered steps stay in go.md.
+Other round files: a page docs/ROUND-<N>.md or rounds/**/go.md, a script rounds/*round-<N>*.txt, and the round source files.
+The first `# ` title or the `Updated:` line of a page, and the first lines of a script, give the round number and the build.
 Checks (the Administrator's round standard, 2026-12-18):
   (a) each backtick quote is in the source files (`...` matches any text); keys, typed answers, hex build IDs, file
       names, Windows paths and URLs are skipped;
@@ -26,10 +28,15 @@ Checks (the Administrator's round standard, 2026-12-18):
       cell), and each key starts a line (before `:` or `=`) of the results template; a "not tested this round: reason"
       row needs no key;
   (d) no angle-bracket placeholder outside the results template and outside backtick quotes;
-  (e) a line `Size: N minutes, M steps` with N <= 30, M <= 40, and M = the count of numbered list lines.
+  (e) a line `Size: N minutes, M steps` with N <= 30, M <= 40, and M = the count of numbered list lines;
+  (f) go.md is the page of the newest round: no other round file has a higher number; the `Updated:` line and the first
+      round heading have the same number; go.md names the build of each file of this round; it has each numbered step of
+      docs/ROUND-<N>.md, and the steps of a rounds/**/go.md or a link to it; it says that there is no round only when it
+      also says "Round <N> passed" (then the files of that round stay as a record). Text in an HTML comment does not count: the person does not see it.
 Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
 Prevents: ion Round 6 (2026-12-18): a step waited on the progress-bar text `Done:`, and go.md quoted lines that the
-script does not print; a round with no pass values, no results block or no size limit.
+script does not print; a round with no pass values, no results block or no size limit. ion Round 16 (2026-12-29): the round
+was merged in docs/ROUND-16.md and rounds/, and go.md still said "You have no test round to do now."
 Network: none.
 Writes: nothing (the self-test: temporary folders).
 Credentials: none.
@@ -77,6 +84,13 @@ UPDATED_HEADER = re.compile(
     r"^\s*(?:\*\*)?Updated(?::\*\*|\*\*:|:)\s*\d{4}-\d{2}-\d{2}\s*"
     r"\(Round\s+R\d+,\s*Anax\s+engine-v\d+,\s*kit\s+\d+\.\d+\.\d+,\s*build\s+[0-9A-Za-z_-]+\)\.(?:\*\*)?\s*$"
 )
+PAGES = ("docs/ROUND-*.md", "rounds/**/go.md")   # the pages of a round that are not go.md and not docs/ROUND.md
+SCRIPT_NAME = re.compile(r"round[-_ ]?R?0*(\d+)", re.IGNORECASE)
+STAMP = re.compile(r"^[ \t]*(?:\*\*)?Updated\b.*?\bRound\s+R?0*(\d+)\b.*$", re.IGNORECASE | re.MULTILINE)
+TITLE = re.compile(r"^# .*?\bRound\s+R?0*(\d+)\b.*$", re.IGNORECASE | re.MULTILINE)
+SAVES_IN = re.compile(r"\bRounds\\R0*(\d+)\b")   # the first lines of an Anax bundle name the folder of its round
+BUILD = re.compile(r"\b(?:build|buildId\s*=)\s+'?([0-9a-f]{8})\b")
+NO_ROUND = re.compile(r"\b(?:have|has|is|are)\s+no\s+(?:\w+\s+)?rounds?\b|\bno\s+(?:\w+\s+)?rounds?\s+(?:is|are)\s+(?:open|active)\b", re.IGNORECASE)
 UPDATED_HEADER_HINT = "Updated: YYYY-MM-DD (Round R<N>, Anax engine-v<N>, kit <X.Y.Z>, build <id>)."
 
 
@@ -499,6 +513,130 @@ def header_findings(root):
     return [f"go.md:1: header: expected '{UPDATED_HEADER_HINT}'"]
 
 
+def _seen(text):
+    """Return the text without its HTML comments: the page that the person sees.
+
+    Args:
+        text: the text of a page.
+
+    Returns:
+        the text without its HTML comments.
+    """
+    return re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.DOTALL)
+
+
+def _steps(text):
+    """Return the numbered steps of a page, each one with its spaces made equal and without its number.
+
+    Args:
+        text: the text of a page.
+
+    Returns:
+        the set of the steps.
+    """
+    return {" ".join(line.split()[1:]) for line in text.splitlines() if STEP.match(line)}
+
+
+def round_files(root, conf):
+    """Return [(path, round number or None, build or None, text)] of the round files that are not go.md or docs/ROUND.md.
+
+    Args:
+        root: the repo folder.
+        conf: the PROJECT.md slots (slots()).
+
+    Returns:
+        One item for each page (PAGES), each script under rounds/ with a round number in its name, and each round source.
+        The text of a script is None: only a page has steps.
+    """
+    out = []
+    for path in sorted({p for g in PAGES for p in root.glob(g)}):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        head = STAMP.search(text) or TITLE.search(text)
+        found = SCRIPT_NAME.search(path.name) or head
+        build = BUILD.search(head.group(0)) if head else None
+        out.append((path.relative_to(root).as_posix(), int(found.group(1)) if found else None, build and build.group(1), text))
+    sources = ticks(conf.get("round sources")) or ticks(conf.get("paste path"))
+    for path in sorted({p for g in ("rounds/*.txt", *sources) for p in root.glob(g) if p.is_file()}):
+        with path.open(encoding="utf-8", errors="replace") as fh:
+            top = "".join(line for _, line in zip(range(60), fh, strict=False))
+        found = (path.parent == root / "rounds" and SCRIPT_NAME.search(path.name)) or SAVES_IN.search(top)
+        build = BUILD.search(top)
+        out.append((path.relative_to(root).as_posix(), int(found.group(1)) if found else None, build and build.group(1), None))
+    return out
+
+
+def _closed(text, number):
+    """True when the page says that there is no round to do, and a heading or a Status line starts with "Round <N> passed".
+
+    Args:
+        text: the text of go.md that the person sees.
+        number: a round number.
+
+    Returns:
+        True or False.
+    """
+    passed = rf"^(?:#+\s*|\*\*Status:\*\*\s*|Status:\s*)Round\s+R?0*{number}\s+passed\b"
+    return bool(NO_ROUND.search(text) and re.search(passed, text, re.IGNORECASE | re.MULTILINE))
+
+
+def _file_findings(text, mine, files):
+    """(f), for each other file of the round of go.md: its build and its steps are on the page, until the round is closed.
+
+    Args:
+        text: the text of go.md that the person sees.
+        mine: the round number of go.md.
+        files: the other round files (round_files()).
+
+    Returns:
+        the finding texts.
+    """
+    out, newest = [], max([mine, *(n for _, n, _, _ in files if n is not None)])
+    if newest > mine:
+        names = ", ".join(name for name, n, _, _ in files if n == newest)
+        out.append(f"this page is at Round {mine}, but {names} is Round {newest}: put the steps and the build of Round {newest} on this page in this PR")
+    for name, number, build, page in files:
+        if number != mine or _closed(text, mine):   # the files of a closed round stay as a record
+            continue
+        if build and build not in text:
+            out.append(f"{name} is build {build}, and this page does not name that build")
+        if page is None or (name.startswith("rounds/") and f"]({name})" in text):
+            continue
+        lost = len(_steps(_seen(page)) - _steps(text))
+        if lost:
+            out.append(f"{lost} numbered steps of {name} are not on this page: the person starts the round from {GO}")
+    return out
+
+
+def current_findings(root):
+    """(f): go.md is the page of the newest round, with the builds and the steps of that round.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        the finding lines.
+    """
+    text = _seen((root / GO).read_text(encoding="utf-8"))
+    stamp = STAMP.search(text)
+    head = next((m for m in map(ROUND_NUMBER.match, text.splitlines()) if m), None)
+    files = round_files(root, slots(root))
+    numbers = [n for _, n, _, _ in files if n is not None]
+    if not stamp and not head:
+        return [f"{GO}:1: this page has no round number, and the repo has files of Round {max(numbers)}"] if numbers else []
+    mine = int((stamp or head).group(1))
+    out = _file_findings(text, mine, files)
+    if stamp and head and int(head.group(1)) != mine:
+        out.append(f"the `Updated:` line says Round {mine}, but the first round heading says Round {int(head.group(1))}")
+    own = BUILD.search(stamp.group(0)) if stamp else None
+    builds = {b for _, n, b, page in files if b and page is None and n in (None, mine)}
+    if own and builds and own.group(1) not in builds:
+        out.append(f"the `Updated:` line names build {own.group(1)}, and no script of this round has that build")
+    newest = max([mine, *numbers])
+    if NO_ROUND.search(text) and not _closed(text, newest):
+        out.append(f"this page says that there is no round, but it does not say \"Round {newest} passed\" in a heading or in the Status line")
+    return [f"{GO}:1: {line}" for line in out]
+
+
 GOOD_GO = """# Kestrel: test round
 
 ## Round 3: resume and labels
@@ -691,6 +829,112 @@ def _run_two_files(tmp):
     return len(cases), wrong
 
 
+def _current_cases():
+    """Return the cases of (f): (name, go.md, {path: text} of the other round files, expected finding text or None for PASS).
+
+    Returns:
+        The cases.
+    """
+    go = GOOD_GO.replace("Goal:", HEADER + "\n\nGoal:")
+    app = "function A {}\n  and saves its results in Rounds\\R03, then stops.\n$buildId = 'abcd1234'\n"
+    three = {"rounds/Kestrel-round-3.txt": "Kestrel, build abcd1234 (generated)\n"}
+    four = {"rounds/Kestrel-round-4.txt": "Kestrel, build beef0004 (generated)\n"}
+    page = "# Kestrel: Round 4\n\n" + HEADER.replace("R3", "R4").replace("abcd1234", "beef0004") + "\n\n1. Press `F5`.\n"
+    closed = go.replace("Goal:", "**Status:** Round 3 passed on 2026-12-21. You have no test round to do now.\n\nGoal:", 1)
+    steps = "# Kestrel\n\n" + "".join(line + "\n" for line in GOOD_GO.splitlines() if STEP.match(line))
+    guide = "# Kestrel Round R03 (engine-v90, build abcd1234)\n\n1. Open the app.\n"
+    linked = go.replace("### Part A", "Guide: [the steps](rounds/r3/go.md)\n\n### Part A")
+    return [
+        ("the round and its script", go, three, None),
+        ("an app bundle with the round in its first lines", go, {"src/Round.psm1": app + GOOD_SRC}, None),
+        ("no other round file", go, {}, None),
+        ("an old round page stays as a record", go, {"docs/ROUND-2.md": page.replace("4", "2")}, None),
+        ("the page of the next round", go, {"docs/ROUND-4.md": page}, "docs/ROUND-4.md is Round 4"),
+        ("the script of the next round", go, four, "rounds/Kestrel-round-4.txt is Round 4"),
+        ("the guide of the next round", go, {"rounds/r4/go.md": page}, "rounds/r4/go.md is Round 4"),
+        ("an app bundle of the next round", go, {"src/Round.psm1": app.replace("R03", "R04") + GOOD_SRC}, "src/Round.psm1 is Round 4"),
+        ("another build of the script", go, {"rounds/Kestrel-round-3.txt": "Kestrel, build 0badc0de (generated)\n"}, "is build 0badc0de"),
+        ("another build of the app bundle", go, {"src/Round.psm1": app.replace("abcd1234", "0badc0de") + GOOD_SRC}, "is build 0badc0de"),
+        ("the header names a build that no script has", go + "\n0badc0de\n",
+         {"rounds/Kestrel-round-3.txt": "Kestrel, build 0badc0de (generated)\n"}, "no script of this round has that build"),
+        ("the build only in a comment", go.replace("abcd1234", "abcd9999") + "<!-- abcd1234 -->\n", three, "is build abcd1234"),
+        ("the header of one round, the heading of another", go.replace("(Round R3", "(Round R4"), {}, "first round heading says Round 3"),
+        ("no round now, and it passed", closed, three, None),
+        ("a closed round keeps its page and its script as a record", closed.replace("build abcd1234", "build beef0009"),
+         {"docs/ROUND-3.md": page.replace("R4", "R3"), "rounds/Kestrel-round-3.txt": "Kestrel, build beef0004 (generated)\n",
+          "src/Round.psm1": "Kestrel, build beef0009 (generated)\n"}, None),
+        ("a passed round with no \"no round\" text is not closed", go.replace("Goal:", "Send the e-mail when Round 3 passed.\n\nGoal:", 1),
+         {"rounds/Kestrel-round-3.txt": "Kestrel, build beef0004 (generated)\n"}, "is build beef0004"),
+        ("the words of a closed round in a sentence do not close it", go.replace("Goal:", "After Round 3 passed, you have no test round to do.\n\nGoal:", 1),
+         {"rounds/Kestrel-round-3.txt": "Kestrel, build beef0004 (generated)\n"}, "is build beef0004"),
+        ("no round now, and no result", closed.replace("Round 3 passed", "Round 2 passed"), three, "there is no round"),
+        ("no round now, and a newer script", closed, three | four, "does not say \"Round 4 passed\""),
+        ("the steps are in both pages", go, {"docs/ROUND-3.md": steps}, None),
+        ("a step only in docs/ROUND-3.md", go, {"docs/ROUND-3.md": steps + "5. Close the window.\n"}, "1 numbered steps of docs/ROUND-3.md"),
+        ("a link to docs/ROUND-3.md is not its steps", go + "[steps](docs/ROUND-3.md)\n", {"docs/ROUND-3.md": "# Round 3\n\n1. Open the app.\n"},
+         "1 numbered steps of docs/ROUND-3.md"),
+        ("a guide under rounds/ with a link", linked, {"rounds/r3/go.md": guide}, None),
+        ("a guide under rounds/ with no link", go, {"rounds/r3/go.md": guide}, "1 numbered steps of rounds/r3/go.md"),
+    ]
+
+
+def _run_current(tmp):
+    """Run the cases of _current_cases, and the command for a new round page and for a deleted go.md.
+
+    Args:
+        tmp: the temporary folder.
+
+    Returns:
+        (the number of cases, the number of wrong results).
+    """
+    wrong, cases = 0, _current_cases()
+    for k, (name, go, files, want) in enumerate(cases):
+        root = _repo(tmp, f"f{k}", go)
+        for path, text in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text, encoding="utf-8")
+        found = current_findings(root)
+        if bool(found) if want is None else not any(want in f for f in found):
+            wrong += 1
+            print(f"FAIL current round, {name}: want {want or 'PASS'}, got {found or 'PASS'}")
+    old = _repo(tmp, "f-old", GOOD_GO)
+    (old / "docs").mkdir()
+    (old / "docs/ROUND-4.md").write_text("# Round 4\n", encoding="utf-8")
+    for root, path in ((old, "docs/ROUND-4.md"), (_repo(tmp, "f-gone", None), GO)):
+        (pathlib.Path(tmp) / "changed").write_text(path + "\n", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = main([str(root), "--changed", str(pathlib.Path(tmp) / "changed")])
+        if code != 1:
+            wrong += 1
+            print(f"FAIL current round, only {path} changed: exit {code}, want 1")
+    return len(cases) + 2, wrong
+
+
+def _run_triggers(good, old):
+    """Run the cases of should_run: which changed paths start the round gate.
+
+    Args:
+        good: a repo folder whose go.md has a size line.
+        old: a repo folder whose go.md has no size line.
+
+    Returns:
+        the number of failed cases.
+    """
+    failed = 0
+    for name, root, changed, want in [
+        ("go.md changed", old, ["go.md"], True), ("rounds/ changed", old, ["rounds/r3.md"], True),
+        ("docs/ROUND.md changed", old, [NOTES], True),
+        ("source changed, standard go.md", good, ["src/Round.psm1"], True),
+        ("PROJECT.md changed, standard go.md", good, [PROJECT], True),
+        ("source changed, old go.md", old, ["src/Round.psm1"], False),
+        ("other file changed", good, ["README.md"], False),
+    ]:
+        if should_run(root, changed) != want:
+            failed += 1
+            print(f"FAIL trigger case {name}: want {want}")
+    return failed
+
+
 def self_test():
     """Run the fixture cases; return 0 when each case gives its expected result.
 
@@ -706,19 +950,11 @@ def self_test():
                 failed += 1
                 print(f"FAIL case {name}: want {want or 'PASS'}, got {found or 'PASS'}")
         pairs, wrong = _run_two_files(tmp)
+        more, bad = _run_current(tmp)
+        pairs, wrong = pairs + more, wrong + bad
         good = _repo(tmp, "run", GOOD_GO)
         old = _repo(tmp, "old", GOOD_GO.replace("**Size:** 20 minutes, 4 steps", ""))
-        for name, root, changed, want in [
-            ("go.md changed", old, ["go.md"], True), ("rounds/ changed", old, ["rounds/r3.md"], True),
-            ("docs/ROUND.md changed", old, [NOTES], True),
-            ("source changed, standard go.md", good, ["src/Round.psm1"], True),
-            ("PROJECT.md changed, standard go.md", good, [PROJECT], True),
-            ("source changed, old go.md", old, ["src/Round.psm1"], False),
-            ("other file changed", good, ["README.md"], False),
-        ]:
-            if should_run(root, changed) != want:
-                failed += 1
-                print(f"FAIL trigger case {name}: want {want}")
+        failed += _run_triggers(good, old)
         exists, found = check(_repo(tmp, "nogo", None))
         if exists or found:
             failed += 1
@@ -756,7 +992,7 @@ def self_test():
 def should_run(root, changed):
     """True when the gate must run for these changed paths (repo-relative, one per line).
 
-    go.md, docs/ROUND.md or a file under rounds/ changed: always. The round PROJECT.md or a round source file changed: only when go.md
+    go.md, docs/ROUND.md, a docs/ROUND-<N>.md or a file under rounds/ changed: always. The round PROJECT.md or a round source file changed: only when go.md
     has a size line (it follows the standard), so a code change cannot drop a quoted line while an old go.md does not
     fail at a kit sync.
 
@@ -768,7 +1004,7 @@ def should_run(root, changed):
         True or False.
     """
     paths = {c.strip() for c in changed if c.strip()}
-    if {GO, NOTES} & paths or any(c.startswith("rounds/") for c in paths):
+    if {GO, NOTES} & paths or any(c.startswith(("rounds/", "docs/ROUND-")) for c in paths):
         return True
     go = root / "go.md"
     if not go.is_file() or not any(SIZE.match(line) for line in go.read_text(encoding="utf-8").splitlines()):
@@ -799,12 +1035,17 @@ def main(argv=None):
     if args.changed is not None:
         changed = pathlib.Path(args.changed).read_text(encoding="utf-8").splitlines()
         if not should_run(root, changed):
-            print("SKIP round: go.md, docs/ROUND.md, rounds/, the round PROJECT.md and the round sources did not change")
+            print("SKIP round: go.md, docs/ROUND*.md, rounds/, the round PROJECT.md and the round sources did not change")
             return 0
     exists, found = check(root)
+    if not exists and GO in changed:
+        print(f"{GO}:1: this change deletes the page that the person opens to start a round")
+        print("ROUND FAIL: 1 findings")
+        return 1
     if not exists:
         print("SKIP round: no go.md")
         return 0
+    found += current_findings(root)
     if "go.md" in changed:   # this change edits the round text, so it also brings the header line up to date
         found += header_findings(root)
     else:

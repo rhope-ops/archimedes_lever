@@ -56,8 +56,8 @@
 #      both lanes, when docs/assets/readme/ and the script exist (the kit),
 #   5e. the README script links (scripts/readme_script_check.py: N raw .txt links on README.md, none other in go.md and the
 #      step files; with N = 1 the standard script block), both lanes, when .check has the line `readme-scripts: <N>`,
-#   5e2. the current round of go.md meets the round standard (scripts/check_round.py), both lanes, when go.md exists and
-#      go.md or rounds/ changed against origin/main (or the round PROJECT.md or a round source, for a go.md with a size line),
+#   5e2. go.md is the page of the newest round and meets the round standard (scripts/check_round.py), both lanes.
+#      It runs when go.md or rounds/ changed against origin/main, or (go.md with a size line) PROJECT.md or a round source,
 #   5f. only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), both lanes, when docs/changes/
 #      exists (the kit),
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in
@@ -838,11 +838,12 @@ fi
 # The README links each gov paste script as one raw .txt link (scripts/readme_script_check.py), where .check has `readme-scripts: <N>`.
 [ -f scripts/readme_script_check.py ] && grep -Eq '^[[:space:]]*readme-scripts[[:space:]]*:' .check 2>/dev/null \
   && run "readme scripts" python3 scripts/readme_script_check.py
-# The round gate (scripts/check_round.py; .claude/skills/round/SKILL.md "Round standard"), where go.md exists: only when
-# go.md, docs/ROUND.md or a file under rounds/ changed against origin/main, or the round PROJECT.md or a round source file changed and
-# go.md has a size line (check_round.py --changed decides; an unknown base: it runs). Its own diff, not `touched`:
+# The round gate (scripts/check_round.py; .claude/skills/round/SKILL.md "Round standard"), where go.md exists.
+# It runs when go.md (also deleted), docs/ROUND*.md or rounds/ changed against origin/main. The round PROJECT.md
+# or a round source counts only when go.md has a size line. check_round.py --changed decides; an unknown base: it runs.
+# Its own diff, not `touched`:
 # `touched` is true on every full run, and a go.md written before the standard must not fail at a kit sync.
-if [ -f scripts/check_round.py ] && [ -f go.md ]; then
+if [ -f scripts/check_round.py ] && { [ -f go.md ] || git cat-file -e origin/main:go.md 2>/dev/null; }; then
   if diff_from_base >"$tmp/round-changed"; then
     run "round" python3 scripts/check_round.py --changed "$tmp/round-changed"
   else
@@ -1125,7 +1126,7 @@ for ((i = 1; i <= n; i++)); do
     grep -E '^(SKIP|WARN) ' "$tmp/$i.out" | sed 's/^/      /'
   elif [ "$rc" = 0 ] && [ "${names[i]}" = "round" ] && grep -q '^SKIP round' "$tmp/$i.out" 2>/dev/null; then
     # check_round.py --changed found no round change: a SKIP line, never PASS (hard rule 9).
-    echo "SKIP  round (go.md, docs/ROUND.md, rounds/, the round PROJECT.md and the round sources did not change)"; skip=$((skip + 1))
+    echo "SKIP  round (go.md, docs/ROUND*.md, rounds/, the round PROJECT.md and the round sources did not change)"; skip=$((skip + 1))
   elif [ "$rc" = 0 ]; then
     if browser_skips "$tmp/$i.out" >"$tmp/browser"; then
       echo "FAIL  ${names[i]} (a browser test was skipped, and this run has CHECK_PLAYWRIGHT_REQUIRED=1)"

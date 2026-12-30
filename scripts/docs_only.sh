@@ -6,6 +6,9 @@
 # Also "false" when a .ps1 or .psm1 file of the base names a changed file on a line that is not a # comment.
 # The name is its file name, or "*." and its extension. In a test file also '.md' or \.md$. A suite can read that file, and only the job ps51 runs the
 # suites. The base is enough: a docs-only change has no PowerShell file, so the merged tree has those of the base.
+# go.md alone (the Administrator, 2026-12-30: a person starts each round from it, so a correction must land fast) is "true"
+# also when a PowerShell file names it. It must be a normal file on HEAD, not a link or a deleted file. The job local-checks
+# then checks its text, its round (scripts/check_round.py) and its content. One more changed file ends this short path.
 # Not found: a name that a script builds from parts. Also a script that reads a folder (gci docs -Recurse, docs/plan-*), and
 # product code that picks files by the extension '.md'.
 # The workflows run the copy from the pull-request base (the kit commit of the base .check.lock, else the base commit),
@@ -18,6 +21,10 @@ set -uo pipefail
 if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then echo "usage: docs_only.sh BASE HEAD" >&2; echo false; exit 0; fi
 if ! files="$(git diff --name-only --no-renames "$1...$2")" || [ -z "$files" ]; then echo false; exit 0; fi
 printf '  %s\n' "$files" >&2
+if [ "$files" = go.md ]; then
+  case "$(git ls-tree "$2" -- go.md)" in "100644 blob "*) echo true ;; *) echo false ;; esac
+  exit 0
+fi
 base="$1"
 # read_by_ps TEXT OPTION PATH...: 0 when a PowerShell file of the base has TEXT on a line that is not a comment, or when
 # git fails; 1 when none has it. OPTION: how git grep reads TEXT.
