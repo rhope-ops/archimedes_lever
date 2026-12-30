@@ -14,11 +14,15 @@ Designs, short path (simplest first):
 2. go.md alone is "docs only" in the detector that exists (`docs_only.sh`). The jobs start, report under their names, and leave out the heavy steps. Chosen.
 
 What can go wrong:
-- A test that reads go.md does not run in ps51. The docs mode of each app runs its own tests of go.md (ion: GoMd.Tests.ps1; archon: test_generate_form; anax: round_ids_test). Not covered: one assert in archon `tests/ps/Slow-RoundR18Mail.ps1`; it runs on the next change of code.
+- A test that reads go.md does not run in ps51. The docs mode of each app runs its own tests of go.md (ion: GoMd.Tests.ps1; archon: test_generate_form; anax: round_ids_test; schima: check_go_build.py). Not covered: one assert in archon `tests/ps/Slow-RoundR18Mail.ps1` and one in schima `tests/test_wave1c_studio_ui.py`; they run on the next change of code.
 - A pull request slips code through: the detector is the copy of the pull-request base, it compares with the merge base, and it accepts only the one normal file go.md. A link, a deleted go.md or one more file gives a full run.
 - An app has an old go.md at the kit sync: the check starts only when a round file changes.
 - Ion's app bundle has its own round number (R112): the check reads only `rounds/` and the files that `PROJECT.md` names.
 
-Test: 23 new cases in `check_round.py --test`, 6 in `docs_only_ci_test.py`, and the shipped check on the real merges: ion 028583d and d319597 FAIL, main of archon, anax, kanon and schima PASS.
+- The check cannot see 2 faults: a new header and build above the old steps, and an Anax guide with no round number in its title. The author finds them: step 4 of "Release a round".
+
+Review (fresh, 2026-12-30): MAJOR 2, MINOR 3. Corrected: a closed round in ion failed the check; a new archon test lost its guard and started itself again. The 3 MINOR are limits above.
+
+Test: 25 new cases in `check_round.py --test`, 6 in `docs_only_ci_test.py`, and the shipped check on the real merges: ion 028583d and d319597 FAIL, main of archon, anax, kanon and schima PASS.
 
 Order: this pull request, a kit release (MINOR), the sync of each app, and the small change of `scripts/check.local.sh` in ion, archon and anax. Lane B: the short path is a weaker guard, and the skill text needs the Administrator's yes.

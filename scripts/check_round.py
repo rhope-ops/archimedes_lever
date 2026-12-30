@@ -32,7 +32,7 @@ Checks (the Administrator's round standard, 2026-12-18):
   (f) go.md is the page of the newest round: no other round file has a higher number; the `Updated:` line and the first
       round heading have the same number; go.md names the build of each file of this round; it has each numbered step of
       docs/ROUND-<N>.md, and the steps of a rounds/**/go.md or a link to it; it says that there is no round only when it
-      also says "Round <N> passed". Text in an HTML comment does not count: the person does not see it.
+      also says "Round <N> passed" (then the files of that round stay as a record). Text in an HTML comment does not count: the person does not see it.
 Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
 Prevents: ion Round 6 (2026-12-18): a step waited on the progress-bar text `Done:`, and go.md quoted lines that the
 script does not print; a round with no pass values, no results block or no size limit. ion Round 16 (2026-12-29): the round
@@ -565,8 +565,21 @@ def round_files(root, conf):
     return out
 
 
+def _closed(text, number):
+    """True when the page says that there is no round to do and that this round passed.
+
+    Args:
+        text: the text of go.md that the person sees.
+        number: a round number.
+
+    Returns:
+        True or False.
+    """
+    return bool(NO_ROUND.search(text) and re.search(rf"\bRound\s+R?0*{number}\s+passed\b", text, re.IGNORECASE))
+
+
 def _file_findings(text, mine, files):
-    """(f), for each other file of the round of go.md: its build and its steps are on the page.
+    """(f), for each other file of the round of go.md: its build and its steps are on the page, until the round is closed.
 
     Args:
         text: the text of go.md that the person sees.
@@ -581,7 +594,7 @@ def _file_findings(text, mine, files):
         names = ", ".join(name for name, n, _, _ in files if n == newest)
         out.append(f"this page is at Round {mine}, but {names} is Round {newest}: put the steps and the build of Round {newest} on this page in this PR")
     for name, number, build, page in files:
-        if number != mine:
+        if number != mine or _closed(text, mine):   # the files of a closed round stay as a record
             continue
         if build and build not in text:
             out.append(f"{name} is build {build}, and this page does not name that build")
@@ -618,7 +631,7 @@ def current_findings(root):
     if own and builds and own.group(1) not in builds:
         out.append(f"the `Updated:` line names build {own.group(1)}, and no script of this round has that build")
     newest = max([mine, *numbers])
-    if NO_ROUND.search(text) and not re.search(rf"\bRound\s+R?0*{newest}\s+passed\b", text, re.IGNORECASE):
+    if NO_ROUND.search(text) and not _closed(text, newest):
         out.append(f"this page says that there is no round, but it does not say \"Round {newest} passed\"")
     return [f"{GO}:1: {line}" for line in out]
 
@@ -846,6 +859,11 @@ def _current_cases():
         ("the build only in a comment", go.replace("abcd1234", "abcd9999") + "<!-- abcd1234 -->\n", three, "is build abcd1234"),
         ("the header of one round, the heading of another", go.replace("(Round R3", "(Round R4"), {}, "first round heading says Round 3"),
         ("no round now, and it passed", closed, three, None),
+        ("a closed round keeps its page and its script as a record", closed.replace("build abcd1234", "build beef0009"),
+         {"docs/ROUND-3.md": page.replace("R4", "R3"), "rounds/Kestrel-round-3.txt": "Kestrel, build beef0004 (generated)\n",
+          "src/Round.psm1": "Kestrel, build beef0009 (generated)\n"}, None),
+        ("a passed round with no \"no round\" text is not closed", go.replace("Goal:", "Send the e-mail when Round 3 passed.\n\nGoal:", 1),
+         {"rounds/Kestrel-round-3.txt": "Kestrel, build beef0004 (generated)\n"}, "is build beef0004"),
         ("no round now, and no result", closed.replace("Round 3 passed", "Round 2 passed"), three, "there is no round"),
         ("no round now, and a newer script", closed, three | four, "does not say \"Round 4 passed\""),
         ("the steps are in both pages", go, {"docs/ROUND-3.md": steps}, None),

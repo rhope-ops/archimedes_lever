@@ -46,7 +46,7 @@ The Administrator approved this section word for word (2026-12-18; item 6 last s
 - there is no `Goal:` line, no "What changed since the last round" line, or no test table (header with "Finding" and "Pass value"); a row has no pass value; a tested row names no result key (`UPPER_KEY` in backticks), or a key is not in the fenced block of the "Results block" section;
 - an angle-bracket placeholder other than `<site>` is outside that fenced block and outside backtick quotes;
 - the line `Size: N minutes, M steps` is missing, N is above 30, M is above 40, or M is not the count of numbered steps;
-- go.md is not the page of the newest round: a `docs/ROUND-<N>.md`, a go.md or script under `rounds/`, or a `Round sources` file has a higher round number; go.md does not name the build of each file of its round; a numbered step of `docs/ROUND-<N>.md` is not in go.md; go.md has neither the steps of a guide `rounds/<name>/go.md` nor a link to it; or go.md says that there is no round and does not say "Round <N> passed" for the newest round;
+- go.md is not the page of the newest round: a `docs/ROUND-<N>.md`, a go.md or script under `rounds/`, or a `Round sources` file has a higher round number; go.md does not name the build of each file of its round; a numbered step of `docs/ROUND-<N>.md` is not in go.md; go.md has neither the steps of a guide `rounds/<name>/go.md` nor a link to it; or go.md says that there is no round and does not say "Round <N> passed" for the newest round. When go.md says both, the round is closed, and its files can stay as a record;
 - go.md and `docs/ROUND.md` differ in the round number, the `Updated:` line, the size or the results template, or `docs/ROUND.md` has a numbered step.
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
