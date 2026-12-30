@@ -9,4 +9,5 @@ A project must do this:
 - In the next round: name the test in the slot `Resume test`, and write its result line in `docs/ROUND.md` before the review.
 - Archon: make one row of the 3 rows of Round R19, and take the other test rows out of the round script.
 - Kanon: before the next round, take out the 15 steps that no row uses. Look for a caller of the 5 script files that nothing in use names (`Kanon-T29-signin-r5.ps1`, the two `T31` files, `T32`, `T33`). Make `Kanon flow zip` a part of the app or of the round.
+- Ion: before the next round, look for a caller of `ScriptPersist.psm1` in `paste/Ion.txt` (nothing in use names it).
 - Ion: the test `test_round_page_passes_the_round_gate` of `scripts/build_paste_test.py` gives the page of the ended Round 16 to the round check as an open round. Change that test in the sync pull request (it fails since kit 3.2.0).

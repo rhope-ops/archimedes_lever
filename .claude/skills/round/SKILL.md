@@ -69,7 +69,7 @@ The Administrator approved this section word for word (2026-12-18; item 6 last s
 
 The last 8 points do not run for a closed round. For an older round (with no table of item 10) they do not run when go.md gets only a new build ID, version or date.
 
-The gate proves that these parts exist and agree with each other. It cannot prove that a step does what a quote says, that the inputs table names each question of the app, that the clean-up finds each item, that the resume result is true, or who did the review. The review opens the run of the resume result. It reads no rows in a script that has no Anax list, and it does not find old code inside a file that is in use. The review and the tests prove these things, but not who did the review. Only the round on the work computer proves the real site. Say so in the report.
+The gate proves that these parts exist and agree with each other. It cannot prove that a step does what a quote says, that the inputs table names each question of the app, that the clean-up finds each item, that the resume result is true, or who did the review. The review opens the run of the resume result. It reads no rows in a script that has no Anax list, and it does not find old code inside a file that is in use. It does not see a file that a script loads with a name that it makes while it runs, or with `*.ps1`: look for a caller before you take a named file out. The review and the tests prove these things, but not who did the review. Only the round on the work computer proves the real site. Say so in the report.
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
 

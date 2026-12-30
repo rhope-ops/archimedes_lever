@@ -73,6 +73,7 @@ Credentials: none.
 """
 import argparse
 import contextlib
+import fnmatch
 import io
 import os
 import pathlib
@@ -162,9 +163,14 @@ ONLY_SITES = re.compile(r"(?:(?<!\w)-[ic]?(?:not)?(?:like|match)\s*|\.startswith
 ROW_LINE = re.compile(r"^\$apps \+= @\{ Name = '((?:[^'\n]|'')*)'(.*)$", re.MULTILINE)
 STEP_LINE = re.compile(r"^\$steps \+= @\{ Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
 FILE_LINE = re.compile(r"^\$files \+= @\{ Dir = '[^'\n]*'; Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
-FILE_NOTE = re.compile(r"^# ---- File \d+ of \d+: .*$|^\$known = .*$", re.MULTILINE)   # the build writes each file name here too
-FILE_END = re.compile(r"^(?:# ---- File \d|\$(?:files|steps|known|apps)\b)", re.MULTILINE)
-FILE_ROUND = re.compile(r"(?<![A-Za-z])[Rr]ound[-_ ]?R?0*(\d+)|(?<![A-Za-z0-9])R0*(\d+)(?![A-Za-z0-9])")
+# The build writes each file name here too: the note above the file, the contents table at the top, and $known.
+FILE_NOTE = re.compile(r"^# ---- File \d+ of \d+: .*$|^#   line +\d+ .*$|^\$known = .*$", re.MULTILINE)
+# A block with a text of its own: a file, or a part that files share (each of these files has the line "# @@SHARED key@@").
+BLOCK_LINE = re.compile(r"^\$(?:files \+= @\{ Dir = '[^'\n]*'; Name = '(?P<file>(?:[^'\n]|'')*)'|shared\['(?P<key>[^'\n]+)'\] = )(?P<text>.*)$",
+                        re.MULTILINE)
+BLOCK_END = re.compile(r"^(?:# ---- File \d|\$(?:files|shared|steps|known|apps)\b)", re.MULTILINE)
+WILD = re.compile(r"[\w-][\w.-]{2,}\*[\w.*-]*\.psm?1\b")   # Archon.*.ps1: a pattern that loads files; *.ps1 alone names nothing
+FILE_ROUND = re.compile(r"(?:(?<![A-Za-z])round|Round|ROUND)[-_ ]?R?0*(\d+)|(?<![A-Za-z0-9])R0*(\d+)(?![A-Za-z0-9])")
 ROW_STEPS = re.compile(r"; (?:Steps|Uninstall) = @\(([\d, ]*)\)")
 # The one round that may have 2 rows, by its exact names (the Administrator, 2026-12-30: "once. one time only"). The next round of
 # Anax fails with 2 rows. Remove this line when Round R05 of Anax leaves its script.
@@ -861,6 +867,20 @@ def _script_texts(root):
     return mine, {name: (root / name).read_text(encoding="utf-8", errors="replace") for name in sorted(names)}
 
 
+def _named(name, text):
+    """True when a text names a block: the file name, its name with no ending in quotes, a pattern that fits it, or the key of a shared part.
+
+    Args:
+        name: the file name or the key.
+        text: the text.
+
+    Returns:
+        True or False.
+    """
+    base = name.rsplit(".", 1)[0]
+    return name in text or f"'{base}'" in text or f'"{base}"' in text or any(fnmatch.fnmatchcase(name, p) for p in WILD.findall(text))
+
+
 def _lost_files(text, unused):
     """(m): the script files of a bundle that nothing in use names.
 
@@ -874,25 +894,26 @@ def _lost_files(text, unused):
         the file names.
     """
     text = FILE_NOTE.sub("", text)
-    blocks, rest, last = [], [], 0
-    for m in FILE_LINE.finditer(text):
-        end = FILE_END.search(text, m.end())
+    blocks, keys, rest, last = {}, set(), [], 0
+    for m in BLOCK_LINE.finditer(text):
+        end = BLOCK_END.search(text, m.end())
         end = end.start() if end else len(text)
-        blocks.append((m.group(1), text[m.end():end]))
+        name = m.group("file") or m.group("key")
+        keys |= {m.group("key")} - {None}
+        blocks[name] = blocks.get(name, "") + m.group("text") + text[m.end():end]
         rest.append(text[last:m.start()])
         last = end
     known = "".join([*rest, text[last:]])
     for line in unused:
         known = known.replace(line, "")
-    names = {name for name, _ in blocks}
-    todo = [known, *(body for name, body in blocks if not name.endswith((".ps1", ".psm1")))]
-    seen = set()
+    scripts = {name for name in blocks if name.endswith((".ps1", ".psm1"))}
+    left, todo = scripts | keys, [known, *(body for name, body in blocks.items() if name not in scripts | keys)]
     while todo:
         at = todo.pop()
-        new = {name for name in names - seen if name in at}
-        seen |= new
-        todo += [body for name, body in blocks if name in new and name.endswith((".ps1", ".psm1"))]
-    return sorted(name for name in names - seen if name.endswith((".ps1", ".psm1")))
+        new = {name for name in left if _named(name, at)}
+        left -= new
+        todo += [blocks[name] for name in new]
+    return sorted(left & scripts)
 
 
 def _script_rows(name, text, mine):
@@ -1533,7 +1554,7 @@ def _page_cases():
     ]
 
 
-def _bundle(rows, steps=("T01 Part one", "T02 Part two"), files=("Kestrel-T01.ps1",), text="", bodies=None):
+def _bundle(rows, steps=("T01 Part one", "T02 Part two"), files=("Kestrel-T01.ps1",), text="", bodies=None, shared=None):
     """Return the text of a small Anax bundle in the form that the engine build writes.
 
     Args:
@@ -1542,14 +1563,17 @@ def _bundle(rows, steps=("T01 Part one", "T02 Part two"), files=("Kestrel-T01.ps
         files: the embedded script files.
         text: more lines.
         bodies: {file: more lines of its text}.
+        shared: {key: the lines of a part that files share}.
 
     Returns:
         The text.
     """
     bodies = bodies or {}
-    out = ["Kestrel, build abcd1234", "$files = @()"]
+    note = [f"File {n} of {len(files)}: T01\\{f} (from scripts/gov/{f}, sha256 0)" for n, f in enumerate(files, 1)]
+    out = ["Kestrel, build abcd1234", *(f"#   line 14549    {line}" for line in note)]
+    out += [f"$shared['{key}'] = (@(\n{lines}\n))" for key, lines in (shared or {}).items()] + ["$files = @()"]
     for n, f in enumerate(files, 1):   # as the build writes it: the name is in the note, in the help of the file itself, and in $known
-        out += [f"# ---- File {n} of {len(files)}: T01\\{f} (from scripts/gov/{f}, sha256 0)",
+        out += [f"# ---- {note[n - 1]}",
                 f"$files += @{{ Dir = 'T01'; Name = '{f}'; Kind = 'text'; Sha = '0'; Data = (@(", f"'  Run: {f}'", *bodies.get(f, ()), ") -join \"`n\") }"]
     out += [f"$steps += @{{ Name = '{s}'; Title = 'A title'; Dir = 'T01'; File = 'Kestrel-T01.ps1'; Note = '' }}" for s in steps]
     out += [f"$apps += @{{ Name = '{name}'; Summary = 'Runs its parts'; Steps = @({runs}); Mode = '{mode}'; Uninstall = @({gone}) }}"
@@ -1585,6 +1609,19 @@ def _row_cases():
          _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-Lib.ps1"), bodies={"Kestrel-T01.ps1": ("'. ./Kestrel-Lib.ps1'",)}), None),
         ("two old script files that name each other", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-T08.ps1", "Kestrel-T09.ps1"), bodies={
             "Kestrel-T08.ps1": ("'. ./Kestrel-T09.ps1'",), "Kestrel-T09.ps1": ("'Kestrel-T08.ps1'",)}), "names (Kestrel-T08.ps1; Kestrel-T09.ps1)"),
+        ("two old script files in a part that only they share", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel-T08.ps1", "Kestrel-T09.ps1"), shared={"run-1": "'Kestrel-T08.ps1 and Kestrel-T09.ps1'"},
+            bodies={"Kestrel-T08.ps1": ("'# @@SHARED run-1@@'",), "Kestrel-T09.ps1": ("'# @@SHARED run-1@@'",)}), "names (Kestrel-T08.ps1; Kestrel-T09.ps1)"),
+        ("a part that a file in use shares names a file", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel-Lib.ps1"), shared={"run-1": "'. ./Kestrel-Lib.ps1'"},
+            bodies={"Kestrel-T01.ps1": ("'# @@SHARED run-1@@'",)}), None),
+        ("files that a pattern or a name with no ending loads", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel.Lib.ps1", "Reader.psm1"),
+            bodies={"Kestrel-T01.ps1": ("'Get-ChildItem Kestrel.*.ps1'", "'$m = @(''Reader'')'")}), None),
+        ("a pattern for each script names no file", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel-T09.ps1"), bodies={"Kestrel-T01.ps1": ("'Get-ChildItem *.ps1'",)}), "names (Kestrel-T09.ps1)"),
+        ("a file with the word Round and an older number",
+         _bundle([app, own], files=("Kestrel-T01.ps1", "KestrelRound2.ps1")), "another round: KestrelRound2.ps1"),
         ("a file with the number of an older round", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-R02.ps1")), "another round: Kestrel-R02.ps1"),
         ("a revision and a picture are no round", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-form-r2.json", "background1.png")), None),
         ("only the app", _bundle([app]), "no script has a row with the number of this round (R3)"),
