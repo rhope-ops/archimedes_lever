@@ -11,20 +11,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - shell: powershell
         run: |
-          $ErrorActionPreference = 'Stop'
-          $d = 'C:\probe'; $null = New-Item -ItemType Directory -Force $d; $null = & icacls.exe $d /grant 'NETWORK SERVICE:(OI)(CI)M'
-          $py = (Get-Command python.exe).Source; "python $py"; $null = & icacls.exe (Split-Path $py) /grant 'NETWORK SERVICE:(OI)(CI)RX' /T /Q
-          Copy-Item probe/* $d
-          "@echo off`r`n`"$py`" -I $d\listener.py`r`nexit /b %errorlevel%" | Set-Content $d\run.cmd -Encoding Ascii
-          "@echo off`r`ncall $d\run-helper.cmd`r`nif %errorlevel% equ 0 exit /b 0" | Set-Content $d\outer.cmd -Encoding Ascii
-          "@echo off`r`n`"$d\run.cmd`"" | Set-Content $d\run-helper.cmd -Encoding Ascii
-          $ns = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\NETWORK SERVICE' -LogonType ServiceAccount
+          $d = 'C:\probe'; $null = New-Item -ItemType Directory -Force "$d\a", "$d\b"; Copy-Item probe/stop-listener.py $d
+          $py = (Get-Command python.exe).Source
+          Copy-Item "$env:SystemRoot\System32\PING.EXE" "$d\a\Runner.Listener.exe"; Copy-Item "$env:SystemRoot\System32\cmd.exe" "$d\b\Runner.Listener.exe"
+          @'
+          $ErrorActionPreference = 'Stop'; $d = 'C:\probe'
+          foreach ($c in @(@('a', '-n 60 127.0.0.1'), @('b', '/c ping.exe -n 60 127.0.0.1'))) {
+            $p = Start-Process -FilePath "$d\$($c[0])\Runner.Listener.exe" -ArgumentList $c[1] -PassThru; Start-Sleep 2
+            $q = Get-Process -Name Runner.Listener -ErrorAction SilentlyContinue
+            "$($c[0]): alive after 2 s: $(-not $p.HasExited) found: $($q.Path)" | Add-Content "$d\sys.txt"
+            try { $said = [string](& 'PYEXE' -I "$d\stop-listener.py" $p.Id 2>&1) } catch { $said = 'caught ' + $_.Exception.Message }
+            "$($c[0]): ended: $($p.WaitForExit(5000)) said: $said exit: $LASTEXITCODE" | Add-Content "$d\sys.txt"
+            if (-not $p.HasExited) { $p.Kill() }
+          }
+          'end' | Add-Content "$d\sys.txt"
+          '@.Replace('PYEXE', $py) | Set-Content "$d\sys.ps1" -Encoding Ascii
           $sy = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-          $null = Register-ScheduledTask -TaskName L -Principal $ns -Action (New-ScheduledTaskAction -Execute "$d\outer.cmd" -Argument '--once' -WorkingDirectory $d) -Force
-          "`$p = [int](Get-Content $d\pid.txt); `$o = & '$py' -I $d\stop-listener.py `$p 2>&1; `"exit `$LASTEXITCODE `$o; `" + (Get-Process -Id `$p -ErrorAction SilentlyContinue | ForEach-Object { `$_.WaitForExit(10000) }) | Set-Content $d\sys.txt; `$o = & '$py' -I $d\stop-listener.py 999999 2>&1; `"wrong pid: exit `$LASTEXITCODE `$o`" | Add-Content $d\sys.txt; 'end' | Add-Content $d\sys.txt" | Set-Content $d\sys.ps1 -Encoding Ascii
-          $null = Register-ScheduledTask -TaskName S -Principal $sy -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -File $d\sys.ps1") -Force
-          Start-ScheduledTask L; for ($i=0; $i -lt 30 -and -not (Test-Path $d\pid.txt); $i++) { Start-Sleep 1 }; Start-Sleep 2
-          "task L before: $((Get-ScheduledTask L).State)"; $t = Get-Date
-          Start-ScheduledTask S; for ($i=0; $i -lt 40 -and -not ((Get-Content $d\sys.txt -ErrorAction SilentlyContinue) -contains 'end'); $i++) { Start-Sleep 1 }
-          Get-Content $d\sys.txt; '--- listener log'; Get-Content $d\log.txt; Start-Sleep 2; "task L after: $((Get-ScheduledTask L).State)"
-          if (-not (Select-String -Path $d\log.txt -Pattern 'clean end' -Quiet)) { exit 1 }
+          $act = New-ScheduledTaskAction -Execute cmd.exe -Argument "/c powershell.exe -NoProfile -File $d\sys.ps1 > $d\out.txt 2>&1"
+          $null = Register-ScheduledTask -TaskName S -Principal $sy -Action $act -Force; Start-ScheduledTask S
+          for ($i=0; $i -lt 40 -and -not ((Get-Content $d\sys.txt -ErrorAction SilentlyContinue) -contains 'end'); $i++) { Start-Sleep 1 }
+          Get-Content $d\sys.txt; Get-Content $d\out.txt
