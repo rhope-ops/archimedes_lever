@@ -163,8 +163,9 @@ ONLY_SITES = re.compile(r"(?:(?<!\w)-[ic]?(?:not)?(?:like|match)\s*|\.startswith
 ROW_LINE = re.compile(r"^\$apps \+= @\{ Name = '((?:[^'\n]|'')*)'(.*)$", re.MULTILINE)
 STEP_LINE = re.compile(r"^\$steps \+= @\{ Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
 FILE_LINE = re.compile(r"^\$files \+= @\{ Dir = '[^'\n]*'; Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
-# The build writes each file name here too: the note above the file, the contents table at the top, and $known.
-FILE_NOTE = re.compile(r"^# ---- File \d+ of \d+: .*$|^#   line +\d+ .*$|^\$known = .*$", re.MULTILINE)
+# The build writes file names here too: the note above the file, the contents table at the top, $known, and the clean-up lists of old
+# files. A data file of a round can hold the text of another bundle: there these lines are in quotes.
+FILE_NOTE = re.compile(r"^(?:'\s*\")?(?:# ---- File \d+ of \d+: |#   line +\d+ |\$known = |\$cleanup \+= |\$appCleanupGlobs = ).*$", re.MULTILINE)
 # A block with a text of its own: a file, or a part that files share (each of these files has the line "# @@SHARED key@@").
 BLOCK_LINE = re.compile(r"^\$(?:files \+= @\{ Dir = '[^'\n]*'; Name = '(?P<file>(?:[^'\n]|'')*)'|shared\['(?P<key>[^'\n]+)'\] = )(?P<text>.*)$",
                         re.MULTILINE)
@@ -1607,6 +1608,13 @@ def _row_cases():
          "that nothing in use names (Kestrel-T09-old-r1.ps1)"),
         ("a script file that a file in use loads",
          _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-Lib.ps1"), bodies={"Kestrel-T01.ps1": ("'. ./Kestrel-Lib.ps1'",)}), None),
+        ("an old script file in the clean-up list of the build", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel-T09-old-r1.ps1"),
+            text="$cleanup += @{ Path = 'T09\\Kestrel-T09-old-r1.ps1' }\n$cleanup += @{ Path = 'T09\\Kestrel-T09-*-r1.ps1' }"),
+         "names (Kestrel-T09-old-r1.ps1)"),
+        ("an old script file that a data file with another bundle names", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel-T09-old-r1.ps1", "next.json"),
+            bodies={"next.json": ("'  \"# ---- File 2 of 2: T09\\\\Kestrel-T09-old-r1.ps1 (from x)\",'",)}), "names (Kestrel-T09-old-r1.ps1)"),
         ("two old script files that name each other", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-T08.ps1", "Kestrel-T09.ps1"), bodies={
             "Kestrel-T08.ps1": ("'. ./Kestrel-T09.ps1'",), "Kestrel-T09.ps1": ("'Kestrel-T08.ps1'",)}), "names (Kestrel-T08.ps1; Kestrel-T09.ps1)"),
         ("two old script files in a part that only they share", _bundle(

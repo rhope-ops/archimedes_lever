@@ -1,8 +1,8 @@
 # Plan: find the script files of an older round in a bundle
 
-Status: in work
+Status: done (check (m), PR #660)
 
-Problem: item 14 of the round skill says that a new round replaces the old one, with its code. `scripts/check_round.py` (m) finds rows, steps and file names with another round number. It must also find a script file that only an old round used. Two reviews found a MAJOR in this part: the build writes each file name in more places than the first code knew (the note above the file, `$known`, the help of the file, then the contents table).
+Problem: item 14 of the round skill says that a new round replaces the old one, with its code. `scripts/check_round.py` (m) finds rows, steps and file names with another round number. It must also find a script file that only an old round used. Three reviews found a MAJOR in this part: the build writes each file name in more places than the first code knew (the note above the file, `$known`, the help of the file, the contents table, the clean-up lists, and a data file with the next bundle).
 
 Designs:
 
