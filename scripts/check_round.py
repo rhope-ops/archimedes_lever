@@ -49,12 +49,12 @@ Checks (the Administrator's round standard, 2026-12-18):
   (l) docs/ROUND.md has a REVIEW line of a session that did not build the round. go.md, docs/ROUND.md and the scripts of
       the round did not change after the head commit of that review. The script reads the names and the commit. It
       cannot prove who did the review;
-  (m) one round is one row in the script: each script of the round with an Anax list has at most one row that is not for an
-      installation of the app, one of these rows has the number of the round, and nothing of an older round stays: no row or
-      file with its number, no step that no row uses, and no script file that nothing names. A script with no Anax list
+  (m) one round is one row in the script: the scripts of the round with an Anax list have together at most one row that is not
+      for an installation of the app, this row has the number of the round, and nothing of an older round stays: no row or file
+      with its number, no step that no row uses, and no script file that nothing in use names. A script with no Anax list
       (one paste that runs from top to bottom) has no rows to read: the review of the round looks for its older parts;
-  (n) after a stop the round goes on from its step: the `Resume test` slot of PROJECT.md names a PowerShell test under tests/
-      (the ps51 job runs each of these on Windows PowerShell 5.1), and docs/ROUND.md has its result (RESUME) with fail=0, a
+  (n) after a stop the round goes on from its step: the `Resume test` slot of PROJECT.md names a test that the ps51 job starts
+      (scripts/ps51_suites.py), and docs/ROUND.md has its result (RESUME) with fail=0, a
       pass count above 0 and the build of the script that go.md links. The result of an older build does not count. The
       script cannot prove that the line is true: the ps51 job of the pull request and the review open the run and prove it.
 (g) to (n) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
@@ -82,6 +82,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import ps51_suites  # noqa: E402 - the one list of the suites that the ps51 job runs
 from check_instructions import fence_marks  # noqa: E402 - the one reader of fenced code blocks
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -161,10 +162,13 @@ ONLY_SITES = re.compile(r"(?:(?<!\w)-[ic]?(?:not)?(?:like|match)\s*|\.startswith
 ROW_LINE = re.compile(r"^\$apps \+= @\{ Name = '((?:[^'\n]|'')*)'(.*)$", re.MULTILINE)
 STEP_LINE = re.compile(r"^\$steps \+= @\{ Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
 FILE_LINE = re.compile(r"^\$files \+= @\{ Dir = '[^'\n]*'; Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
+FILE_NOTE = re.compile(r"^# ---- File \d+ of \d+: .*$|^\$known = .*$", re.MULTILINE)   # the build writes each file name here too
+FILE_END = re.compile(r"^(?:# ---- File \d|\$(?:files|steps|known|apps)\b)", re.MULTILINE)
+FILE_ROUND = re.compile(r"(?<![A-Za-z])[Rr]ound[-_ ]?R?0*(\d+)|(?<![A-Za-z0-9])R0*(\d+)(?![A-Za-z0-9])")
 ROW_STEPS = re.compile(r"; (?:Steps|Uninstall) = @\(([\d, ]*)\)")
 # The one round that may have 2 rows, by its exact names (the Administrator, 2026-12-30: "once. one time only"). The next round of
 # Anax fails with 2 rows. Remove this line when Round R05 of Anax leaves its script.
-TWO_ROWS_ONCE = ["Anax Update Test", "Anax Round R05"]
+TWO_ROWS_ONCE = {"Anax Update Test", "Anax Round R05"}
 TEST_ROW = re.compile(r"\b(?:round|test)\b|\bR\d+\b", re.IGNORECASE)
 ROW_ROUND = re.compile(r"\b(?:R|[Rr]ound[ -]R?)0*(\d+)\b")
 REVIEW = re.compile(r"^Round review: PASS, by (?P<by>[^,]+), built by (?P<built>[^,]+), head (?P<sha>[0-9a-f]{7,40})\.?\s*$")
@@ -857,8 +861,42 @@ def _script_texts(root):
     return mine, {name: (root / name).read_text(encoding="utf-8", errors="replace") for name in sorted(names)}
 
 
+def _lost_files(text, unused):
+    """(m): the script files of a bundle that nothing in use names.
+
+    A file is in use when the engine, a step that a row uses, or another file in use names it. Its own text does not count.
+
+    Args:
+        text: the text of the script.
+        unused: the lines of the steps that no row uses.
+
+    Returns:
+        the file names.
+    """
+    text = FILE_NOTE.sub("", text)
+    blocks, rest, last = [], [], 0
+    for m in FILE_LINE.finditer(text):
+        end = FILE_END.search(text, m.end())
+        end = end.start() if end else len(text)
+        blocks.append((m.group(1), text[m.end():end]))
+        rest.append(text[last:m.start()])
+        last = end
+    known = "".join([*rest, text[last:]])
+    for line in unused:
+        known = known.replace(line, "")
+    names = {name for name, _ in blocks}
+    todo = [known, *(body for name, body in blocks if not name.endswith((".ps1", ".psm1")))]
+    seen = set()
+    while todo:
+        at = todo.pop()
+        new = {name for name in names - seen if name in at}
+        seen |= new
+        todo += [body for name, body in blocks if name in new and name.endswith((".ps1", ".psm1"))]
+    return sorted(name for name in names - seen if name.endswith((".ps1", ".psm1")))
+
+
 def _script_rows(name, text, mine):
-    """(m) for one script.
+    """(m) for one script: what stays of another round.
 
     Args:
         name: the path of the script.
@@ -866,38 +904,42 @@ def _script_rows(name, text, mine):
         mine: the round number of go.md, or None.
 
     Returns:
-        (the finding lines, True when a row has the number of the round). ([], None) for a script with no Anax list.
+        (the finding lines, the rows that are not for an installation of the app). ([], None) for a script with no Anax list.
     """
     rows = ROW_LINE.findall(text)
     if not rows:
         return [], None
-    mode = "; Mode = 'test';"
-    tests = [row for row, rest in rows if mode in rest or TEST_ROW.search(row)]
     out = []
-    if len(tests) > 1 and [row for row, _ in rows] != TWO_ROWS_ONCE:
-        out.append(f"{name}:1: {len(tests)} rows that are not for an installation of the app ({'; '.join(tests)}): one round is one row, "
-                   "and it runs all its parts in order")
     used = {int(i) for _, rest in rows for part in ROW_STEPS.findall(rest) for i in part.replace(",", " ").split()}
-    steps = list(STEP_LINE.finditer(text))
-    left = [m for i, m in enumerate(steps) if i not in used]
-    files = FILE_LINE.findall(text)
+    left = [m for i, m in enumerate(STEP_LINE.finditer(text)) if i not in used]
     old = [row for row, _ in rows if {int(n) for n in ROW_ROUND.findall(row)} - {mine}]
-    old += [f for f in files if (found := SCRIPT_NAME.search(f)) and int(found.group(1)) != mine]
+    old += [f for f in FILE_LINE.findall(text) if {int(a or b) for a, b in FILE_ROUND.findall(f)} - {mine}]
     if old:
         out.append(f"{name}:1: parts of another round: {'; '.join(old)}. The script holds only the current round")
     if left:
         out.append(f"{name}:1: {len(left)} steps that no row uses ({'; '.join(m.group(1) for m in left)}): a new round replaces the old one, with its code")
-    rest = FILE_LINE.sub("", text)
-    for m in left:
-        rest = rest.replace(m.group(0), "")
-    lost = [f for f in files if f.endswith((".ps1", ".psm1")) and f not in rest]
+    lost = _lost_files(text, [m.group(0) for m in left])
     if lost:
-        out.append(f"{name}:1: script files that no step in use and no other file names ({'; '.join(lost)}): a new round replaces the old one, with its code")
-    return out, any(mine in {int(n) for n in ROW_ROUND.findall(row)} for row in tests)
+        out.append(f"{name}:1: script files that nothing in use names ({'; '.join(lost)}): no caller found in this script, so an "
+                   "older round can have left them")
+    return out, [row for row, rest in rows if "; Mode = 'test';" in rest or TEST_ROW.search(row)]
+
+
+def _own(rows, mine):
+    """Return the rows that have the number of the round.
+
+    Args:
+        rows: the names of the rows.
+        mine: the round number of go.md, or None.
+
+    Returns:
+        the names.
+    """
+    return [row for row in rows if mine in {int(n) for n in ROW_ROUND.findall(row)}]
 
 
 def row_findings(root):
-    """(m): one round is one row in the script, and the script holds only the current round.
+    """(m): one round is one row, in all its scripts together, and each script holds only the current round.
 
     Args:
         root: the repo folder.
@@ -905,12 +947,19 @@ def row_findings(root):
     Returns:
         the finding lines.
     """
-    (mine, texts), out, named = _script_texts(root), [], []
+    mine, texts = _script_texts(root)
+    out, tests = [], {}
     for name, text in texts.items():
-        found, own = _script_rows(name, text, mine)
+        found, rows = _script_rows(name, text, mine)
         out += found
-        named += [] if own is None else [own]
-    if named and not any(named):
+        if rows is not None:
+            tests[name] = rows
+    every = [row for rows in tests.values() for row in rows]
+    own, names = _own(every, mine), list(dict.fromkeys(every))
+    if len(own) > 1 or (len(names) > 1 and not (mine == 5 and set(names) == TWO_ROWS_ONCE)):
+        where = "; ".join(f"{row} in {name}" for name, rows in tests.items() for row in rows)
+        out.append(f"{GO}:1: {len(names)} rows that are not for an installation of the app ({where}): one round is one row, and it runs all its parts in order")
+    if tests and not own:
         out.append(f"{GO}:1: no script has a row with the number of this round (R{mine})")
     return out
 
@@ -925,16 +974,21 @@ def resume_findings(root):
         the finding lines.
     """
     out, tests = [], ticks(slots(root).get("resume test"))
-    if not tests or not all(t.startswith("tests/") and t.endswith(".ps1") and (root / t).is_file() for t in tests):
-        out.append(f"{PROJECT}:1: the `Resume test` slot names no PowerShell test under tests/ that exists: it stops the round (window closed, "
+    files = [f for f in _git(root, "ls-files")[1].splitlines() if (root / f).is_file()]
+    suites = {*ps51_suites.job_suites(root, files)[1], *ps51_suites.listed(root, files)[0]}
+    if not tests or not all(t in suites for t in tests):
+        out.append(f"{PROJECT}:1: the `Resume test` slot names no test that the ps51 job starts on Windows PowerShell 5.1: it stops the round (window closed, "
                    "time limit, failed step), pastes the script again, and the round goes on from its step")
     mine, texts = _script_texts(root)
-    own = [text for name, text in texts.items() if _script_rows(name, text, mine)[1]] or list(texts.values())
+    own = [text for name, text in texts.items() if _own(_script_rows(name, text, mine)[1] or [], mine)] or list(texts.values())
     builds = {found.group(1) for text in own if (found := BUILD.search("\n".join(text.split("\n", 60)[:60])))}
-    lines = (root / NOTES).read_text(encoding="utf-8").splitlines() if (root / NOTES).is_file() else []
-    n, found = next(((i, m) for i, line in reversed(list(enumerate(lines, 1))) if (m := RESUME.match(line.strip()))), (1, None))   # the last one counts
+    notes = _seen((root / NOTES).read_text(encoding="utf-8")).splitlines() if (root / NOTES).is_file() else []
+    lines = [(i, line.strip()) for i, (line, mark) in enumerate(zip(notes, fence_marks(notes), strict=True), 1)
+             if not mark and re.match(r"\W*Resume test\b", line)]
+    n, last = lines[-1] if lines else (1, "")   # the last one counts
+    found = RESUME.match(last)
     if not found:
-        return [*out, f"{NOTES}:1: no line `{RESUME_HINT}`: only the result of the test shows that the round goes on after a stop"]
+        return [*out, f"{NOTES}:{n}: no line `{RESUME_HINT}`: only the result of the test shows that the round goes on after a stop"]
     if int(found["failed"]) or not int(found["passed"]):
         out.append(f"{NOTES}:{n}: the resume test did not pass (pass={found['passed']} fail={found['failed']})")
     if found["build"] not in builds:
@@ -1237,7 +1291,7 @@ PAGE_SRC = GOOD_SRC + f"Write-Host '{CLEAN}'\nWrite-Host '{STAYS} '\n"
 PAGE_PROJECT = GOOD_PROJECT + "| Clean-up test | `tests/Cleanup.Tests.ps1` |\n| Skip test | `tests/Skip.Tests.ps1` |\n"\
                 "| Resume test | `tests/Test-Resume.ps1` |\n"
 PAGE_FILES = {"paste/Kestrel.txt": "Kestrel, build abcd1234\n", "tests/Cleanup.Tests.ps1": "# test\n", "tests/Skip.Tests.ps1": "# SKIP\n",
-              "tests/Test-Resume.ps1": "# test\n",
+              "tests/Test-Resume.ps1": "# test\n", "tests/ps51_suites.txt": "tests/Test-Resume.ps1\n",
               "tests/Resume.Tests.ps1": "# test\n", "tests/Site.Tests.ps1": "\n".join(FORMS) + "\n"}
 
 
@@ -1479,7 +1533,7 @@ def _page_cases():
     ]
 
 
-def _bundle(rows, steps=("T01 Part one", "T02 Part two"), files=("Kestrel-T01.ps1",), text=""):
+def _bundle(rows, steps=("T01 Part one", "T02 Part two"), files=("Kestrel-T01.ps1",), text="", bodies=None):
     """Return the text of a small Anax bundle in the form that the engine build writes.
 
     Args:
@@ -1487,16 +1541,20 @@ def _bundle(rows, steps=("T01 Part one", "T02 Part two"), files=("Kestrel-T01.ps
         steps: the step names; each runs Kestrel-T01.ps1.
         files: the embedded script files.
         text: more lines.
+        bodies: {file: more lines of its text}.
 
     Returns:
         The text.
     """
+    bodies = bodies or {}
     out = ["Kestrel, build abcd1234", "$files = @()"]
-    out += [f"$files += @{{ Dir = 'T01'; Name = '{f}'; Kind = 'text'; Sha = '0'; Data = (@(" for f in files]
+    for n, f in enumerate(files, 1):   # as the build writes it: the name is in the note, in the help of the file itself, and in $known
+        out += [f"# ---- File {n} of {len(files)}: T01\\{f} (from scripts/gov/{f}, sha256 0)",
+                f"$files += @{{ Dir = 'T01'; Name = '{f}'; Kind = 'text'; Sha = '0'; Data = (@(", f"'  Run: {f}'", *bodies.get(f, ()), ") -join \"`n\") }"]
     out += [f"$steps += @{{ Name = '{s}'; Title = 'A title'; Dir = 'T01'; File = 'Kestrel-T01.ps1'; Note = '' }}" for s in steps]
     out += [f"$apps += @{{ Name = '{name}'; Summary = 'Runs its parts'; Steps = @({runs}); Mode = '{mode}'; Uninstall = @({gone}) }}"
             for name, mode, runs, gone in rows]
-    return "\n".join([*out, text, ""])
+    return "\n".join([*out, "$known = @(" + ", ".join(f"'{f}'" for f in files) + ")", text, ""])
 
 
 def _row_cases():
@@ -1517,35 +1575,48 @@ def _row_cases():
          "3 rows that are not for an installation"),
         ("a test row beside the round", _bundle([own, ("Kestrel Walkthrough", "test", "0", "")]), "2 rows that are not for an installation"),
         ("a test app beside the round", _bundle([("Kestrel Update Test", "deploy", "0", ""), own]), "2 rows that are not for an installation"),
-        ("the next round of Anax with two rows", _bundle([("Anax Update Test", "deploy", "0", ""), ("Anax Round R3", "test", "1", "")]),
-         "2 rows that are not for an installation"),
         ("an older round is still a row", _bundle([app, own, ("Kestrel R2", "test", "0", "")]), "parts of another round: Kestrel R2"),
         ("a file of an older round", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-Round-R02.ps1")), "parts of another round: Kestrel-Round-R02.ps1"),
         ("steps of an older round that no row uses", _bundle([app, own], steps=("T01 Part one", "T02 Part two", "T09 Old part")),
          "1 steps that no row uses (T09 Old part)"),
         ("a script file of an older round that nothing names", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-T09-old-r1.ps1")),
-         "no other file names (Kestrel-T09-old-r1.ps1)"),
-        ("a script file that another file loads", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-Lib.ps1"), text=". ./Kestrel-Lib.ps1"), None),
+         "that nothing in use names (Kestrel-T09-old-r1.ps1)"),
+        ("a script file that a file in use loads",
+         _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-Lib.ps1"), bodies={"Kestrel-T01.ps1": ("'. ./Kestrel-Lib.ps1'",)}), None),
+        ("two old script files that name each other", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-T08.ps1", "Kestrel-T09.ps1"), bodies={
+            "Kestrel-T08.ps1": ("'. ./Kestrel-T09.ps1'",), "Kestrel-T09.ps1": ("'Kestrel-T08.ps1'",)}), "names (Kestrel-T08.ps1; Kestrel-T09.ps1)"),
+        ("a file with the number of an older round", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-R02.ps1")), "another round: Kestrel-R02.ps1"),
+        ("a revision and a picture are no round", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-form-r2.json", "background1.png")), None),
         ("only the app", _bundle([app]), "no script has a row with the number of this round (R3)"),
         ("the row has no round number", _bundle([app, ("Kestrel test", "test", "0, 1", "")]), "no script has a row with the number"),
     ]]
 
 
-def _once_failures():
-    """Run the one exception of (m): Round R05 of Anax may have its 2 rows, and nothing else may.
+def _once_cases():
+    """Return the cases of the one exception of (m), and of a round in two scripts, in the form of _page_cases.
 
     Returns:
-        The number of wrong results.
+        The cases.
     """
-    wrong, two = 0, [("Anax Update Test", "deploy", "0", ""), ("Anax Round R05", "test", "1", "")]
-    for name, rows, mine, want in (("Anax R05", two, 5, 0), ("Anax R06", [two[0], ("Anax Round R06", "test", "1", "")], 6, 1),
-                                   ("Anax R05 with a third row", [*two, ("Anax Round R05 Mail", "test", "1", "")], 5, 1),
-                                   ("the rows of R05 in Round 6", two, 6, 1)):
-        found, _ = _script_rows("x.txt", _bundle(rows), mine)
-        if len(found) != want:
-            wrong += 1
-            print(f"FAIL once, {name}: want {want} findings, got {found}")
-    return wrong
+    app, own, more = ("Kestrel", "deploy", "0", "1"), ("Kestrel R3", "test", "0, 1", ""), "rounds/Kestrel-round-3.txt"
+    page = PAGE_GO.replace("[Kestrel.txt](paste/Kestrel.txt)", f"[Kestrel.txt](paste/Kestrel.txt) and [more]({more})")
+    update = ("Anax Update Test", "deploy", "0", "1")
+    five = {NOTES: PAGE_NOTES.replace("Round R3", "Round R5").replace("## Round 3", "## Round 5")}
+    page5 = PAGE_GO.replace("Round R3", "Round R5").replace("## Round 3", "## Round 5")
+    return [
+        ("a round in two scripts", page, {"paste/Kestrel.txt": _bundle([app, own]), more: _bundle([("Kestrel R3 E-Mail", "test", "0, 1", "")])},
+         "2 rows that are not for an installation"),
+        ("the same round row in two scripts", page, {"paste/Kestrel.txt": _bundle([app, own]), more: _bundle([own])}, "rows that are not for an installation"),
+        ("a second script with only the app", page, {"paste/Kestrel.txt": _bundle([app, own]), more: _bundle([app])}, None),
+        ("once: Round R05 of Anax", page5, five | {"paste/Kestrel.txt": _bundle([update, ("Anax Round R05", "test", "0", "")])}, None),
+        ("once: a third row", page5, five | {
+            "paste/Kestrel.txt": _bundle([update, ("Anax Round R05", "test", "0", ""), ("Anax Round R05 Mail", "test", "1", "")])},
+         "3 rows that are not for an installation"),
+        ("once: the next round of Anax", PAGE_GO, {"paste/Kestrel.txt": _bundle([update, ("Anax Round R3", "test", "0", "")])},
+         "2 rows that are not for an installation"),
+        ("once: these names in another round", PAGE_GO, {"paste/Kestrel.txt": _bundle([update, ("Anax Round R05", "test", "0", "")])},
+         "2 rows that are not for an installation"),
+    ]
 
 
 def _asked_cases():
@@ -1601,6 +1672,11 @@ def _asked_cases():
         ("another count of cases", PAGE_GO, {NOTES: PAGE_NOTES.replace("pass=26", "pass=9")}, None),
         ("the resume result of an older build", PAGE_GO, {NOTES: PAGE_NOTES.replace("build abcd1234, Windows", "build 0a1b2c3d, Windows")},
          "the resume test ran on build 0a1b2c3d, and the script of this round is build abcd1234"),
+        ("a resume test that the ps51 job does not start", PAGE_GO, {"tests/ps51_suites.txt": "# none\n"}, "`Resume test` slot"),
+        ("a resume result in a comment", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, f"<!-- {RESUMED} -->")}, "no line `Resume test:"),
+        ("a resume result in a code block", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, f"```\n{RESUMED}\n```")}, "no line `Resume test:"),
+        ("a later resume line that does not read", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, RESUMED + "\n\n**Resume test:** it failed")},
+         "no line `Resume test:"),
         ("the last result counts", PAGE_GO, {NOTES: PAGE_NOTES.replace(RESUMED, RESUMED.replace("abcd1234", "0a1b2c3d") + "\n\n" + RESUMED)}, None),
     ]
 
@@ -1634,7 +1710,8 @@ def _run_pages(tmp):
     Returns:
         (the number of cases, the number of wrong results).
     """
-    todo = [(name, _page_repo(tmp, f"g{k}", go, files), want) for k, (name, go, files, want) in enumerate(_page_cases() + _row_cases() + _asked_cases())]
+    cases = _page_cases() + _row_cases() + _once_cases() + _asked_cases()
+    todo = [(name, _page_repo(tmp, f"g{k}", go, files), want) for k, (name, go, files, want) in enumerate(cases)]
     for k, (name, (old, new), late, want) in enumerate(_review_cases()):
         root = _page_repo(tmp, f"r{k}", PAGE_GO, {})
         text = (root / NOTES).read_text(encoding="utf-8")
@@ -1793,7 +1870,7 @@ def self_test():
         pairs, wrong = pairs + more + pages + builds, wrong + bad + faults + broken
         good = _repo(tmp, "run", GOOD_GO)
         old = _repo(tmp, "old", GOOD_GO.replace("**Size:** 20 minutes, 4 steps", ""))
-        failed += _run_triggers(good, old) + _once_failures()
+        failed += _run_triggers(good, old)
         exists, found = check(_repo(tmp, "nogo", None))
         if exists or found:
             failed += 1
@@ -1826,7 +1903,7 @@ def self_test():
     if failed + wrong:
         print(f"ROUND TEST FAIL: {failed + wrong} cases")
         return 1
-    print(f"ROUND TEST PASS ({len(cases) + pairs + 17} cases)")
+    print(f"ROUND TEST PASS ({len(cases) + pairs + 13} cases)")
     return 0
 
 
