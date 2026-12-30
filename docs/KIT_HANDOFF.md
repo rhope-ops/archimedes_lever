@@ -20,7 +20,7 @@ Updated: 2026-12-30. Release in this commit: `v3.1.0`. The tag comes from `relea
 ## Next coordinator
 
 - Plugin (`release.md` "Plugin skills"): copy `audit` `full-audit.md` item 3, and `instructions` without the "Pressure" table and with strict ASD-STE100. `delegate` waits: two versions of it would make sessions act in two ways.
-- After the tag: make sure that `v3.1.0` and `v3.1` are on origin. Sync Archon, Kanon and Schima. Ion and Anax wait until the results of their open rounds are read: do not merge a sync pull request into them before that. Chrysos had no fleet test of 3.1.0. The Administrator paused Nomos and Poros on 2026-12-22.
+- After the tag: make sure that `v3.1.0` and `v3.1` are on origin. Sync Archon, Kanon and Schima: `FLEET_APPS="archon kanon schima" scripts/sync_fleet.sh v3.1.0`. Without the app list, the script opens pull requests with auto-merge in all 5 apps. Ion and Anax wait until the results of their open rounds are read: do not merge a sync pull request into them before that. Chrysos had no fleet test of 3.1.0. The Administrator paused Nomos and Poros on 2026-12-22.
 - `scripts/sync_fleet.sh` turns on auto-merge; its switch `--no-auto-merge` does not. For an app that waits, open no sync pull request with auto-merge.
 - Proposal, not approved: `.claude/skills/deliver/identity.md` names the new banner in place of the Fulcrum card, and the blue triangle in place of the red triangle emoji.
 - Audit item 17: `scripts/session_checkin.sh` currently prints a reminder to run `--kit-install`; auto-install runs in `scripts/check.sh`.
