@@ -19,11 +19,9 @@ Writes: none.
 Credentials: none.
 """
 import argparse
-import html
 import json
 import os
 import pathlib
-import re
 import sys
 import tempfile
 
@@ -34,18 +32,23 @@ PAUSE_MS = 60
 MAX_ACTIONS = 12      # a step can need more than one click, for example a group that opens first
 HOME = "http://127.0.0.1/"      # the address of a page that the bridge gives; Playwright answers it, and nothing leaves the test
 SIZES = ((1440, 900), (720, 900))
-STATE_JS = "() => { const s = window.AppTutorial.state(); return s ? {...s, target: !!window.AppTutorial.target()} : null; }"
 LIST_JS = "() => window.AppTutorial.list()"
 TARGET_JS = "() => window.AppTutorial.target()"
 NEXT_JS = "() => window.AppTutorial.nextButton()"
 NEEDS_JS = """(n) => { if (n.tagName === 'SELECT') return 'select'; if (n.tagName === 'TEXTAREA') return 'text';
   return n.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file)$/.test(n.type) ? 'text' : 'click'; }"""
-# A name is on the screen when a visible element has it as its text or its label. The words of the tutorial itself do not count.
-MISSING_JS = """(names) => { const has = new Set(), add = (t) => has.add(String(t || '').replace(/\\s+/g, ' ').trim());
+# One look at the page: the step, and each name in bold that the screen does not show, read at the same moment. A name is on the screen
+# when a visible element has it as its text or its label. The words of the tutorial do not count, but a step that is done can name its button.
+LOOK_JS = """() => { const s = window.AppTutorial.state(); if (!s) return null;
+  const has = new Set(), clean = (t) => String(t || '').replace(/\\s+/g, ' ').trim(), add = (t) => has.add(clean(t)), box = document.createElement('div');
   document.querySelectorAll('body *').forEach((n) => { if (!n.getClientRects().length || n.closest('[data-tutorial]')) return;
     add(n.innerText); add(n.getAttribute('aria-label'));
     add(n.placeholder); n.childNodes.forEach((c) => { if (c.nodeType === 3) add(c.data); }); });
-  return names.filter((x) => !has.has(x)); }"""
+  if (s.done) add((window.AppTutorial.nextButton() || {}).textContent);
+  box.innerHTML = s.text;
+  return {...s, target: !!window.AppTutorial.target(),
+    missing: [...box.querySelectorAll('b')].map((b) => clean(b.textContent)).filter((x) => !has.has(x))}; }"""
+LAG_LOOKS = 15        # the page can draw a card a moment before the tutorial draws its text: so many looks more before a missing name counts
 
 
 def launch(pw):
@@ -54,19 +57,19 @@ def launch(pw):
     return pw.chromium.launch(executable_path=path, args=["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"])
 
 
-def act(node, value):
+def act(page, node, value):
     """Do what the marked control needs.
 
     Args:
+        page: the page.
         node: the control.
         value: the example text of the step.
     """
     needs = node.evaluate(NEEDS_JS)
     if needs == "text":
         node.fill(value or "Example", timeout=WAIT_MS)
-        if node.evaluate("(n) => n.isConnected"):      # the page can draw the field again after each text
-            node.press("Enter")
-            node.evaluate("(n) => n.isConnected && n.blur()")
+        page.keyboard.press("Enter")      # as a person: in the field that has the focus now, also when the page drew it again
+        page.evaluate("() => document.activeElement && document.activeElement.blur()")
     elif needs == "select":
         options = node.evaluate("(n) => [...n.options].filter((o) => !o.disabled && o.value && o.value !== n.value).map((o) => o.value)")
         node.select_option(value or options[0], timeout=WAIT_MS)
@@ -74,35 +77,29 @@ def act(node, value):
         node.click(timeout=WAIT_MS)
 
 
-def play_step(page, name, texts, step):
+def not_shown(name, missing):
+    """Return the finding for names that the screen does not show, or ""."""
+    return f"{name}: the text names {', '.join(repr(x) for x in missing)}, and the screen does not show it" if missing else ""
+
+
+def play_step(page, name, step):
     """Do one step until it is done.
 
     Args:
         page: the page, with the tutorial at a step.
         name: "tutorial.step" for the message.
-        texts: the names in bold that this run already reported.
         step: its entry in <slug>.tutorial.json: "type" is the example text, and "look" is true for a step that only shows something.
 
     Returns:
         "" when the step is done, else the finding.
     """
-    acted, good, early = False, set(), ""
+    acted, texts = False, {}
     for _ in range(MAX_ACTIONS):
-        now = wait_ready(page)
-        if now is None or f"{now['id']}.{now['step']}" != name:
-            return early
-        # a step that is done can name the button of the tutorial itself: the person clicks it next
-        own = page.evaluate("() => (window.AppTutorial.nextButton() || {textContent: ''}).textContent.trim()") if now["done"] else ""
-        gone = [x for x in page.evaluate(MISSING_JS, [html.unescape(x) for x in re.findall(r"<b>(.*?)</b>", now["text"])]) if x not in [own, *texts]]
-        fault = f"{name}: the text names {', '.join(repr(x) for x in gone)}, and the screen does not show it" if gone else ""
-        if gone and page.evaluate(STATE_JS) != now:      # the app went on by itself between the two looks: look again
-            early = "" if now["text"] in good else fault
-            continue
-        if gone:
-            texts += gone
-            return fault
-        good.add(now["text"])
-        early = ""
+        now = wait_ready(page, name, texts)
+        if not is_step(now, name):      # each text of the step had its names on the screen in one look or more
+            return next((not_shown(name, x) for x in texts.values() if x), "")
+        if now["missing"]:
+            return not_shown(name, now["missing"])
         if now["done"]:
             if not acted and not step.get("look"):
                 return f"{name}: the step is done before the person does anything. Correct its end, or give it \"look\": true"
@@ -112,7 +109,7 @@ def play_step(page, name, texts, step):
         else:
             node = page.evaluate_handle(TARGET_JS).as_element()
             try:
-                act(node, step.get("type", ""))
+                act(page, node, step.get("type", ""))
                 acted = True
             except Exception:   # noqa: BLE001 - what Playwright cannot do is the finding, unless the page drew the control again at that moment
                 if node is None or node.evaluate("(n) => n.isConnected"):
@@ -120,14 +117,34 @@ def play_step(page, name, texts, step):
     return f"{name}: the step does not end"
 
 
-def wait_ready(page):
-    """Return the state when the step has a control or is done, or the last state after the wait."""
-    now = page.evaluate(STATE_JS)
+def is_step(now, name):
+    """Return True when a look shows this step."""
+    return now is not None and f"{now['id']}.{now['step']}" == name
+
+
+def wait_ready(page, name="", texts=None):
+    """Look at the page until the step has a control or is done, and the screen shows each name of its text.
+
+    Args:
+        page: the page.
+        name: the step that is open, "tutorial.step".
+        texts: {text: names that no look showed}; each text of the open step comes in.
+
+    Returns:
+        The last look.
+    """
+    now, lag = page.evaluate(LOOK_JS), 0
     for _ in range(WAIT_MS // PAUSE_MS):
+        if texts is not None and is_step(now, name) and texts.get(now["text"]) != []:
+            texts[now["text"]] = now["missing"]
         page.wait_for_timeout(PAUSE_MS)
-        old, now = now, page.evaluate(STATE_JS)
-        if now is None or old == now and (now["done"] or now["target"]):
+        old, now = now, page.evaluate(LOOK_JS)
+        if now is None:
             break
+        if old == now and (now["done"] or now["target"]):
+            lag += 1
+            if not now["missing"] or lag > LAG_LOOKS:
+                break
     return now
 
 
@@ -147,12 +164,18 @@ def open_page(page, plan, root, query):
     page.goto((HOME if plan.get("bridge") else file.as_uri()) + tail)
 
 
-def watch(page, bad):
-    """Add each error of the page and each request that leaves the folder to the findings."""
+def watch(page, bad, bridge):
+    """Add each error of the page and each request that leaves the folder to the findings.
+
+    Args:
+        page: the page.
+        bad: the findings.
+        bridge: true when the page has the address of the bridge.
+    """
     page.on("pageerror", lambda e: bad.append(f"the page has an error: {str(e)[:200]}"))
     own = ("file:", "data:", "blob:", "about:")
-    page.on("request", lambda r: None if r.url.startswith(own) or r.is_navigation_request() and r.url.partition("?")[0] == HOME
-            else bad.append(f"the page asks {r.url[:80]}"))
+    page.context.on("request", lambda r: None if r.url.startswith(own) or bridge and r.is_navigation_request() and r.url.partition("?")[0] == HOME
+                    else bad.append(f"the page asks {r.url[:80]}"))      # the context has the new windows of the page too
 
 
 def play(browser, root, app, size):
@@ -180,7 +203,7 @@ def play(browser, root, app, size):
     for way, tutorial in ((w, t) for w in ways for t in data if t["id"] in w.get("tutorials", [t["id"]])):
         page = browser.new_page(viewport={"width": size[0], "height": size[1]})
         where = ", ".join([f"{size[0]} px", *([way["name"]] if way.get("name") else [])])
-        watch(page, bad)
+        watch(page, bad, plan.get("bridge"))
         if plan.get("script"):
             page.add_init_script(path=str(pathlib.Path(root) / plan["script"]))
         open_page(page, plan, root, "&".join(x for x in (plan["page"].partition("?")[2], way.get("query", "")) if x))
@@ -209,7 +232,7 @@ def run_steps(page, tutorial, reached, without=()):
     Returns:
         [finding].
     """
-    known, seen, said = {s["id"]: s for s in tutorial["steps"]}, [], []
+    known, seen = {s["id"]: s for s in tutorial["steps"]}, []
     for _ in range(3 * len(known)):
         now = wait_ready(page)
         if now is None:
@@ -222,7 +245,7 @@ def run_steps(page, tutorial, reached, without=()):
         if name in without:
             return [f"{name}: the app does not have this in this way, and the tutorial shows it"]
         try:
-            fault = play_step(page, name, said, known[now["step"]])
+            fault = play_step(page, name, known[now["step"]])
         except Exception as err:   # noqa: BLE001 - what Playwright cannot do is the finding
             fault = f"{name}: a person cannot use the marked control ({type(err).__name__})"
         if fault:
@@ -299,10 +322,21 @@ CASES = (
     ("a step that no way plays", {"WAYS": [{"without": ["one.save"]}], "var who =": "S.pop(); var who ="}, "one.save: no way"),
     ("a way without a step that is not there", {"WAYS": [{"without": ["save"]}]}, "names 'save'"),
     ("the button of the tutorial has the name that the app had", {'id="add">Add': 'id="add">Insert', 'data-tutorial>Next': 'data-tutorial>Add'}, "'Add'"),
-    ("a frame to the bridge", {"PLAN": {"bridge": True}, "STUCK": "1", "</main>": '<iframe src="/api/x"></iframe></main>'}, "the page asks http://127.0.0.1/api/x"),
+    ("a new window of the app",
+     {"PLAN": {"bridge": True}, "window.added = 1;": "window.added = 1; window.open('/api/x');"}, "the page asks http://127.0.0.1/api/x"),
+    ("a wrong name while the app works",
+     {"window.saved = STUCK;": "S[1].text = 'Wait for <b>Nope</b>.'; S[1].el = function () { }; setTimeout(function () { S.pop(); }, 700);"}, "'Nope'"),
+    ("a right name while the app works, and the step ends by itself",
+     {"window.saved = STUCK;": "S[1].text = 'Wait for <b>Name</b>.'; S[1].el = function () { }; setTimeout(function () { S.pop(); }, 150);"}, ""),
+    ("a field that the page draws again after each text",
+     {"var who =": "document.addEventListener('input', function (e) { e.target.replaceWith(e.target.cloneNode()); }); var who =",
+     "get(who.value ?": "get(get('who').value ?"}, ""),
+    ("a frame to the bridge",
+     {"PLAN": {"bridge": True}, "STUCK": "1", "</main>": '<iframe src="/api/x"></iframe></main>'}, "the page asks http://127.0.0.1/api/x"),
     ("a tutorial that no way plays", {"WAYS": [{"tutorials": ["two"]}]}, "one: no entry"),
     ("a page of the bridge", {"PLAN": {"bridge": True}, "STUCK": "location.protocol === 'http:'"}, ""),
-    ("a page of the bridge that nobody answers", {"PLAN": {"bridge": True}, "var who =": "fetch('/api/x').catch(function () { }); var who ="}, "the page asks http://127.0.0.1/api/x"),
+    ("a page of the bridge that nobody answers",
+     {"PLAN": {"bridge": True}, "var who =": "fetch('/api/x').catch(function () { }); var who ="}, "the page asks http://127.0.0.1/api/x"),
     ("a page that asks the network", {"</main>": '<img src="https://example.invalid/x.png"></main>'}, "the page asks"),
 )
 
