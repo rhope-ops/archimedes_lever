@@ -59,6 +59,8 @@
 #   5e2. go.md is the page of the newest round and meets the round standard (scripts/check_round.py), both lanes.
 #      It needs a go.md here or on origin/main. It runs when go.md, docs/ROUND*.md or rounds/ changed.
 #      When go.md has a size line, a change of the round PROJECT.md or of a round source also starts it,
+#   5e3. the tutorial of the app is true (scripts/check_tutorial.py, scripts/play_tutorial.py), both lanes, when app/src or
+#      engine/admin/src exists. A changed feature is red until its sentences have a new answer. No browser is a SKIP line,
 #   5f. only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), both lanes, when docs/changes/
 #      exists (the kit),
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in
@@ -549,6 +551,8 @@ selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scrip
 selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
 [ -f scripts/check_round.py ] && selftest check_round scripts/check_round.py -- python3 scripts/check_round.py --test
 [ -f scripts/round_ready.py ] && selftest round_ready scripts/round_ready.py scripts/docs_only.sh -- python3 scripts/round_ready.py --test
+[ -f scripts/check_tutorial_test.py ] && selftest check_tutorial scripts/check_tutorial.py scripts/check_tutorial_test.py -- python3 scripts/check_tutorial.py --test  # kit only
+[ -f scripts/check_tutorial_test.py ] && selftest play_tutorial scripts/play_tutorial.py -- python3 scripts/play_tutorial.py --test  # kit only
 [ -f scripts/release_guard.py ] && selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
 [ -f scripts/release_smoke.py ] && selftest release_smoke scripts/release_smoke.py -- python3 scripts/release_smoke.py --test  # kit only
 own_ui_files && selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
@@ -882,6 +886,11 @@ if [ -f scripts/check_round.py ] && { [ -f go.md ] || git cat-file -e origin/mai
   else
     run "round" python3 scripts/check_round.py
   fi
+fi
+# The tutorial says what the app does (docs/tutorials.md): each changed feature needs an answer, and each step runs in a browser.
+if [ -f scripts/check_tutorial.py ] && { [ -d app/src ] || [ -d engine/admin/src ]; }; then
+  run "tutorial" python3 scripts/check_tutorial.py
+  [ -f scripts/play_tutorial.py ] && run "tutorial play" python3 scripts/play_tutorial.py --allow-missing
 fi
 # Only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), in the kit (docs/changes/ exists).
 [ -f scripts/release_guard.py ] && [ -d docs/changes ] && run "release guard" python3 scripts/release_guard.py
