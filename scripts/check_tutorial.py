@@ -24,14 +24,17 @@ import argparse
 import collections
 import fnmatch
 import hashlib
+import html
 import html.parser
 import json
+import os
 import pathlib
 import re
 import subprocess
 import sys
 
 PLACES = ("app/src", "engine/admin/src")
+OWN_FILES = ("features.json", "tutorial.json", "tutorial-lock.json", "manifest.json")
 METHOD = 1            # a change of the way to make a fingerprint gets a new number
 NEAR = 3              # how many calls down from a control a function still belongs to its feature
 SHARED_AT = 4         # a function that this many features reach is shared code
@@ -45,6 +48,7 @@ FRAME_CONTROLS = ("#tutorialModal", "#helpModal", "#endSessionModal", "#sessionE
                   "#settingsInstallCard", "topUpdateChip", "btnBandClose", "btnRail*", "btnReplayTutorialSettings")
 CONTROL_TAGS = {"button", "input", "select", "textarea", "summary"}
 VOID_TAGS = {"input", "br", "img", "hr", "meta", "link", "path", "use", "circle", "rect", "line", "polyline", "polygon", "wbr"}
+LOOKS = ("class", "style")      # how a control looks is no part of its fingerprint
 LABEL_KEYS = ("aria-label", "placeholder", "title", "data-disabled-reason")
 DRAWS = re.compile(r"<(?:button|input|select|textarea)\b"
                    r"|\(\s*['\"](?:button|input|select|textarea)['\"]")      # createElement('button'), mk('button', ...)
@@ -65,28 +69,32 @@ ARM = re.compile(r"^([ \t]*)[^\n#]*['\"](?:GET |POST )?(/api/[\w/-]+)['\"][^\n]*
 
 
 class Page(html.parser.HTMLParser):
-    """Collect the controls of a page with their names and the ids of the elements round them."""
+    """Collect the controls and the other texts of a page, each with the ids of the elements round it. The tutorial's own elements stay out."""
 
     def __init__(self):
         """Start with no control."""
         super().__init__(convert_charrefs=True)
-        self.found, self.open, self.labels = [], [], {}
+        self.found, self.open, self.labels, self.texts = [], [], {}, {}
 
     def handle_starttag(self, tag, attrs):
         """Keep a control, and each open element that can hold its text."""
         node = {"tag": tag, "attrs": {k: v or "" for k, v in attrs}, "text": ""}
         node["inside"] = [n["attrs"]["id"] for n in self.open if n["attrs"].get("id")]
+        node["guide"] = "data-tutorial" in node["attrs"] or any(n["guide"] for n in self.open)
         if tag not in VOID_TAGS:
             self.open.append(node)
-        if tag in CONTROL_TAGS:
+        if tag in CONTROL_TAGS and not node["guide"]:
             self.found.append(node)
         if tag == "label" and node["attrs"].get("for"):
             self.labels[node["attrs"]["for"]] = node
 
     def handle_data(self, data):
-        """Add the text to each open element."""
+        """Add the text to each open element, and to the text of the nearest id when no control holds it."""
         for node in self.open:
             node["text"] += data
+        if data.strip() and not any(n["guide"] or n["tag"] in CONTROL_TAGS for n in self.open):
+            ids = tuple(n["attrs"]["id"] for n in self.open if n["attrs"].get("id"))
+            self.texts[ids] = self.texts.get(ids, "") + data
 
     def handle_endtag(self, tag):
         """Close the newest open element of this tag."""
@@ -106,7 +114,8 @@ class Files:
 
     def git(self, *args):
         """Return the output of a git command, or "" when git says no."""
-        run = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, check=False)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}      # a hook names another folder there
+        run = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, check=False, env=env)
         return run.stdout.decode("utf-8", "replace") if run.returncode == 0 else ""
 
     def read(self, name):
@@ -116,7 +125,7 @@ class Files:
                 text = self.git("show", f"{self.commit}:{name}") if name in self.names else ""
             else:
                 path = self.root / name
-                text = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
+                text = path.read_text(encoding="utf-8-sig", errors="replace") if path.is_file() else ""
             self.kept[name] = text.lstrip("\ufeff")
         return self.kept[name]
 
@@ -134,14 +143,15 @@ def squeeze(text, kind=""):
     return " ".join(text.split())
 
 
-def controls(text):
-    """Return the controls of a page.
+def on_page(text):
+    """Return what a person can see and use on a page.
 
     Args:
         text: the HTML.
 
     Returns:
-        {key: (name with its hints, code that it calls, ids of the elements round it)}. The key is the id, else a data attribute, else the name.
+        {"control KEY" or "text ID": (its name or text with its attributes, code that it calls, ids of the elements round it)}. The key of a
+        control is the id, else a data attribute, else the name; "+" makes a second one different.
     """
     page = Page()
     page.feed(re.sub(r"(?is)<(script|style)\b.*?</\1>", "", text))
@@ -151,10 +161,14 @@ def controls(text):
         label = page.labels.get(attrs.get("id"), {}).get("text", "")
         name = " | ".join(x for x in [squeeze(node["text"]), squeeze(label), *(squeeze(attrs.get(k, "")) for k in LABEL_KEYS)] if x)
         data = [f"{k}={v}" for k, v in attrs.items() if k.startswith("data-") and v and k not in LABEL_KEYS]
-        key = attrs.get("id") or (data[0] if data else name or node["tag"])
-        while key in out and out[key][0] != name:
+        key = "control " + (attrs.get("id") or (data[0] if data else name or node["tag"]))
+        while key in out:
             key += "+"
-        out[key] = (name, " ".join(v for k, v in attrs.items() if k.startswith(("data-on-", "onclick"))), node["inside"])
+        rest = " ".join(f"{k}={squeeze(v)}" for k, v in sorted(attrs.items()) if k not in LOOKS and k not in LABEL_KEYS)
+        out[key] = (f"{name}\t{rest}", " ".join(v for k, v in attrs.items() if k.startswith(("data-on-", "onclick"))), node["inside"])
+    for ids, words in page.texts.items():
+        key = "text " + (ids[-1] if ids else "")
+        out[key] = (squeeze(out.get(key, ("",))[0] + " " + words), "", list(ids))
     return out
 
 
@@ -220,16 +234,16 @@ def parts_of(files, plan):
         plan: the parsed features file.
 
     Returns:
-        (parts {name: text}, calls {control name: code that it calls}, inside {control name: ids round it}).
+        (parts {name: text}, calls {part of the page: code that it calls}, inside {part of the page: ids round it}).
     """
     parts, calls, inside = {}, {}, {}
-    for key, (name, code, round_it) in controls(files.read(plan["page"])).items():
-        parts["control " + key], calls["control " + key], inside["control " + key] = name, code, round_it
+    for key, (name, code, round_it) in on_page(files.read(plan["page"])).items():
+        parts[key], calls[key], inside[key] = name, code, round_it
     names = [n for p in plan.get("code", []) for n in files.match(p)]
     manifest = files.read("scripts/paste_bundles.json")
     for bundle in json.loads(manifest).get("bundles", []) if manifest and plan.get("bundles", True) else []:
         names += [f["src"] for f in bundle.get("files", []) if not f["src"].endswith(".html")]
-    skip = plan.get("not_app", {})
+    skip = [*plan.get("not_app", {}), *(p + "/*." + k for p in PLACES for k in OWN_FILES)]
     for name in dict.fromkeys(names):
         if any(fnmatch.fnmatchcase(name, p) for p in skip):
             continue
@@ -250,9 +264,9 @@ def parts_of(files, plan):
 
 def named(part, feature, inside):
     """Say how well a feature names a part itself: 0 is not at all, and the element nearest to a control has the highest number."""
-    if part.startswith("control "):
-        ids = inside.get(part, [])
-        return max([len(ids) + 1 if fnmatch.fnmatchcase(part[8:], p) else ids.index(p[1:]) + 1 if p[0] == "#" and p[1:] in ids else 0
+    if part in inside:
+        ids, key = inside[part], part.partition(" ")[2]
+        return max([len(ids) + 1 if fnmatch.fnmatchcase(key, p) else ids.index(p[1:]) + 1 if p[0] == "#" and p[1:] in ids else 0
                     for p in feature.get("controls", [])], default=0)
     where, _, inner = part.partition("#")
     if inner.startswith("/api/"):
@@ -280,12 +294,12 @@ def links(parts, calls):
     out = collections.defaultdict(set)
     ids = {p[8:]: p for p in parts if p.startswith("control ")}
     for part, text in parts.items():
-        code = calls.get(part, "") if part.startswith("control ") else text
+        code = calls.get(part, text)
         for word in set(WORD.findall(code)):
             out[part] |= by_name.get(word, set())
             if word in ids:
                 users[ids[word]].add(part)
-        for route in set(ROUTE.findall(code)) if not part.startswith("control ") else ():
+        for route in set(ROUTE.findall(code)):
             out[part] |= by_route.get(route, set())
         out[part].discard(part)
     for control, who in users.items():     # a function that names a control belongs to it; one that names many is shared code
@@ -316,7 +330,7 @@ def owners(parts, calls, inside, features, common=()):
         step = {p for p, who in own.items() if feature in who}
         seen = set(step)
         for _ in range(NEAR):
-            step = {q for p in step for q in use[p] if not own[q] and not q.startswith("control ")} - seen
+            step = {q for p in step for q in use[p] if not own[q] and q not in inside} - seen
             seen |= step
         for part in seen:
             reach[part].add(feature)
@@ -356,20 +370,21 @@ def sentences(files, stem):
     return out
 
 
-def print_of(parts, names, taught):
+def print_of(parts, names, taught, texts=()):
     """Return the fingerprint of an entry.
 
     Args:
         parts: {name: text}.
         names: the parts of the entry.
         taught: false for a feature with no step: then only what a person can see counts, so a new button asks again.
+        texts: the sentences of the entry.
 
     Returns:
         16 hexadecimal digits.
     """
     if not taught:
         names = [n for n in names if n.startswith("control ") or DRAWS.search(parts[n])]
-    text = "\n".join(f"{n}\t{parts[n]}" for n in sorted(names))
+    text = "\n".join([*(f"{n}\t{parts[n]}" for n in sorted(names)), *texts])
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
@@ -393,9 +408,13 @@ class App:
         """Return the steps of an entry; the shared code has all of them."""
         return list(self.say) if entry == SHARED else self.features[entry].get("steps", [])
 
+    def texts(self, entry):
+        """Return the sentences of an entry, each step on one line; the shared code has none of its own."""
+        return [] if entry == SHARED else [f"{s}: {' / '.join(self.say.get(s, []))}" for s in self.steps(entry)]
+
     def print(self, entry):
         """Return the fingerprint of an entry now."""
-        return print_of(self.parts, self.own[entry], entry == SHARED or bool(self.steps(entry)))
+        return print_of(self.parts, self.own[entry], entry == SHARED or bool(self.steps(entry)), self.texts(entry))
 
     def stale(self):
         """Return the entries whose fingerprint has no answer."""
@@ -419,7 +438,8 @@ def changed(app, base, entry):
         return []
     old = base.own.get(entry, set())
     out = [f"{'changed' if p in base.parts else 'new'}: {p}" for p in sorted(app.own[entry]) if base.parts.get(p) != app.parts[p]]
-    return out + [f"gone: {p}" for p in sorted(old - set(app.parts))]
+    out += [f"gone: {p}" for p in sorted(old - set(app.parts))]
+    return out + ([f"new text: {t.partition(':')[0]}" for t in app.texts(entry) if t not in base.texts(entry)] if entry in base.own else [])
 
 
 def base_app(files, plan_name):
@@ -454,10 +474,10 @@ def list_faults(app):
             out.append(f"feature {f!r}: \"none\" needs a reason that a reader understands")
         out += [f"feature {f!r}: there is no step {s!r} in the tutorials" for s in steps if s not in app.say]
     out += [f"step {s!r} is in no feature: say which feature it teaches" for s in app.say if s not in taught]
-    known = squeeze(" ".join([*app.parts.values(), re.sub(r"<[^>]+>", " ", app.files.read(app.plan["page"]))]))
+    known = html.unescape(squeeze(" ".join(app.parts.values())))
     for step, texts in app.say.items():
         for name in re.findall(r"<b>(.*?)</b>", " ".join(texts)):
-            if name not in known and "{" not in name:
+            if "{" not in name and not re.search(r"(?<!\w)" + re.escape(html.unescape(name)) + r"(?!\w)", known):
                 out.append(f"step {step!r}: the app has no text {name!r}")
     return out
 
@@ -476,8 +496,10 @@ def check(root):
     main = Files(root, "origin/main") if files.git("rev-parse", "--verify", "-q", "origin/main") else None
     bad += [f"{n} is on main and not here. The list of the features must stay" for place in PLACES
             for n in (main.match(place + "/*.features.json") if main else []) if n not in plans]
+    skipped = {}
     for name in plans:
         app = App(files, name)
+        skipped.update({f"{name.rpartition('/')[0]}/{slug}": why for slug, why in app.plan.get("other_pages", {}).items()})
         bad += list_faults(app)
         stale, base = app.stale(), None
         if stale:
@@ -488,6 +510,13 @@ def check(root):
         for f, x in app.features.items():
             if x.get("none"):
                 print(f"NOTE  no tutorial for {f!r}: {x['none']}")
+    pages = [n[: -len(".manifest.json")] for place in PLACES for n in files.match(place + "/*.manifest.json")]
+    pages = [p for p in pages if p + ".features.json" not in plans]
+    bad += [f"{p}: this page has no features file. Make {p}.features.json, or name the page in \"other_pages\" with a reason"
+            for p in pages if plans and len(str(skipped.get(p, "")).split()) < MIN_REASON_WORDS]
+    for p in pages:
+        if p in skipped:
+            print(f"NOTE  no tutorial for the page {p}: {skipped[p]}")
     for line in bad:
         print("FAIL  " + line)
     if not plans and not bad:
@@ -513,7 +542,7 @@ def stale_text(app, base, entry):
     lines = [f"{entry!r} ({name}) changed. Read its sentences, correct what is not true now, then answer."]
     lines += ["      " + x for x in what[:SHOWN_PARTS]] + ([f"      and {len(what) - SHOWN_PARTS} more"] if len(what) > SHOWN_PARTS else [])
     if entry != SHARED:
-        lines += [f"      {s}: {' / '.join(app.say.get(s, []))}" for s in app.steps(entry)]
+        lines += ["      " + t for t in app.texts(entry)]
     lines.append(f"      python3 scripts/check_tutorial.py --read {entry} --note \"what changed, and why each sentence is true\"")
     return "\n".join(lines)
 
@@ -557,7 +586,7 @@ def show(root, entry):
     for name in [n for place in PLACES for n in files.match(place + "/*.features.json")]:
         app = App(files, name)
         if entry in app.own:
-            print("\n".join([*sorted(app.own[entry]), *(f"{s}: {' / '.join(app.say.get(s, []))}" for s in app.steps(entry))]))
+            print("\n".join([*sorted(app.own[entry]), *app.texts(entry)]))
             found = 0
     return found
 
@@ -571,6 +600,7 @@ def main():
     ap.add_argument("--show")
     ap.add_argument("--test", action="store_true")
     args = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")     # a sentence can have a letter that the Windows console does not know
     if args.test:
         import check_tutorial_test
         return check_tutorial_test.run()

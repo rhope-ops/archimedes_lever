@@ -33,6 +33,7 @@ PAUSE_MS = 60
 MAX_ACTIONS = 12      # a step can need more than one click, for example a group that opens first
 SIZES = ((1440, 900), (720, 900))
 STATE_JS = "() => { const s = window.AppTutorial.state(); return s ? {...s, target: !!window.AppTutorial.target()} : null; }"
+LIST_JS = "() => window.AppTutorial.list()"
 TARGET_JS = "() => window.AppTutorial.target()"
 NEXT_JS = "() => window.AppTutorial.nextButton()"
 NEEDS_JS = """(n) => { if (n.tagName === 'SELECT') return 'select'; if (n.tagName === 'TEXTAREA') return 'text';
@@ -71,18 +72,19 @@ def act(page, value):
         node.click(timeout=WAIT_MS)
 
 
-def play_step(page, name, texts, value):
+def play_step(page, name, texts, step):
     """Do one step until it is done.
 
     Args:
         page: the page, with the tutorial at a step.
         name: "tutorial.step" for the message.
         texts: the names in bold that this run already reported.
-        value: the example text of the step.
+        step: its entry in <slug>.tutorial.json: "type" is the example text, and "look" is true for a step that only shows something.
 
     Returns:
         "" when the step is done, else the finding.
     """
+    acted = False
     for _ in range(MAX_ACTIONS):
         now = wait_ready(page)
         if now is None or f"{now['id']}.{now['step']}" != name:
@@ -92,11 +94,14 @@ def play_step(page, name, texts, value):
             texts += gone
             return f"{name}: the text names {', '.join(repr(x) for x in gone)}, and the screen does not show it"
         if now["done"]:
+            if not acted and not step.get("look"):
+                return f"{name}: the step is done before the person does anything. Correct its end, or give it \"look\": true"
             page.evaluate_handle(NEXT_JS).as_element().click(timeout=WAIT_MS)
         elif not now["target"]:
             return f"{name}: no control is marked, and the step is not done"
         else:
-            act(page, value)
+            act(page, step.get("type", ""))
+            acted = True
     return f"{name}: the step does not end"
 
 
@@ -131,6 +136,9 @@ def play(browser, root, app, size):
     """
     plan, bad = app.plan["play"], []
     data = json.loads(app.files.read(app.stem + ".tutorial.json") or "{}").get("tutorials", [])
+    missing = [x for x in (plan["page"].partition("?")[0], plan.get("script", "")) if x and not (pathlib.Path(root) / x).is_file()]
+    if missing or not data:
+        return [f"there is no file {x}" for x in missing] + ([] if data else [f"{app.stem}.tutorial.json has no tutorial"])
     for tutorial in data:
         page = browser.new_page(viewport={"width": size[0], "height": size[1]})
         watch(page, bad)
@@ -140,6 +148,8 @@ def play(browser, root, app, size):
         page.goto((pathlib.Path(root) / name).resolve().as_uri() + ("?" + query if query else ""))
         try:
             page.wait_for_function("() => window.AppTutorial && window.AppTutorial.list().length", timeout=WAIT_MS)
+            ids = [t["id"] for t in data]
+            bad += [f"{x}: the page has this tutorial, and its texts are not in {app.stem}.tutorial.json" for x in page.evaluate(LIST_JS) if x not in ids]
             page.evaluate("(id) => window.AppTutorial.start(id)", tutorial["id"])
             bad += [f"{size[0]} px, {x}" for x in run_steps(page, tutorial)]
         except Exception as err:   # noqa: BLE001 - what Playwright cannot do is the finding
@@ -168,7 +178,7 @@ def run_steps(page, tutorial):
         seen.append(now["step"])
         name = f"{tutorial['id']}.{now['step']}"
         try:
-            fault = play_step(page, name, said, known[now["step"]].get("type", ""))
+            fault = play_step(page, name, said, known[now["step"]])
         except Exception as err:   # noqa: BLE001 - what Playwright cannot do is the finding
             fault = f"{name}: a person cannot use the marked control ({type(err).__name__})"
         if fault:
@@ -194,13 +204,16 @@ def run(root, allow_missing):
     if not apps:
         print("TUTORIAL PLAY PASS: this app has no tutorial to play")
         return 0
+    started = None
     try:
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:
-            browser = launch(pw)
+            browser = started = launch(pw)
             bad = [x for a in apps for size in SIZES for x in play(browser, root, a, size)]
             browser.close()
     except Exception as err:   # noqa: BLE001 - no Playwright, or no browser that starts
+        if started:
+            raise
         print(f"{'SKIP ' if allow_missing else 'NOT RUN'} tutorial play: Playwright or Chromium is missing ({type(err).__name__})")
         return 0 if allow_missing else 2
     for line in dict.fromkeys(bad):
@@ -226,6 +239,10 @@ window.AppTutorial = { list: function () { return ['one']; }, start: function ()
 </script>"""
 CASES = (
     ("a good tutorial passes", {}, ""),
+    ("a step that is done before the click", {"!!window.added": "true"}, "before the person does anything"),
+    ("a button that is closed", {'id="add"': 'id="add" disabled'}, "one.add"),
+    ("a tutorial with no texts", {"return ['one']": "return ['one', 'two']"}, "two: the page has this tutorial"),
+    ("no page", {"app/x.html": "app/gone.html"}, "there is no file app/gone.html"),
     ("a control that is not on the screen", {'id="add"': 'id="add" hidden'}, "one.add"),
     ("a control under another element", {"<main>": '<div id="cover"></div><main>'}, "cannot use the marked control"),
     ("a name that changed", {'id="add">Add': 'id="add">Insert'}, "'Add'"),
@@ -235,7 +252,7 @@ CASES = (
 
 
 def self_test():
-    """Play a small page and six faults of it; return 0 or 1, or 2 with no browser."""
+    """Play a small page and its faults; return 0 or 1."""
     bad = 0
     for what, change, want in CASES:
         text = PAGE.replace("SAVEWORD", "More")
@@ -245,14 +262,17 @@ def self_test():
             src = pathlib.Path(tmp) / "app/src"
             src.mkdir(parents=True)
             (src.parent / "x.html").write_text(text, encoding="utf-8")
-            plan = {"page": "app/x.html", "bundles": False, "features": {}, "play": {"page": "app/x.html"}}
+            plan = {"page": "app/x.html", "bundles": False, "features": {}, "play": {"page": change.get("app/x.html", "app/x.html")}}
             (src / "x.features.json").write_text(json.dumps(plan), encoding="utf-8")
             (src / "x.tutorial.json").write_text(json.dumps({"tutorials": [{"id": "one", "steps": [{"id": "add"}, {"id": "save"}]}]}), encoding="utf-8")
             files = check_tutorial.Files(tmp)
             app = check_tutorial.App(files, "app/src/x.features.json")
             from playwright.sync_api import sync_playwright
             with sync_playwright() as pw:
-                browser = launch(pw)
+                try:
+                    browser = launch(pw)
+                except Exception as err:   # noqa: BLE001 - Playwright is here, and its browser is not
+                    raise ImportError from err
                 found = play(browser, tmp, app, SIZES[0])
                 browser.close()
         ok = (not found) if not want else any(want in x for x in found)
@@ -269,12 +289,13 @@ def main():
     ap.add_argument("--allow-missing", action="store_true")
     ap.add_argument("--test", action="store_true")
     args = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if not args.test:
         return run(args.folder, args.allow_missing)
     try:
         return self_test()
     except ImportError:
-        print("SKIP  tutorial play self-test: Playwright is missing")
+        print("SKIP  tutorial play self-test: Playwright or Chromium is missing")
         return 0
 
 

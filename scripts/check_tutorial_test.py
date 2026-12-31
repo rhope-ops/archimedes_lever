@@ -11,6 +11,7 @@ Credentials: none.
 import contextlib
 import io
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -18,7 +19,7 @@ import tempfile
 
 import check_tutorial as tut
 
-HTML = """<nav><button id="btnRailHelp">Help</button></nav><section id="viewForms"><label for="txtName">Name</label><input id="txtName">
+HTML = """<nav><button id="btnRailHelp">Help</button></nav><section id="viewForms"><p>Pick a form.</p><label for="txtName">Name</label><input id="txtName">
 <button id="btnGet">Get Newest Copy</button><button data-on-click="askAgain()">Ask</button></section>
 <section id="viewAdmin"><button id="btnWipe">Wipe</button></section>"""
 JS = """(function () {
@@ -86,6 +87,16 @@ CASES = (
     ("a button with a new name", {"app/x.html": ("Get Newest Copy", "Download")}, "has no text 'Get Newest Copy'"),
     ("a new button of a feature with no step", {"app/x.html": ("Wipe</button>", 'Wipe</button><button id="btnZ">Z</button>')}, "'admin' (Admin) changed"),
     ("a view that is gone", {"app/x.html": ('<section id="viewAdmin"><button id="btnWipe">Wipe</button></section>', "")}, "'#viewAdmin' finds nothing"),
+    ("a button that is closed now", {"app/x.html": ('id="btnGet"', 'id="btnGet" disabled')}, "changed: control btnGet"),
+    ("a new call of a button", {"app/x.html": ("askAgain()", "askTwice()")}, "'get' (Get a form) changed"),
+    ("a button that is there two times", {"app/x.html": ("Ask</button>", 'Ask</button><button data-on-click="askAgain()">Ask</button>')},
+     "new: control data-on-click=askAgain()+"),
+    ("a new text on the screen", {"app/x.html": ("Pick a form", "Select a form")}, "changed: text viewForms"),
+    ("a sentence that changed", {"app/src/x.tutorial.json": ("It is new.", "It is old.")}, "new text: first.get"),
+    ("a wrong name in the older tour, that the page has too",
+     {"app/src/x.manifest.json": ("Get a form.", "Click <b>Zork</b>."), "app/x.html": ("<nav>", "<script>var t = '<b>Zork</b>';</script><nav>")},
+     "no text 'Zork'"),
+    ("a page with no features file", {"app/src/y.manifest.json": ("", '{"slug": "y"}')}, "app/src/y: this page has no features file"),
     ("a function that a button uses", {"app/src/x.js": ("{ id: 1 }", "{ id: 2 }")}, "changed: app/src/x.js#getForm"),
     ("a function one call down", {"app/src/x.js": ("return 'rows'", "return 'cards'")}, "changed: app/src/x.js#drawTable"),
     ("a function that a data attribute names", {"app/src/x.js": ("return 1;", "return 2;")}, "changed: app/src/x.js#askAgain"),
@@ -129,8 +140,9 @@ def make(root):
     for entry in ("get", "admin", "places", tut.SHARED, tut.FRAME):
         quiet(tut.answer, str(root), entry, "The first answer of this invented app")
     git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", "-c", "commit.gpgsign=false"]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}     # a hook names its own folder there
     for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "first"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
-        subprocess.run([*git, *args], check=True, capture_output=True)
+        subprocess.run([*git, *args], check=True, capture_output=True, env=env)
 
 
 def run_case(root, change, want):
@@ -144,11 +156,11 @@ def run_case(root, change, want):
     Returns:
         "" when the check answers as it must, else its output.
     """
-    kept = {name: (root / name).read_text(encoding="utf-8") for name in change}
+    kept = {name: (root / name).read_text(encoding="utf-8") if (root / name).is_file() else None for name in change}
     for name, (old, new) in change.items():
-        if old not in kept[name]:
+        if old not in (kept[name] or ""):
             return f"the case is old: {old!r} is not in {name}"
-        write(root, name, None if new is None else kept[name].replace(old, new, 1))
+        write(root, name, None if new is None else (kept[name] or "").replace(old, new, 1) if old else new)
     code, out = quiet(tut.check, str(root))
     for name, text in kept.items():
         write(root, name, text)

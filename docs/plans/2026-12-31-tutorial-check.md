@@ -15,7 +15,7 @@ Choice: 2. Playwright does the browser part; it is in each app. The rules for an
 - `scripts/check_tutorial.py` cuts the shipped app into parts: each control of the built page, each function, each bridge route, each key of a data file. The app names its features with some controls, routes and data. The check follows the calls three levels down, and gives each part to its features. All other code is the entry "shared". So no part is outside.
 - Created: a control or a route in no feature is red. Changed: an entry with a new fingerprint is red until `--read <feature> --note` has an answer. Removed or renamed: an entry that finds nothing is red, and so is a name in bold that the app does not have.
 - A feature with no step has a reason. Only its visible controls count, so a new button asks again.
-- The texts are data (`<slug>.tutorial.json`), so the check reads each variant without a browser. The older tour in the manifest counts too.
+- The texts are data (`<slug>.tutorial.json`), so the check reads each variant without a browser. The fingerprint has the sentences too, and the texts of the screen. The older tour in the manifest counts too.
 - `scripts/play_tutorial.py` does each step with the mouse and the keyboard on the built page, at two sizes.
 
 What can go wrong:
@@ -28,8 +28,8 @@ What can go wrong:
 - An app with no `features.json` gets a WARN line, so a kit release turns no app red. When main has the file, a branch without it is red.
 - No browser on a computer is a SKIP line there. In GitHub's `local-checks`, a skipped browser test is red (`CHECK_PLAYWRIGHT_REQUIRED`).
 
-Review of the plan: one fresh review, 12 findings, all in this text or in the script.
+Review of the plan: one fresh review, 12 findings. Review of the code: one fresh review, 15 findings. The corrections are in this text and in the scripts.
 
-Test: `--test` of each script: 22 changes of an invented app, and 6 pages in a browser. Then Archon before and after Round R20.
+Test: `--test` of each script: 29 changes of an invented app, and 10 pages in a browser. Then Archon before and after Round R20.
 
 Order: the scripts; Archon; then Anax, Kanon, Ion and Schima, each in its next version.

@@ -15,6 +15,7 @@ The answer goes into `<slug>.tutorial-lock.json`, in the same pull request. The 
 | New in the app, in no feature | Add it to a feature, or make a feature. Give the feature a step, or `none` with a reason |
 | Finds nothing in the app | The control is gone or has a new name. Correct the feature and its sentences |
 | The app has no text | A sentence names a button that has a different name now |
+| New text | A sentence of the feature changed. Do the step, then answer |
 | "shared" changed | Many features use this code. Read all sentences that the change can touch |
 
 ## The files of an app
@@ -24,11 +25,12 @@ They are in `app/src`, beside the manifest.
 - `<slug>.features.json`:
   - `page`: the built page. `code`: the code of the page, and data that the paste gets in a different form.
   - `features`: for each one a `name`, its `controls`, `routes` and `code`, and its `steps` or `none`.
-  - A control is an id, a data attribute (`data-view=queue`), or `#id` for all controls in an element. The nearest element wins. A `*` fits any text.
+  - A control is an id, a data attribute (`data-view=queue`), or `#id` for all controls and texts in an element. The nearest element wins. A `*` fits any text.
   - Code is `file`, `file#function` or `file@json-key`.
+  - `other_pages`: pages with a manifest and no features file, each with a reason. Without it, such a page is red.
   - `not_app`: shipped files that are no part of the app, each with a reason. `shared`: routes that each screen uses.
   - `play`: `page` and `script` for the browser check.
-- `<slug>.tutorial.json`: the texts. `tutorials` have an `id` and `steps`. A step has an `id`, a `title`, `say` (each text that it can show, by name), `why`, `after`, `skip`, `type` (the example for a field) and `sometimes` (not each person comes to it).
+- `<slug>.tutorial.json`: the texts. `tutorials` have an `id` and `steps`. A step has an `id`, a `title`, `say` (each text that it can show, by name), `why`, `after`, `skip`, `type` (the example for a field), `sometimes` (not each person comes to it) and `look` (the step only shows something, so it is done before a click).
 - `<slug>.tutorial-lock.json`: the answers. The check writes this file.
 
 The steps of the older tour (`tutorialSteps` in the manifest) count too, as `tour.1`, `tour.2` and so on.
@@ -52,5 +54,6 @@ The invented data comes from the shipped files where it can. A list that somebod
 ## What the checks cannot do
 
 - They cannot say if a sentence is true. They stop the change until somebody answers.
+- A changed comment at the end of a code line stops the change too. Only a comment on its own line does not.
 - They see the code of the app, not a change of the site or of Power Automate.
 - A new Anax engine can change shared behavior. The controls of the frame are in the feature `frame`; its behavior is not.

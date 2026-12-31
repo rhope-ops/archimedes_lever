@@ -122,3 +122,5 @@ hard  app      round
 hard  app      schima stub
 soft  app      site from README
 soft  app      teams card
+hard  app      tutorial
+hard  app      tutorial play
