@@ -44,6 +44,7 @@ hard  kit      fulcrum_palette self-test
 hard  kit      tile_check self-test
 hard  kit      readme_script_check self-test
 hard  kit      check_round self-test
+hard  kit      round_ready self-test
 hard  kit      release_guard self-test
 hard  kit      release_smoke self-test
 hard  kit      usaf_palette self-test

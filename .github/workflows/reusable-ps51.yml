@@ -107,15 +107,17 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ATTEMPT: ${{ github.run_attempt }}
           MATCHED: ${{ steps.last.outputs.cache-matched-key }}
           PREFIX: ps51-tested-${{ github.event.pull_request.number }}-
           # What a list of files does not show. RULES is the hash of this workflow: docs_only_ci_test.py says when it must change.
           WITH: ${{ inputs.ps_paths }}|${{ inputs.test_dir }}|${{ inputs.paste_dir }}|${{ inputs.smoke_script }}|${{ inputs.runs_on }}
-          RULES: "c50b808c1804"
+          RULES: "15df4c75d12f"
           NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe from the PR checkout
         run: |
           set -uo pipefail
           flag=false
+          parts=full
           # The detector comes from the PR base, never from the PR (a PR cannot change its own skip): the kit commit that
           # the base .check.lock names, else scripts/docs_only.sh of the base commit (the kit itself). Fail safe: no
           # detector there, a fetch error, or any output that is not exactly "true" = full run.
@@ -137,7 +139,10 @@ jobs:
               [ "$out" = true ] && flag=true
               # Only documents changed since a green run: its tests count. This run keeps its own list for the next one.
               if [ "$flag" = false ]; then
-                with="$(printf '%s' "$WITH|$RULES|$(uname -sr)" | tr '\r\n' '  ')"
+                # The tests of the changed parts (plan docs/plans/2026-12-30-changed-parts.md). An older script prints no "parts: " = full run.
+                out=""; if [ "$ATTEMPT" = 1 ]; then out="$(bash "$det" --parts "$BASE_SHA" "$HEAD_SHA")" || out=""; fi
+                if [[ "$out" =~ ^parts:\ [A-Za-z0-9_./\ -]+$ ]]; then parts="${out#parts: }"; fi
+                with="$(printf '%s' "$WITH|$parts|$RULES|$(uname -sr)" | tr '\r\n' '  ')"
                 case "${MATCHED:-}" in "$PREFIX"*)
                   out="$(bash "$det" --since ps51-tested/list.txt "$with")" || out=""
                   if [ "$out" = true ]; then flag=true; echo "NOT RUN AGAIN: the tests passed on these files in the run ${MATCHED#"$PREFIX"}; only the documents above changed"; fi ;;
@@ -150,7 +155,10 @@ jobs:
           fi
           rm -rf ps51-tested   # the tests must not see it
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
+          if [ "$flag" = false ]; then echo "tests of these parts: $parts"; fi
           if [ "$flag" = true ]; then echo "SKIP: docs-only change: the heavy steps of ps51 (the content check runs)"; fi
       # Name check on the runner (the Administrator, 26-12-08, option B), on every pull request: the content check runs in
       # this job and fails when the name denylist is missing (--require-denylist). The scripts come from the kit commit
@@ -492,6 +500,7 @@ jobs:
         env:
           TEST_DIR: ${{ inputs.test_dir }}
           SMOKE_SCRIPT: ${{ inputs.smoke_script }}
+          CHECK_PARTS: ${{ steps.docs.outputs.parts }}  # "full", or the changed parts and test files; a runner that does not read it runs everything
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -535,6 +544,12 @@ jobs:
           Write-Host "PS51 SUITES RUN $ran"
           if ($ran -eq 0) { Write-Host 'FAIL no PowerShell suite ran: set test_dir or smoke_script, or add tests/ps51_suites.txt'; exit 1 }
           if ($fail -ne 0) { exit 1 }
+      # Only this name tells a full run from a run of some parts: scripts/round_ready.py looks for it. It has the Git tree that this
+      # run tested: on a pull request that is the merge with main at that time.
+      - name: Every test file ran ${{ steps.docs.outputs.tree }}
+        if: ${{ !cancelled() && steps.suites.outcome == 'success' && steps.docs.outputs.parts == 'full' }}
+        shell: bash
+        run: echo "no part was left out"
       # Two kit checks run in this job, because it is the required one: scripts/ps51_suites.py (a renamed or new suite that this
       # job would not run is red here) and scripts/Find-PnPCallFault.ps1 (PnP calls against PnP.PowerShell 1.12.0). They come from
       # the kit commit of this repo's .check.lock when git does not track them here. -Prove compares the PnP list with the

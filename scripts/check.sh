@@ -548,6 +548,7 @@ selftest fulcrum_palette scripts/fulcrum_palette.py docs/brand/fulcrum.json docs
 selftest tile_check scripts/tile_check.py docs/brand/tiles.json -- python3 scripts/tile_check.py --test
 selftest readme_script_check scripts/readme_script_check.py -- python3 scripts/readme_script_check.py --test
 [ -f scripts/check_round.py ] && selftest check_round scripts/check_round.py -- python3 scripts/check_round.py --test
+[ -f scripts/round_ready.py ] && selftest round_ready scripts/round_ready.py scripts/docs_only.sh -- python3 scripts/round_ready.py --test
 [ -f scripts/release_guard.py ] && selftest release_guard scripts/release_guard.py -- python3 scripts/release_guard.py --test
 [ -f scripts/release_smoke.py ] && selftest release_smoke scripts/release_smoke.py -- python3 scripts/release_smoke.py --test  # kit only
 own_ui_files && selftest usaf_palette scripts/usaf_palette.py scripts/fulcrum_palette.py docs/brand/usaf.json docs/brand/usaf.css -- python3 scripts/usaf_palette.py --test
