@@ -111,7 +111,7 @@ jobs:
           PREFIX: ps51-tested-${{ github.event.pull_request.number }}-
           # What a list of files does not show. RULES is the hash of this workflow: docs_only_ci_test.py says when it must change.
           WITH: ${{ inputs.ps_paths }}|${{ inputs.test_dir }}|${{ inputs.paste_dir }}|${{ inputs.smoke_script }}|${{ inputs.runs_on }}
-          RULES: "743c4b6ab982"
+          RULES: "c50b808c1804"
           NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe from the PR checkout
         run: |
           set -uo pipefail
@@ -142,13 +142,13 @@ jobs:
                   out="$(bash "$det" --since ps51-tested/list.txt "$with")" || out=""
                   if [ "$out" = true ]; then flag=true; echo "NOT RUN AGAIN: the tests passed on these files in the run ${MATCHED#"$PREFIX"}; only the documents above changed"; fi ;;
                 esac
-                rm -rf ps51-tested   # the tests must not see it
                 bash "$det" --list "$with" >"$RUNNER_TEMP/ps51-tested.txt" || rm -f "$RUNNER_TEMP/ps51-tested.txt"
               fi
             else
               echo "no scripts/docs_only.sh on the PR base kit: full run"
             fi
           fi
+          rm -rf ps51-tested   # the tests must not see it
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
           if [ "$flag" = true ]; then echo "SKIP: docs-only change: the heavy steps of ps51 (the content check runs)"; fi
@@ -573,16 +573,19 @@ jobs:
         run: |
           Write-Host 'FAIL Fill the Anax engine cache (see that step: stale bundles, Schima fetch failed, or no RHOPE_READ_TOKEN)'
           exit 1
-      # Only a green run that ran the tests keeps its list. So a list never comes from a run that skipped them.
+      # Only a run that ran the tests keeps a list. A red one keeps an empty list: the newest list counts, so an older green one ends.
       - name: Keep the list of the tested files
         id: keep
-        if: ${{ success() && steps.suites.outcome == 'success' && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && steps.suites.outcome != 'skipped' && github.event_name == 'pull_request' }}
         shell: bash
+        env:
+          STATUS: ${{ job.status }}
         run: |
           rm -rf ps51-tested && mkdir ps51-tested
-          if mv "$RUNNER_TEMP/ps51-tested.txt" ps51-tested/list.txt 2>/dev/null; then echo "have=true" >>"$GITHUB_OUTPUT"; fi
+          if [ "$STATUS" != success ] || ! mv "$RUNNER_TEMP/ps51-tested.txt" ps51-tested/list.txt 2>/dev/null; then echo red >ps51-tested/list.txt; fi
+          echo "have=true" >>"$GITHUB_OUTPUT"
       - name: Save the list
-        if: ${{ success() && steps.keep.outputs.have == 'true' }}
+        if: ${{ !cancelled() && steps.keep.outputs.have == 'true' }}
         continue-on-error: true
         timeout-minutes: 2
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0

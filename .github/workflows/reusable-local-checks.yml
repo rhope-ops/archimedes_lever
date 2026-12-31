@@ -141,10 +141,10 @@ jobs:
           chmod +x "$d/python3"
           echo "$d" >> "$GITHUB_PATH"
       # A run that ran out of time does not start again on the same commit with no cause (38 of the 101 time-outs of December 2026
-      # were started again so). The cause is one line in the text of the pull request: "Timeout cause <commit>: <text>", with 7 or
+      # were started again so): not by a re-run, a reopened pull request or a run by hand. The cause is one line in the text of the pull request: "Timeout cause <commit>: <text>", with 7 or
       # more signs of the commit and 20 or more signs of text. No answer from GitHub = the run goes on.
       - name: A run after a time-out needs a cause
-        if: ${{ github.event_name == 'pull_request' && !cancelled() }}
+        if: ${{ github.event_name != 'schedule' && !cancelled() }}
         id: rerun
         shell: bash
         env:
@@ -152,9 +152,8 @@ jobs:
           ATTEMPT: ${{ github.run_attempt }}
           RUN: ${{ github.run_id }}
           PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          [ "$ATTEMPT" -gt 1 ] || exit 0
           python3 -I - <<'PY'
           import json, os, re, sys, urllib.request
           from datetime import datetime
@@ -170,25 +169,31 @@ jobs:
               a, b = (datetime.strptime(step[k][:19], "%Y-%m-%dT%H:%M:%S") for k in ("started_at", "completed_at"))
               return (b - a).total_seconds()
 
-          late, text = 0, ""
+          late, texts = 0, []
           try:
-              for n in range(int(env["ATTEMPT"]) - 1, 0, -1):  # the newest try before this one that ended (a cancelled one does not count)
-                  jobs = get("actions/runs/%s/attempts/%d/jobs?per_page=100" % (env["RUN"], n))["jobs"]
-                  done = [s for j in jobs for s in j.get("steps") or [] if s["name"] == "Repo checks" and s.get("conclusion") in ("success", "failure")]
+              tries = [(env["RUN"], n) for n in range(int(env["ATTEMPT"]) - 1, 0, -1)]
+              for r in get("actions/runs?per_page=100&head_sha=" + env["HEAD_SHA"])["workflow_runs"]:   # newest first
+                  if str(r["id"]) != env["RUN"] and r["name"] == env["GITHUB_WORKFLOW"]:
+                      tries += [(r["id"], n) for n in range(r["run_attempt"], 0, -1)]
+              for run, n in tries:   # the newest one that ended decides; one that was cancelled before the limit does not count
+                  jobs = get("actions/runs/%s/attempts/%d/jobs?per_page=100" % (run, n))["jobs"]
+                  done = [s for j in jobs for s in j.get("steps") or [] if s["name"] == "Repo checks" and s.get("completed_at")
+                          and (s.get("conclusion") in ("success", "failure") or s.get("conclusion") == "cancelled" and seconds(s) >= 1080)]
                   if done:
-                      late = n if any(s["conclusion"] == "failure" and seconds(s) >= 1080 for s in done) else 0
+                      late = any(s["conclusion"] != "success" and seconds(s) >= 1080 for s in done)
                       break
               if late:
-                  text = get("pulls/" + env["PR"]).get("body") or ""
+                  asked = [get("pulls/" + env["PR"])] if env["PR"] else [p for p in get("commits/%s/pulls" % env["HEAD_SHA"]) if p["state"] == "open"]
+                  late, texts = bool(asked), [p.get("body") or "" for p in asked]   # no open pull request: no place for a cause
           except Exception as e:
               print("NOTE  the tries before this one could not be read (%s): this run goes on" % type(e).__name__)
               sys.exit(0)
-          said = re.findall(r"(?im)^[-* ]*timeout cause ([0-9a-f]{7,40}): *\S.{19,}$", text.replace("\r", ""))
+          said = re.findall(r"(?im)^[-* ]*timeout cause ([0-9a-f]{7,40}): *\S.{19,}$", "\n".join(texts).replace("\r", ""))
           if late and not any(env["HEAD_SHA"].startswith(c.lower()) for c in said):
               with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
                   fh.write("stop=true\n")
-              print("::error::Try %d of this commit ran out of time. Find the cause. Then add this line to the text of the pull request and start "
-                    "the check again: Timeout cause %s: <what took the time, and what is different now>" % (late, env["HEAD_SHA"][:7]))
+              print("::error::An earlier run of this commit ran out of time. Find the cause. Then add this line to the text of the pull request and start "
+                    "the check again: Timeout cause %s: <what took the time, and what is different now>" % env["HEAD_SHA"][:7])
               sys.exit(1)
           PY
       # gitleaks: the release zip is checked against the release checksums file before use; the copy is cached per version.

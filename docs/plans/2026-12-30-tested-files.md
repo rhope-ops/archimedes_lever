@@ -16,7 +16,7 @@ Choice: 2.
 - WITH holds what the files do not show: the inputs of the workflow, the Windows build, and RULES. RULES is the hash of `reusable-ps51.yml` without comments; a kit test fails when it is not current. So a moved tag `v3.x` ends old lists.
 - A list counts for 24 hours. GitHub renews the life of a cache at each use, so the list holds its own time.
 - A re-run reads no list. So "Re-run" always runs the tests.
-- Only a green run that ran the suites keeps a list. So a run that skipped them never becomes a proof.
+- Only a run that ran the suites keeps a list, and a red one keeps an empty list. So a run that skipped them never becomes a proof, and a red run ends the older green list.
 - The content check runs each time. `reusable-local-checks.yml` stays as it is: the checks of a project read documents.
 
 What can go wrong:

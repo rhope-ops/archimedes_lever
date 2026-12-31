@@ -130,12 +130,12 @@ PS51_PLANS = [
     ("a run by hand keeps no list", "workflow_dispatch", "false", "false", (), {LAST, CACHE_GATE, *KEEP}, "success"),
     ("no answer of the GitHub cache", "pull_request", "false", "false", (LAST, KEEP[1]), {CACHE_GATE}, "success"),
     ("a content finding: the PS 5.1 steps run, the token step does not, and red", "pull_request", "false", "false",
-     (CONTENT,), {CACHE, CACHE_GATE, *KEEP}, "failure"),
+     (CONTENT,), {CACHE, CACHE_GATE}, "failure"),
     ("a content finding on a docs-only change", "pull_request", "true", "false", (CONTENT,), PS51_HEAVY, "failure"),
-    ("the cache step fails: the tests run, and red, no list", "pull_request", "false", "false", (CACHE, CACHE_GATE), set(KEEP), "failure"),
-    ("a PS 5.1 test fails: no list", "pull_request", "false", "false", (PS51_ORDER[10],), {CACHE_GATE, *KEEP}, "failure"),
+    ("the cache step fails: the tests run, and red", "pull_request", "false", "false", (CACHE, CACHE_GATE), set(), "failure"),
+    ("a PS 5.1 test fails", "pull_request", "false", "false", (PS51_ORDER[10],), {CACHE_GATE}, "failure"),
     ("the docs step fails: a full run, no token step, and red", "pull_request", "", "false", ("Docs only?",),
-     {CONTENT, CACHE, CACHE_GATE, *KEEP}, "failure"),
+     {CONTENT, CACHE, CACHE_GATE}, "failure"),
 ]
 RERUN = "A run after a time-out needs a cause"
 # local-checks: the order of its named steps. The guards come before the first step that runs code of the pull request.
@@ -156,7 +156,7 @@ PLANS = [
     ("a docs-only change", "pull_request", "true", "false", (), HEAVY, "success"),
     ("a draft with draft_fast", "pull_request", "false", "true", (), HEAVY, "success"),
     ("a docs-only draft", "pull_request", "true", "true", (), HEAVY, "success"),
-    ("a run by hand", "workflow_dispatch", "false", "false", (), {PR_GUARD, RERUN}, "success"),
+    ("a run by hand", "workflow_dispatch", "false", "false", (), {PR_GUARD}, "success"),
     ("gitleaks fails: every later step still runs, the job is red", "pull_request", "false", "false", (GITLEAKS,), set(), "failure"),
     ("gitleaks fails on a docs-only change", "pull_request", "true", "false", (GITLEAKS,), HEAVY, "failure"),
     ("the PR guard only warns", "pull_request", "false", "false", (PR_GUARD,), set(), "success"),
@@ -472,7 +472,7 @@ SINCE_CASES = [
     ("deleted code", {"x.py": None}, {}, "false"), ("a new suite", {"tests/Test-B.ps1": "1\n"}, {}, "false"),
     ("a document becomes a program", {"docs/a.md": "+x"}, {}, "false"),
     ("a name that git prints in quotes", {"docs/caf\u00e9.md": "x\n"}, {}, "false"),
-    ("no list", {}, {"list": None}, "false"), ("an empty list", {}, {"list": lambda t: ""}, "false"),
+    ("no list", {}, {"list": None}, "false"), ("the empty list of a red run", {}, {"list": lambda t: "red\n"}, "false"), ("an empty list", {}, {"list": lambda t: ""}, "false"),
     ("a list with only its first line", {}, {"list": lambda t: t.splitlines()[0] + "\n"}, "false"),
     ("a list with Windows line ends", {}, {"list": lambda t: t.replace("\n", "\r\n")}, "false"),
     ("a list of 25 hours ago", {}, {"list": lambda t: str(int(t[:10]) - 90000) + t[10:]}, "false"),
@@ -553,17 +553,29 @@ def rerun_cases(url, tmp):
                                      "completed_at": f"2026-12-30T10:{minutes:02d}:30Z"}]}]}
     cause = f"Text.\r\n- Timeout cause {head[:7]}: two checks ran beside each other in the VM\r\n"
     late, gone = tried("failure", 18), {"jobs": [{"steps": []}]}
-    for label, attempt, tries, body, want in [
-            ("the first try", 1, {}, "", 0), ("a try that failed fast", 2, {1: tried("failure", 9)}, "", 0),
-            ("a time-out, no cause", 2, {1: late}, "Text", 1), ("a time-out, a cause", 2, {1: late}, cause, 0),
-            ("a cause for another commit", 2, {1: late}, cause.replace("abcdef0", "1234567"), 1),
-            ("a cause of two words", 2, {1: late}, f"Timeout cause {head[:7]}: was slow", 1),
-            ("a time-out, a cancelled try, no cause", 3, {1: late, 2: gone}, None, 1),
-            ("a slow try that passed", 2, {1: tried("success", 19)}, "", 0), ("GitHub gives no answer", 2, {}, "", 0)]:
-        Api.answers = {f"actions/runs/7/attempts/{n}/jobs": v for n, v in tries.items()} | {"pulls/5": {"body": body}}
+    other = {"workflow_runs": [{"id": 7, "name": "local-checks", "run_attempt": 1}, {"id": 6, "name": "local-checks", "run_attempt": 2},
+                               {"id": 5, "name": "check", "run_attempt": 1}]}
+    for label, run, tries, body, want in [
+            ("the first try", "7/1", {}, "", 0), ("a try that failed fast", "7/2", {"7/1": tried("failure", 9)}, "", 0),
+            ("a time-out, no cause", "7/2", {"7/1": late}, "Text", 1), ("a time-out, a cause", "7/2", {"7/1": late}, cause, 0),
+            ("a cause for another commit", "7/2", {"7/1": late}, cause.replace("abcdef0", "1234567"), 1),
+            ("a cause of two words", "7/2", {"7/1": late}, f"Timeout cause {head[:7]}: was slow", 1),
+            ("a time-out, a cancelled try, no cause", "7/3", {"7/1": late, "7/2": gone}, None, 1),
+            ("GitHub ended the job at its limit", "7/2", {"7/1": tried("cancelled", 40)}, "", 1),
+            ("a try that a person cancelled", "7/2", {"7/1": tried("cancelled", 3)}, "", 0),
+            ("a slow try that passed", "7/2", {"7/1": tried("success", 19)}, "", 0), ("GitHub gives no answer", "7/2", {}, "", 0),
+            ("a reopened pull request after a time-out", "7/1", {"6/2": late, "6/1": gone}, "", 1),
+            ("an older run of this commit passed", "7/1", {"6/2": tried("success", 9), "6/1": late}, "", 0),
+            ("only another workflow ran out of time", "7/1", {"6/2": gone, "6/1": gone, "5/1": late}, "", 0),
+            ("a run by hand after a time-out", "7/1 hand", {"6/2": late}, "", 1),
+            ("a run by hand, no open pull request", "7/1 hand", {"6/2": late}, "closed", 0)]:
+        (num, attempt), hand = run.removesuffix(" hand").split("/"), run.endswith("hand")
+        Api.answers = {f"actions/runs/{k.replace('/', '/attempts/')}/jobs": v for k, v in tries.items()} | {
+            "pulls/5": {"body": body}, "actions/runs?per_page=100&head_sha=": other,
+            f"commits/{head[:40]}/pulls": [{"state": "closed" if body == "closed" else "open", "body": body}]}
         out = os.path.join(tempfile.mkdtemp(dir=tmp), "out")
         got = subprocess.run(["bash", "-c", block], capture_output=True, text=True, check=False, env=api_env(
-            url, ATTEMPT=str(attempt), RUN="7", PR="5", HEAD_SHA=head[:40], GITHUB_OUTPUT=out))
+            url, ATTEMPT=attempt, RUN=num, PR="" if hand else "5", HEAD_SHA=head[:40], GITHUB_WORKFLOW="local-checks", GITHUB_OUTPUT=out))
         ok = got.returncode == want and os.path.exists(out) == bool(want) and ("Traceback" not in got.stderr)
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} reusable-local-checks.yml: a run after a time-out: {label}{'' if ok else got.stdout + got.stderr}")
@@ -598,7 +610,7 @@ def main():
     # The blocks differ in two places. One is the SKIP line that names what each workflow leaves out. The other is the part for
     # the tests that passed before. Only ps51 has it: the local checks of a project read more files than its code.
     before = re.compile(r" *# Only documents changed since a green run.*?\n {4}fi\n", re.S)
-    same = [[ln for ln in before.sub("", b).splitlines() if "SKIP: docs-only change" not in ln] for b in blocks]
+    same = [[ln for ln in before.sub("", b).splitlines() if "SKIP: docs-only change" not in ln and "rm -rf ps51-tested" not in ln] for b in blocks]
     if same[0] != same[1]:
         print("FAIL the two workflows hold different 'Docs only?' blocks")
         fails += 1
