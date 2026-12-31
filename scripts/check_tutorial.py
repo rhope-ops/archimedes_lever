@@ -494,12 +494,13 @@ def list_faults(app):
     out += [f"step {s!r} is in no feature: say which feature it teaches" for s in app.say if s not in taught]
     known = html.unescape(squeeze(" ".join(app.parts.values())))
     page = " ".join(app.parts[p].partition("\t")[0] for p in app.inside)
+    case = re.I if app.plan.get("title_case") else 0      # the page makes the first letters large when it shows a text of the code
     for step, texts in app.say.items():
         for name in re.findall(r"<b>(.*?)</b>", " ".join(texts)):
             words = html.unescape(name)
             # on the page, a tag can divide a name: "Open Details (<u>F2</u>)" is "Open Details ( F2 )" here
             loose = r"\s*".join(re.escape(c) for c in "".join(words.split()))
-            if "{" not in name and not any(re.search(rf"(?<!\w){want}(?!\w)", where) for want, where in ((re.escape(words), known), (loose, page))):
+            if "{" not in name and not any(re.search(rf"(?<!\w){want}(?!\w)", where, case) for want, where in ((re.escape(words), known), (loose, page))):
                 out.append(f"step {step!r}: the app has no text {name!r}")
     return out
 
@@ -580,16 +581,14 @@ def answer(root, entry, note):
     Returns:
         0 when written, 1 when not.
     """
-    files = Files(root)
+    files, known = Files(root), False
     for name in [n for place in PLACES for n in files.match(place + "/*.features.json")]:
         app = App(files, name)
-        if entry not in app.own:
+        known = known or entry in app.own
+        if entry not in app.own or entry not in app.stale():     # two pages can have the same entry, for example "shared": the next call takes the next page
             continue
         if len(note.split()) < MIN_NOTE_WORDS:
             print("FAIL  the note must say what changed, and why the sentences are true")
-            return 1
-        if entry not in app.stale():
-            print(f"FAIL  {entry!r} did not change: there is nothing to answer")
             return 1
         read = app.lock.get("read", {}) if app.lock.get("method") == METHOD else {}
         read = {e: read[e] for e in read if e in app.own}
@@ -598,7 +597,7 @@ def answer(root, entry, note):
         (pathlib.Path(root) / app.lock_name).write_text(text, encoding="utf-8")
         print(f"TUTORIAL {entry}: answer saved in {app.lock_name}")
         return 0
-    print(f"FAIL  no feature {entry!r}")
+    print(f"FAIL  {entry!r} did not change: there is nothing to answer" if known else f"FAIL  no feature {entry!r}")
     return 1
 
 

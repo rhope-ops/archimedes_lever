@@ -198,6 +198,45 @@ def answers(root):
     return bad
 
 
+def title_case(root):
+    """Try a button text in lower case, with and without "title_case".
+
+    Args:
+        root: the folder of the invented app.
+
+    Returns:
+        [fault].
+    """
+    bad, plan = [], "app/src/x.features.json"
+    write(root, "app/x.html", HTML.replace("Get Newest Copy", "Get newest copy"))
+    for key, finding in ((False, True), (True, False)):
+        write(root, plan, json.dumps({**FEATURES, "title_case": key}))
+        if ("has no text 'Get Newest Copy'" in quiet(tut.check, str(root))[1]) != finding:
+            bad.append(f"a text in lower case with title_case {key}: the finding must be {'there' if finding else 'away'}")
+    write(root, "app/x.html", HTML.replace("Get Newest Copy", "Get new copy"))
+    if "has no text 'Get Newest Copy'" not in quiet(tut.check, str(root))[1]:
+        bad.append("title_case hides a button with a new name")
+    write(root, "app/x.html", HTML)
+    write(root, plan, FIRST[plan])
+    return bad
+
+
+def two_pages(root):
+    """Answer "shared" for two pages of one app, one call for each page.
+
+    Args:
+        root: the folder of the invented app.
+
+    Returns:
+        [fault].
+    """
+    for name in ("features", "tutorial", "manifest"):
+        write(root, f"app/src/z.{name}.json", FIRST[f"app/src/x.{name}.json"])
+    write(root, "app/src/x.js", JS.replace("var lone = 1", "var lone = 2"))
+    codes = [quiet(tut.answer, str(root), tut.SHARED, "A value that no person sees")[0] for _ in range(3)]
+    return [] if codes == [0, 0, 1] else [f"two pages with the same entry: the answers give {codes}, and must give [0, 0, 1]"]
+
+
 def run():
     """Run all cases.
 
@@ -212,7 +251,7 @@ def run():
             fault = run_case(root, change, want)
             bad += bool(fault)
             print(f"{'FAIL' if fault else 'ok  '} {what}" + (f"\n{fault}" if fault else ""))
-        for fault in answers(root):
+        for fault in [*title_case(root), *answers(root), *two_pages(root)]:
             bad += 1
             print("FAIL " + fault)
     print("TUTORIAL TEST " + ("FAIL" if bad else "PASS"))

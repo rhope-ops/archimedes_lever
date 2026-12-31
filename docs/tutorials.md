@@ -29,13 +29,13 @@ They are in `app/src`, beside the manifest.
   - Code is `file`, `file#function` or `file@json-key`.
   - `other_pages`: pages with a manifest and no features file, each with a reason. Without it, such a page is red.
   - `not_app`: shipped files that are no part of the app, each with a reason. `shared`: routes that each screen uses.
-  - `play`: `page` and `script` for the browser check.
+  - `play`: `page` and `script` for the browser check. `ways` is for an app that shows different screens, for example with a switch on or off, or on a new computer. Each way can have a `name`, a `query` for the page, the `tutorials` that it plays, and `without`: the steps that a person must not get there.
 - `<slug>.tutorial.json`: the texts. `tutorials` have an `id` and `steps`. A step has an `id`, a `title`, `say` (each text that it can show, by name), `why`, `after`, `skip`, `type` (the example for a field), `sometimes` (not each person comes to it) and `look` (the step only shows something, so it is done before a click).
 - `<slug>.tutorial-lock.json`: the answers. The check writes this file.
 
 The steps of the older tour (`tutorialSteps` in the manifest) count too, as `tour.1`, `tour.2` and so on.
 
-A name in bold in a text (`<b>Add</b>`) is the name on the screen, letter for letter.
+A name in bold in a text (`<b>Add</b>`) is the name on the screen, letter for letter. When the page itself makes the first letters large, put `"title_case": true` in the features file: the check then finds "Add Row" in the code as "add row". The browser check reads the screen.
 
 ## The browser check
 

@@ -10,7 +10,7 @@ Usage:
     python3 scripts/play_tutorial.py --allow-missing [FOLDER]  # a SKIP line (exit 0) with no Playwright or Chromium
     (without --allow-missing, a missing browser prints NOT RUN and exits 2)
     python3 scripts/play_tutorial.py --test                    # self-test; prints TUTORIAL PLAY TEST PASS
-Inputs: "play" in <slug>.features.json: page (the built page with its query) and script (a file that answers for the bridge);
+Inputs: "play" in <slug>.features.json: page (the built page with its query), script (a file that answers for the bridge) and ways;
 <slug>.tutorial.json (the steps, and "type", the example that goes in a field).
 Outputs: one FAIL line for each finding; exit 0, 1 or 2.
 Prevents: a step whose control is gone, hidden, covered or closed; a step that does not end; a name in the text that is not on the screen.
@@ -19,6 +19,7 @@ Writes: none.
 Credentials: none.
 """
 import argparse
+import html
 import json
 import os
 import pathlib
@@ -89,7 +90,8 @@ def play_step(page, name, texts, step):
         now = wait_ready(page)
         if now is None or f"{now['id']}.{now['step']}" != name:
             return ""
-        gone = [x for x in page.evaluate(MISSING_JS, re.findall(r"<b>(.*?)</b>", now["text"])) if x not in texts]
+        own = page.evaluate("() => (window.AppTutorial.nextButton() || {textContent: ''}).textContent.trim()")     # the button of the tutorial itself
+        gone = [x for x in page.evaluate(MISSING_JS, [html.unescape(x) for x in re.findall(r"<b>(.*?)</b>", now["text"])]) if x not in [own, *texts]]
         if gone:
             texts += gone
             return f"{name}: the text names {', '.join(repr(x) for x in gone)}, and the screen does not show it"
@@ -139,31 +141,36 @@ def play(browser, root, app, size):
     missing = [x for x in (plan["page"].partition("?")[0], plan.get("script", "")) if x and not (pathlib.Path(root) / x).is_file()]
     if missing or not data:
         return [f"there is no file {x}" for x in missing] + ([] if data else [f"{app.stem}.tutorial.json has no tutorial"])
-    for tutorial in data:
+    ways = plan.get("ways") or [{}]
+    bad += [f"{t['id']}: no entry of \"ways\" plays this tutorial" for t in data if not any(t["id"] in w.get("tutorials", [t["id"]]) for w in ways)]
+    for way, tutorial in ((w, t) for w in ways for t in data if t["id"] in w.get("tutorials", [t["id"]])):
         page = browser.new_page(viewport={"width": size[0], "height": size[1]})
+        where = ", ".join([f"{size[0]} px", *([way["name"]] if way.get("name") else [])])
         watch(page, bad)
         if plan.get("script"):
             page.add_init_script(path=str(pathlib.Path(root) / plan["script"]))
         name, _, query = plan["page"].partition("?")
+        query = "&".join(x for x in (query, way.get("query", "")) if x)
         page.goto((pathlib.Path(root) / name).resolve().as_uri() + ("?" + query if query else ""))
         try:
             page.wait_for_function("() => window.AppTutorial && window.AppTutorial.list().length", timeout=WAIT_MS)
             ids = [t["id"] for t in data]
             bad += [f"{x}: the page has this tutorial, and its texts are not in {app.stem}.tutorial.json" for x in page.evaluate(LIST_JS) if x not in ids]
             page.evaluate("(id) => window.AppTutorial.start(id)", tutorial["id"])
-            bad += [f"{size[0]} px, {x}" for x in run_steps(page, tutorial)]
+            bad += [f"{where}, {x}" for x in run_steps(page, tutorial, way.get("without", []))]
         except Exception as err:   # noqa: BLE001 - what Playwright cannot do is the finding
-            bad.append(f"{size[0]} px, {tutorial['id']}: {type(err).__name__}: {str(err).splitlines()[0][:200]}")
+            bad.append(f"{where}, {tutorial['id']}: {type(err).__name__}: {str(err).splitlines()[0][:200]}")
         page.close()
     return bad
 
 
-def run_steps(page, tutorial):
+def run_steps(page, tutorial, without=()):
     """Play the steps of the open tutorial to its end.
 
     Args:
         page: the page.
         tutorial: its entry in <slug>.tutorial.json.
+        without: the steps ("tutorial.step") that a person must not get in this way.
 
     Returns:
         [finding].
@@ -177,6 +184,8 @@ def run_steps(page, tutorial):
             return [f"{tutorial['id']}.{now['step']}: this step is not in the texts"]
         seen.append(now["step"])
         name = f"{tutorial['id']}.{now['step']}"
+        if name in without:
+            return [f"{name}: the app does not have this in this way, and the tutorial shows it"]
         try:
             fault = play_step(page, name, said, known[now["step"]])
         except Exception as err:   # noqa: BLE001 - what Playwright cannot do is the finding
@@ -185,7 +194,8 @@ def run_steps(page, tutorial):
             return [fault]
     else:
         return [f"{tutorial['id']}: the tutorial does not end"]
-    return [f"{tutorial['id']}.{s}: no person comes to this step" for s, x in known.items() if s not in seen and not x.get("sometimes")]
+    return [f"{tutorial['id']}.{s}: no person comes to this step" for s, x in known.items() if s not in seen and not x.get("sometimes")
+            and f"{tutorial['id']}.{s}" not in without]
 
 
 def run(root, allow_missing):
@@ -247,6 +257,11 @@ CASES = (
     ("a control under another element", {"<main>": '<div id="cover"></div><main>'}, "cannot use the marked control"),
     ("a name that changed", {'id="add">Add': 'id="add">Insert'}, "'Add'"),
     ("a step that does not end", {"STUCK": "0"}, "does not end"),
+    ("a way without a step, and the tutorial shows it", {"WAYS": [{"query": "a=1"}, {"name": "switch off", "without": ["one.save"]}]},
+     "switch off, one.save: the app"),
+    ("a way without a step, and the tutorial leaves it out",
+     {"WAYS": [{"query": "off", "without": ["one.save"]}], "var who =": "if (/off/.test(location.search)) S.pop(); var who ="}, ""),
+    ("a tutorial that no way plays", {"WAYS": [{"tutorials": ["two"]}]}, "one: no entry"),
     ("a page that asks the network", {"</main>": '<img src="https://example.invalid/x.png"></main>'}, "the page asks"),
 )
 
@@ -261,12 +276,13 @@ def self_test():
     for what, change, want in CASES:
         text = PAGE.replace("SAVEWORD", "More")
         for old, new in {**change, "STUCK": change.get("STUCK", "1")}.items():
-            text = text.replace(old, new)
+            text = text.replace(old, new) if old != "WAYS" else text
         with tempfile.TemporaryDirectory() as tmp:
             src = pathlib.Path(tmp) / "app/src"
             src.mkdir(parents=True)
             (src.parent / "x.html").write_text(text, encoding="utf-8")
-            plan = {"page": "app/x.html", "bundles": False, "features": {}, "play": {"page": change.get("app/x.html", "app/x.html")}}
+            plan = {"page": "app/x.html", "bundles": False, "features": {},
+                    "play": {"page": change.get("app/x.html", "app/x.html"), "ways": change.get("WAYS", [])}}
             (src / "x.features.json").write_text(json.dumps(plan), encoding="utf-8")
             (src / "x.tutorial.json").write_text(json.dumps({"tutorials": [{"id": "one", "steps": [{"id": "add"}, {"id": "save"}]}]}), encoding="utf-8")
             files = check_tutorial.Files(tmp)
