@@ -16,7 +16,7 @@
   "deviations": [
     "In all 5 apps, on both sides, one check failed: project checks (scripts/check.local.sh). Cause: the test computer. PowerShell 7.4.6 ran as a .NET tool, so a test that starts its own PowerShell again gets the program dotnet. PSScriptAnalyzer 1.23.0 is not installed. The failed lines inside the project checks were compared, see notes.",
     "In all 5 apps, kit workflow pins failed in the baseline only: their pins are older than @v3.2. The candidate moved the pins and passed.",
-    "Ion: the test test_round_page_passes_the_round_gate of scripts/build_paste_test.py fails since kit 3.2.0. The log of the project checks does not show it (they stop at an earlier part here). Run alone, it fails on both sides. The sync pull request of Ion must change it.",
+    "Ion: the test test_round_page_passes_the_round_gate of scripts/build_paste_test.py fails since kit 3.2.0. The log of the project checks shows only the last line of this test file, \"FAILED (failures=1)\", on both sides. Run alone, it fails on both sides. The sync pull request of Ion must change it.",
     "Not proved: the new parts of reusable-ps51.yml and reusable-local-checks.yml (PR #661) did not run on the self-hosted runner. One app takes this kit first and alone. The kit itself ran on Windows PowerShell 5.1 (check kit-ps51, green on commit_tested).",
     "A first run on commit d75cbb3 was stopped after 6 minutes, because the review changed one message. It does not count.",
     "Other work ran on the same computer during the runs of Anax, Kanon and Schima.",
