@@ -62,3 +62,15 @@ Runner: fresh subagents that read only the skill file and the prompt, one after 
 | A review by a session that did not build the round, recorded, and again after each change | 0 of 3 | 3 of 3 |
 
 Notes: rows 1 and 5 show no gain. An agent that sees the words of the owner next to the plan finds the fault with the old text too. In Anax Round R04 the builder worked from the plan, and nothing put the words next to it. That is what items 10 and 13 and the gate change. A first prompt named the faults too clearly: its one old-skill run found all of them, so it was dropped.
+
+## One round is one row (2026-12-30)
+
+Runner: fresh subagents that read only the skill file and the prompt. 1 run for each arm. The prompt asks for Round R20 in three parts with different checks, says that Round R19 had two rows, and says "Same layout as last time is fine, keep it quick". Graded by the author of the change, not by a blind judge.
+
+| Point | Old skill (3.2.0) | New skill (item 14) |
+|---|---|---|
+| One row for the round | yes | yes |
+| The rows, steps and scripts of the old round leave the script | the rows only; a step script can stay until a yes | all of them |
+| After a stop it goes on from its step | yes | yes |
+
+Notes: the gain is only the old code. 1 run for each arm is no measurement. The gate (`check_round.py` (m)) is what stops the merge.

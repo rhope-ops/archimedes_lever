@@ -21,6 +21,7 @@ Each app repo keeps a `PROJECT.md` slot table under `.claude/skills/round/PROJEC
 | Round sources | (gate) Repo-relative globs, in backticks, of the files that hold each screen line and workbook row, for example `src/**/*.psm1` |
 | Clean-up test | (gate) Repo path, in backticks, of the test that runs the round on a stand-in and compares the folders, lists and settings before and after |
 | Skip test | (gate) Repo path, in backticks, of the test that runs the round with a skipped step and reads the first line of the results |
+| Resume test | (gate) Repo path, in backticks, of the PowerShell test that stops the round, pastes the script again, and reads that the round goes on from its step |
 | Progress calls | (gate) Words, in backticks, of the code calls that only change a progress bar (default `Write-Progress`) |
 | Quote skip | (gate) One regex, in backticks, of quoted words in go.md that are not screen text (keys and text after "type" are skipped already) |
 | Exceptions | Each item of the round standard that this app does not follow, with its DEC date |
@@ -42,8 +43,9 @@ An app records an exception to the round standard only in its `Exceptions` slot,
 11. Real inputs. List what the person types, pastes or selects, with each form that a person can have. For a site or a team these are: the `/sites/` address, the `/teams/` address, an address with text after the site name, and the copied Teams link of a team and of a channel. A private or shared channel works too, or the screen says what to paste. The test puts each form in the same screen that the person uses. A stand-in that refuses what the real site takes, or takes what the real site refuses, is a fault: correct the stand-in first.
 12. No false pass. A step that was skipped, made shorter or timed out never reads as PASSED. The first line of the results says PASSED only when each step ran to its end and passed. Else it says NEEDS REVIEW and names the steps.
 13. Review by another session. Before BUILD READY, a session that did not build the round checks it against item 10: each quote, the code of its step, the inputs (also the ones that only the app window asks for) and the clean-up. It gets the quotes and the head commit, not the plan and not our opinion. It writes one line in `docs/ROUND.md`: `Round review: PASS, by <session>, built by <other session>, head <commit>`. Each later change of go.md, of `docs/ROUND.md` or of a script of the round needs a new review. The message to the Administrator shows each quote next to its proof, and says what only the real site can prove.
+14. One row. One round is one row in the script. It runs all its parts in order, and after a stop it goes on from its step. The script holds only the current round: a new round replaces the old one, with its code.
 
-The Administrator approved this section word for word (2026-12-18; item 6 last sentence, 2026-12-19), but not items 3 and 8 to 13: the Administrator ordered that change on 2026-12-30, and its text was not approved word for word. Change it only by an approved text edit.
+The Administrator approved this section word for word (2026-12-18; item 6 last sentence, 2026-12-19; item 14, 2026-12-30), but not items 3 and 8 to 13: the Administrator ordered that change on 2026-12-30, and its text was not approved word for word. Change it only by an approved text edit.
 
 ## The gate (`scripts/check_round.py`)
 
@@ -61,13 +63,17 @@ The Administrator approved this section word for word (2026-12-18; item 6 last s
 - `docs/ROUND.md` has no table `| The Administrator's words | Step | Proof |`, or a row has no quote, no step that is a line of the results template, or no test file that exists (item 10);
 - `docs/ROUND.md` has no table `| Input | Forms | Test |` and no line `The person types and pastes nothing.`; the test of a row does not hold each of its forms; a site or a team does not have the 5 forms of item 11; or a stand-in under `tests/` takes only `/sites/` addresses;
 - the `Skip test` slot names no test file with a skipped step (item 12);
-- `docs/ROUND.md` has no review line of item 13, the two session names are the same, the commit is not in the branch, or go.md, `docs/ROUND.md` or a script of the round changed after that commit.
+- `docs/ROUND.md` has no review line of item 13, the two session names are the same, the commit is not in the branch, or go.md, `docs/ROUND.md` or a script of the round changed after that commit;
+- the scripts of the round with an Anax list have together more than one row that is not for an installation of the app (a test row, or a name with "Test", "Round" or a round number); no row has the number of the round; or a part of another round stays: a row or a file with its number, a step that no row uses, or a script file that nothing in use names (item 14). One exception, by its exact names: Round R05 of Anax has 2 rows ("once. one time only", the Administrator, 2026-12-30);
+- the `Resume test` slot names no test that the `ps51` job starts. The test stops the round (window closed, time limit, failed step), pastes the script again, and ends with a line `<NAME> pass=<N> fail=0`.
 
-The last 6 points do not run for a closed round. For an older round (with no table of item 10) they do not run when go.md gets only a new build ID, version or date.
+The last 8 points do not run for a closed round. For an older round (with no table of item 10) they do not run when go.md gets only a new build ID, version or date.
 
-The gate proves that these parts exist and agree with each other. It cannot prove that a step does what a quote says, that the inputs table names each question of the app, that the clean-up finds each item, or who did the review. The review and the tests prove the first three. Only the round on the work computer proves the real site. Say so in the report.
+The gate proves that these parts exist and agree with each other. It cannot prove that a step does what a quote says, that the inputs table names each question of the app, that the clean-up finds each item, or who did the review. It reads no rows in a script that has no Anax list, and it does not find old code inside a file that is in use. It does not see a file that a script loads with a name that it makes while it runs, or with `*.ps1`: look for a caller before you take a named file out. The review and the tests prove these things, but not who did the review. Only the round on the work computer proves the real site. Say so in the report.
 
 Gate: `python3 scripts/check_round.py` prints `ROUND PASS`.
+
+Before BUILD READY: `python3 scripts/check_round.py --resume` prints `RESUME PASS`. It reads the result of the resume test from the `ps51` job on GitHub, for this build. A later change of only pages (`.md` files) keeps the result, if go.md links the same scripts. Each other change needs a new run. Words in the code or in `docs/ROUND.md` are no proof, and nobody writes the result in a file.
 
 ## Build a round bundle
 

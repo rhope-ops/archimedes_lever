@@ -1,8 +1,8 @@
 # Kit handoff: archimedes_lever
 
-Kit · v3.2.0 · 2026-12-30
+Kit · v3.3.0 · 2026-12-30
 
-Updated: 2026-12-30. Release in this commit: `v3.2.0`. The tag comes from `release.yml` after the merge. What changed: `docs/CHANGELOG.md`. Test record: `docs/releases/3.2.0-fleet-test.json`.
+Updated: 2026-12-30. Release in this commit: `v3.3.0`. The tag comes from `release.yml` after the merge. What changed: `docs/CHANGELOG.md`. Test record: `docs/releases/3.3.0-fleet-test.json`.
 
 ## Done (since 2026-12-14)
 
@@ -13,6 +13,7 @@ Updated: 2026-12-30. Release in this commit: `v3.2.0`. The tag comes from `relea
 - `v3.0.0` (2026-12-22, PRs #646 to #649, #651, #652): hard checks, PowerShell tests on 5.1 only, agent instructions in strict ASD-STE100.
 - `v3.1.0` (2026-12-30, PR #656): go.md always shows the current round (`scripts/check_round.py`), and a change of only go.md is docs only.
 - `v3.2.0` (2026-12-30, PR #658): a round does what the Administrator asked for (round skill items 8 to 13, `scripts/check_round.py` (g) to (l)).
+- `v3.3.0` (2026-12-30, PRs #660, #661): one round is one row in the script (item 14, checks (m) and (n), `--resume`), and gates against repeated VM runs.
 
 ## Do not
 
@@ -21,7 +22,8 @@ Updated: 2026-12-30. Release in this commit: `v3.2.0`. The tag comes from `relea
 ## Next coordinator
 
 - Plugin (`release.md` "Plugin skills"): copy `audit` `full-audit.md` item 3, and `instructions` without the "Pressure" table and with strict ASD-STE100. `delegate` waits: two versions of it would make sessions act in two ways.
-- After the tag: make sure that `v3.2.0` and `v3.2` are on origin. Sync one app after the other: Kanon, Schima, Archon (after its Round R19 repair), Ion (after its script merge), Anax (after its Teams round; its main is frozen for all else). Chrysos had no fleet test of 3.2.0. The Administrator paused Nomos and Poros on 2026-12-22.
+- After the tag: make sure that `v3.3.0` and `v3.3` are on origin. The rounds of 2026-12-31 stay on the kit that they have. After they are on main, one app takes the kit alone, because the new parts of `reusable-ps51.yml` and `reusable-local-checks.yml` did not run on the VM yet. Then the other apps, one after the other. Chrysos had no fleet test of 3.3.0. The Administrator paused Nomos and Poros on 2026-12-22.
+- `scripts/check_round.py`: take out `TWO_ROWS_ONCE` when Round R05 of Anax is no more in its script.
 - One word for a round with a skipped step: the round skill says NEEDS REVIEW, and the next Anax engine shows NOT COMPLETE. Make them the same in the next kit change.
 - `scripts/sync_fleet.sh` turns on auto-merge; its switch `--no-auto-merge` does not. For an app that waits, open no sync pull request with auto-merge.
 - Proposal, not approved: `.claude/skills/deliver/identity.md` names the new banner in place of the Fulcrum card, and the blue triangle in place of the red triangle emoji.

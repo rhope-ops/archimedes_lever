@@ -1,0 +1,34 @@
+{
+  "version": "3.3.0",
+  "commit_tested": "e18d0bf9180fa2d7ce15ec580c98c6a2ed19f99b",
+  "apps": {
+    "anax": "pass",
+    "archon": "pass",
+    "ion": "pass",
+    "kanon": "pass",
+    "schima": "pass",
+    "nomos": "frozen",
+    "poros": "frozen",
+    "chrysos": "frozen"
+  },
+  "extra_release": "the Administrator, 2026-12-30 20:33 CT: 'i want the new kit and engine version readied.'",
+  "method": "2026-12-31, 02:50Z to 03:52Z, on Linux: scripts/fleet_test.sh v3.2.0 e18d0bf. Each app ran the full scripts/check.sh from a fresh clone of its main, one time with kit 3.2.0 (baseline) and one time with this kit (candidate). An app passes when the candidate fails no check that the baseline passes. CHECK_DEADLINE was 2300 s (default 900 s). No test limit was raised.",
+  "deviations": [
+    "In all 5 apps, on both sides, one check failed: project checks (scripts/check.local.sh). Cause: the test computer. PowerShell 7.4.6 ran as a .NET tool, so a test that starts its own PowerShell again gets the program dotnet. PSScriptAnalyzer 1.23.0 is not installed. The failed lines inside the project checks were compared, see notes.",
+    "In all 5 apps, kit workflow pins failed in the baseline only: their pins are older than @v3.2. The candidate moved the pins and passed.",
+    "Ion: the test test_round_page_passes_the_round_gate of scripts/build_paste_test.py fails since kit 3.2.0. The log of the project checks shows only the last line of this test file, \"FAILED (failures=1)\", on both sides. Run alone, it fails on both sides. The sync pull request of Ion must change it.",
+    "Not proved: the new parts of reusable-ps51.yml and reusable-local-checks.yml (PR #661) did not run on the self-hosted runner. One app takes this kit first and alone. The kit itself ran on Windows PowerShell 5.1 (check kit-ps51, green on commit_tested).",
+    "A first run on commit d75cbb3 was stopped after 6 minutes, because the review changed one message. It does not count.",
+    "Other work ran on the same computer during the runs of Anax, Kanon and Schima.",
+    "Chrysos had no run: the default list of the fleet test has 5 apps, and this session has no access to the repo."
+  ],
+  "notes": [
+    "App commits: anax 2f9e07f7, archon 3b26558, ion 5f378072, kanon 837611df, schima dca8833.",
+    "archon: baseline 2 failed, 53 passed; candidate 1 failed, 54 passed; both 2 warned, 3 skipped, of 60. The candidate has no new failed line.",
+    "ion: baseline 2 failed, 52 passed; candidate 1 failed, 53 passed; both 2 warned, 4 skipped, of 60. The candidate has no new failed line.",
+    "kanon: baseline 2 failed, 52 passed; candidate 1 failed, 53 passed; both 2 warned, 4 skipped, of 60. The candidate has no new failed line.",
+    "anax: baseline 2 failed, 50 passed; candidate 1 failed, 51 passed; both 2 warned, 4 skipped, of 58. In tests/engine_test.sh --group marker, each side had other failed lines. Run alone, the group gives the same result on both sides (39 pass, 1 fail, the program dotnet).",
+    "schima: baseline 2 failed, 50 passed; candidate 1 failed, 51 passed; both 3 warned, 4 skipped, of 59. The candidate had 4 more failed lines in the class RoundStepT06Test. Run alone, the class passes with both kits (2 runs each). The same occurred in the fleet tests of 3.1.0 and 3.2.0.",
+    "The round check did not run on a go.md of an app here: a sync changes no page of a round (SKIP round)."
+  ]
+}
