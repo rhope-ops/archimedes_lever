@@ -26,6 +26,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 MARK = "Every test file ran"   # the step of reusable-ps51.yml; docs_only_ci_test.py compares the name
 LIMIT = 30                     # commits with only documents
+RED = "red"
 
 
 def git(*args):
@@ -54,7 +55,7 @@ def github(path):
 
 
 def green_run(ask, sha, names):
-    """Return the address of the run that proves commit sha, or "".
+    """Return the address of the run that proves commit sha, RED, or "". Only the newest run of each workflow counts.
 
     Args:
         ask: the function that asks GitHub (github).
@@ -62,12 +63,15 @@ def green_run(ask, sha, names):
         names: the workflows that must be green; one of their jobs has the step MARK.
 
     Returns:
-        the address of the run with the step MARK, or "".
+        the address of the run with the step MARK, RED when a newest run is not green (also one that still runs), or "" for no proof.
     """
-    runs = ask(f"actions/runs?head_sha={sha}&status=success&per_page=100")["workflow_runs"]
-    if not all(any(r["name"] == n for r in runs) for n in names):
-        return ""
-    for run in (r for r in runs if r["name"] in names):
+    runs = {}
+    for run in sorted(ask(f"actions/runs?head_sha={sha}&per_page=100")["workflow_runs"], key=lambda r: r["run_started_at"]):
+        runs[run["name"]] = run
+    new = [runs[n] for n in names if n in runs]
+    if any(r["conclusion"] != "success" for r in new):
+        return RED
+    for run in new if len(new) == len(names) else ():
         jobs = ask(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
         if any(s["name"] == MARK and s["conclusion"] == "success" for j in jobs for s in j["steps"]):
             return run["html_url"]
@@ -89,7 +93,7 @@ def only_documents(old, new):
 
 
 def proof(ask, commit, names, merged):
-    """Return the address of the run that proves commit, or "". A commit with only documents passes the question to its first parent.
+    """Return the address of the run that proves commit, RED, or "". A commit with only documents passes the question to its first parent.
 
     Args:
         ask: the function that asks GitHub.
@@ -98,7 +102,7 @@ def proof(ask, commit, names, merged):
         merged: True for a commit of main: then the pull request that it merged can be the proof.
 
     Returns:
-        the address of a run, or "".
+        the address of a run, RED when a run on the way is not green, or "" for no proof.
     """
     for _ in range(LIMIT):
         found = green_run(ask, commit, names)
@@ -124,17 +128,20 @@ def main():
     except (subprocess.CalledProcessError, ValueError, KeyError) as error:
         print(f"ROUND READY FAIL: no answer from git or GitHub: {(getattr(error, 'stderr', '') or str(error)).strip()[:200]}")
         return 1
-    if found:
+    if found and found != RED:
         print(f"ROUND READY PASS: every test ran, green, on the files of main {sha[:8]}: {found}")
         return 0
-    print(f"ROUND READY FAIL: no green full run on the files of main {sha[:8]}. Start main-checks on main by hand, wait until it is green, "
+    why = "the newest check run is not green, or still runs," if found else "no green full run"
+    print(f"ROUND READY FAIL: {why} on the files of main {sha[:8]}. Start main-checks on main by hand, wait until it is green, "
           "then run this again.")
     return 1
 
 
 FULL, PART = [{"name": MARK, "conclusion": "success"}], [{"name": MARK, "conclusion": "skipped"}]
 BOTH = (("ps51", FULL), ("local-checks", PART))
-# (name, what happens on main before the merge, what the pull request does after its run, commits on main after the merge, runs, want)
+# One case: its name, the commits on main before the merge, the file that the pull request changes after its run.
+# Then: the file that main changes after the merge, the runs, and the wanted answer.
+# A run: its workflow, its steps, and its result when that is not "success". A later run in the list is the newer one.
 CASES = [
     ("a full pull request, main has its files", 0, None, None, {"pr": BOTH}, True),
     ("a pull request of some parts", 0, None, None, {"pr": (("ps51", PART), ("local-checks", PART))}, False),
@@ -147,6 +154,11 @@ CASES = [
     ("a document on main after the merge", 0, None, "docs/a.md", {"pr": BOTH}, True),
     ("go.md on main after the merge", 0, None, "go.md", {"pr": BOTH}, True),
     ("code on main after the merge", 0, None, "x.py", {"pr": BOTH}, False),
+    ("go.md on main, and main-checks is red there", 0, None, "go.md", {"pr": BOTH, "last": (("main-checks", FULL, "failure"),)}, False),
+    ("a full pull request, and main-checks is red after it", 0, None, None, {"pr": BOTH, "main": (("main-checks", FULL, "failure"),)}, False),
+    ("a green run, then a red one of the same commit", 0, None, None, {"pr": (*BOTH, ("local-checks", PART, "failure"))}, False),
+    ("a red run, then a green one of the same commit", 0, None, None, {"pr": (("ps51", FULL, "failure"), *BOTH)}, True),
+    ("a night run that still runs", 1, None, None, {"main": (("main-checks", FULL, None),)}, False),
     ("no run at all", 0, None, None, {}, False),
 ]
 
@@ -189,16 +201,17 @@ def self_test():
                 git(*who, "merge", "-q", "--no-ff", "-m", "merge", "work")
                 at["main"] = git("rev-parse", "HEAD")
                 if after:
-                    commit(after)
-                table = [(at[k], n, s) for k, v in runs.items() for n, s in v]
+                    at["last"] = commit(after)
+                table = [(at[k], *run, "success")[:4] for k, v in runs.items() for run in v]
 
                 def ask(path, table=table):
                     """Answer as GitHub does, from the table."""
                     if "head_sha=" in path:
                         sha = path.split("head_sha=")[1].split("&")[0]
-                        return {"workflow_runs": [{"id": i, "name": n, "html_url": f"run {i}"} for i, (c, n, _) in enumerate(table) if c == sha]}
+                        return {"workflow_runs": [{"id": i, "name": n, "html_url": f"run {i}", "run_started_at": i,
+                                                   "conclusion": end} for i, (c, n, _, end) in enumerate(table) if c == sha]}
                     return {"jobs": [{"steps": table[int(path.split("/")[2])][2]}]}
-                got = bool(proof(ask, git("rev-parse", "HEAD"), ("main-checks",), True))
+                got = proof(ask, git("rev-parse", "HEAD"), ("main-checks",), True) not in ("", RED)
             finally:
                 os.chdir(here)
         bad += got != want

@@ -23,7 +23,7 @@ Choice: 1.
 
 Rule text (`AGENTS.md`, default 14). Old: "A required check that did not run is NOT RUN, never passed." New: "A required check that did not run is NOT RUN, never passed. With `tests/parts.gitattributes`, a pull request runs the PowerShell tests of the parts it changes, and its log names each test file that did not run. Call a round ready only after `scripts/round_ready.py` prints PASS."
 
-Measured with the real script on the 40 code merges of Ion since December 15 (test times of December 30, three groups side by side): 13 run fewer tests, and the wait for the tests goes from 338 to 292 seconds on average. 15 of the 27 others changed the version of an open round. A change of the detectors only: 13 test files of 33. Of the app window only: 12.
+Measured with the real script on the 40 code merges of Ion since December 15 (test times of December 30, three groups side by side): 12 run fewer tests, and the wait for the tests goes from 338 to 297 seconds on average. 15 of the 28 others changed the version of an open round. A change of the detectors only: 24 test files of 33. Of the app window only: 13.
 
 What can go wrong:
 

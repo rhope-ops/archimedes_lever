@@ -16,7 +16,8 @@ The text of a shell or Python test is no proof of a run: a test in it can be off
     and a condition such as "engine == 'true'" skips the suites on a pull request that does not change the engine
 Findings:
   PS51-NO-RUN   a tracked tests/**/*.ps1 file that nothing above runs, and that no such suite names (a helper is named by its suite;
-                a name in a comment or in a message is no run)
+                a name in a comment or in a message is no run; a suite that looks for files with Get-ChildItem and $PSScriptRoot in
+                one line names each file of its folder that fits the -Filter of that line)
   PS51-EXE      a line of a test program (.py, .js) starts pwsh by its name: on Windows the program is powershell.exe. A shell
                 script (tests/*.sh, scripts/check.local.sh) that starts pwsh names powershell.exe, or asks CHECK_PS_BY_PS51 first.
                 A PowerShell test that names pwsh as a program names powershell.exe too, or starts (Get-Process -Id $PID).Path
@@ -288,7 +289,11 @@ def covered(root, files, start):
     while todo:
         at = todo.pop()
         text = COMMENT.sub("", read(root / at)).replace("\\", "/")   # "left out: Test-X.ps1" in a comment is no run
+        found = [m for line in text.splitlines() if "Get-ChildItem" in line and "$PSScriptRoot" in line for m in re.findall(r"-Filter '([^'/]+\.ps1)'", line)]
         for f, name in names.items():
+            if f not in seen and f.rsplit("/", 1)[0] == at.rsplit("/", 1)[0] and any(fnmatch.fnmatchcase(name, g) for g in found):
+                seen.add(f)
+                todo.append(f)
             twin = list(names.values()).count(name) > 1 and f.rsplit("/", 1)[0] != at.rsplit("/", 1)[0]
             if f not in seen and re.search(r"(?<![\w.-])" + re.escape("/".join(f.split("/")[-2:]) if twin else name), text):
                 seen.add(f)
@@ -414,11 +419,12 @@ def two_caller_cases(root, case, flow):
     case("one correct caller again", [], files={ps51: flow})
 
 
-def list_cases(case):
+def list_cases(case, root):
     """The cases of the lines of tests/ps51_suites.txt: a kind that does not exist, and the workflow of a "by:" line.
 
     Args:
         case: the case function of self_test().
+        root: the test repo.
     """
     for line in ("not-a-test: tests/Batch.ps1 a timer, no assertion", "known: tests PSAvoidGlobalVars 3 old test globals", "parse-only: tests old tests"):
         case(f"no line leaves a file or a rule out: {line.split()[0]}", ["PS51-LIST", "PS51-NO-RUN"], files={LIST: line + "\n"})
@@ -450,6 +456,7 @@ def list_cases(case):
                 "shell: powershell\n        run: powershell.exe -File ", "run: |\n          & ./"), []),
             ("runs on powershell", "on: pull_request\n" + run, [])):
         case(f"by: a workflow that {name}", want, files={LIST: by, ".github/workflows/w.yml": text})
+    pattern_cases(root, case)
 
 
 def text_cases(case):
@@ -472,6 +479,20 @@ def text_cases(case):
         LIST: "tests/Batch.ps1\ntests/Run.ps1\n",
         "tests/test_a.py": 'PS = "powershell.exe" if os.name == "nt" else "pwsh"\nrun([PS, "-File", "tests/Lost.ps1"])\n'})
     case("text: the list starts it", [], files={LIST: "tests/Batch.ps1\ntests/Run.ps1\ntests/Lost.ps1\n"})
+
+
+def pattern_cases(root, case):
+    """Test a runner that finds its suites by a pattern.
+
+    Args:
+        root: The test repo.
+        case: The function that checks one case.
+    """
+    runner = {"tests/ps/Test-A.ps1": ". ./Lib.ps1\n$x = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.Tests.ps1' -File\n"}
+    case("a suite that a runner finds by its pattern", [], files={**runner, "tests/ps/New.Tests.ps1": "1\n"})
+    case("a suite in another folder than the pattern", ["PS51-NO-RUN"], files={"tests/New.Tests.ps1": "1\n"})
+    (root / "tests/New.Tests.ps1").unlink()
+    (root / "tests/ps/New.Tests.ps1").unlink()
 
 
 def self_test():
@@ -512,7 +533,7 @@ def self_test():
         case("the list names it with arguments", [], files={
             LIST: "tests/Batch.ps1 -Group A\n", "tests/run.sh": "[ \"$CHECK_PS_BY_PS51\" = 1 ] || pwsh -File tests/Batch.ps1\n"})
         case("the list names a missing file", ["PS51-LIST"], files={LIST: "tests/Batch.ps1\ntests/none.ps1\n"})
-        list_cases(case)
+        list_cases(case, root)
         case("a Python test that starts only pwsh", ["PS51-EXE"], files={"tests/test_a.py": 'run(["pwsh", "-File", "x"])\n'})
         case("a Python test that sets a name to pwsh", ["PS51-EXE"], files={"tests/test_a.py": 'PS = "pwsh"\nrun([PS, "-File", "x"])\n'})
         case("a Python test that uses powershell.exe on Windows", [],
