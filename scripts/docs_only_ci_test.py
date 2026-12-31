@@ -118,7 +118,7 @@ PS51_ORDER = [
     "Scan paste bundles with Windows Defender and PS 5.1 parser",
     "Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0",
     "Verify FIPS-banned *Managed classes throw (NIPR-FIPS)", CACHE,
-    "Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests",
+    "Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests", "Every test file ran",
     "Check the suite list and the PnP calls (Windows PowerShell 5.1)", CACHE_GATE, *KEEP,
 ]
 PS51_HEAVY = set(PS51_ORDER[6:])
@@ -133,9 +133,9 @@ PS51_PLANS = [
      (CONTENT,), {CACHE, CACHE_GATE}, "failure"),
     ("a content finding on a docs-only change", "pull_request", "true", "false", (CONTENT,), PS51_HEAVY, "failure"),
     ("the cache step fails: the tests run, and red", "pull_request", "false", "false", (CACHE, CACHE_GATE), set(), "failure"),
-    ("a PS 5.1 test fails", "pull_request", "false", "false", (PS51_ORDER[10],), {CACHE_GATE}, "failure"),
+    ("a PS 5.1 test fails", "pull_request", "false", "false", (PS51_ORDER[10],), {PS51_ORDER[11], CACHE_GATE}, "failure"),
     ("the docs step fails: a full run, no token step, and red", "pull_request", "", "false", ("Docs only?",),
-     {CONTENT, CACHE, CACHE_GATE}, "failure"),
+     {CONTENT, CACHE, PS51_ORDER[11], CACHE_GATE}, "failure"),
 ]
 RERUN = "A run after a time-out needs a cause"
 # local-checks: the order of its named steps. The guards come before the first step that runs code of the pull request.
@@ -181,7 +181,7 @@ def run_plan(job_steps, event, docs, draft, failing):
         (names of the steps that did not run, "success" or "failure").
     """
     values = {"github.event_name": event, "github.run_attempt": "1", "steps.keep.outputs.have": "", "steps.docs.outputs.docs_only": docs, "steps.draft.outputs.fast": draft,
-              "steps.rerun.outputs.stop": ""}
+              "steps.rerun.outputs.stop": "", "steps.docs.outputs.parts": "full" if docs else ""}
     values |= {f"steps.{x['id']}.outcome": "skipped" for x in job_steps if "id" in x}
     red, left_out = False, set()
     for step in job_steps:
@@ -308,7 +308,7 @@ def run_case(block, tmp, files, event="pull_request", base=True, rename=None, ba
     out = os.path.join(repo, ".gh_output")
     runner_temp = tempfile.mkdtemp(dir=tmp)
     env = dict(os.environ, EVENT=event, BASE_REF=base_ref, DEFAULT_BRANCH="main", BASE_SHA=base_sha if base else "", HEAD_SHA=head_sha, GITHUB_OUTPUT=out,
-               RUNNER_TEMP=runner_temp, WITH="", RULES="", PREFIX="", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", **cfg)
+               RUNNER_TEMP=runner_temp, ATTEMPT="1", WITH="", RULES="", PREFIX="", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", **cfg)
     subprocess.run(["bash", "-c", block], cwd=repo, env=env, check=True, capture_output=True, text=True)
     with open(out, encoding="utf-8") as fh:
         lines = [ln for ln in fh.read().splitlines() if ln.startswith("docs_only=")]
@@ -500,11 +500,11 @@ def since_cases(tmp):
         """Run the step in REPO. Returns its docs_only value and the folder with its own list."""
         temp = tempfile.mkdtemp(dir=tmp)
         env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", EVENT="pull_request", BASE_REF="main",
-                   DEFAULT_BRANCH="main", BASE_SHA=git(repo, "rev-parse", "base"), HEAD_SHA=git(repo, "rev-parse", "HEAD"), RULES=rules,
+                   DEFAULT_BRANCH="main", ATTEMPT="1", BASE_SHA=git(repo, "rev-parse", "base"), HEAD_SHA=git(repo, "rev-parse", "HEAD"), RULES=rules,
                    GITHUB_OUTPUT=os.path.join(temp, "out"), RUNNER_TEMP=temp, MATCHED=matched, PREFIX="ps51-tested-7-", WITH=with_, **more)
         subprocess.run(["bash", "-c", step_block(PS51)], cwd=repo, check=True, capture_output=True, text=True, env=env)
         with open(os.path.join(temp, "out"), encoding="utf-8") as fh:
-            return fh.read().strip().removeprefix("docs_only="), temp
+            return fh.read().split("\n")[0].removeprefix("docs_only="), temp
 
     for label, change, how, want in SINCE_CASES:
         repo, how = tempfile.mkdtemp(dir=tmp), dict(how)
@@ -532,6 +532,88 @@ def since_cases(tmp):
     want = hashlib.sha256(text.encode()).hexdigest()[:12]
     fails += rules != want
     print(f"{'ok  ' if rules == want else 'FAIL'} ps51: RULES is the hash of the workflow; write RULES: \"{want}\"")
+    return fails
+
+
+OPEN = "## Round R07: x\nUpdated (build 1234abcd). [Paste](paste/App.txt)\n"
+NONE = "## Round R07 passed\nYou have no test round to do now. Build 1234abcd.\n"
+NIGHT = "x: Test-Path 'tests/parts.gitattributes'\n"
+PART_LIST = ("src/** part=scan\nsrc/pdf* part=read\nsrc/pool.psm1 part=read,scan\ndocs/** part=none\npaste/** part=none\nrounds/** part=none\ngo.md part=none\n"
+             "app/** part=app\n.github/** part=none\ntoolchain.json part=none\n/scripts/*.json part=none\nodd/** part=A;b\nset/** part\n")
+# (name, files of the base that differ, files of the pull request, how the call differs, parts). A pull request always changes src/a.psm1 too.
+PARTS_CASES = [
+    ("one part", {}, {}, {}, "scan"),
+    ("two parts", {}, {"app/a.js": "x"}, {}, "app scan"),
+    ("a file of two parts", {}, {"src/pool.psm1": "x"}, {}, "read scan"),
+    ("the last line of the list counts", {}, {"src/pdf.psm1": "x"}, {}, "read scan"), ("a file with no test", {}, {"docs/x.svg": "x"}, {}, "scan"),
+    ("a changed and a new test file", {}, {"tests/A.Tests.ps1": "2", "tests/ps/Test-New.ps1": "1"}, {}, "scan tests/A.Tests.ps1 tests/ps/Test-New.ps1"),
+    ("a deleted file", {}, {"src/pdf.psm1": None}, {}, "read scan"), ("a deleted test file", {}, {"tests/A.Tests.ps1": None}, {}, "full"),
+    ("a file that is not in the list", {}, {"new.py": "x"}, {}, "full"), ("a helper of the tests", {}, {"tests/TestKit.ps1": "x"}, {}, "full"),
+    ("a part that is no name", {}, {"odd/x": "x"}, {}, "full"), ("a line with no part", {}, {"set/x": "x"}, {}, "full"),
+    ("a name with a space", {}, {"src/a b.psm1": "x"}, {}, "full"), ("a name that git prints in quotes", {}, {"src/caf\u00e9.psm1": "x"}, {}, "full"),
+    ("the list changes", {}, {"tests/parts.gitattributes": PART_LIST + "# x\n"}, {}, "full"),
+    ("a workflow, also with a line", {}, {".github/workflows/x.yml": "x"}, {}, "full"),
+    ("the kit", {}, {".check.lock": "{}"}, {}, "full"), ("the tools, also with a line", {}, {"toolchain.json": "x"}, {}, "full"),
+    ("the engine, also with a line", {}, {"scripts/anax.lock.json": "x"}, {}, "full"),
+    ("no list on the base", {"tests/parts.gitattributes": None}, {}, {}, "full"),
+    ("the pull request adds the list", {"tests/parts.gitattributes": None}, {"tests/parts.gitattributes": PART_LIST}, {}, "full"),
+    ("a .gitattributes of the pull request", {}, {".gitattributes": "* part=none\n"}, {}, "full"),
+    ("a .gitattributes of the base", {".gitattributes": "* part=none\n"}, {}, {}, "scan"),
+    ("an older main-checks", {".github/workflows/main-checks.yml": "x\n"}, {}, {}, "full"),
+    ("a new version, no round open", {}, {"go.md": NONE.replace("1234abcd", "9999abcd"), "paste/App.txt": "x"}, {}, "scan"),
+    ("a round opens", {}, {"go.md": OPEN}, {}, "full"),
+    ("a round opens, only the sentence goes", {}, {"go.md": NONE.replace("You have", "There is")}, {}, "full"),
+    ("a hidden sentence does not close a round", {}, {"go.md": OPEN + "<!-- You have\nno test round --><!-- You have no test round -->\n"}, {}, "full"),
+    ("an open round, its text changes", {"go.md": OPEN}, {"go.md": OPEN + "More text.\n"}, {}, "scan"),
+    ("an open round, no page changes", {"go.md": OPEN}, {}, {}, "scan"),
+    ("an open round, its build changes", {"go.md": OPEN}, {"go.md": OPEN.replace("1234abcd", "9999abcd")}, {}, "full"),
+    ("an open round, its script changes", {"go.md": OPEN}, {"scripts/gov/paste/x.txt": "x"}, {}, "full"),
+    ("an open round ends", {"go.md": OPEN}, {"go.md": NONE}, {}, "scan"),
+    ("a script for a later round", {}, {"rounds/R08.txt": "x"}, {}, "scan"),
+    ("a re-run", {}, {}, {"ATTEMPT": "2"}, "full"),
+    ("a run by hand", {}, {}, {"EVENT": "workflow_dispatch"}, "full"),
+    ("a pull request into another branch", {}, {}, {"BASE_REF": "feature"}, "full"), ("an older kit", {DETECTOR: "echo false\n"}, {}, {}, "full"),
+    ("a kit that prints more", {DETECTOR: "echo 'parts: scan'; echo x\n"}, {}, {}, "full"),
+]
+
+
+def parts_cases(tmp):
+    """Test which tests a pull request runs: the value parts of the step "Docs only?" (docs_only.sh --parts).
+
+    Args:
+        tmp: a temporary folder.
+
+    Returns:
+        The count of failed cases.
+    """
+    fails = 0
+    for label, base, change, how, want in PARTS_CASES:
+        repo, temp = tempfile.mkdtemp(dir=tmp), tempfile.mkdtemp(dir=tmp)
+        git(repo, "init", "-q", "-b", "main")
+        files = {DETECTOR: REAL_DETECTOR, "tests/parts.gitattributes": PART_LIST, ".github/workflows/main-checks.yml": NIGHT, "go.md": NONE, "src/a.psm1": "1",
+                 "src/pdf.psm1": "1", "tests/A.Tests.ps1": "1", "tests/TestKit.ps1": "1"}
+        commit_files(repo, {k: v for k, v in {**files, **base}.items() if v is not None})
+        git(repo, "tag", "base")
+        git(repo, "checkout", "-q", "-b", "work")
+        commit_files(repo, {"src/a.psm1": "2", **change})
+        env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1",
+                   EVENT="pull_request", BASE_REF="main", DEFAULT_BRANCH="main", ATTEMPT="1",
+                   BASE_SHA=git(repo, "rev-parse", "base"), HEAD_SHA=git(repo, "rev-parse", "HEAD"), RULES="", WITH="", MATCHED="", PREFIX="x",
+                   GITHUB_OUTPUT=os.path.join(temp, "out"), RUNNER_TEMP=temp)
+        env.update(how)
+        done = subprocess.run(["bash", "-c", step_block(PS51)], cwd=repo, check=True, capture_output=True, text=True, env=env)
+        with open(os.path.join(temp, "out"), encoding="utf-8") as fh:
+            got = next((ln[6:] for ln in fh.read().splitlines() if ln.startswith("parts=")), "no value")
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} ps51: the tests of a change: {label}: {got} (want {want})")
+        if got != want:
+            print(done.stderr)
+    with open(os.path.join(ROOT, "scripts/round_ready.py"), encoding="utf-8") as fh:
+        mark = re.search(r'^MARK = "(.+?)"', fh.read(), re.M).group(1)
+    names = [x.get("name") for x in steps(PS51)]
+    ok = names.count(mark) == 1
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} ps51: one step has the name that round_ready.py looks for: {mark}")
     return fails
 
 
@@ -607,10 +689,11 @@ def bandit_probe_case():
 def main():
     blocks = [step_block(p) for p in WORKFLOWS]
     fails = 0
-    # The blocks differ in two places. One is the SKIP line that names what each workflow leaves out. The other is the part for
-    # the tests that passed before. Only ps51 has it: the local checks of a project read more files than its code.
+    # The blocks differ in three places. One is the SKIP line that names what each workflow leaves out. The others are the part for
+    # the tests that passed before and the changed parts. Only ps51 has it: the local checks of a project read more files than its code.
     before = re.compile(r" *# Only documents changed since a green run.*?\n {4}fi\n", re.S)
-    same = [[ln for ln in before.sub("", b).splitlines() if "SKIP: docs-only change" not in ln and "rm -rf ps51-tested" not in ln] for b in blocks]
+    same = [[ln for ln in before.sub("", b).splitlines() if "SKIP: docs-only change" not in ln and "rm -rf ps51-tested" not in ln
+             and "parts" not in ln] for b in blocks]
     if same[0] != same[1]:
         print("FAIL the two workflows hold different 'Docs only?' blocks")
         fails += 1
@@ -654,7 +737,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory() as tmp:
         url = f"http://127.0.0.1:{server.server_port}"
-        fails += since_cases(tmp) + rerun_cases(url, tmp)
+        fails += since_cases(tmp) + parts_cases(tmp) + rerun_cases(url, tmp)
     server.shutdown()
     print("DOCS-ONLY SELF-TEST " + ("PASS" if not fails else "FAIL"))
     return 1 if fails else 0

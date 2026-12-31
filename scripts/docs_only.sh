@@ -22,7 +22,11 @@
 #        (2026-12-30; plan docs/plans/2026-12-30-tested-files.md). A project's own local checks read other files, so they run.
 # Prevents: a pull request that changes code or rule files, or a file that a PowerShell suite reads, and still skips the
 # heavy CI steps.
-# Network: none. Writes: nothing.
+#        bash docs_only.sh --parts BASE HEAD   prints "full", or "parts: " and what changed: the parts and the test files. The base has
+#        tests/parts.gitattributes ("path part=<names>"; the last line that matches counts; "none": no test file reads it). The app's test
+#        runner gets the words as CHECK_PARTS. Any doubt prints "full" (2026-12-30; plan docs/plans/2026-12-30-changed-parts.md).
+# Network: none.
+# Writes: nothing (--parts: a temporary folder).
 # Credentials: none.
 set -uo pipefail
 # tree: the files of HEAD, one line each: mode, kind, hash, path.
@@ -30,6 +34,51 @@ tree() { git -c core.quotePath=true ls-tree -r --full-tree HEAD; }
 if [ "${1:-}" = --list ]; then
   now="$(tree)" && [ -n "$now" ] || exit 1
   printf '%s %s\n%s\n' "$(date +%s)" "${2:-}" "$now"
+  exit 0
+elif [ "${1:-}" = --parts ]; then
+  # full REASON: every test runs.
+  full() { echo "  all tests: $1" >&2; echo full; exit 0; }
+  # shellcheck disable=SC2046  # the names are words
+  unset $(git rev-parse --local-env-vars)  # a Git hook sets GIT_DIR: with it "git init" below would change the real repo
+  [ $# -eq 3 ] && [ -n "$2" ] && [ -n "$3" ] || full "usage: docs_only.sh --parts BASE HEAD"
+  list="$(git show "$2:tests/parts.gitattributes" 2>/dev/null)" && [ -n "$list" ] || full "the base has no tests/parts.gitattributes"
+  # An older main-checks.yml skips the night after a pull request that ran only some tests.
+  night="$(git show "$2:.github/workflows/main-checks.yml" 2>/dev/null)"
+  [[ "$night" == *tests/parts.gitattributes* ]] || full "main-checks.yml of the base does not know the list"
+  from="$(git merge-base "$2" "$3")" && files="$(git -c core.quotePath=true diff --name-only --no-renames "$from" "$3")" && [ -n "$files" ] || full "no changed files"
+  hit="$(grep -E '^"|[[:space:]]|^(\.github/|\.check\.lock$|toolchain\.json$|tests/parts\.gitattributes$)|^scripts/[^/]*\.lock\.json$' <<<"$files")" && full "${hit%%$'\n'*} changed"
+  # The round that a person has now: go.md with a "## Round" heading, and no visible "You have no test round". Its version is each round
+  # heading, build and script name. A pull request that does not change go.md can meet a newer one on the base, so that one counts then.
+  # page COMMIT: go.md without its hidden comments. version COMMIT: what makes it another round. open_round COMMIT: 0 when a round is open.
+  page() { git show "$1:go.md" 2>/dev/null | tr -d '\r' | awk '{ s = $0; out = ""
+    while (s != "") { if (hide) { i = index(s, "-->"); if (!i) break; hide = 0; s = substr(s, i + 3) }
+      else { i = index(s, "<!--"); if (!i) { out = out s; break }; out = out substr(s, 1, i - 1); hide = 1; s = substr(s, i + 4) } }
+    print out }'; }
+  # version: the headings of the round, the builds and the scripts
+  version() { page "$1" | grep -oE '^## Round.*|build[^0-9a-f]{0,4}[0-9a-f]{8}|[A-Za-z0-9_./-]+\.txt' | LC_ALL=C sort -u; }
+  now="$2"; grep -qx 'go\.md' <<<"$files" && now="$3"
+  # open_round: any doubt = open
+  open_round() { local text; text="$(page "$1")"; grep -q '^## Round' <<<"$text" && ! grep -qiE 'you have no ([a-z]+ )?round' <<<"$text"; }
+  if open_round "$now"; then
+    if [ "$now" = "$3" ] && { ! open_round "$from" || [ "$(version "$from")" != "$(version "$3")" ]; }; then full "a round is open, and go.md starts it or changes its version"; fi
+    if grep -qE '(^|/)paste/|^rounds/' <<<"$files"; then full "a round is open, and its script changes"; fi
+  fi
+  tmp="$(mktemp -d)" && git init -q "$tmp" && printf '%s\n' "$list" >"$tmp/.gitattributes" || full "no temporary folder"
+  trap 'rm -rf "$tmp"' EXIT
+  words="" count=0
+  while IFS= read -r -d '' f && IFS= read -r -d '' _ && IFS= read -r -d '' v; do
+    count=$((count + 1))
+    if [[ "$f" =~ ^tests/(.*/)?(Test-[^/]*|[^/]*\.Tests)\.ps1$ ]]; then
+      git cat-file -e "$3:$f" 2>/dev/null || full "$f is deleted or has a new name"
+      words+="$f"$'\n'; continue
+    fi
+    case "$v" in unspecified | set | unset | '') full "$f is not in the list" ;; esac
+    [[ "$v" =~ ^[a-z0-9-]+(,[a-z0-9-]+)*$ ]] || full "the part of $f is not a name"
+    echo "  $f: $v" >&2
+    [ "$v" = none ] || words+="${v//,/$'\n'}"$'\n'
+  done < <(tr '\n' '\0' <<<"$files" | git -C "$tmp" check-attr -z --stdin part)
+  [ "$count" -eq "$(wc -l <<<"$files")" ] || full "git check-attr gave no answer for each file"
+  echo "parts: $(printf '%s' "${words:-none}" | LC_ALL=C sort -u | paste -sd ' ' -)"
   exit 0
 elif [ "${1:-}" = --since ]; then
   if [ $# -ne 3 ] || ! first="$(head -n 1 "$2")" || ! was="$(tail -n +2 "$2")" || ! now="$(tree)"; then echo false; exit 0; fi

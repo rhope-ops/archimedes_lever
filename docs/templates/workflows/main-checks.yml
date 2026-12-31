@@ -5,6 +5,7 @@ name: main-checks
 # The job "same-files" ends the run in seconds when the last run of this commit was green, or when main has exactly the files of
 # the merged pull request (they are tested already) and no run of this commit was red. The job "result" keeps the result of each
 # run in the GitHub cache. When the cache has no result, the checks run.
+# With tests/parts.gitattributes a pull request can run only the tests of its parts. Then only a green run of this workflow counts.
 # The two required checks of a pull request keep their own names ("runner / ...") and do not come from this workflow.
 # Pin: as in ps51.yml. Keep "with:" and "secrets:" equal to those of the project's own ps51.yml and local-checks.yml.
 on:
@@ -40,7 +41,7 @@ jobs:
           $now = git rev-parse 'HEAD^{tree}'
           $was = git rev-parse --verify --quiet 'HEAD^2^{tree}'
           $tested = 'false'
-          $same = $LASTEXITCODE -eq 0 -and $was -and $now -eq $was
+          $same = $LASTEXITCODE -eq 0 -and $was -and $now -eq $was -and -not (Test-Path -LiteralPath 'tests/parts.gitattributes')
           $last = ''
           if (Test-Path -LiteralPath 'main-checks-result/last.txt') { $last = (Get-Content -LiteralPath 'main-checks-result/last.txt' -Raw).Trim() }
           if ($env:EVENT -eq 'schedule' -and ($last -eq 'green' -or ($same -and $last -ne 'red'))) { $tested = 'true' }

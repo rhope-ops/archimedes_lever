@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Say if every test ran, green, on the exact files that main has now. Run it before you call a round ready.
+
+A pull request can run only the tests of the parts that it changes (scripts/docs_only.sh --parts), and two pull requests can meet on main
+for the first time. So a green pull request does not prove the version that a person gets. The proof is one of these:
+  1. a green run of main-checks on this commit of main (at night, or started by hand);
+  2. main has exactly the files of the merged pull request, and its ps51 run left no test out and was green, with local-checks green.
+A commit with only documents (scripts/docs_only.sh says which) needs no new run: the commit before it counts.
+
+Usage:
+    python3 scripts/round_ready.py          # in the app's repository; prints ROUND READY PASS or FAIL
+    python3 scripts/round_ready.py --test   # self-test; prints ROUND READY TEST PASS
+Outputs: one line, exit 0 for PASS, exit 1 for FAIL, for no answer of GitHub or for a Git error.
+Prevents: a round on a version that no full run tested.
+Network: github.com (git fetch of main), api.github.com (gh api, read only).
+Writes: the fetched commits in .git (the self-test: a temporary folder).
+Credentials: the sign-in of gh and git. It prints none.
+"""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+MARK = "Every test file ran"   # the step of reusable-ps51.yml; docs_only_ci_test.py compares the name
+LIMIT = 30                     # commits with only documents
+
+
+def git(*args):
+    """Return the output of one git command; a git error raises.
+
+    Args:
+        *args: the words of the command.
+
+    Returns:
+        the output without the last line end.
+    """
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def github(path):
+    """Return the answer of the GitHub API for this repository.
+
+    Args:
+        path: the path after repos/OWNER/NAME/.
+
+    Returns:
+        the JSON value.
+    """
+    out = subprocess.run(["gh", "api", "repos/{owner}/{repo}/" + path], check=True, capture_output=True, text=True).stdout
+    return json.loads(out)
+
+
+def green_run(ask, sha, names):
+    """Return the address of the run that proves commit sha, or "".
+
+    Args:
+        ask: the function that asks GitHub (github).
+        sha: the commit that the runs name as their head.
+        names: the workflows that must be green; one of their jobs has the step MARK.
+
+    Returns:
+        the address of the run with the step MARK, or "".
+    """
+    runs = ask(f"actions/runs?head_sha={sha}&status=success&per_page=100")["workflow_runs"]
+    if not all(any(r["name"] == n for r in runs) for n in names):
+        return ""
+    for run in (r for r in runs if r["name"] in names):
+        jobs = ask(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
+        if any(s["name"] == MARK and s["conclusion"] == "success" for j in jobs for s in j["steps"]):
+            return run["html_url"]
+    return ""
+
+
+def only_documents(old, new):
+    """True when the change from commit old to commit new has only documents.
+
+    Args:
+        old: a commit.
+        new: a later commit.
+
+    Returns:
+        True or False.
+    """
+    done = subprocess.run(["bash", str(HERE / "docs_only.sh"), old, new], capture_output=True, text=True, check=False)
+    return done.stdout.strip() == "true"
+
+
+def proof(ask, commit, names, merged):
+    """Return the address of the run that proves commit, or "". A commit with only documents passes the question to its first parent.
+
+    Args:
+        ask: the function that asks GitHub.
+        commit: the commit to prove.
+        names: the workflows that must be green on it.
+        merged: True for a commit of main: then the pull request that it merged can be the proof.
+
+    Returns:
+        the address of a run, or "".
+    """
+    for _ in range(LIMIT):
+        found = green_run(ask, commit, names)
+        parents = git("rev-list", "--parents", "-n", "1", commit).split()[1:]
+        if not found and merged and len(parents) == 2 and git("rev-parse", commit + "^{tree}") == git("rev-parse", parents[1] + "^{tree}"):
+            found = proof(ask, parents[1], ("ps51", "local-checks"), False)
+        if found or not parents or not only_documents(parents[0], commit):
+            return found
+        commit = parents[0]
+    return ""
+
+
+def main():
+    """Print the answer for main of this repository.
+
+    Returns:
+        the exit code.
+    """
+    try:
+        git("fetch", "-q", "origin", "main")
+        sha = git("rev-parse", "FETCH_HEAD")
+        found = proof(github, sha, ("main-checks",), True)
+    except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+        print(f"ROUND READY FAIL: no answer from git or GitHub: {(getattr(error, 'stderr', '') or str(error)).strip()[:200]}")
+        return 1
+    if found:
+        print(f"ROUND READY PASS: every test ran, green, on the files of main {sha[:8]}: {found}")
+        return 0
+    print(f"ROUND READY FAIL: no green full run on the files of main {sha[:8]}. Start main-checks on main by hand, wait until it is green, "
+          "then run this again.")
+    return 1
+
+
+FULL, PART = [{"name": MARK, "conclusion": "success"}], [{"name": MARK, "conclusion": "skipped"}]
+BOTH = (("ps51", FULL), ("local-checks", PART))
+# (name, what happens on main before the merge, what the pull request does after its run, commits on main after the merge, runs, want)
+CASES = [
+    ("a full pull request, main has its files", 0, None, None, {"pr": BOTH}, True),
+    ("a pull request of some parts", 0, None, None, {"pr": (("ps51", PART), ("local-checks", PART))}, False),
+    ("a full ps51 run, local-checks red", 0, None, None, {"pr": BOTH[:1]}, False),
+    ("main had one more commit", 1, None, None, {"pr": BOTH}, False),
+    ("main had one more commit, then a night run", 1, None, None, {"pr": BOTH, "main": (("main-checks", FULL),)}, True),
+    ("a main-checks run that tested nothing", 1, None, None, {"main": (("main-checks", PART),)}, False),
+    ("a document after the full run of the pull request", 0, "docs/a.md", None, {"run": BOTH}, True),
+    ("code after the full run of the pull request", 0, "x.py", None, {"run": BOTH}, False),
+    ("a document on main after the merge", 0, None, "docs/a.md", {"pr": BOTH}, True),
+    ("go.md on main after the merge", 0, None, "go.md", {"pr": BOTH}, True),
+    ("code on main after the merge", 0, None, "x.py", {"pr": BOTH}, False),
+    ("no run at all", 0, None, None, {}, False),
+]
+
+
+def self_test():
+    """Build small repositories and compare the answer with the wanted one.
+
+    Returns:
+        the exit code.
+    """
+    for name in git("rev-parse", "--local-env-vars").split():   # a Git hook sets GIT_DIR: with it the test would change the real repo
+        os.environ.pop(name, None)
+    bad, here = 0, os.getcwd()
+    who = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+
+    def commit(path):
+        """Change one file and commit it; returns the commit."""
+        pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("line\n")
+        git("add", "-A")
+        git(*who, "commit", "-q", "-m", path)
+        return git("rev-parse", "HEAD")
+
+    for label, moved, later, after, runs, want in CASES:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                git("init", "-q", "-b", "main")
+                for path in ("x.py", "docs/a.md", "go.md"):
+                    commit(path)
+                git("checkout", "-q", "-b", "work")
+                at = {"run": commit("y.py")}
+                if later:
+                    commit(later)
+                at["pr"] = git("rev-parse", "HEAD")
+                git("checkout", "-q", "main")
+                if moved:
+                    commit("z.py")
+                git(*who, "merge", "-q", "--no-ff", "-m", "merge", "work")
+                at["main"] = git("rev-parse", "HEAD")
+                if after:
+                    commit(after)
+                table = [(at[k], n, s) for k, v in runs.items() for n, s in v]
+
+                def ask(path, table=table):
+                    """Answer as GitHub does, from the table."""
+                    if "head_sha=" in path:
+                        sha = path.split("head_sha=")[1].split("&")[0]
+                        return {"workflow_runs": [{"id": i, "name": n, "html_url": f"run {i}"} for i, (c, n, _) in enumerate(table) if c == sha]}
+                    return {"jobs": [{"steps": table[int(path.split("/")[2])][2]}]}
+                got = bool(proof(ask, git("rev-parse", "HEAD"), ("main-checks",), True))
+            finally:
+                os.chdir(here)
+        bad += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} {label}: ready={got} (want {want})")
+    print("ROUND READY TEST " + ("FAIL" if bad else "PASS"))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(self_test() if sys.argv[1:] == ["--test"] else main())
