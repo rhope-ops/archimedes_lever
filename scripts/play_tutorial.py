@@ -10,7 +10,7 @@ Usage:
     python3 scripts/play_tutorial.py --allow-missing [FOLDER]  # a SKIP line (exit 0) with no Playwright or Chromium
     (without --allow-missing, a missing browser prints NOT RUN and exits 2)
     python3 scripts/play_tutorial.py --test                    # self-test; prints TUTORIAL PLAY TEST PASS
-Inputs: "play" in <slug>.features.json: page (the built page with its query), script (a file that answers for the bridge) and ways;
+Inputs: "play" in <slug>.features.json: page (the built page with its query), script (a file that answers for the bridge), bridge and ways;
 <slug>.tutorial.json (the steps, and "type", the example that goes in a field).
 Outputs: one FAIL line for each finding; exit 0, 1 or 2.
 Prevents: a step whose control is gone, hidden, covered or closed; a step that does not end; a name in the text that is not on the screen.
@@ -32,6 +32,7 @@ import check_tutorial
 WAIT_MS = 4000
 PAUSE_MS = 60
 MAX_ACTIONS = 12      # a step can need more than one click, for example a group that opens first
+HOME = "http://127.0.0.1/"      # the address of a page that the bridge gives; Playwright answers it, and nothing leaves the test
 SIZES = ((1440, 900), (720, 900))
 STATE_JS = "() => { const s = window.AppTutorial.state(); return s ? {...s, target: !!window.AppTutorial.target()} : null; }"
 LIST_JS = "() => window.AppTutorial.list()"
@@ -53,14 +54,13 @@ def launch(pw):
     return pw.chromium.launch(executable_path=path, args=["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"])
 
 
-def act(page, value):
+def act(node, value):
     """Do what the marked control needs.
 
     Args:
-        page: the page.
+        node: the control.
         value: the example text of the step.
     """
-    node = page.evaluate_handle(TARGET_JS).as_element()
     needs = node.evaluate(NEEDS_JS)
     if needs == "text":
         node.fill(value or "Example", timeout=WAIT_MS)
@@ -92,6 +92,8 @@ def play_step(page, name, texts, step):
             return ""
         own = page.evaluate("() => (window.AppTutorial.nextButton() || {textContent: ''}).textContent.trim()")     # the button of the tutorial itself
         gone = [x for x in page.evaluate(MISSING_JS, [html.unescape(x) for x in re.findall(r"<b>(.*?)</b>", now["text"])]) if x not in [own, *texts]]
+        if gone and page.evaluate(STATE_JS) != now:      # the app went on by itself between the two looks
+            continue
         if gone:
             texts += gone
             return f"{name}: the text names {', '.join(repr(x) for x in gone)}, and the screen does not show it"
@@ -102,8 +104,13 @@ def play_step(page, name, texts, step):
         elif not now["target"]:
             return f"{name}: no control is marked, and the step is not done"
         else:
-            act(page, step.get("type", ""))
-            acted = True
+            node = page.evaluate_handle(TARGET_JS).as_element()
+            try:
+                act(node, step.get("type", ""))
+                acted = True
+            except Exception:   # noqa: BLE001 - what Playwright cannot do is the finding, unless the page drew the control again at that moment
+                if node is None or node.evaluate("(n) => n.isConnected"):
+                    raise
     return f"{name}: the step does not end"
 
 
@@ -118,10 +125,28 @@ def wait_ready(page):
     return now
 
 
+def open_page(page, plan, root, query):
+    """Open the built page: as a file, or with "bridge": true at the address that the bridge of the app has.
+
+    Args:
+        page: the page.
+        plan: "play" of the features file.
+        root: the folder.
+        query: the query of the page.
+    """
+    name = plan["page"].partition("?")[0]
+    file, tail = (pathlib.Path(root) / name).resolve(), "?" + query if query else ""
+    if plan.get("bridge"):
+        page.route(HOME + "**", lambda route: route.fulfill(path=str(file)) if route.request.is_navigation_request() else route.abort())
+    page.goto((HOME if plan.get("bridge") else file.as_uri()) + tail)
+
+
 def watch(page, bad):
     """Add each error of the page and each request that leaves the folder to the findings."""
     page.on("pageerror", lambda e: bad.append(f"the page has an error: {str(e)[:200]}"))
-    page.on("request", lambda r: None if r.url.startswith(("file:", "data:", "blob:", "about:")) else bad.append(f"the page asks {r.url[:80]}"))
+    own = ("file:", "data:", "blob:", "about:")
+    page.on("request", lambda r: None if r.url.startswith(own) or r.is_navigation_request() and r.url.startswith(HOME)
+            else bad.append(f"the page asks {r.url[:80]}"))
 
 
 def play(browser, root, app, size):
@@ -149,9 +174,7 @@ def play(browser, root, app, size):
         watch(page, bad)
         if plan.get("script"):
             page.add_init_script(path=str(pathlib.Path(root) / plan["script"]))
-        name, _, query = plan["page"].partition("?")
-        query = "&".join(x for x in (query, way.get("query", "")) if x)
-        page.goto((pathlib.Path(root) / name).resolve().as_uri() + ("?" + query if query else ""))
+        open_page(page, plan, root, "&".join(x for x in (plan["page"].partition("?")[2], way.get("query", "")) if x))
         try:
             page.wait_for_function("() => window.AppTutorial && window.AppTutorial.list().length", timeout=WAIT_MS)
             ids = [t["id"] for t in data]
@@ -262,6 +285,8 @@ CASES = (
     ("a way without a step, and the tutorial leaves it out",
      {"WAYS": [{"query": "off", "without": ["one.save"]}], "var who =": "if (/off/.test(location.search)) S.pop(); var who ="}, ""),
     ("a tutorial that no way plays", {"WAYS": [{"tutorials": ["two"]}]}, "one: no entry"),
+    ("a page of the bridge", {"PLAN": {"bridge": True}, "STUCK": "location.protocol === 'http:'"}, ""),
+    ("a page of the bridge that nobody answers", {"PLAN": {"bridge": True}, "var who =": "fetch('/api/x').catch(function () { }); var who ="}, "the page asks http://127.0.0.1/api/x"),
     ("a page that asks the network", {"</main>": '<img src="https://example.invalid/x.png"></main>'}, "the page asks"),
 )
 
@@ -276,13 +301,13 @@ def self_test():
     for what, change, want in CASES:
         text = PAGE.replace("SAVEWORD", "More")
         for old, new in {**change, "STUCK": change.get("STUCK", "1")}.items():
-            text = text.replace(old, new) if old != "WAYS" else text
+            text = text.replace(old, new) if old not in ("WAYS", "PLAN") else text
         with tempfile.TemporaryDirectory() as tmp:
             src = pathlib.Path(tmp) / "app/src"
             src.mkdir(parents=True)
             (src.parent / "x.html").write_text(text, encoding="utf-8")
             plan = {"page": "app/x.html", "bundles": False, "features": {},
-                    "play": {"page": change.get("app/x.html", "app/x.html"), "ways": change.get("WAYS", [])}}
+                    "play": {"page": change.get("app/x.html", "app/x.html"), "ways": change.get("WAYS", []), **change.get("PLAN", {})}}
             (src / "x.features.json").write_text(json.dumps(plan), encoding="utf-8")
             (src / "x.tutorial.json").write_text(json.dumps({"tutorials": [{"id": "one", "steps": [{"id": "add"}, {"id": "save"}]}]}), encoding="utf-8")
             files = check_tutorial.Files(tmp)
