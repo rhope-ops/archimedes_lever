@@ -2,12 +2,13 @@
 # Git pre-push hook for Claude, any git client, and people.
 # Install once per clone: git config core.hooksPath <the folder of this file> (scripts/session_checkin.sh or a
 # SessionStart hook does it).
-# Also runs scripts/check.sh (when present), full lane, for a push to main, master or the default branch (the remote's
-# HEAD, init.defaultBranch, or each name in the git config key check.fullLaneBranch); for any other branch, the guards
-# only (push_guards: gitleaks, the self-test of a changed guard, nipr_guard and fleet_guard; tests run in CI; the
-# Administrator, 2026-12-16); and the content check (scripts/check_content.py) on the tracked files and the
-# pushed commits (when the repo root has the settings file .check, or .pii-guard, its old name). A push of only the
-# token log branch (log_only) skips check.sh and the guards, and its content check scans only the pushed commits.
+# A push to main, master or the default branch also runs scripts/check.sh (when present), full lane. The default branch is the
+# remote's HEAD, init.defaultBranch, or each name in the git config key check.fullLaneBranch.
+# A push of any other branch runs the guards only (push_guards; the Administrator, 2026-12-16). Tests run in CI. The guards are
+# gitleaks, the self-test of a changed guard, nipr_guard and fleet_guard. Then the text and style checks run (text_checks).
+# Each push runs the content check (scripts/check_content.py) on the tracked files and the pushed commits. It needs the settings
+# file .check in the repo root (.pii-guard, its old name). A push of only the token log branch (log_only) skips check.sh and
+# the guards. Its content check scans only the pushed commits.
 # Blocks: a push that git runs outside the repo's own work tree (own_tree), a push that is not a fast-forward (every force-push form, including --force-with-lease),
 # deleting main or master on the remote, pushing a remote commit this clone has not fetched, and a push that adds a commit
 # whose author or committer e-mail is not a GitHub noreply address (check_identity; it prints the length, never the address).
@@ -206,11 +207,47 @@ no_git_env() {
   unset $v
 }
 
-# push_guards TOP REMOTE INPUT: the guards of a push of a non-default branch (the Administrator, 2026-12-16): gitleaks
-# on the pushed commits; the self-test of a guard whose files the push changes (content check, nipr_guard, fleet_guard,
-# check_settings, worker_guard, agy_pretool_guard, this hook; the file sets of the check.sh selftest lines); the NIPR
-# and fleet guards where check.sh runs them. The content check runs after this, as before. Tests run in
-# CI. Prints PASS, SKIP and FAIL lines; returns 1 when a guard fails.
+# text_checks TOP INPUT: the text and style steps of scripts/check.sh (code standard, plain text, docs links, instructions).
+# They need no VM and take seconds. On 2026-12-30 four runs of up to 20 minutes on the test VM ended red on one of them.
+# They read the work tree. So they run for the pushed commit that is checked out, and an open change in a tracked file blocks.
+# A script that .check.lock lists but that is not installed blocks too: a check that did not run is no pass. Returns 1 on a block.
+text_checks() {
+  local top=$1 lsha rref bad=0 here=0 o
+  # A repo without these scripts, installed or in its lock, has no text checks.
+  [ -f "$top/scripts/plain_text.py" ] || [ -f "$top/scripts/code_standard.py" ] || grep -qsF '"scripts/plain_text.py"' "$top/.check.lock" || return 0
+  while read -r _ lsha rref _; do
+    case "${rref:-}" in refs/heads/*) is_zero "$lsha" && continue ;; *) continue ;; esac
+    if [ "$(git -C "$top" rev-parse HEAD)" != "$lsha" ]; then echo "SKIP  text checks of $rref: it is not checked out here (CI runs them)"; continue; fi
+    if ! git -C "$top" diff --quiet HEAD --; then
+      echo "FAIL  text checks: they read the checked-out files, and a tracked file has an open change. Commit or undo it, then push again."; return 1
+    fi
+    here=1
+  done <<< "$2"
+  [ "$here" = 1 ] || return 0
+  # text NAME SCRIPT [ARG...]: run one script. A missing one is a block only where the lock lists it.
+  text() {
+    local name=$1 file=$2; shift 2
+    if [ ! -f "$top/$file" ]; then
+      grep -qsF "\"$file\"" "$top/.check.lock" || return 0
+      echo "FAIL  $name: $file is not installed. Run: bash scripts/check.sh --kit-install"; bad=1; return 0
+    fi
+    if o=$(cd "$top" && python3 "$file" "$@" 2>&1); then echo "PASS  $name"; return 0; fi
+    printf '%s\n' "$o" | tail -n 20
+    if [ "$name" = instructions ]; then echo "WARN  $name (it warns in scripts/check.sh too)"; else echo "FAIL  $name"; bad=1; fi
+  }
+  if grep -qs '"code_standard"' "$top/.check.state.json"; then text "code standard" scripts/code_standard.py; fi
+  text "plain text" scripts/plain_text.py
+  text "docs links" scripts/check_docs.py
+  if grep -Eqs '^[[:space:]]*audit-instructions[[:space:]]*:' "$top/.check"; then text "instructions" scripts/check_instructions.py
+  else text "instructions" scripts/check_instructions.py README.md; fi
+  return $bad
+}
+
+# push_guards TOP REMOTE INPUT: the guards of a push of a non-default branch (the Administrator, 2026-12-16).
+# First gitleaks on the pushed commits. Then the self-test of each guard whose files the push changes. The guards and their file
+# sets are those of the check.sh selftest lines, and this hook.
+# Then the NIPR and fleet guards where check.sh runs them, and text_checks. The content check runs after this. Tests run in CI.
+# Prints PASS, SKIP and FAIL lines; returns 1 when a guard fails.
 push_guards() {
   local top=$1 remote=$2 input=$3 blocked=0 files
   printf '%s\n' "$input" | gitleaks_push "$remote" || blocked=1
@@ -252,6 +289,7 @@ push_guards() {
   elif [ -f "$top/docs/LESSONS_LEARNED.md" ]; then
     guard "lessons checks" scripts/fleet_guard.py python3 scripts/fleet_guard.py --only lessons || blocked=1
   fi
+  text_checks "$top" "$input" || blocked=1
   return $blocked
 }
 
@@ -462,6 +500,19 @@ refs/heads/y $c refs/heads/y $zero"
   rm -f "$g/.check" "$rc/nipr_guard"; echo 1 > "$rc/fleet_guard"; mkdir -p "$g/docs"; touch "$g/docs/LESSONS_LEARNED.md"
   eq "guards: no .check, lessons file: fleet_guard --only lessons runs and blocks" "$(pg | cut -d'|' -f1)" 1
   rm -f "$g/docs/LESSONS_LEARNED.md" "$rc/fleet_guard"
+  # The text checks: the lock lists the scripts (a missing one blocks), each stub reads its exit code, an open change blocks.
+  printf '{"files": {"scripts/plain_text.py": "x"}}\n' > "$g/.check.lock"
+  case "$(pg)" in 1\|*"plain_text.py is not installed"*) echo "ok   text checks: a listed script that is not installed blocks";; *) echo "FAIL text checks: not installed ($(pg))"; fails=1;; esac
+  cp "$g/scripts/check_content.py" "$g/scripts/plain_text.py"; sed -i "s/'check_content'/'plain_text'/" "$g/scripts/plain_text.py"
+  case "$(pg)" in 0\|*"PASS  plain text"*) echo "ok   text checks: green passes";; *) echo "FAIL text checks: green ($(pg))"; fails=1;; esac
+  echo 1 > "$rc/plain_text"; eq "text checks: a red one blocks" "$(pg | cut -d'|' -f1)" 1; rm -f "$rc/plain_text"
+  echo y >> "$g/docs.md"; case "$(pg)" in 1\|*"text checks: they read the checked-out files"*) echo "ok   text checks: an open change blocks";;
+    *) echo "FAIL text checks: an open change ($(pg))"; fails=1;; esac
+  git -C "$g" checkout -q -- docs.md
+  eq "text checks: a commit that is not checked out is a SKIP line" "$(cd "$g" && text_checks "$g" "refs/heads/x $g0 refs/heads/x $zero" | cut -c1-17)" "SKIP  text checks"
+  eq "text checks: a tag and a deleted branch are not read" "$(cd "$g" && STUB_RC=$rc text_checks "$g" "refs/tags/v1 $g0 refs/tags/v1 $zero
+(delete) $zero refs/heads/x $g0" >/dev/null; echo $?)" 0
+  rm -f "$g/.check.lock" "$g/scripts/plain_text.py"
   echo 1 > "$rc/nipr_guard.test"; eq "guards: nipr_guard not changed: its self-test does not run" "$(pg | cut -d'|' -f1)" 0
   echo "# x" >> "$g/scripts/nipr_guard.py"
   eq "guards: nipr_guard changed, self-test fails: block" "$(pg | cut -d'|' -f1)" 1
@@ -561,7 +612,7 @@ if [ "$carries" = 1 ] && [ "$logs" = 0 ] && [ "$lane" = fast ]; then
     echo "pre-push: blocked: a guard failed (above). Fix the cause, then push again." >&2
     exit 1
   fi
-  echo "pre-push: guards only; tests run in CI. Before the turn ends, run scripts/check.sh --fast (the Stop guard wants its receipt)." >&2
+  echo "pre-push: guards and text checks; tests run in CI. Before the turn ends, run scripts/check.sh --fast (the Stop guard wants its receipt)." >&2
 elif [ -f "$top/scripts/check.sh" ] && [ "$carries" = 1 ] && [ "$logs" = 0 ]; then
   args=(--cached)
   { [ -f "$top/.check" ] || [ -f "$top/.pii-guard" ]; } && args+=(--no-content)

@@ -3,7 +3,8 @@
 # Prints "true" when every changed file is a .md under docs/ or .agents/rules/, an image (png, jpg, gif, webp) under
 # docs/, or README.md, LICENSE or go.md at the root, and none is under docs/brand, docs/account-skills, docs/templates or
 # docs/rules; else "false". Fail safe: no files or a git error prints "false".
-# Also "false" when a .ps1 or .psm1 file of the base names a changed file on a line that is not a # comment.
+# Also "false" when a .ps1 or .psm1 file of the base names a changed file. A # comment does not count.
+# A help block does not count too: a line with only "<#" up to a line with only "#>", with no other "<#" or "#>" inside.
 # The name is its file name, or "*." and its extension. In a test file also '.md' or \.md$. A suite can read that file, and only the job ps51 runs the
 # suites. The base is enough: a docs-only change has no PowerShell file, so the merged tree has those of the base.
 # go.md alone (the Administrator, 2026-12-30: a person starts each round from it, so a correction must land fast) is "true"
@@ -14,25 +15,71 @@
 # The workflows run the copy from the pull-request base (the kit commit of the base .check.lock, else the base commit),
 # never the copy in the pull request. scripts/check.sh holds the same path rule for local runs (docs_only_ci_test.py checks it).
 # Usage: bash docs_only.sh BASE HEAD   (the files of git diff BASE...HEAD; the file list goes to stderr)
+#        bash docs_only.sh --list WITH         prints the list of the files of HEAD that a run tests. Its first line: the time and WITH,
+#        the conditions that the files do not show (inputs, Windows build).
+#        bash docs_only.sh --since LIST WITH   true when HEAD has the files of LIST, or when only documents differ. LIST is what a green run
+#        tested. It counts for 24 hours, with the same WITH. No exception for go.md here. reusable-ps51.yml skips the heavy steps then
+#        (2026-12-30; plan docs/plans/2026-12-30-tested-files.md). A project's own local checks read other files, so they run.
 # Prevents: a pull request that changes code or rule files, or a file that a PowerShell suite reads, and still skips the
 # heavy CI steps.
-# Network: none. Writes: nothing. Credentials: none.
+# Network: none. Writes: nothing.
+# Credentials: none.
 set -uo pipefail
-if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then echo "usage: docs_only.sh BASE HEAD" >&2; echo false; exit 0; fi
-if ! files="$(git diff --name-only --no-renames "$1...$2")" || [ -z "$files" ]; then echo false; exit 0; fi
-printf '  %s\n' "$files" >&2
-if [ "$files" = go.md ]; then
-  case "$(git ls-tree "$2" -- go.md)" in "100644 blob "*) echo true ;; *) echo false ;; esac
+# tree: the files of HEAD, one line each: mode, kind, hash, path.
+tree() { git -c core.quotePath=true ls-tree -r --full-tree HEAD; }
+if [ "${1:-}" = --list ]; then
+  now="$(tree)" && [ -n "$now" ] || exit 1
+  printf '%s %s\n%s\n' "$(date +%s)" "${2:-}" "$now"
   exit 0
+elif [ "${1:-}" = --since ]; then
+  if [ $# -ne 3 ] || ! first="$(head -n 1 "$2")" || ! was="$(tail -n +2 "$2")" || ! now="$(tree)"; then echo false; exit 0; fi
+  at="${first%% *}"
+  if [ -z "$was" ] || [ -z "$now" ] || [ "$first" != "$at $3" ] || [[ ! "$at" =~ ^[0-9]{10}$ ]]; then echo false; exit 0; fi
+  age=$(($(date +%s) - at))
+  if [ "$age" -lt 0 ] || [ "$age" -gt 86400 ]; then echo false; exit 0; fi
+  lines="$(LC_ALL=C comm -3 <(LC_ALL=C sort <<<"$was") <(LC_ALL=C sort <<<"$now"))" || { echo false; exit 0; }
+  if [ -z "$lines" ]; then echo true; exit 0; fi
+  tab=$'\t'
+  if grep -Evq "^$tab?100644 blob [0-9a-f]{40}$tab" <<<"$lines"; then echo false; exit 0; fi   # a link, a program or a damaged line
+  files="$(sed -E "s/^$tab?100644 blob [0-9a-f]{40}$tab//" <<<"$lines" | sort -u)"; set -- HEAD HEAD
+  printf '  %s\n' "$files" >&2
+else
+  if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then echo "usage: docs_only.sh BASE HEAD" >&2; echo false; exit 0; fi
+  if ! files="$(git diff --name-only --no-renames "$1...$2")" || [ -z "$files" ]; then echo false; exit 0; fi
+  printf '  %s\n' "$files" >&2
+  if [ "$files" = go.md ]; then
+    case "$(git ls-tree "$2" -- go.md)" in "100644 blob "*) echo true ;; *) echo false ;; esac
+    exit 0
+  fi
 fi
 base="$1"
 # read_by_ps TEXT OPTION PATH...: 0 when a PowerShell file of the base has TEXT on a line that is not a comment, or when
 # git fails; 1 when none has it. OPTION: how git grep reads TEXT.
 read_by_ps() {
-  local text="$1" how="$2" out rc; shift 2
-  out="$(git grep -hi "$how" -e "$text" "$base" -- "$@")"; rc=$?
+  local text="$1" how="$2" names rc f out; shift 2
+  names="$(git -c core.quotePath=false grep -li "$how" -e "$text" "$base" -- "$@")"; rc=$?
   if [ "$rc" -gt 1 ]; then return 0; fi
-  [ -n "$out" ] && grep -Evq '^[[:space:]]*#' <<<"$out"
+  while IFS= read -r f; do   # "BASE:path"
+    [ -n "$f" ] || continue
+    git cat-file -e "$f" 2>/dev/null || return 0   # a name that git prints in quotes
+    out="$(git show "$f")" || return 0
+    # A here-string can hold the marks of a help block: such a file stays whole.
+    if [[ "$out" != *"@'"* && "$out" != *'@"'* ]]; then out="$(no_help <<<"$out")" || return 0; fi
+    out="$(grep -i "$how" -e "$text" <<<"$out")"
+    if [ -n "$out" ] && grep -Evq '^[[:space:]]*#' <<<"$out"; then return 0; fi
+  done <<<"$names"
+  return 1
+}
+# no_help: a PowerShell file without its help blocks. A block with no end, or with other text beside its end, stays.
+no_help() {
+  awk '{ line = $0; sub(/\r$/, "", line) }
+    !skip && line ~ /^[[:space:]]*<#[[:space:]]*$/ { skip = 1; kept = "" }
+    skip && kept != "" && line ~ /<#/ { bad = 1 }
+    skip { kept = kept $0 "\n"
+      if (line ~ /#>/) { if (bad || line !~ /^[[:space:]]*#>[[:space:]]*$/) printf "%s", kept; skip = bad = 0 }
+      next }
+    { print }
+    END { if (skip) printf "%s", kept }'
 }
 all=('*.ps1' '*.psm1') tests=('tests/*.ps1' 'tests/*.psm1' ':(icase)*test*.ps1')
 if ! grep -Evq '^((docs/|\.agents/rules/).*\.md|docs/.*\.(png|jpe?g|gif|webp)|README\.md|LICENSE|go\.md)$' <<<"$files" \

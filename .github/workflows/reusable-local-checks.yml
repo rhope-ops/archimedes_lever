@@ -40,6 +40,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+  actions: read   # the tries before this one; a caller must give each permission here, or GitHub starts no job
 
 # PowerShell 7 sends usage data to a public host at start: off for every step (hard rule 2; fleet audit 2026-12-14, item 4).
 env:
@@ -88,13 +89,16 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -uo pipefail
           flag=false
           # The detector comes from the PR base, never from the PR (a PR cannot change its own skip): the kit commit that
           # the base .check.lock names, else scripts/docs_only.sh of the base commit (the kit itself). Fail safe: no
           # detector there, a fetch error, or any output that is not exactly "true" = full run.
-          if [ "$EVENT" = pull_request ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+          # A pull request into another branch gets a full run: it can move to main later, and no new run starts then.
+          if [ "$EVENT" = pull_request ] && [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ] && [ "${BASE_REF:-}" = "${DEFAULT_BRANCH:-}" ]; then
             det="$RUNNER_TEMP/trusted-docs-only/docs_only.sh"
             rm -rf "$RUNNER_TEMP/trusted-docs-only" && mkdir -p "$RUNNER_TEMP/trusted-docs-only"
             if git cat-file -e "$BASE_SHA:.check.lock" 2>/dev/null; then
@@ -136,6 +140,62 @@ jobs:
           printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$(command -v "$py")" > "$d/python3"
           chmod +x "$d/python3"
           echo "$d" >> "$GITHUB_PATH"
+      # A run that ran out of time does not start again on the same commit with no cause (38 of the 101 time-outs of December 2026
+      # were started again so): not by a re-run, a reopened pull request or a run by hand. The cause is one line in the text of the pull request: "Timeout cause <commit>: <text>", with 7 or
+      # more signs of the commit and 20 or more signs of text. No answer from GitHub = the run goes on.
+      - name: A run after a time-out needs a cause
+        if: ${{ github.event_name != 'schedule' && !cancelled() }}
+        id: rerun
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}   # the caller gives it "actions: read" and "pull-requests: read"
+          ATTEMPT: ${{ github.run_attempt }}
+          RUN: ${{ github.run_id }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, re, sys, urllib.request
+          from datetime import datetime
+          env = os.environ
+
+          def get(path):
+              url = "%s/repos/%s/%s" % (env.get("GITHUB_API_URL", "https://api.github.com"), env["GITHUB_REPOSITORY"], path)
+              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + env["GH_TOKEN"], "Accept": "application/vnd.github+json"})
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  return json.load(r)
+
+          def seconds(step):
+              a, b = (datetime.strptime(step[k][:19], "%Y-%m-%dT%H:%M:%S") for k in ("started_at", "completed_at"))
+              return (b - a).total_seconds()
+
+          late, texts = 0, []
+          try:
+              tries = [(env["RUN"], n) for n in range(int(env["ATTEMPT"]) - 1, 0, -1)]
+              for r in get("actions/runs?per_page=100&head_sha=" + env["HEAD_SHA"])["workflow_runs"]:   # newest first
+                  if str(r["id"]) != env["RUN"] and r["name"] == env["GITHUB_WORKFLOW"]:
+                      tries += [(r["id"], n) for n in range(r["run_attempt"], 0, -1)]
+              for run, n in tries:   # the newest one that ended decides; one that was cancelled before the limit does not count
+                  jobs = get("actions/runs/%s/attempts/%d/jobs?per_page=100" % (run, n))["jobs"]
+                  done = [s for j in jobs for s in j.get("steps") or [] if s["name"] == "Repo checks" and s.get("started_at") and s.get("completed_at")
+                          and (s.get("conclusion") in ("success", "failure") or s.get("conclusion") == "cancelled" and seconds(s) >= 1080)]
+                  if done:
+                      late = any(s["conclusion"] != "success" and seconds(s) >= 1080 for s in done)
+                      break
+              if late:
+                  asked = [get("pulls/" + env["PR"])] if env["PR"] else [p for p in get("commits/%s/pulls" % env["HEAD_SHA"]) if p["state"] == "open"]
+                  late, texts = bool(asked), [p.get("body") or "" for p in asked]   # no open pull request: no place for a cause
+          except Exception as e:
+              print("NOTE  the tries before this one could not be read (%s): this run goes on" % type(e).__name__)
+              sys.exit(0)
+          said = re.findall(r"(?im)^[-* ]*timeout cause ([0-9a-f]{7,40}): *\S.{19,}$", "\n".join(texts).replace("\r", ""))
+          if late and not any(env["HEAD_SHA"].startswith(c.lower()) for c in said):
+              with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+                  fh.write("stop=true\n")
+              print("::error::An earlier run of this commit ran out of time. Find the cause. Then add this line to the text of the pull request and start "
+                    "the check again: Timeout cause %s: <what took the time, and what is different now>" % env["HEAD_SHA"][:7])
+              sys.exit(1)
+          PY
       # gitleaks: the release zip is checked against the release checksums file before use; the copy is cached per version.
       - name: Gitleaks (working tree)
         if: ${{ !cancelled() }}
@@ -232,7 +292,7 @@ jobs:
           exit "$rc"
       # A venv per run keeps pip off the machine Python. Windows has no `python3`: a small script of that name calls the venv Python.
       - name: Python venv, pinned tools and the python3 name
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.rerun.outputs.stop != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -320,7 +380,7 @@ jobs:
           echo "draft fast lane: $fast"
           if [ "$fast" = true ]; then echo "SKIP: draft PR: Repo checks full lane (fast lane runs), Playwright WebUI matrix, Bandit (full run when the PR is marked ready for review)"; fi
       - name: Kit package (package mode only; else it prints "not used")
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.rerun.outputs.stop != 'true' }}
         shell: bash
         run: |
           bash scripts/check.sh --kit-install
@@ -330,7 +390,7 @@ jobs:
       # It is installed with its chromium before "Repo checks", so those tests run there instead of skipping. Browsers stay in
       # the runner's tool cache. A repo without the file installs nothing.
       - name: Playwright for the repo tests (only a repo with tests/playwright.lock)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.rerun.outputs.stop != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -353,7 +413,7 @@ jobs:
       # (2026-12-10: the anax engine tests waited on a window that a service account cannot show).
       # stdin from /dev/null: a script or test that waits for a prompt fails at once instead of freezing.
       - name: Repo checks
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.rerun.outputs.stop != 'true' }}
         shell: bash
         timeout-minutes: 20
         env:
@@ -395,7 +455,7 @@ jobs:
           fi
           if [ "${DRAFT_FAST:-}" = true ]; then bash scripts/check.sh --fast < /dev/null; else bash scripts/check.sh < /dev/null; fi
       - name: Playwright WebUI matrix and stress gate (only a repo that has the gate)
-        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' && steps.rerun.outputs.stop != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -419,7 +479,7 @@ jobs:
           fi
       # bandit in its own venv: hash-pinned requirements.txt, and `pip check` must not see the linters.
       - name: Bandit (medium severity and higher)
-        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' && steps.rerun.outputs.stop != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
