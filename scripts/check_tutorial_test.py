@@ -19,7 +19,12 @@ import tempfile
 
 import check_tutorial as tut
 
-HTML = """<nav><button id="btnRailHelp">Help</button></nav><section id="viewForms"><p>Pick a form.</p><label for="txtName">Name</label><input id="txtName">
+# a Git hook sets GIT_DIR and more: with them "git init" and "git commit" of this test write to the real repo
+for var in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
+    os.environ.pop(var, None)
+
+HTML = """<nav><button id="btnRailHelp">Help</button></nav><section id="viewForms"><h2>All Forms</h2><p>Pick a form.</p>
+<label for="txtName">Name</label><input id="txtName">
 <button id="btnGet">Get Newest Copy</button><button data-on-click="askAgain()">Ask</button></section>
 <section id="viewAdmin"><button id="btnWipe">Wipe</button></section>"""
 JS = """(function () {
@@ -68,7 +73,8 @@ FEATURES = {
         "get": {"name": "Get a form", "controls": ["#viewForms"], "routes": ["/api/get"], "code": ["data/*.json@address"], "steps": ["first.get", "tour.1"]},
         "admin": {"name": "Admin", "controls": ["#viewAdmin"], "routes": ["/api/wipe"], "none": "Only the owner of the site does it"},
         "places": {"name": "Places in a PDF", "code": ["data/*.json"], "none": "A person does not see these numbers"}}}
-TUTORIAL = {"tutorials": [{"id": "first", "steps": [{"id": "get", "title": "The form", "say": {"one": "Click <b>Get Newest Copy</b>."}, "why": "It is new."}]}]}
+TUTORIAL = {"tutorials": [{"id": "first", "steps": [{"id": "get", "title": "The form", "say": {"one": "Click <b>Get Newest Copy</b>."},
+    "why": "It is new. See <b>All Forms</b>."}]}]}
 FIRST = {
     "app/x.html": HTML, "app/src/x.js": JS, "gov/x.ps1": PS, "data/a.json": '{"address": "", "place": 1}',
     "scripts/paste_bundles.json": json.dumps({"bundles": [{"files": [{"src": "gov/x.ps1"}, {"src": "data/a.json"}, {"src": "app/x.html"}]}]}),
@@ -92,6 +98,8 @@ CASES = (
     ("a button that is there two times", {"app/x.html": ("Ask</button>", 'Ask</button><button data-on-click="askAgain()">Ask</button>')},
      "new: control data-on-click=askAgain()+"),
     ("a new text on the screen", {"app/x.html": ("Pick a form", "Select a form")}, "changed: text viewForms"),
+    ("a part of the screen that is hidden now", {"app/x.html": ('<section id="viewForms"', '<section id="viewForms" hidden')}, "changed: text viewForms"),
+    ("no page", {"app/src/x.features.json": ("app/x.html", "app/gone.html")}, "there is no page app/gone.html"),
     ("a sentence that changed", {"app/src/x.tutorial.json": ("It is new.", "It is old.")}, "new text: first.get"),
     ("a wrong name in the older tour, that the page has too",
      {"app/src/x.manifest.json": ("Get a form.", "Click <b>Zork</b>."), "app/x.html": ("<nav>", "<script>var t = '<b>Zork</b>';</script><nav>")},
@@ -140,9 +148,8 @@ def make(root):
     for entry in ("get", "admin", "places", tut.SHARED, tut.FRAME):
         quiet(tut.answer, str(root), entry, "The first answer of this invented app")
     git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", "-c", "commit.gpgsign=false"]
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}     # a hook names its own folder there
     for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "first"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
-        subprocess.run([*git, *args], check=True, capture_output=True, env=env)
+        subprocess.run([*git, *args], check=True, capture_output=True)
 
 
 def run_case(root, change, want):

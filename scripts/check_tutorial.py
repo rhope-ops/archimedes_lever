@@ -49,6 +49,7 @@ FRAME_CONTROLS = ("#tutorialModal", "#helpModal", "#endSessionModal", "#sessionE
 CONTROL_TAGS = {"button", "input", "select", "textarea", "summary"}
 VOID_TAGS = {"input", "br", "img", "hr", "meta", "link", "path", "use", "circle", "rect", "line", "polyline", "polygon", "wbr"}
 LOOKS = ("class", "style")      # how a control looks is no part of its fingerprint
+STATES = ("hidden", "inert", "disabled", "open")      # of an element that holds controls
 LABEL_KEYS = ("aria-label", "placeholder", "title", "data-disabled-reason")
 DRAWS = re.compile(r"<(?:button|input|select|textarea)\b"
                    r"|\(\s*['\"](?:button|input|select|textarea)['\"]")      # createElement('button'), mk('button', ...)
@@ -85,16 +86,21 @@ class Page(html.parser.HTMLParser):
             self.open.append(node)
         if tag in CONTROL_TAGS and not node["guide"]:
             self.found.append(node)
+        elif not node["guide"]:
+            state = "".join(f" [{k}]" for k in STATES if k in node["attrs"])
+            ids = tuple(node["inside"] + ([node["attrs"]["id"]] if node["attrs"].get("id") else []))
+            if state:
+                self.texts[ids] = self.texts.get(ids, "") + state
         if tag == "label" and node["attrs"].get("for"):
             self.labels[node["attrs"]["for"]] = node
 
     def handle_data(self, data):
         """Add the text to each open element, and to the text of the nearest id when no control holds it."""
         for node in self.open:
-            node["text"] += data
+            node["text"] += " " + data
         if data.strip() and not any(n["guide"] or n["tag"] in CONTROL_TAGS for n in self.open):
             ids = tuple(n["attrs"]["id"] for n in self.open if n["attrs"].get("id"))
-            self.texts[ids] = self.texts.get(ids, "") + data
+            self.texts[ids] = self.texts.get(ids, "") + " " + data
 
     def handle_endtag(self, tag):
         """Close the newest open element of this tag."""
@@ -256,7 +262,7 @@ def parts_of(files, plan):
         except ValueError:
             data = None
         if isinstance(data, dict):
-            parts.update({f"{name}@{k}": json.dumps(v, sort_keys=True) for k, v in data.items()})
+            parts.update({f"{name}@{k}": json.dumps(v, sort_keys=True, ensure_ascii=False) for k, v in data.items()})
         else:
             parts[name] = squeeze(text)
     return parts, calls, inside
@@ -462,6 +468,8 @@ def list_faults(app):
     Returns:
         [text].
     """
+    if not app.files.read(app.plan["page"]):
+        return [f"there is no page {app.plan['page']}: correct \"page\" in {app.stem}.features.json"]
     out = [f"new in the app, in no feature: {p}. Name it in a feature of {app.stem}.features.json" for p in app.lone]
     out += [f"feature {f!r}: {p!r} finds nothing in the app. It is gone or has a new name: correct the feature and its sentences" for f, p in app.dead]
     taught = set()
