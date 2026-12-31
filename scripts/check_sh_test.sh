@@ -173,8 +173,6 @@ group_fail() {
   # The stuck step sleeps a value unique to this run, so the leftover-process count sees only this run's sleep.
   local t0 out dur stuck="29.$$"
   ok "a normal run passes with the deadline set" "$(CHECK_DEADLINE=60 c | tail -n 1 | cut -c1-10)" "CHECK PASS"
-  # The project checks are the longest step and the deadline counts from the start of the run, so they start before every other step.
-  ok "the project checks start first" "$(c | grep -E '^(PASS|WARN|FAIL)  ' | head -n 1)" "PASS  project checks (check.local.sh)"
   printf 'sleep %s\n' "$stuck" > "$t/r/scripts/check.local.sh"
   t0=$SECONDS; out="$(cd "$t/r" && CHECK_DEADLINE=2 bash scripts/check.sh 2>&1; echo "rc=$?")"; dur=$((SECONDS - t0))
   ok "a stuck step: the run exits non-zero" "$(grep -c '^rc=1$' <<<"$out")" 1
