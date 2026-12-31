@@ -50,6 +50,9 @@ LOOK_JS = """() => { const s = window.AppTutorial.state(); if (!s) return null;
   box.innerHTML = s.text;
   return {...s, target: !!window.AppTutorial.target(),
     missing: [...box.querySelectorAll('b')].map((b) => clean(b.textContent)).filter((x) => !has.has(x))}; }"""
+# Another element is over the middle of the control. The label of the control is not another element: a click on it goes to the control.
+COVERED_JS = """(n) => { const b = n.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+  return !hit || hit !== n && !n.contains(hit) && ((hit.closest('label') || {}).control !== n); }"""
 LAG_LOOKS = 15        # the page can draw a card a moment before the tutorial draws its text: so many looks more before a missing name counts
 
 
@@ -69,7 +72,9 @@ def act(page, node, value):
     """
     needs = node.evaluate(NEEDS_JS)
     if needs != "click":
-        node.click(trial=True, timeout=WAIT_MS)      # fill and select do not see that another element covers the control
+        node.scroll_into_view_if_needed(timeout=WAIT_MS)
+        if node.evaluate(COVERED_JS):      # fill and select do not see that another element covers the control
+            node.click(trial=True, timeout=WAIT_MS)
     if needs == "text":
         node.fill(value or "Example", timeout=WAIT_MS)
         page.keyboard.press("Enter")      # as a person: in the field that has the focus now, also when the page drew it again
@@ -209,7 +214,7 @@ def play(browser, root, app, size):
     for way, tutorial in ((w, t) for w in ways for t in data if t["id"] in w.get("tutorials", [t["id"]])):
         page = browser.new_page(viewport={"width": size[0], "height": size[1]})
         where = ", ".join([f"{size[0]} px", *([way["name"]] if way.get("name") else [])])
-        watch(page, bad, pathlib.Path(root).resolve().as_uri(), plan.get("bridge"))
+        watch(page, bad, pathlib.Path(root).resolve().as_uri() + "/", plan.get("bridge"))
         if plan.get("script"):
             page.add_init_script(path=str(pathlib.Path(root) / plan["script"]))
         open_page(page, plan, root, "&".join(x for x in (plan["page"].partition("?")[2], way.get("query", "")) if x))
@@ -239,7 +244,10 @@ def run_steps(page, tutorial, reached, without=()):
         [finding].
     """
     known, seen = {s["id"]: s for s in tutorial["steps"]}, []
-    page.wait_for_function("() => window.AppTutorial.state()", timeout=WAIT_MS)
+    for _ in range(WAIT_MS // PAUSE_MS):      # a tutorial can open a moment after its start
+        if page.evaluate("() => !!window.AppTutorial.state()"):
+            break
+        page.wait_for_timeout(PAUSE_MS)
     for _ in range(3 * len(known)):
         now = page.evaluate(LOOK_JS)
         if now is None:
@@ -348,6 +356,8 @@ CASES = (
     ("a field under another element", {"<main>": '<div id="cover" style="top:0;height:60px"></div><main style="padding-top:0">',
       '<button id="add">': '<button id="add" style="position:fixed;bottom:0;z-index:10">'},
      "cannot use the marked control"),
+    ("a field under its own label",
+     {'aria-label="Name">': 'aria-label="Name"><label for="who" style="position:absolute;left:0;top:0;width:120px;height:40px">Your name</label>'}, ""),
     ("a name that only a hidden element has", {'id="add">Add': 'id="add">Insert', "</main>": '<i style="visibility:hidden">Add</i></main>'}, "'Add'"),
     ("a page that asks the bridge without \"bridge\"", {"var who =": "new Image().src = '/api/x'; var who ="}, "the page asks file:///api/x"),
     ("a frame to the bridge",

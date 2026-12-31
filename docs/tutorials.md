@@ -35,7 +35,7 @@ They are in `app/src`, beside the manifest.
 
 The steps of the older tour (`tutorialSteps` in the manifest) count too, as `tour.1`, `tour.2` and so on.
 
-A name in bold in a text (`<b>Add</b>`) is the name on the screen, letter for letter. When the page itself makes the first letters large, put `"title_case": true` in the features file: the check then finds "Add Row" when the code has "Add row". Only the first letter of the second and later words can be different. The browser check reads the screen.
+A name in bold in a text (`<b>Add</b>`) is the name on the screen, letter for letter. When the page itself makes the first letters large, put `"title_case": true` in the features file: the check then finds "Add Row" when the code has "Add row". Only the first letter of a later word can be different. The browser check reads the screen.
 
 ## The browser check
 

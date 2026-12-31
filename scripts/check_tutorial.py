@@ -502,7 +502,7 @@ def list_faults(app):
             exact = re.escape(words)
             if app.plan.get("title_case"):      # the page shows the text 'Add row' of the code as "Add Row"
                 exact = re.sub(r"(?<=[ (-])([A-Za-z])", lambda m: f"[{m[1].upper()}{m[1].lower()}]", words)
-                exact = "".join(x if x.startswith("[") else re.escape(x) for x in re.split(r"(\[[A-Z][a-z]\])", exact))
+                exact = "".join(x if i % 2 else re.escape(x) for i, x in enumerate(re.split(r"(\[[A-Z][a-z]\])", exact)))
             if "{" not in name and not any(re.search(rf"(?<!\w){want}(?!\w)", where) for want, where in ((exact, known), (loose, page))):
                 out.append(f"step {step!r}: the app has no text {name!r}")
     return out
