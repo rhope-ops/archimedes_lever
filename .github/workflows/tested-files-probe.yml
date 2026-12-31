@@ -1,13 +1,23 @@
-# Temporary: a paste that checks itself, on Windows PowerShell 5.1. Never merged.
-name: paste-probe
-on: { push: { branches: [claude/ctrl-c-probe] } }
-permissions: { contents: read }
+name: tested-files-probe
+# A probe, never merged: does GitHub show the output of an earlier step in the name of a step?
+on: {push: {branches: [claude/ctrl-c-probe]}}
+permissions:
+  contents: read
 jobs:
-  p:
+  probe:
     runs-on: windows-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: { persist-credentials: false }
-      - shell: cmd
-        run: |
-          for %%k in (ok crlf onechar lost) do ( echo == %%k file & powershell.exe -NoProfile -Command "$PSVersionTable.PSVersion.ToString(); Invoke-Expression ([IO.File]::ReadAllText('docs\pb\%%k.txt'))" & echo == %%k typed & type docs\pb\%%k.txt | powershell.exe -NoProfile -Command - )
+      - name: Docs only?
+        id: docs
+        shell: bash
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - name: Every test file ran ${{ steps.docs.outputs.tree }}
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: echo "no part was left out"
+      - name: Every test file ran ${{ steps.docs.outputs.tree }} (skipped)
+        if: ${{ steps.docs.outputs.tree == 'x' }}
+        shell: bash
+        run: echo "never"
