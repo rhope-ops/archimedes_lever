@@ -15,41 +15,42 @@
 # The workflows run the copy from the pull-request base (the kit commit of the base .check.lock, else the base commit),
 # never the copy in the pull request. scripts/check.sh holds the same path rule for local runs (docs_only_ci_test.py checks it).
 # Usage: bash docs_only.sh BASE HEAD   (the files of git diff BASE...HEAD; the file list goes to stderr)
-#        bash docs_only.sh --since-pass BASE HEAD CHECK   prints the newest commit of the pull request before HEAD where the
-#        required check CHECK passed and since which only documents changed (the rule above); else nothing. That commit must
-#        hold all of BASE. It must also hold the main of the checked-out merge commit. Then CHECK tested the code of HEAD.
-#        reusable-ps51.yml skips the heavy steps then (2026-12-30). A project's own local checks read other files, so they run.
+#        bash docs_only.sh --list WITH         prints the list of the files of HEAD that a run tests. Its first line: the time and WITH,
+#        the conditions that the files do not show (inputs, Windows build).
+#        bash docs_only.sh --since LIST WITH   true when HEAD has the files of LIST, or when only documents differ. LIST is what a green run
+#        tested. It counts for 24 hours, with the same WITH. No exception for go.md here. reusable-ps51.yml skips the heavy steps then
+#        (2026-12-30; plan docs/plans/2026-12-30-tested-files.md). A project's own local checks read other files, so they run.
 # Prevents: a pull request that changes code or rule files, or a file that a PowerShell suite reads, and still skips the
 # heavy CI steps.
-# Network: none; --since-pass: api.github.com (reads the check runs of a commit). Writes: nothing.
-# Credentials: --since-pass: GH_TOKEN (checks: read). With no token or no answer it prints nothing, so the run is full.
+# Network: none. Writes: nothing.
+# Credentials: none.
 set -uo pipefail
-if [ "${1:-}" = --since-pass ]; then
-  [ $# -eq 4 ] && [ -n "$2" ] && [ -n "$3" ] && [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] || exit 0
-  # A light run of a draft (draft_fast) must not have the name of the required check: the caller names its job "draft" then.
-  for f in "$2" "$3"; do
-    for w in $(git grep -lE '^[[:space:]]*draft_fast:[[:space:]]*true' "$f" -- .github/workflows); do
-      git show "$w" | grep "&& 'draft' || 'runner'" >/dev/null || exit 0
-    done
-  done
-  main="$2"; [ "$(git rev-parse -q --verify HEAD^2 2>/dev/null)" != "$(git rev-parse "$3")" ] || main="$(git rev-parse HEAD^1)"
-  while IFS= read -r c; do
-    git merge-base --is-ancestor "$2" "$c" && git merge-base --is-ancestor "$main" "$c" || exit 0   # tested with another main
-    [ "$(bash "$0" "$c" "$3" 2>/dev/null)" = true ] || exit 0   # an older commit has these files in its difference too
-    runs="$(curl -fsS --max-time 20 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
-      "${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY/commits/$c/check-runs?app_id=15368&filter=latest&check_name=${4// /%20}")" \
-      || { echo "NOTE  the check runs of $c could not be read (the caller gives checks: read?): full run" >&2; exit 0; }
-    said="$(grep -Eo '"conclusion": *("[a-z_]*"|null)' <<<"$runs" | sed 's/.*: *//' | sort -u)"
-    if [ "$said" = '"success"' ]; then echo "$c"; exit 0; fi
-  done < <(git rev-list --first-parent --max-count=20 "$3" "^$2" | tail -n +2)
+# tree: the files of HEAD, one line each: mode, kind, hash, path.
+tree() { git -c core.quotePath=true ls-tree -r --full-tree HEAD; }
+if [ "${1:-}" = --list ]; then
+  now="$(tree)" && [ -n "$now" ] || exit 1
+  printf '%s %s\n%s\n' "$(date +%s)" "${2:-}" "$now"
   exit 0
-fi
-if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then echo "usage: docs_only.sh BASE HEAD" >&2; echo false; exit 0; fi
-if ! files="$(git diff --name-only --no-renames "$1...$2")" || [ -z "$files" ]; then echo false; exit 0; fi
-printf '  %s\n' "$files" >&2
-if [ "$files" = go.md ]; then
-  case "$(git ls-tree "$2" -- go.md)" in "100644 blob "*) echo true ;; *) echo false ;; esac
-  exit 0
+elif [ "${1:-}" = --since ]; then
+  if [ $# -ne 3 ] || ! first="$(head -n 1 "$2")" || ! was="$(tail -n +2 "$2")" || ! now="$(tree)"; then echo false; exit 0; fi
+  at="${first%% *}"
+  if [ -z "$was" ] || [ -z "$now" ] || [ "$first" != "$at $3" ] || [[ ! "$at" =~ ^[0-9]{10}$ ]]; then echo false; exit 0; fi
+  age=$(($(date +%s) - at))
+  if [ "$age" -lt 0 ] || [ "$age" -gt 86400 ]; then echo false; exit 0; fi
+  lines="$(LC_ALL=C comm -3 <(LC_ALL=C sort <<<"$was") <(LC_ALL=C sort <<<"$now"))" || { echo false; exit 0; }
+  if [ -z "$lines" ]; then echo true; exit 0; fi
+  tab=$'\t'
+  if grep -Evq "^$tab?100644 blob [0-9a-f]{40}$tab" <<<"$lines"; then echo false; exit 0; fi   # a link, a program or a damaged line
+  files="$(sed -E "s/^$tab?100644 blob [0-9a-f]{40}$tab//" <<<"$lines" | sort -u)"; set -- HEAD HEAD
+  printf '  %s\n' "$files" >&2
+else
+  if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then echo "usage: docs_only.sh BASE HEAD" >&2; echo false; exit 0; fi
+  if ! files="$(git diff --name-only --no-renames "$1...$2")" || [ -z "$files" ]; then echo false; exit 0; fi
+  printf '  %s\n' "$files" >&2
+  if [ "$files" = go.md ]; then
+    case "$(git ls-tree "$2" -- go.md)" in "100644 blob "*) echo true ;; *) echo false ;; esac
+    exit 0
+  fi
 fi
 base="$1"
 # read_by_ps TEXT OPTION PATH...: 0 when a PowerShell file of the base has TEXT on a line that is not a comment, or when
@@ -61,7 +62,10 @@ read_by_ps() {
   while IFS= read -r f; do   # "BASE:path"
     [ -n "$f" ] || continue
     git cat-file -e "$f" 2>/dev/null || return 0   # a name that git prints in quotes
-    out="$(git show "$f" | no_help | grep -i "$how" -e "$text")"
+    out="$(git show "$f")" || return 0
+    # A here-string can hold the marks of a help block: such a file stays whole.
+    if [[ "$out" != *"@'"* && "$out" != *'@"'* ]]; then out="$(no_help <<<"$out")" || return 0; fi
+    out="$(grep -i "$how" -e "$text" <<<"$out")"
     if [ -n "$out" ] && grep -Evq '^[[:space:]]*#' <<<"$out"; then return 0; fi
   done <<<"$names"
   return 1

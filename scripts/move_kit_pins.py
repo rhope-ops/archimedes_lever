@@ -24,8 +24,8 @@ PAT = re.compile(r"(uses:\s*['\"]?rhope-ops/archimedes_lever/\.github/workflows/
 
 CLM = re.compile(r"(?m)^ +clm_tests:[^\n]*\n")   # one line in each caller; the value was never read after 2026-12-18
 
-# The callers of the two test workflows, and the permissions that each workflow asks for.
-CALLERS = {"ps51": ("contents", "checks"), "local-checks": ("contents", "issues", "pull-requests", "actions")}
+# What reusable-local-checks.yml asks for: a caller must give each one, or GitHub starts no job. reusable-ps51.yml asks for "contents" only.
+ASKS = ("contents", "issues", "pull-requests", "actions")
 PERM = re.compile(r"(?m)^permissions: \{ ?([^}\n]*?) ?\}")
 DRAFT_NAME = ("    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'draft' || 'runner' }}"
               "   # a light run of a draft never has the name of the required check\n")
@@ -34,38 +34,41 @@ DRAFT_ON = ("on:\n  # ready_for_review: a draft runs the light checks only (draf
 
 
 def lanes(text, name):
-    """Give a caller the permissions of the kit's template, and a caller that runs on pull requests also the draft lane.
+    """Give a caller of local-checks the permissions of the kit's template, and a caller that runs on pull requests also the draft lane.
 
     Args:
         text: the text of the caller file.
         name: its name for the messages.
 
     Returns:
-        The new text. A caller of no test workflow stays as it is.
+        The new text. A caller of no test workflow stays as it is. The draft lane comes as a whole or not at all.
     """
-    kinds = [k for k in CALLERS if f"/workflows/reusable-{k}.yml@" in text]
-    if not kinds:
+    kind = next((k for k in ("local-checks", "ps51") if f"/workflows/reusable-{k}.yml@" in text), "")
+    if not kind:
         return text
-    now = PERM.search(text)
-    have = [p.strip() for p in now.group(1).split(",") if p.strip()] if now else []
-    want = have + [f"{p}: read" for k in kinds for p in CALLERS[k] if p not in {h.split(":")[0] for h in have}]
-    want = "permissions: { " + ", ".join(dict.fromkeys(want)) + " }"
-    parts = [("permissions", want, PERM.pattern, lambda _m: want)]
-    if re.search(r"(?m)^(on: \[pull_request|  pull_request:)", text):   # main-checks.yml runs by the clock: no draft there
-        parts += [("the triggers", "ready_for_review]", r"(?m)^on: \[pull_request, workflow_dispatch\]\n", lambda _m: DRAFT_ON),
-                  ("the job name", "&& 'draft' || 'runner'", r"(?m)(?<=^  runner:\n)(?=    uses:)", lambda _m: DRAFT_NAME),
-                  ("draft_fast", "draft_fast: true", r"(?m)^ +runs_on: [^\n]*\n", lambda m: m.group(0) + "      draft_fast: true\n")]
-    for part, has, pat, new in parts:
-        if has in text:
+    copy = f"copy it from the kit's docs/templates/workflows/{kind}.yml"
+    if kind == "local-checks":
+        now = PERM.search(text)
+        have = [p.strip() for p in now.group(1).split(",") if p.strip()] if now else []
+        want = have + [f"{p}: read" for p in ASKS if p not in {h.split(":")[0] for h in have}]
+        if not now or re.search(r"(?m)^ +permissions:", text):   # GitHub would start no job, and nothing would say why
+            raise SystemExit(f"pins: {name}: permissions not placed (one line at the top of the file, none in a job); {copy}")
+        text = PERM.sub("permissions: { " + ", ".join(want) + " }", text, count=1)
+    if not re.search(r"(?m)^(on: \[pull_request|  pull_request:)", text):   # main-checks.yml runs by the clock: no draft there
+        return text
+    new = text
+    for part, has, pat, put in (
+            ("the triggers", "ready_for_review]", r"(?m)^on: \[pull_request, workflow_dispatch\]\n", DRAFT_ON),
+            ("the job name", "&& 'draft' || 'runner'", r"(?m)(?<=^  runner:\n)(?=    uses:)", DRAFT_NAME),
+            ("draft_fast", "draft_fast: true", r"(?m)^ +draft_fast:[^\n]*\n|(?<=\n)(?= +runs_on: )(?![\s\S]*\n +draft_fast:)", "      draft_fast: true\n")):
+        if has in new:
             continue
-        done = re.sub(pat, new, text, count=1)
-        if done == text:
-            say = f"pins: {name}: {part} not placed; copy it from the kit's docs/templates/workflows/{kinds[0]}.yml"
-            if part == "permissions":   # GitHub would start no job, and nothing would say why
-                raise SystemExit(say)
-            print(say)
-        text = done
-    return text
+        done = re.sub(pat, lambda _m, t=put: t, new, count=1)
+        if done == new:
+            print(f"pins: {name}: no draft lane, {part} not placed; {copy}")
+            return text
+        new = done
+    return new
 
 
 def move(folder):
@@ -108,19 +111,27 @@ def selftest():
         ok = (kept and gone and (r / ".github/workflows/b.yml").read_text() == caller and
               changed == [".github/workflows/a.yml"] and t.count("@v1.15") == 2 and "actions/checkout@v4" in t)
         # From v3.3: an old caller gets what the kit's template has; a second run changes nothing.
-        old = ("on: [pull_request, workflow_dispatch]\npermissions: { contents: read }\njobs:\n  runner:\n"
-               "    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v3.1\n    with:\n      runs_on: x\n      ps_paths: y\n")
+        use = "    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-%s.yml@v3.3\n"
+        old = ("on: [pull_request, workflow_dispatch]\npermissions: { contents: read }\njobs:\n  runner:\n" + use % "ps51" +
+               "    with:\n      runs_on: x\n      ps_paths: y\n")
         (r / ".check.lock").write_text(json.dumps({"version": "3.3.0"}))
-        (r / ".github/workflows/a.yml").write_text(old)
+        (r / ".github/workflows/a.yml").write_text(old.replace("@v3.3", "@v3.1"))
         move(r)
         t = (r / ".github/workflows/a.yml").read_text()
-        clock = ("on:\n  schedule:\n    - cron: x\npermissions: { contents: read, issues: write }\n"
-                 "    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v3.3\n      runs_on: x\n"
-                 "    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-local-checks.yml@v3.3\n")
-        ok = ok and lanes(clock, "c") == clock.replace("issues: write", "issues: write, checks: read, pull-requests: read, actions: read")
-        ok = ok and move(r) == [] and t == (DRAFT_ON + "permissions: { contents: read, checks: read }\njobs:\n  runner:\n" + DRAFT_NAME +
-                                            "    uses: rhope-ops/archimedes_lever/.github/workflows/reusable-ps51.yml@v3.3\n    with:\n"
-                                            "      runs_on: x\n      draft_fast: true\n      ps_paths: y\n")
+        new = (DRAFT_ON + "permissions: { contents: read }\njobs:\n  runner:\n" + DRAFT_NAME + use % "ps51" +
+               "    with:\n      draft_fast: true\n      runs_on: x\n      ps_paths: y\n")
+        off = old.replace("      ps_paths", "      draft_fast: false\n      ps_paths")
+        clock = "on:\n  schedule:\n    - cron: x\npermissions: { contents: read, issues: write }\n" + use % "ps51" + use % "local-checks"
+        ok = ok and move(r) == [] and t == new
+        ok = ok and lanes(off, "off") == new.replace("      draft_fast: true\n", "").replace("      ps_paths", "      draft_fast: true\n      ps_paths")
+        ok = ok and lanes(clock, "c") == clock.replace("issues: write", "issues: write, pull-requests: read, actions: read")
+        odd = old.replace("  runner:\n", "  runner:\n    name: x\n")   # a caller with its own job name stays as it is
+        ok = ok and lanes(odd, "odd") == odd
+        try:
+            lanes(clock + "    permissions: { contents: read }\n", "job")
+            ok = False
+        except SystemExit as stop:
+            ok = ok and "none in a job" in str(stop)
     print("MOVE KIT PINS TEST PASS" if ok else "MOVE KIT PINS TEST FAIL")
     return 0 if ok else 1
 

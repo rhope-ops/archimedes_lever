@@ -49,7 +49,6 @@ on:
 
 permissions:
   contents: read
-  checks: read   # docs_only.sh --since-pass; a caller must give each permission here, or GitHub starts no job
 
 # PowerShell 7 sends usage data to a public host at start: off for every step (hard rule 2; fleet audit 2026-12-14, item 4).
 env:
@@ -87,6 +86,18 @@ jobs:
       # 2026-12-19-docs-only-job-skip.md; the one detector is scripts/docs_only.sh): when every changed file is a .md under
       # docs/ or .agents/rules/ (not docs/brand, docs/account-skills, docs/templates or docs/rules), the heavy steps do not run.
       # Fail safe: not a pull request, no base, a git error or no files = full run.
+      # The list of the files that the last green run of this pull request tested (plan docs/plans/2026-12-30-tested-files.md). A re-run
+      # reads no list, so "Re-run" always runs the tests. No answer of the cache = full run.
+      - name: Read the list of the last green run
+        id: last
+        if: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+        with:
+          path: ps51-tested
+          key: ps51-tested-${{ github.event.pull_request.number }}-
+          restore-keys: ps51-tested-${{ github.event.pull_request.number }}-
       - name: Docs only?
         id: docs
         shell: bash
@@ -96,8 +107,11 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          GH_TOKEN: ${{ github.token }}   # --since-pass reads check runs; the caller gives it "checks: read"
-          CHECK: runner / ps51
+          MATCHED: ${{ steps.last.outputs.cache-matched-key }}
+          PREFIX: ps51-tested-${{ github.event.pull_request.number }}-
+          # What a list of files does not show. RULES is the hash of this workflow: docs_only_ci_test.py says when it must change.
+          WITH: ${{ inputs.ps_paths }}|${{ inputs.test_dir }}|${{ inputs.paste_dir }}|${{ inputs.smoke_script }}|${{ inputs.runs_on }}
+          RULES: "743c4b6ab982"
           NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe from the PR checkout
         run: |
           set -uo pipefail
@@ -121,10 +135,15 @@ jobs:
             if [ -s "$det" ]; then
               out="$(bash "$det" "$BASE_SHA" "$HEAD_SHA")" || out=""
               [ "$out" = true ] && flag=true
-              # Only documents changed since a commit of this pull request where this required check passed: the tests of that commit count.
+              # Only documents changed since a green run: its tests count. This run keeps its own list for the next one.
               if [ "$flag" = false ]; then
-                since="$(bash "$det" --since-pass "$BASE_SHA" "$HEAD_SHA" "$CHECK")" || since=""
-                if [[ "$since" =~ ^[0-9a-f]{40}$ ]]; then flag=true; echo "NOT RUN AGAIN: the tests passed on $since, and only documents changed since"; fi
+                with="$(printf '%s' "$WITH|$RULES|$(uname -sr)" | tr '\r\n' '  ')"
+                case "${MATCHED:-}" in "$PREFIX"*)
+                  out="$(bash "$det" --since ps51-tested/list.txt "$with")" || out=""
+                  if [ "$out" = true ]; then flag=true; echo "NOT RUN AGAIN: the tests passed on these files in the run ${MATCHED#"$PREFIX"}; only the documents above changed"; fi ;;
+                esac
+                rm -rf ps51-tested   # the tests must not see it
+                bash "$det" --list "$with" >"$RUNNER_TEMP/ps51-tested.txt" || rm -f "$RUNNER_TEMP/ps51-tested.txt"
               fi
             else
               echo "no scripts/docs_only.sh on the PR base kit: full run"
@@ -468,6 +487,7 @@ jobs:
           if [ -f scripts/anax_stub.py ]; then "$py" -B scripts/anax_stub.py build --check || rc=1; fi
           exit "$rc"
       - name: Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests
+        id: suites
         if: ${{ !cancelled() && steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast != 'true' }}
         env:
           TEST_DIR: ${{ inputs.test_dir }}
@@ -553,3 +573,19 @@ jobs:
         run: |
           Write-Host 'FAIL Fill the Anax engine cache (see that step: stale bundles, Schima fetch failed, or no RHOPE_READ_TOKEN)'
           exit 1
+      # Only a green run that ran the tests keeps its list. So a list never comes from a run that skipped them.
+      - name: Keep the list of the tested files
+        id: keep
+        if: ${{ success() && steps.suites.outcome == 'success' && github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          rm -rf ps51-tested && mkdir ps51-tested
+          if mv "$RUNNER_TEMP/ps51-tested.txt" ps51-tested/list.txt 2>/dev/null; then echo "have=true" >>"$GITHUB_OUTPUT"; fi
+      - name: Save the list
+        if: ${{ success() && steps.keep.outputs.have == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+        with:
+          path: ps51-tested
+          key: ps51-tested-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}

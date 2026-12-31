@@ -12,6 +12,7 @@ Network: none (a lock case fetches from a local kit repo: url.insteadOf; a stand
 Prevents: a change to the step or the detector that skips the heavy CI steps for a pull request that changes code or rule
 files, or that lets a pull request choose its own detector.
 """
+import hashlib
 import http.server
 import json
 import os
@@ -110,28 +111,31 @@ def step_block(path):
 # The heavy steps that a draft pull request with draft_fast skips (plan 2026-12-17-ci-load.md K5).
 CONTENT = "Content check of files and commits (fails when the name denylist is missing)"
 CACHE, CACHE_GATE = "Fill the Anax engine cache", "Fail the job when the Anax cache step failed"
+LAST, KEEP = "Read the list of the last green run", ("Keep the list of the tested files", "Save the list")
 # ps51: the order of its named steps. The detector and the content check come before any step that runs pull-request code.
 PS51_ORDER = [
-    "Keep repository line endings", "Put Git for Windows bash on PATH", "Docs only?", CONTENT, "Draft PR?",
+    "Keep repository line endings", "Put Git for Windows bash on PATH", LAST, "Docs only?", CONTENT, "Draft PR?",
     "Scan paste bundles with Windows Defender and PS 5.1 parser",
     "Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0",
     "Verify FIPS-banned *Managed classes throw (NIPR-FIPS)", CACHE,
     "Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests",
-    "Check the suite list and the PnP calls (Windows PowerShell 5.1)", CACHE_GATE,
+    "Check the suite list and the PnP calls (Windows PowerShell 5.1)", CACHE_GATE, *KEEP,
 ]
-PS51_HEAVY = set(PS51_ORDER[5:])
+PS51_HEAVY = set(PS51_ORDER[6:])
 # The same columns as PLANS.
 PS51_PLANS = [
     ("a ready pull request", "pull_request", "false", "false", (), {CACHE_GATE}, "success"),
     ("a docs-only change", "pull_request", "true", "false", (), PS51_HEAVY, "success"),
     ("a draft with draft_fast", "pull_request", "false", "true", (), PS51_HEAVY, "success"),
+    ("a run by hand keeps no list", "workflow_dispatch", "false", "false", (), {LAST, CACHE_GATE, *KEEP}, "success"),
+    ("no answer of the GitHub cache", "pull_request", "false", "false", (LAST, KEEP[1]), {CACHE_GATE}, "success"),
     ("a content finding: the PS 5.1 steps run, the token step does not, and red", "pull_request", "false", "false",
-     (CONTENT,), {CACHE, CACHE_GATE}, "failure"),
+     (CONTENT,), {CACHE, CACHE_GATE, *KEEP}, "failure"),
     ("a content finding on a docs-only change", "pull_request", "true", "false", (CONTENT,), PS51_HEAVY, "failure"),
-    ("the cache step fails: the tests run, and red", "pull_request", "false", "false", (CACHE, CACHE_GATE), set(), "failure"),
-    ("a PS 5.1 test fails", "pull_request", "false", "false", (PS51_ORDER[9],), {CACHE_GATE}, "failure"),
+    ("the cache step fails: the tests run, and red, no list", "pull_request", "false", "false", (CACHE, CACHE_GATE), set(KEEP), "failure"),
+    ("a PS 5.1 test fails: no list", "pull_request", "false", "false", (PS51_ORDER[10],), {CACHE_GATE, *KEEP}, "failure"),
     ("the docs step fails: a full run, no token step, and red", "pull_request", "", "false", ("Docs only?",),
-     {CONTENT, CACHE, CACHE_GATE}, "failure"),
+     {CONTENT, CACHE, CACHE_GATE, *KEEP}, "failure"),
 ]
 RERUN = "A run after a time-out needs a cause"
 # local-checks: the order of its named steps. The guards come before the first step that runs code of the pull request.
@@ -176,7 +180,7 @@ def run_plan(job_steps, event, docs, draft, failing):
     Returns:
         (names of the steps that did not run, "success" or "failure").
     """
-    values = {"github.event_name": event, "steps.docs.outputs.docs_only": docs, "steps.draft.outputs.fast": draft,
+    values = {"github.event_name": event, "github.run_attempt": "1", "steps.keep.outputs.have": "", "steps.docs.outputs.docs_only": docs, "steps.draft.outputs.fast": draft,
               "steps.rerun.outputs.stop": ""}
     values |= {f"steps.{x['id']}.outcome": "skipped" for x in job_steps if "id" in x}
     red, left_out = False, set()
@@ -185,7 +189,7 @@ def run_plan(job_steps, event, docs, draft, failing):
         text = re.sub(r"\(hashFiles.*\)(?= &&)", "always()", cond.removeprefix("${{").removesuffix("}}").strip())   # the app has the files
         runs = True if "cancelled()" in text or "always()" in text else not red
         for term in (t.strip() for t in text.split("&&")) if text else ():
-            if term in ("!cancelled()", "always()"):
+            if term in ("!cancelled()", "always()", "success()"):
                 continue
             m = re.fullmatch(r"([\w.]+) (==|!=) '([^']*)'", term)
             if not m or m.group(1) not in values:
@@ -197,6 +201,8 @@ def run_plan(job_steps, event, docs, draft, failing):
         values[f"steps.{step.get('id', '-')}.outcome"] = "failure" if name in failing else "success"
         if name == RERUN and name in failing:
             values["steps.rerun.outputs.stop"] = "true"
+        if name == KEEP[0]:
+            values["steps.keep.outputs.have"] = "true"
         red = red or (name in failing and step.get("continue-on-error") != "true")
     return left_out, "failure" if red else "success"
 
@@ -302,7 +308,7 @@ def run_case(block, tmp, files, event="pull_request", base=True, rename=None, ba
     out = os.path.join(repo, ".gh_output")
     runner_temp = tempfile.mkdtemp(dir=tmp)
     env = dict(os.environ, EVENT=event, BASE_REF=base_ref, DEFAULT_BRANCH="main", BASE_SHA=base_sha if base else "", HEAD_SHA=head_sha, GITHUB_OUTPUT=out,
-               RUNNER_TEMP=runner_temp, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", **cfg)
+               RUNNER_TEMP=runner_temp, WITH="", RULES="", PREFIX="", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", **cfg)
     subprocess.run(["bash", "-c", block], cwd=repo, env=env, check=True, capture_output=True, text=True)
     with open(out, encoding="utf-8") as fh:
         lines = [ln for ln in fh.read().splitlines() if ln.startswith("docs_only=")]
@@ -351,6 +357,8 @@ CASES = [
     ("a help block with text beside its end", ["docs/a.md"], {"suite": "<#\nText. #>\ngc docs/a.md\n<#\nx\n#>\n"}, "false"),
     ("a help block that ends before code", ["docs/a.md"], {"suite": "<#\nx\n#> param()\ngc docs/a.md\n<#\nx\n#>\n"}, "false"),
     ("a here-string with an open help mark", ["docs/a.md"], {"suite": "$h = @'\n<#\n'@\ngc docs/a.md\n<#\nx\n#>\n"}, "false"),
+    ("two here-strings with help marks and code between", ["docs/a.md"],
+     {"suite": "$a = @'\n<#\n'@\ngc docs/a.md\n$b = @'\n#>\n'@\n"}, "false"),
     ("a pull request into another branch", ["docs/a.md"], {"base_ref": "feature"}, "false"),
     ("a suite reads another document", ["go.md"], {"suite": "Get-Content 'README.md', 'cargo.md'\n"}, "true"),
     ("a rename of code into docs/", [], {"rename": ("x.py", "docs/x.md")}, "false"),
@@ -435,60 +443,95 @@ def api_env(url, **more):
                 GIT_CONFIG_NOSYSTEM="1", no_proxy="127.0.0.1", NO_PROXY="127.0.0.1", **more)
 
 
-def since_cases(url, tmp):
-    """Test scripts/docs_only.sh --since-pass and the step around it: main, then code (c1), a document (c2), a document (c3).
+def commit_files(repo, files):
+    """Write files and commit them.
 
     Args:
-        url: the address of the stand-in API.
+        repo: the folder of the repository.
+        files: path -> text. None deletes the file; "+x" makes it a program.
+    """
+    for path, text in files.items():
+        if text is None:
+            os.remove(os.path.join(repo, path))
+        elif text != "+x":
+            write(repo, path, text)
+    git(repo, "add", "-A")
+    for path in (k for k, v in files.items() if v == "+x"):
+        git(repo, "update-index", "--chmod=+x", path)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "x")
+
+
+MORE = "100644 blob " + "a" * 40 + "\tdocs/z.md\n"
+# (name, the files that change after the green run, how the list or the call differs, docs_only)
+SINCE_CASES = [
+    ("the same files", {}, {}, "true"), ("a document", {"docs/a.md": "two\n"}, {}, "true"),
+    ("a new and a deleted document", {"docs/c.md": "x\n", "docs/a.md": None}, {}, "true"),
+    ("a document that a suite names", {"docs/named.md": "two\n"}, {}, "false"),
+    ("go.md alone, and a suite names it", {"go.md": "two\n"}, {}, "false"),
+    ("a document and code", {"docs/a.md": "two\n", "x.py": "x = 2\n"}, {}, "false"), ("code", {"x.py": "x = 2\n"}, {}, "false"),
+    ("deleted code", {"x.py": None}, {}, "false"), ("a new suite", {"tests/Test-B.ps1": "1\n"}, {}, "false"),
+    ("a document becomes a program", {"docs/a.md": "+x"}, {}, "false"),
+    ("a name that git prints in quotes", {"docs/caf\u00e9.md": "x\n"}, {}, "false"),
+    ("no list", {}, {"list": None}, "false"), ("an empty list", {}, {"list": lambda t: ""}, "false"),
+    ("a list with only its first line", {}, {"list": lambda t: t.splitlines()[0] + "\n"}, "false"),
+    ("a list with Windows line ends", {}, {"list": lambda t: t.replace("\n", "\r\n")}, "false"),
+    ("a list of 25 hours ago", {}, {"list": lambda t: str(int(t[:10]) - 90000) + t[10:]}, "false"),
+    ("a list from the future", {}, {"list": lambda t: str(int(t[:10]) + 9000) + t[10:]}, "false"),
+    ("a list that lost a line of code", {}, {"list": lambda t: "\n".join(x for x in t.split("\n") if "x.py" not in x)}, "false"),
+    ("a list with one more document", {}, {"list": lambda t: t + MORE}, "true"),
+    ("other inputs of the workflow", {}, {"with_": "tests||y"}, "false"),
+    ("the list of another pull request", {}, {"matched": "ps51-tested-71-100-1"}, "false"),
+    ("the cache gave nothing", {}, {"matched": ""}, "false"),
+]
+
+
+def since_cases(tmp):
+    """Test the step "Docs only?" of ps51 with the list of an earlier green run (docs_only.sh --list and --since).
+
+    Args:
         tmp: a temporary folder.
 
     Returns:
         The count of failed cases.
     """
-    repo, fails, sha = tempfile.mkdtemp(dir=tmp), 0, {}
+    fails, rules = 0, re.search(r'RULES: "(\w+)"', "\n".join(next(x for x in steps(PS51) if x.get("id") == "docs")["raw"])).group(1)
 
-    def commit(name, path, text):
-        """Write one file and commit it as NAME."""
-        write(repo, path, text)
-        git(repo, "add", "-A")
-        git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", name)
-        sha[name] = git(repo, "rev-parse", "HEAD")
-    git(repo, "init", "-q", "-b", "main")
-    write(repo, DETECTOR, REAL_DETECTOR)
-    commit("base", "engine.ps1", "<#\nSee docs/a.md\n#>\n$x = 1\n")
-    git(repo, "checkout", "-q", "-b", "work")
-    commit("c1", "x.py", "x = 1\n")
-    commit("c2", "docs/a.md", "one\n")
-    commit("c3", "docs/a.md", "two\n")
-    git(repo, "checkout", "-q", "main")
-    commit("main2", "y.py", "y = 1\n")
-    git(repo, "checkout", "-q", "-b", "drafts", sha["base"])
-    commit("light", ".github/workflows/ps51.yml", OPTED)
-    git(repo, "checkout", "-q", "work")
-
-    def runs(*said):
-        """The check runs of one commit."""
-        return {"check_runs": [{"conclusion": c} for c in said]}
-    good, red = runs("success"), runs("failure")
-    for label, base, answers, want in [
-            ("the code commit passed, then two documents", "base", {"c1": good, "c2": red}, "c1"),
-            ("the newest commit that passed counts", "base", {"c1": good, "c2": good}, "c2"),
-            ("no commit passed", "base", {"c1": red, "c2": red}, ""),
-            ("one of two runs is red", "base", {"c1": runs("success", "failure"), "c2": red}, ""),
-            ("a run that still goes on", "base", {"c1": runs(None), "c2": red}, ""),
-            ("no run at all", "base", {"c1": runs(), "c2": runs()}, ""),
-            ("GitHub refuses (no checks: read)", "base", {}, ""),
-            ("main moved and the branch does not have it", "main2", {"c1": good, "c2": good}, ""),
-            ("light runs of drafts have the name of the required check", "light", {"c1": good, "c2": good}, "")]:
-        Api.answers = {f"commits/{sha[k]}/check-runs?app_id=15368&filter=latest&check_name=runner%20/%20ps51": v for k, v in answers.items()}
-        out = os.path.join(tempfile.mkdtemp(dir=tmp), "out")
-        env = api_env(url, EVENT="pull_request", BASE_SHA=sha[base], HEAD_SHA=sha["c3"], CHECK="runner / ps51",
-                      BASE_REF="main", DEFAULT_BRANCH="main", GITHUB_OUTPUT=out, RUNNER_TEMP=os.path.dirname(out))
+    def run(repo, matched="ps51-tested-7-100-1", with_="tests||x", **more):
+        """Run the step in REPO. Returns its docs_only value and the folder with its own list."""
+        temp = tempfile.mkdtemp(dir=tmp)
+        env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", EVENT="pull_request", BASE_REF="main",
+                   DEFAULT_BRANCH="main", BASE_SHA=git(repo, "rev-parse", "base"), HEAD_SHA=git(repo, "rev-parse", "HEAD"), RULES=rules,
+                   GITHUB_OUTPUT=os.path.join(temp, "out"), RUNNER_TEMP=temp, MATCHED=matched, PREFIX="ps51-tested-7-", WITH=with_, **more)
         subprocess.run(["bash", "-c", step_block(PS51)], cwd=repo, check=True, capture_output=True, text=True, env=env)
-        with open(out, encoding="utf-8") as fh:
-            ok = fh.read() == f"docs_only={'true' if want else 'false'}\n"
+        with open(os.path.join(temp, "out"), encoding="utf-8") as fh:
+            return fh.read().strip().removeprefix("docs_only="), temp
+
+    for label, change, how, want in SINCE_CASES:
+        repo, how = tempfile.mkdtemp(dir=tmp), dict(how)
+        git(repo, "init", "-q", "-b", "main")
+        commit_files(repo, {DETECTOR: REAL_DETECTOR, "x.py": "x = 0\n", "docs/a.md": "one\n", "docs/named.md": "one\n", "go.md": "one\n",
+                      "tests/Test-A.ps1": "Get-Content docs/named.md, go.md\n"})
+        git(repo, "tag", "base")
+        commit_files(repo, {"x.py": "x = 1\n"})
+        first, temp = run(repo, matched="")
+        with open(os.path.join(temp, "ps51-tested.txt"), encoding="utf-8") as fh:
+            tested = fh.read()
+        change_list = how.pop("list", lambda t: t)
+        commit_files(repo, change)
+        if change_list:
+            write(repo, "ps51-tested/list.txt", "")
+            with open(os.path.join(repo, "ps51-tested/list.txt"), "w", encoding="utf-8", newline="") as fh:
+                fh.write(change_list(tested))
+        got, _ = run(repo, **how)
+        ok = first == "false" and got == want and not os.path.exists(os.path.join(repo, "ps51-tested"))
         fails += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} ps51: tests that passed before: {label}")
+        print(f"{'ok  ' if ok else 'FAIL'} ps51: the files that a green run tested: {label}: docs_only={got} (want {want})")
+    # RULES stands for everything in the workflow that is no comment. So a changed workflow never takes a list of the old one.
+    with open(os.path.join(ROOT, PS51), encoding="utf-8") as fh:
+        text = "\n".join(ln for ln in fh.read().splitlines() if ln.strip() and not ln.strip().startswith("#") and " RULES: " not in ln)
+    want = hashlib.sha256(text.encode()).hexdigest()[:12]
+    fails += rules != want
+    print(f"{'ok  ' if rules == want else 'FAIL'} ps51: RULES is the hash of the workflow; write RULES: \"{want}\"")
     return fails
 
 
@@ -554,13 +597,13 @@ def main():
     fails = 0
     # The blocks differ in two places. One is the SKIP line that names what each workflow leaves out. The other is the part for
     # the tests that passed before. Only ps51 has it: the local checks of a project read more files than its code.
-    before = re.compile(r" *# Only documents changed since a commit.*?\n *fi\n", re.S)
+    before = re.compile(r" *# Only documents changed since a green run.*?\n {4}fi\n", re.S)
     same = [[ln for ln in before.sub("", b).splitlines() if "SKIP: docs-only change" not in ln] for b in blocks]
     if same[0] != same[1]:
         print("FAIL the two workflows hold different 'Docs only?' blocks")
         fails += 1
     fails += one_job_cases(LOCAL, LOCAL_ORDER, [PR_GUARD], PLANS, "the steps Playwright WebUI matrix and Bandit ")
-    fails += one_job_cases(PS51, PS51_ORDER, [CACHE], PS51_PLANS, "the heavy steps of ps51 ")
+    fails += one_job_cases(PS51, PS51_ORDER, [LAST, CACHE, KEEP[1]], PS51_PLANS, "the heavy steps of ps51 ")
     repo = next(x for x in steps(LOCAL) if x.get("name") == "Repo checks")
     ok = any("DRAFT_FAST: ${{ steps.docs.outputs.docs_only != 'true' && steps.draft.outputs.fast }}" in ln for ln in repo["raw"])
     fails += not ok
@@ -599,7 +642,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory() as tmp:
         url = f"http://127.0.0.1:{server.server_port}"
-        fails += since_cases(url, tmp) + rerun_cases(url, tmp)
+        fails += since_cases(tmp) + rerun_cases(url, tmp)
     server.shutdown()
     print("DOCS-ONLY SELF-TEST " + ("PASS" if not fails else "FAIL"))
     return 1 if fails else 0

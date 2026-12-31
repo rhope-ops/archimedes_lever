@@ -10,7 +10,7 @@ name: main-checks
 on:
   schedule: [{ cron: "23 8 * * *" }]  # 02:23 or 03:23 in Chicago
   workflow_dispatch:
-permissions: { contents: read, issues: read, pull-requests: read }
+permissions: { contents: read, issues: read, pull-requests: read, actions: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   same-files:
