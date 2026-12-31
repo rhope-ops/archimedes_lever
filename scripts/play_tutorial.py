@@ -64,8 +64,9 @@ def act(node, value):
     needs = node.evaluate(NEEDS_JS)
     if needs == "text":
         node.fill(value or "Example", timeout=WAIT_MS)
-        node.press("Enter")
-        node.evaluate("(n) => n.isConnected && n.blur()")
+        if node.evaluate("(n) => n.isConnected"):      # the page can draw the field again after each text
+            node.press("Enter")
+            node.evaluate("(n) => n.isConnected && n.blur()")
     elif needs == "select":
         options = node.evaluate("(n) => [...n.options].filter((o) => !o.disabled && o.value && o.value !== n.value).map((o) => o.value)")
         node.select_option(value or options[0], timeout=WAIT_MS)
@@ -85,18 +86,23 @@ def play_step(page, name, texts, step):
     Returns:
         "" when the step is done, else the finding.
     """
-    acted = False
+    acted, good, early = False, set(), ""
     for _ in range(MAX_ACTIONS):
         now = wait_ready(page)
         if now is None or f"{now['id']}.{now['step']}" != name:
-            return ""
-        own = page.evaluate("() => (window.AppTutorial.nextButton() || {textContent: ''}).textContent.trim()")     # the button of the tutorial itself
+            return early
+        # a step that is done can name the button of the tutorial itself: the person clicks it next
+        own = page.evaluate("() => (window.AppTutorial.nextButton() || {textContent: ''}).textContent.trim()") if now["done"] else ""
         gone = [x for x in page.evaluate(MISSING_JS, [html.unescape(x) for x in re.findall(r"<b>(.*?)</b>", now["text"])]) if x not in [own, *texts]]
-        if gone and page.evaluate(STATE_JS) != now:      # the app went on by itself between the two looks
+        fault = f"{name}: the text names {', '.join(repr(x) for x in gone)}, and the screen does not show it" if gone else ""
+        if gone and page.evaluate(STATE_JS) != now:      # the app went on by itself between the two looks: look again
+            early = "" if now["text"] in good else fault
             continue
         if gone:
             texts += gone
-            return f"{name}: the text names {', '.join(repr(x) for x in gone)}, and the screen does not show it"
+            return fault
+        good.add(now["text"])
+        early = ""
         if now["done"]:
             if not acted and not step.get("look"):
                 return f"{name}: the step is done before the person does anything. Correct its end, or give it \"look\": true"
@@ -137,7 +143,7 @@ def open_page(page, plan, root, query):
     name = plan["page"].partition("?")[0]
     file, tail = (pathlib.Path(root) / name).resolve(), "?" + query if query else ""
     if plan.get("bridge"):
-        page.route(HOME + "**", lambda route: route.fulfill(path=str(file)) if route.request.is_navigation_request() else route.abort())
+        page.route(HOME + "**", lambda route: route.fulfill(path=str(file)) if route.request.url.partition("?")[0] == HOME else route.abort())
     page.goto((HOME if plan.get("bridge") else file.as_uri()) + tail)
 
 
@@ -145,7 +151,7 @@ def watch(page, bad):
     """Add each error of the page and each request that leaves the folder to the findings."""
     page.on("pageerror", lambda e: bad.append(f"the page has an error: {str(e)[:200]}"))
     own = ("file:", "data:", "blob:", "about:")
-    page.on("request", lambda r: None if r.url.startswith(own) or r.is_navigation_request() and r.url.startswith(HOME)
+    page.on("request", lambda r: None if r.url.startswith(own) or r.is_navigation_request() and r.url.partition("?")[0] == HOME
             else bad.append(f"the page asks {r.url[:80]}"))
 
 
@@ -168,6 +174,9 @@ def play(browser, root, app, size):
         return [f"there is no file {x}" for x in missing] + ([] if data else [f"{app.stem}.tutorial.json has no tutorial"])
     ways = plan.get("ways") or [{}]
     bad += [f"{t['id']}: no entry of \"ways\" plays this tutorial" for t in data if not any(t["id"] in w.get("tutorials", [t["id"]]) for w in ways)]
+    steps = {f"{t['id']}.{s['id']}": s for t in data for s in t["steps"]}
+    bad += [f"\"without\" names {x!r}, and there is no such step (tutorial.step)" for w in ways for x in w.get("without", []) if x not in steps]
+    seen = set()
     for way, tutorial in ((w, t) for w in ways for t in data if t["id"] in w.get("tutorials", [t["id"]])):
         page = browser.new_page(viewport={"width": size[0], "height": size[1]})
         where = ", ".join([f"{size[0]} px", *([way["name"]] if way.get("name") else [])])
@@ -180,19 +189,21 @@ def play(browser, root, app, size):
             ids = [t["id"] for t in data]
             bad += [f"{x}: the page has this tutorial, and its texts are not in {app.stem}.tutorial.json" for x in page.evaluate(LIST_JS) if x not in ids]
             page.evaluate("(id) => window.AppTutorial.start(id)", tutorial["id"])
-            bad += [f"{where}, {x}" for x in run_steps(page, tutorial, way.get("without", []))]
+            bad += [f"{where}, {x}" for x in run_steps(page, tutorial, seen, way.get("without", []))]
         except Exception as err:   # noqa: BLE001 - what Playwright cannot do is the finding
             bad.append(f"{where}, {tutorial['id']}: {type(err).__name__}: {str(err).splitlines()[0][:200]}")
         page.close()
-    return bad
+    left = {x for w in ways for x in w.get("without", [])} - seen
+    return bad + [f"{size[0]} px, {x}: no way of the app comes to this step" for x in sorted(left & set(steps)) if not steps[x].get("sometimes")]
 
 
-def run_steps(page, tutorial, without=()):
+def run_steps(page, tutorial, reached, without=()):
     """Play the steps of the open tutorial to its end.
 
     Args:
         page: the page.
         tutorial: its entry in <slug>.tutorial.json.
+        reached: a set that gets each step that this run shows.
         without: the steps ("tutorial.step") that a person must not get in this way.
 
     Returns:
@@ -207,6 +218,7 @@ def run_steps(page, tutorial, without=()):
             return [f"{tutorial['id']}.{now['step']}: this step is not in the texts"]
         seen.append(now["step"])
         name = f"{tutorial['id']}.{now['step']}"
+        reached.add(name)
         if name in without:
             return [f"{name}: the app does not have this in this way, and the tutorial shows it"]
         try:
@@ -258,7 +270,7 @@ def run(root, allow_missing):
 # ---------------------------------------------------------------- self-test
 PAGE = """<!doctype html><title>Sample</title><style>#cover{position:fixed;inset:0;z-index:9}</style><main>
 <input id="who" aria-label="Name"><button id="add">Add</button><details id="more"><summary id="sum">More</summary><button id="save">Save</button></details>
-<p id="bar" data-tutorial>Click <b>Add</b>.</p><button id="next">Next</button></main><script>
+<p id="bar" data-tutorial>Click <b>Add</b>.</p><button id="next" data-tutorial>Next</button></main><script>
 var at = -1, get = function (x) { return document.getElementById(x); };
 var S = [{step: 'add', el: function () { return get(who.value ? 'add' : 'who'); }, ok: function () { return !!window.added; },
   text: 'Type a name in <b>Name</b>. Then click <b>Add</b>.'},
@@ -283,7 +295,11 @@ CASES = (
     ("a way without a step, and the tutorial shows it", {"WAYS": [{"query": "a=1"}, {"name": "switch off", "without": ["one.save"]}]},
      "switch off, one.save: the app"),
     ("a way without a step, and the tutorial leaves it out",
-     {"WAYS": [{"query": "off", "without": ["one.save"]}], "var who =": "if (/off/.test(location.search)) S.pop(); var who ="}, ""),
+     {"WAYS": [{"query": "on"}, {"query": "off", "without": ["one.save"]}], "var who =": "if (/off/.test(location.search)) S.pop(); var who ="}, ""),
+    ("a step that no way plays", {"WAYS": [{"without": ["one.save"]}], "var who =": "S.pop(); var who ="}, "one.save: no way"),
+    ("a way without a step that is not there", {"WAYS": [{"without": ["save"]}]}, "names 'save'"),
+    ("the button of the tutorial has the name that the app had", {'id="add">Add': 'id="add">Insert', 'data-tutorial>Next': 'data-tutorial>Add'}, "'Add'"),
+    ("a frame to the bridge", {"PLAN": {"bridge": True}, "STUCK": "1", "</main>": '<iframe src="/api/x"></iframe></main>'}, "the page asks http://127.0.0.1/api/x"),
     ("a tutorial that no way plays", {"WAYS": [{"tutorials": ["two"]}]}, "one: no entry"),
     ("a page of the bridge", {"PLAN": {"bridge": True}, "STUCK": "location.protocol === 'http:'"}, ""),
     ("a page of the bridge that nobody answers", {"PLAN": {"bridge": True}, "var who =": "fetch('/api/x').catch(function () { }); var who ="}, "the page asks http://127.0.0.1/api/x"),

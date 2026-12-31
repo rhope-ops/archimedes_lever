@@ -494,13 +494,16 @@ def list_faults(app):
     out += [f"step {s!r} is in no feature: say which feature it teaches" for s in app.say if s not in taught]
     known = html.unescape(squeeze(" ".join(app.parts.values())))
     page = " ".join(app.parts[p].partition("\t")[0] for p in app.inside)
-    case = re.I if app.plan.get("title_case") else 0      # the page makes the first letters large when it shows a text of the code
+    code = " ".join(app.parts.values()) if app.plan.get("title_case") else ""
     for step, texts in app.say.items():
         for name in re.findall(r"<b>(.*?)</b>", " ".join(texts)):
             words = html.unescape(name)
             # on the page, a tag can divide a name: "Open Details (<u>F2</u>)" is "Open Details ( F2 )" here
             loose = r"\s*".join(re.escape(c) for c in "".join(words.split()))
-            if "{" not in name and not any(re.search(rf"(?<!\w){want}(?!\w)", where, case) for want, where in ((re.escape(words), known), (loose, page))):
+            # with "title_case", the page shows the whole text 'Add row' of the code as "Add Row"
+            whole = rf"""(['"]){re.escape(words[:1])}(?i:{re.escape(words[1:])})\1"""
+            if "{" not in name and not (any(re.search(rf"(?<!\w){want}(?!\w)", where) for want, where in ((re.escape(words), known), (loose, page)))
+                                        or re.search(whole, code)):
                 out.append(f"step {step!r}: the app has no text {name!r}")
     return out
 
@@ -595,7 +598,7 @@ def answer(root, entry, note):
         read[entry] = {"print": app.print(entry), "note": note}
         text = json.dumps({"method": METHOD, "read": dict(sorted(read.items()))}, indent=1, ensure_ascii=False) + "\n"
         (pathlib.Path(root) / app.lock_name).write_text(text, encoding="utf-8")
-        print(f"TUTORIAL {entry}: answer saved in {app.lock_name}")
+        print(f"TUTORIAL {entry}: answer saved in {app.lock_name}. Another page of this app can have {entry!r} too: run the check again")
         return 0
     print(f"FAIL  {entry!r} did not change: there is nothing to answer" if known else f"FAIL  no feature {entry!r}")
     return 1

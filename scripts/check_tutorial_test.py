@@ -208,14 +208,18 @@ def title_case(root):
         [fault].
     """
     bad, plan = [], "app/src/x.features.json"
-    write(root, "app/x.html", HTML.replace("Get Newest Copy", "Get newest copy"))
+    script = "app/src/x.js"
+    write(root, "app/x.html", HTML.replace("Get Newest Copy", ""))
+    write(root, script, JS + "var name = 'Get newest copy';\n")
     for key, finding in ((False, True), (True, False)):
         write(root, plan, json.dumps({**FEATURES, "title_case": key}))
         if ("has no text 'Get Newest Copy'" in quiet(tut.check, str(root))[1]) != finding:
             bad.append(f"a text in lower case with title_case {key}: the finding must be {'there' if finding else 'away'}")
-    write(root, "app/x.html", HTML.replace("Get Newest Copy", "Get new copy"))
-    if "has no text 'Get Newest Copy'" not in quiet(tut.check, str(root))[1]:
-        bad.append("title_case hides a button with a new name")
+    for gone in ("var name = 'Get new copy';", "function getnewestcopy() {}", "var name = 'Get newest copy of all';", "// get newest copy"):
+        write(root, script, JS + gone + "\n")
+        if "has no text 'Get Newest Copy'" not in quiet(tut.check, str(root))[1]:
+            bad.append(f"title_case hides a button with a new name: {gone}")
+    write(root, script, JS)
     write(root, "app/x.html", HTML)
     write(root, plan, FIRST[plan])
     return bad
