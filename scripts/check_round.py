@@ -4,6 +4,7 @@
 Usage:
     python3 scripts/check_round.py [FOLDER]   # check a repo (scripts/check.sh "round"); default: this repo
     python3 scripts/check_round.py --changed FILE [FOLDER]   # the same, only when the paths in FILE touch the round
+    python3 scripts/check_round.py --resume [FOLDER]   # before BUILD READY: read the result of the resume test from GitHub
     python3 scripts/check_round.py --test     # self-test; prints ROUND TEST PASS
 
 Inputs: go.md of the repo, and the slots of `.claude/skills/round/PROJECT.md` (a Markdown table `| Slot | Value |`):
@@ -48,22 +49,37 @@ Checks (the Administrator's round standard, 2026-12-18):
   (k) the `Skip test` slot of PROJECT.md names a test file that has the word SKIP: a skipped step never reads as PASSED;
   (l) docs/ROUND.md has a REVIEW line of a session that did not build the round. go.md, docs/ROUND.md and the scripts of
       the round did not change after the head commit of that review. The script reads the names and the commit. It
-      cannot prove who did the review.
-(g) to (l) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
+      cannot prove who did the review;
+  (m) one round is one row in the script: the scripts of the round with an Anax list have together at most one row that is not
+      for an installation of the app, this row has the number of the round, and nothing of an older round stays: no row or file
+      with its number, no step that no row uses, and no script file that nothing in use names. A script with no Anax list
+      (one paste that runs from top to bottom) has no rows to read: the review of the round looks for its older parts;
+  (n) after a stop the round goes on from its step: the `Resume test` slot of PROJECT.md names a test that the ps51 job starts
+      (scripts/ps51_suites.py). That job is a required check on the same commit, so a failure stops the merge. The result
+      itself comes from GitHub with --resume, never from a line that a person writes.
+(g) to (n) run when the change touches go.md, docs/ROUND*.md, rounds/ or the round PROJECT.md, and not for a closed round.
 A new build ID or date in the page of an older round (no table of words) does not count as a change.
+--resume reads the log of the ps51 job of HEAD, or of the newest earlier commit of the same build: that commit differs from HEAD only
+in pages (.md files), and go.md links the same scripts.
+It prints `RESUME PASS: ...` (exit 0) only when the job passed on Windows PowerShell 5.1 and the last `pass=N fail=0` line of the test
+has N above 0. Else it prints `RESUME FAIL: <why>` (exit 1). The result of another build never counts.
 Outputs: one line per finding as `file:line: text`, then `ROUND PASS` (exit 0) or `ROUND FAIL: <n> findings` (exit 1).
 Prevents: ion Round 6 (2026-12-18): a step waited on the progress-bar text `Done:`, and go.md quoted lines that the
 script does not print; a round with no pass values, no results block or no size limit. ion Round 16 (2026-12-29): the round
 was merged in docs/ROUND-16.md and rounds/, and go.md still said "You have no test round to do now." anax Round R04
 (2026-12-30): go.md had no link to the script and a table of files that nobody runs; rounds left test items behind. The
-round refused the address of a Teams site, its tests used only a /sites/ address, and no check read what was asked for.
-Network: none.
+round refused the address of a Teams site, its tests used only a /sites/ address, and no check read what was asked for. archon
+Round R19 (2026-12-30): one round showed 3 rows. kanon Round R60: the script still had 15 steps of older rounds. archon Round
+R18 (2026-12-29): the round started again at its first step after a stop, and the code and the docs said that it goes on.
+Network: none; only --resume reads the checks and the log of this repo on GitHub, with `gh api`.
 Writes: nothing (the self-test: temporary folders).
-Credentials: none.
+Credentials: none (--resume: the sign-in of gh, which this script does not read).
 """
 import argparse
 import contextlib
+import fnmatch
 import io
+import json
 import os
 import pathlib
 import re
@@ -72,6 +88,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import ps51_suites  # noqa: E402 - the one list of the suites that the ps51 job runs
 from check_instructions import fence_marks  # noqa: E402 - the one reader of fenced code blocks
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -147,7 +164,29 @@ SITE_FORMS = (
     ("the copied Teams link of a channel", re.compile(r"^https://[^/\s]+/l/channel/\S+")),
 )
 ONLY_SITES = re.compile(r"(?:(?<!\w)-[ic]?(?:not)?(?:like|match)\s*|\.startswith\(\s*)\(?['\"][^'\"]*/sites\\?/(?![\w<)])[^'\"]*['\"]", re.IGNORECASE)
+# The lists of an Anax bundle, one line for each entry: a row that the person can select, a step, an embedded file.
+ROW_LINE = re.compile(r"^\$apps \+= @\{ Name = '((?:[^'\n]|'')*)'(.*)$", re.MULTILINE)
+STEP_LINE = re.compile(r"^\$steps \+= @\{ Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
+FILE_LINE = re.compile(r"^\$files \+= @\{ Dir = '[^'\n]*'; Name = '((?:[^'\n]|'')*)'.*$", re.MULTILINE)
+# The build writes file names here too: the note above the file, the contents table, $known, and the clean-up lists.
+# A data file of a round can hold the text of another bundle: there these lines are in quotes.
+FILE_NOTE = re.compile(r"^(?:'\s*\")?(?:# ---- File \d+ of \d+: |#   line +\d+ |\$known = |\$cleanup \+= |\$appCleanupGlobs = ).*$", re.MULTILINE)
+# A block with a text of its own: a file, or a part that files share (each of these files has the line "# @@SHARED key@@").
+BLOCK_LINE = re.compile(r"^\$(?:files \+= @\{ Dir = '[^'\n]*'; Name = '(?P<file>(?:[^'\n]|'')*)'|shared\['(?P<key>[^'\n]+)'\] = )(?P<text>.*)$",
+                        re.MULTILINE)
+BLOCK_END = re.compile(r"^(?:# ---- File \d|\$(?:files|shared|steps|known|apps)\b)", re.MULTILINE)
+WILD = re.compile(r"[\w-][\w.-]{2,}\*[\w.*-]*\.psm?1\b")   # Archon.*.ps1: a pattern that loads files; *.ps1 alone names nothing
+FILE_ROUND = re.compile(r"(?:(?<![A-Za-z])round|Round|ROUND)[-_ ]?R?0*(\d+)|(?<![A-Za-z0-9])R0*(\d+)(?![A-Za-z0-9])")
+ROW_STEPS = re.compile(r"; (?:Steps|Uninstall) = @\(([\d, ]*)\)")
+# The one round that may have 2 rows, by its exact names (the Administrator, 2026-12-30: "once. one time only"). The next round of
+# Anax fails with 2 rows. Remove this line when Round R05 of Anax leaves its script.
+TWO_ROWS_ONCE = {"Anax Update Test", "Anax Round R05"}
+TEST_ROW = re.compile(r"\b(?:round|test)\b|\bR\d+\b", re.IGNORECASE)
+ROW_ROUND = re.compile(r"\b(?:R|[Rr]ound[ -]R?)0*(\d+)\b")
 REVIEW = re.compile(r"^Round review: PASS, by (?P<by>[^,]+), built by (?P<built>[^,]+), head (?P<sha>[0-9a-f]{7,40})\.?\s*$")
+RESULT = re.compile(r"^(?:[A-Z][A-Z0-9 -]* )?pass=(\d+) fail=(\d+)\s*$")
+LOG_TIME = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ")
+SAME_BUILD = 30   # how many commits --resume looks back for a run of the same build
 REVIEW_HINT = "Round review: PASS, by <session>, built by <other session>, head <commit>"
 UPDATED_HEADER_HINT = "Updated: YYYY-MM-DD (Round R<N>, Anax engine-v<N>, kit <X.Y.Z>, build <id>)."
 
@@ -724,7 +763,7 @@ def _number(page):
 
 
 def open_round(root):
-    """True when go.md has a round to do. A page that says that its round passed is a record, and (g) to (l) skip it.
+    """True when go.md has a round to do. A page that says that its round passed is a record, and (g) to (n) skip it.
 
     Args:
         root: the repo folder.
@@ -816,6 +855,290 @@ def _round_scripts(root, mine):
     """
     files = round_files(root, slots(root))
     return {name for name, number, _, page in files if page is None and name.endswith(".txt") and number is not None and number == mine}
+
+
+def _script_texts(root):
+    """Read the scripts of the round: these with its number, and these that go.md names.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        (the round number of go.md or None, {path: text}).
+    """
+    page = _seen((root / GO).read_text(encoding="utf-8"))
+    mine = _number(page)
+    page = "\n".join(page.splitlines()[:_older(page, mine)])
+    names = _round_scripts(root, mine) | {n for n in SCRIPT_NAMED.findall(page) if (root / n).is_file()}
+    return mine, {name: (root / name).read_text(encoding="utf-8", errors="replace") for name in sorted(names)}
+
+
+def _named(name, text):
+    """True when a text names a block: the file name, its name with no ending in quotes, a pattern that fits it, or the key of a shared part.
+
+    Args:
+        name: the file name or the key.
+        text: the text.
+
+    Returns:
+        True or False.
+    """
+    base = name.rsplit(".", 1)[0]
+    return name in text or f"'{base}'" in text or f'"{base}"' in text or any(fnmatch.fnmatchcase(name, p) for p in WILD.findall(text))
+
+
+def _lost_files(text, unused):
+    """(m): the script files of a bundle that nothing in use names.
+
+    A file is in use when the engine, a step that a row uses, or another file in use names it. Its own text does not count.
+
+    Args:
+        text: the text of the script.
+        unused: the lines of the steps that no row uses.
+
+    Returns:
+        the file names.
+    """
+    text = FILE_NOTE.sub("", text)
+    blocks, keys, rest, last = {}, set(), [], 0
+    for m in BLOCK_LINE.finditer(text):
+        end = BLOCK_END.search(text, m.end())
+        end = end.start() if end else len(text)
+        name = m.group("file") or m.group("key")
+        keys |= {m.group("key")} - {None}
+        blocks[name] = blocks.get(name, "") + m.group("text") + text[m.end():end]
+        rest.append(text[last:m.start()])
+        last = end
+    known = "".join([*rest, text[last:]])
+    for line in unused:
+        known = known.replace(line, "")
+    scripts = {name for name in blocks if name.endswith((".ps1", ".psm1"))}
+    left, todo = scripts | keys, [known, *(body for name, body in blocks.items() if name not in scripts | keys)]
+    while todo:
+        at = todo.pop()
+        new = {name for name in left if _named(name, at)}
+        left -= new
+        todo += [blocks[name] for name in new]
+    return sorted(left & scripts)
+
+
+def _script_rows(name, text, mine):
+    """(m) for one script: what stays of another round.
+
+    Args:
+        name: the path of the script.
+        text: its text.
+        mine: the round number of go.md, or None.
+
+    Returns:
+        (the finding lines, the rows that are not for an installation of the app). ([], None) for a script with no Anax list.
+    """
+    rows = ROW_LINE.findall(text)
+    if not rows:
+        return [], None
+    out = []
+    used = {int(i) for _, rest in rows for part in ROW_STEPS.findall(rest) for i in part.replace(",", " ").split()}
+    left = [m for i, m in enumerate(STEP_LINE.finditer(text)) if i not in used]
+    old = [row for row, _ in rows if {int(n) for n in ROW_ROUND.findall(row)} - {mine}]
+    old += [f for f in FILE_LINE.findall(text) if {int(a or b) for a, b in FILE_ROUND.findall(f)} - {mine}]
+    if old:
+        out.append(f"{name}:1: parts of another round: {'; '.join(old)}. The script holds only the current round")
+    if left:
+        out.append(f"{name}:1: {len(left)} steps that no row uses ({'; '.join(m.group(1) for m in left)}): a new round replaces the old one, with its code")
+    lost = _lost_files(text, [m.group(0) for m in left])
+    if lost:
+        out.append(f"{name}:1: script files that nothing in use names ({'; '.join(lost)}): no caller found in this script, so an "
+                   "older round can have left them")
+    return out, [row for row, rest in rows if "; Mode = 'test';" in rest or TEST_ROW.search(row)]
+
+
+def _own(rows, mine):
+    """Return the rows that have the number of the round.
+
+    Args:
+        rows: the names of the rows.
+        mine: the round number of go.md, or None.
+
+    Returns:
+        the names.
+    """
+    return [row for row in rows if mine in {int(n) for n in ROW_ROUND.findall(row)}]
+
+
+def row_findings(root):
+    """(m): one round is one row, in all its scripts together, and each script holds only the current round.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        the finding lines.
+    """
+    mine, texts = _script_texts(root)
+    out, tests = [], {}
+    for name, text in texts.items():
+        found, rows = _script_rows(name, text, mine)
+        out += found
+        if rows is not None:
+            tests[name] = rows
+    every = [row for rows in tests.values() for row in rows]
+    own, names = _own(every, mine), list(dict.fromkeys(every))
+    if len(own) > 1 or (len(names) > 1 and not (mine == 5 and set(names) == TWO_ROWS_ONCE)):
+        where = "; ".join(f"{row} in {name}" for name, rows in tests.items() for row in rows)
+        out.append(f"{GO}:1: {len(names)} rows that are not for an installation of the app ({where}): one round is one row, and it runs all its parts in order")
+    if tests and not own:
+        out.append(f"{GO}:1: no script has a row with the number of this round (R{mine})")
+    return out
+
+
+def resume_findings(root):
+    """(n): the ps51 job starts a test that stops the round and starts it again.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        the finding lines.
+    """
+    tests = ticks(slots(root).get("resume test"))
+    files = [f for f in _git(root, "ls-files")[1].splitlines() if (root / f).is_file()]
+    listed = ps51_suites.read(root / ps51_suites.LIST).splitlines()
+    # A "by:" line names a suite of another workflow: --resume cannot read its result, so it does not count here.
+    suites = {*ps51_suites.job_suites(root, files)[1], *(words[0] for line in listed if (words := line.split("#")[0].split()) and words[0] in files)}
+    if tests and all(t in suites for t in tests):
+        return []
+    return [f"{PROJECT}:1: the `Resume test` slot names no test that the ps51 job starts on Windows PowerShell 5.1: it stops the round (window closed, "
+            "time limit, failed step), pastes the script again, and the round goes on from its step"]
+
+
+def _gh(path):
+    """Read one address of the GitHub REST API with gh.
+
+    Args:
+        path: the path after api.github.com/.
+
+    Returns:
+        (True or False, the text; after an error the answer of GitHub, or an empty text).
+    """
+    try:
+        done = subprocess.run(["gh", "api", path], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+    except OSError:
+        return False, ""
+    return done.returncode == 0, done.stdout
+
+
+def _ps51_jobs(slug, sha, api):
+    """Return the finished ps51 jobs of a commit, the newest first.
+
+    Args:
+        slug: owner/repo.
+        sha: the commit.
+        api: the reader of the REST API.
+
+    Returns:
+        the check runs; an empty list for a commit that GitHub does not have; None when GitHub gave no answer that this script can use.
+    """
+    out = []
+    for page in range(1, 6):
+        ok, text = api(f"repos/{slug}/commits/{sha}/check-runs?per_page=100&page={page}")
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return None
+        if not ok:
+            return [] if str(data.get("status")) in ("404", "422") else None
+        out += data["check_runs"]
+        if len(out) >= data["total_count"]:
+            break
+    ends = ("success", "failure", "timed_out", "startup_failure")   # a cancelled or skipped job proves nothing
+    jobs = [r for r in out if re.search(r"(?:^|/ )ps51$", r["name"]) and r["conclusion"] in ends and r["app"]["slug"] == "github-actions"]
+    return sorted(jobs, key=lambda r: r["id"], reverse=True)
+
+
+def _suite_result(log, test):
+    """Return the result of one suite in the log of the ps51 job.
+
+    Args:
+        log: the text of the log.
+        test: the path of the test.
+
+    Returns:
+        (pass count, fail count) of its last result line; None when the job did not start it, when it did not pass, or with no such line.
+    """
+    names = (test, test.rsplit("/", 1)[-1])
+    inside, last, passed = False, None, False
+    for line in (LOG_TIME.sub("", raw).rstrip() for raw in log.splitlines()):
+        start = re.match(r"Running (?:suite|unit test|WebBridge smoke test) (\S+)(?: .*)? \.\.\.$", line)
+        if start:
+            inside = start.group(1) in names
+            if inside:
+                last, passed = None, False
+        elif inside and line in {f"{state} {name}" for state in ("PASS", "FAIL") for name in names}:
+            inside, passed = False, line.startswith("PASS ")
+        elif inside and (found := RESULT.match(line)):
+            last = int(found.group(1)), int(found.group(2))
+    return last if passed else None
+
+
+def _same_build(root, sha):
+    """True when HEAD differs from a commit only in pages (.md files), and go.md links the same scripts.
+
+    Any other file can change the script, the test, or what the test starts. A test can paste what go.md links.
+
+    Args:
+        root: the repo folder.
+        sha: the commit.
+
+    Returns:
+        True or False.
+    """
+    code, names = _git(root, "diff", "--name-only", "--no-renames", sha, "HEAD")
+    if code or any(not name.strip('"').endswith(".md") for name in names.splitlines()):
+        return False
+    links = [SCRIPT_LINK.findall(_git(root, "show", f"{at}:{GO}")[1]) for at in (sha, "HEAD")]
+    return links[0] == links[1]
+
+
+def resume_result(root, api=_gh):
+    """--resume: read the result of the resume test for this build from GitHub.
+
+    Args:
+        root: the repo folder.
+        api: the reader of the REST API (the self-test gives its own).
+
+    Returns:
+        (True or False, one line for the person).
+    """
+    if resume_findings(root):
+        return False, resume_findings(root)[0]
+    tests = ticks(slots(root).get("resume test"))
+    slug = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", _git(root, "remote", "get-url", "origin")[1].strip())
+    if not slug:
+        return False, "origin is not a repo on github.com"
+    code, left = _git(root, "status", "--porcelain", "--no-renames", "-uall")
+    if code or any(not line.strip('"').endswith(".md") or line[3:].strip('"') == GO for line in left.splitlines()):
+        return False, f"{GO} or a file that is not a page is not committed: no job ran this build"
+    skipped = False
+    for sha in _git(root, "rev-list", f"-{SAME_BUILD}", "HEAD")[1].split():
+        if not _same_build(root, sha):
+            continue
+        jobs = _ps51_jobs(slug.group(1), sha, api)
+        if jobs is None:
+            return False, f"GitHub did not give the checks of {sha[:8]}: try again"
+        for job in jobs:
+            ok, log = api(f"repos/{slug.group(1)}/actions/jobs/{job['id']}/logs")
+            if not ok:
+                return False, f"the log of {job['name']} at {sha[:8]} is not readable: {job['html_url']}"
+            if job["conclusion"] == "success" and not re.search(r"^(?:\S+Z )?PS51 SUITES RUN \d", log, re.MULTILINE):
+                skipped = True
+                continue   # a change of only pages: the job started no suite, so the run before it counts
+            got = [_suite_result(log, test) for test in tests]
+            where = f"{', '.join(tests)} at {sha[:8]}: {job['html_url']}"
+            if job["conclusion"] == "success" and all(r and r[0] and not r[1] for r in got):
+                return True, f"pass={sum(r[0] for r in got)} fail=0, {where}"
+            return False, f"the resume test did not pass on this build ({job['name']}: {job['conclusion']}, results {got}), {where}"
+    return False, ("no finished ps51 job for this build: start the checks, then try again"
+                   + (". The newest job is green, but it started no suite: select Re-run on it" if skipped else ""))
 
 
 def named_table(rows, heads):
@@ -1105,8 +1428,10 @@ PAGE_NOTES = f"""# Kestrel: notes
 """
 SITE_ROW = "| Input | Forms | Test |\n|---|---|---|\n| Site address | " + ", ".join(f"`{f}`" for f in FORMS) + " | `tests/Site.Tests.ps1` |"
 PAGE_SRC = GOOD_SRC + f"Write-Host '{CLEAN}'\nWrite-Host '{STAYS} '\n"
-PAGE_PROJECT = GOOD_PROJECT + "| Clean-up test | `tests/Cleanup.Tests.ps1` |\n| Skip test | `tests/Skip.Tests.ps1` |\n"
+PAGE_PROJECT = GOOD_PROJECT + "| Clean-up test | `tests/Cleanup.Tests.ps1` |\n| Skip test | `tests/Skip.Tests.ps1` |\n"\
+                "| Resume test | `tests/Test-Resume.ps1` |\n"
 PAGE_FILES = {"paste/Kestrel.txt": "Kestrel, build abcd1234\n", "tests/Cleanup.Tests.ps1": "# test\n", "tests/Skip.Tests.ps1": "# SKIP\n",
+              "tests/Test-Resume.ps1": "# test\n", "tests/ps51_suites.txt": "tests/Test-Resume.ps1\n",
               "tests/Resume.Tests.ps1": "# test\n", "tests/Site.Tests.ps1": "\n".join(FORMS) + "\n"}
 
 
@@ -1348,8 +1673,117 @@ def _page_cases():
     ]
 
 
+def _bundle(rows, steps=("T01 Part one", "T02 Part two"), files=("Kestrel-T01.ps1",), text="", bodies=None, shared=None):
+    """Return the text of a small Anax bundle in the form that the engine build writes.
+
+    Args:
+        rows: (name, mode, step numbers, uninstall step numbers) of each row.
+        steps: the step names; each runs Kestrel-T01.ps1.
+        files: the embedded script files.
+        text: more lines.
+        bodies: {file: more lines of its text}.
+        shared: {key: the lines of a part that files share}.
+
+    Returns:
+        The text.
+    """
+    bodies = bodies or {}
+    note = [f"File {n} of {len(files)}: T01\\{f} (from scripts/gov/{f}, sha256 0)" for n, f in enumerate(files, 1)]
+    out = ["Kestrel, build abcd1234", *(f"#   line 14549    {line}" for line in note)]
+    out += [f"$shared['{key}'] = (@(\n{lines}\n))" for key, lines in (shared or {}).items()] + ["$files = @()"]
+    for n, f in enumerate(files, 1):   # as the build writes it: the name is in the note, in the help of the file itself, and in $known
+        out += [f"# ---- {note[n - 1]}",
+                f"$files += @{{ Dir = 'T01'; Name = '{f}'; Kind = 'text'; Sha = '0'; Data = (@(", f"'  Run: {f}'", *bodies.get(f, ()), ") -join \"`n\") }"]
+    out += [f"$steps += @{{ Name = '{s}'; Title = 'A title'; Dir = 'T01'; File = 'Kestrel-T01.ps1'; Note = '' }}" for s in steps]
+    out += [f"$apps += @{{ Name = '{name}'; Summary = 'Runs its parts'; Steps = @({runs}); Mode = '{mode}'; Uninstall = @({gone}) }}"
+            for name, mode, runs, gone in rows]
+    return "\n".join([*out, "$known = @(" + ", ".join(f"'{f}'" for f in files) + ")", text, ""])
+
+
+def _row_cases():
+    """Return the cases of (m), in the form of _page_cases.
+
+    Returns:
+        The cases.
+    """
+    app, own = ("Kestrel", "deploy", "0", "1"), ("Kestrel R3", "test", "0, 1", "")
+    script = "paste/Kestrel.txt"
+    return [(f"rows, {name}", PAGE_GO, {script: text}, want) for name, text, want in [
+        ("the app and one round row", _bundle([app, own]), None),
+        ("the round row has the word Round", _bundle([app, ("Kestrel Round R03 E2E", "test", "0, 1", "")]), None),
+        ("a name with a quote mark", _bundle([("Kestrel''s desk", "deploy", "0", ""), own]), None),
+        ("a script with no list", "Kestrel, build abcd1234\n# Round 2 found this fault.\n", None),
+        ("a comment about an older round", _bundle([app, own], text="# Round R2 found this fault."), None),
+        ("a round of three rows", _bundle([app, own, ("Kestrel R3 E-Mail", "test", "0", ""), ("Kestrel R3 Clean-Up", "test", "1", "")]),
+         "3 rows that are not for an installation"),
+        ("a test row beside the round", _bundle([own, ("Kestrel Walkthrough", "test", "0", "")]), "2 rows that are not for an installation"),
+        ("a test app beside the round", _bundle([("Kestrel Update Test", "deploy", "0", ""), own]), "2 rows that are not for an installation"),
+        ("an older round is still a row", _bundle([app, own, ("Kestrel R2", "test", "0", "")]), "parts of another round: Kestrel R2"),
+        ("a file of an older round", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-Round-R02.ps1")), "parts of another round: Kestrel-Round-R02.ps1"),
+        ("steps of an older round that no row uses", _bundle([app, own], steps=("T01 Part one", "T02 Part two", "T09 Old part")),
+         "1 steps that no row uses (T09 Old part)"),
+        ("a script file of an older round that nothing names", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-T09-old-r1.ps1")),
+         "that nothing in use names (Kestrel-T09-old-r1.ps1)"),
+        ("a script file that a file in use loads",
+         _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-Lib.ps1"), bodies={"Kestrel-T01.ps1": ("'. ./Kestrel-Lib.ps1'",)}), None),
+        ("an old script file in the clean-up list of the build", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel-T09-old-r1.ps1"),
+            text="$cleanup += @{ Path = 'T09\\Kestrel-T09-old-r1.ps1' }\n$cleanup += @{ Path = 'T09\\Kestrel-T09-*-r1.ps1' }"),
+         "names (Kestrel-T09-old-r1.ps1)"),
+        ("an old script file that a data file with another bundle names", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel-T09-old-r1.ps1", "next.json"),
+            bodies={"next.json": ("'  \"# ---- File 2 of 2: T09\\\\Kestrel-T09-old-r1.ps1 (from x)\",'",)}), "names (Kestrel-T09-old-r1.ps1)"),
+        ("two old script files that name each other", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-T08.ps1", "Kestrel-T09.ps1"), bodies={
+            "Kestrel-T08.ps1": ("'. ./Kestrel-T09.ps1'",), "Kestrel-T09.ps1": ("'Kestrel-T08.ps1'",)}), "names (Kestrel-T08.ps1; Kestrel-T09.ps1)"),
+        ("two old script files in a part that only they share", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel-T08.ps1", "Kestrel-T09.ps1"), shared={"run-1": "'Kestrel-T08.ps1 and Kestrel-T09.ps1'"},
+            bodies={"Kestrel-T08.ps1": ("'# @@SHARED run-1@@'",), "Kestrel-T09.ps1": ("'# @@SHARED run-1@@'",)}), "names (Kestrel-T08.ps1; Kestrel-T09.ps1)"),
+        ("a part that a file in use shares names a file", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel-Lib.ps1"), shared={"run-1": "'. ./Kestrel-Lib.ps1'"},
+            bodies={"Kestrel-T01.ps1": ("'# @@SHARED run-1@@'",)}), None),
+        ("files that a pattern or a name with no ending loads", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel.Lib.ps1", "Reader.psm1"),
+            bodies={"Kestrel-T01.ps1": ("'Get-ChildItem Kestrel.*.ps1'", "'$m = @(''Reader'')'")}), None),
+        ("a pattern for each script names no file", _bundle(
+            [app, own], files=("Kestrel-T01.ps1", "Kestrel-T09.ps1"), bodies={"Kestrel-T01.ps1": ("'Get-ChildItem *.ps1'",)}), "names (Kestrel-T09.ps1)"),
+        ("a file with the word Round and an older number",
+         _bundle([app, own], files=("Kestrel-T01.ps1", "KestrelRound2.ps1")), "another round: KestrelRound2.ps1"),
+        ("a file with the number of an older round", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-R02.ps1")), "another round: Kestrel-R02.ps1"),
+        ("a revision and a picture are no round", _bundle([app, own], files=("Kestrel-T01.ps1", "Kestrel-form-r2.json", "background1.png")), None),
+        ("only the app", _bundle([app]), "no script has a row with the number of this round (R3)"),
+        ("the row has no round number", _bundle([app, ("Kestrel test", "test", "0, 1", "")]), "no script has a row with the number"),
+    ]]
+
+
+def _once_cases():
+    """Return the cases of the one exception of (m), and of a round in two scripts, in the form of _page_cases.
+
+    Returns:
+        The cases.
+    """
+    app, own, more = ("Kestrel", "deploy", "0", "1"), ("Kestrel R3", "test", "0, 1", ""), "rounds/Kestrel-round-3.txt"
+    page = PAGE_GO.replace("[Kestrel.txt](paste/Kestrel.txt)", f"[Kestrel.txt](paste/Kestrel.txt) and [more]({more})")
+    update = ("Anax Update Test", "deploy", "0", "1")
+    five = {NOTES: PAGE_NOTES.replace("Round R3", "Round R5").replace("## Round 3", "## Round 5")}
+    page5 = PAGE_GO.replace("Round R3", "Round R5").replace("## Round 3", "## Round 5")
+    return [
+        ("a round in two scripts", page, {"paste/Kestrel.txt": _bundle([app, own]), more: _bundle([("Kestrel R3 E-Mail", "test", "0, 1", "")])},
+         "2 rows that are not for an installation"),
+        ("the same round row in two scripts", page, {"paste/Kestrel.txt": _bundle([app, own]), more: _bundle([own])}, "rows that are not for an installation"),
+        ("a second script with only the app", page, {"paste/Kestrel.txt": _bundle([app, own]), more: _bundle([app])}, None),
+        ("once: Round R05 of Anax", page5, five | {"paste/Kestrel.txt": _bundle([update, ("Anax Round R05", "test", "0", "")])}, None),
+        ("once: a third row", page5, five | {
+            "paste/Kestrel.txt": _bundle([update, ("Anax Round R05", "test", "0", ""), ("Anax Round R05 Mail", "test", "1", "")])},
+         "3 rows that are not for an installation"),
+        ("once: the next round of Anax", PAGE_GO, {"paste/Kestrel.txt": _bundle([update, ("Anax Round R3", "test", "0", "")])},
+         "2 rows that are not for an installation"),
+        ("once: these names in another round", PAGE_GO, {"paste/Kestrel.txt": _bundle([update, ("Anax Round R05", "test", "0", "")])},
+         "2 rows that are not for an installation"),
+    ]
+
+
 def _asked_cases():
-    """Return the cases of (i) to (l), in the form of _page_cases.
+    """Return the cases of (i) to (l) and (n), in the form of _page_cases.
 
     Returns:
         The cases.
@@ -1389,7 +1823,157 @@ def _asked_cases():
         ("the name of a list is not a site", site, {NOTES: typed, "tests/Resume.Tests.ps1": "Role list\n"}, None),
         ("no test of a skipped step", PAGE_GO, {"tests/Skip.Tests.ps1": "# test\n"}, "`Skip test` slot"),
         ("no skip slot", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Skip test", "Notes")}, "`Skip test` slot"),
+        ("no resume slot", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Resume test", "Notes")}, "`Resume test` slot"),
+        ("a resume test that is not there", PAGE_GO, {"tests/Test-Resume.ps1": None}, "`Resume test` slot"),
+        ("a resume test that Windows PowerShell does not run", PAGE_GO, {PROJECT: PAGE_PROJECT.replace("Test-Resume.ps1", "Skip.Tests.py")},
+         "`Resume test` slot"),
+        ("a resume test that another workflow starts", PAGE_GO, {"tests/ps51_suites.txt": "by: .github/workflows/w.yml tests/Test-Resume.ps1\n"},
+         "`Resume test` slot"),
+        ("a resume test that the ps51 job does not start", PAGE_GO, {"tests/ps51_suites.txt": "# none\n"}, "`Resume test` slot"),
     ]
+
+
+def _resume_log(result, end="PASS", start="Running suite tests/Test-Resume.ps1 ..."):
+    """Return the log of a ps51 job: another suite with its result, the resume test, one more suite.
+
+    Args:
+        result: the last line of the resume test.
+        end: PASS or FAIL, as the job writes it.
+        start: the line that the job writes before the test.
+
+    Returns:
+        the text.
+    """
+    lines = ["Running suite tests/Test-Other.ps1 ...", "OTHER pass=9 fail=0", "PASS tests/Test-Other.ps1", start, "PASS part 1", result,
+             f"{end} tests/Test-Resume.ps1", "Running suite tests/Test-Last.ps1 ...", "LAST pass=3 fail=0", "PASS tests/Test-Last.ps1",
+             "PS51 SUITES RUN 3"]
+    return "\n".join("2026-12-30T20:50:59.9588741Z " + line for line in lines)
+
+
+def _resume_cases(old, built, head):
+    """Return the cases of --resume: (name, {commit: [(how its job ended, its log)]}, the expected text; with ! it must fail).
+
+    Args:
+        old: a commit with another build.
+        built: the first commit with this build.
+        head: the last commit; it has the same build.
+
+    Returns:
+        The cases.
+    """
+    log = _resume_log
+    good, bad = log("ROUND PLAY pass=26 fail=0"), log("ROUND PLAY pass=24 fail=2", "FAIL")
+    return [
+        ("the job of HEAD", {head: [("success", good)]}, "pass=26 fail=0"),
+        ("the job of the same build, before a change of the notes", {built: [("success", good)]}, "pass=26 fail=0"),
+        ("another count of cases", {head: [("success", log("ROUND PLAY pass=9 fail=0"))]}, "pass=9 fail=0"),
+        ("only the job of an older build", {old: [("success", good)]}, "!no finished ps51 job for this build"),
+        ("no job", {}, "!no finished ps51 job for this build"),
+        ("a job that runs now", {head: [(None, "")]}, "!no finished ps51 job for this build"),
+        ("a cancelled job", {head: [("cancelled", "")]}, "!no finished ps51 job for this build"),
+        ("a failed test", {head: [("failure", bad)]}, "!did not pass on this build"),
+        ("a failed test after a pass of the same build", {built: [("success", good)], head: [("failure", bad)]}, "!did not pass on this build"),
+        ("a new run after a failed one", {head: [("failure", bad), ("success", good)]}, "pass=26 fail=0"),
+        ("a result line with a failure in a green job", {head: [("success", log("ROUND PLAY pass=24 fail=2"))]}, "!did not pass on this build"),
+        ("no case ran", {head: [("success", log("ROUND PLAY pass=0 fail=0"))]}, "!did not pass on this build"),
+        ("no result line", {head: [("success", log("done"))]}, "!did not pass on this build"),
+        ("the job did not start the test", {head: [("success", log("ROUND PLAY pass=26 fail=0", start="tests/Test-Resume.ps1"))]},
+         "!did not pass on this build"),
+        ("a log that is gone", {head: [("success", None)]}, "!is not readable"),
+        ("a job that ran too long, after a pass of the same build", {built: [("success", good)], head: [("timed_out", "")]}, "!did not pass on this build"),
+        ("a job that started no suite, because only pages changed", {built: [("success", good)], head: [("success", "docs only")]}, "pass=26 fail=0"),
+        ("only jobs that started no suite", {head: [("success", "docs only")]}, "!select Re-run on it"),
+        ("GitHub gives an error", {built: [("success", good)], head: 500}, "!GitHub did not give the checks"),
+        ("GitHub does not have the last commit yet", {built: [("success", good)], head: 422}, "pass=26 fail=0"),
+    ]
+
+
+def _hub(jobs):
+    """Return a stand-in for GitHub: the check runs of a commit, or the log of a job. A newer job of another workflow is always there.
+
+    Args:
+        jobs: {commit: [(how its job ended, its log)], or the number of an error}.
+
+    Returns:
+        a function that takes a path of the REST API and gives (True or False, the text).
+    """
+    logs = {}
+
+    def api(path):
+        """Answer one call.
+
+        Args:
+            path: the path of the REST API.
+
+        Returns:
+            (True or False, the text).
+        """
+        if "/logs" in path:
+            text = logs[int(path.split("/")[-2])]
+            return text is not None, text or ""
+        of = jobs.get(path.split("/")[4], [])
+        if isinstance(of, int):
+            return False, json.dumps({"message": "error", "status": str(of)})
+        runs = [{"id": 99, "name": "ps51-core", "conclusion": "success", "html_url": "", "app": {"slug": "github-actions"}}]
+        for n, (end, text) in enumerate(of, 1):
+            logs[n] = text
+            runs.append({"id": n, "name": "runner / ps51", "conclusion": end, "html_url": "https://github.com/example", "app": {"slug": "github-actions"}})
+        return True, json.dumps({"total_count": len(runs), "check_runs": runs})
+    return api
+
+
+def _run_resume(tmp):
+    """Run the cases of --resume on a repo with two builds and a stand-in for GitHub.
+
+    Args:
+        tmp: the temporary folder.
+
+    Returns:
+        (the number of cases, the number of wrong results).
+    """
+    root = _page_repo(tmp, "resume", PAGE_GO)
+    who = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null")
+    old = _git(root, "rev-parse", "HEAD")[1].strip()
+    _git(root, "remote", "add", "origin", "https://github.com/example/kestrel.git")
+    _write(root, {"paste/Kestrel.txt": "Kestrel, build 0a1b2c3d\n"})
+    _git(root, *who, "commit", "-qam", "build 2")
+    built = _git(root, "rev-parse", "HEAD")[1].strip()
+    _write(root, {NOTES: PAGE_NOTES + "\nA later note.\n"})
+    _git(root, *who, "commit", "-qam", "notes only")
+    head = _git(root, "rev-parse", "HEAD")[1].strip()
+
+    wrong, cases = 0, _resume_cases(old, built, head)
+    for name, jobs, want in cases:
+        ok, line = resume_result(root, _hub(jobs))
+        if ok == want.startswith("!") or want.lstrip("!") not in line:
+            wrong += 1
+            print(f"FAIL resume result, {name}: want {want}, got {ok} {line}")
+    more = [("a new file that is not committed", {"tests/helper.py": "x = 1\n"}, "not committed"),
+            ("a file that the test starts, committed with no new run", None, "no finished ps51 job for this build")]
+    done = {built: [("success", _resume_log("ROUND PLAY pass=26 fail=0"))]}
+    _write(root, {GO: PAGE_GO.replace("Sign in with your CAC.", "Sign in with your card."), "docs/new folder/a b.md": "A page.\n"})
+    _git(root, "add", "-A")
+    _git(root, *who, "commit", "-qm", "a word in go.md, and a page with a space in its name")
+    ok = resume_result(root, _hub(done))[0]
+    _write(root, {"docs/new folder/c.md": "Not committed.\n"})
+    ok = ok and resume_result(root, _hub(done))[0]
+    _write(root, {GO: PAGE_GO.replace("paste/Kestrel.txt", "paste/Other.txt")})
+    _git(root, "add", "-A")
+    _git(root, *who, "commit", "-qm", "another link")
+    if not ok or resume_result(root, _hub(done))[0]:
+        wrong += 1
+        print("FAIL resume result, go.md: a new word keeps the result, another link of a script does not")
+    for name, files, want in more:
+        if files:
+            _write(root, files)
+        else:
+            _git(root, "add", "-A")
+            _git(root, *who, "commit", "-qm", "helper")
+        ok, line = resume_result(root, lambda path: (False, '{"status": "404"}'))
+        if ok or want not in line:
+            wrong += 1
+            print(f"FAIL resume result, {name}: got {ok} {line}")
+    return len(cases) + len(more) + 1, wrong
 
 
 def _review_cases():
@@ -1413,7 +1997,7 @@ def _review_cases():
 
 
 def _run_pages(tmp):
-    """Run the cases of _page_cases, _asked_cases and _review_cases.
+    """Run the cases of _page_cases, _row_cases, _asked_cases and _review_cases.
 
     Args:
         tmp: the temporary folder.
@@ -1421,7 +2005,8 @@ def _run_pages(tmp):
     Returns:
         (the number of cases, the number of wrong results).
     """
-    todo = [(name, _page_repo(tmp, f"g{k}", go, files), want) for k, (name, go, files, want) in enumerate(_page_cases() + _asked_cases())]
+    cases = _page_cases() + _row_cases() + _once_cases() + _asked_cases()
+    todo = [(name, _page_repo(tmp, f"g{k}", go, files), want) for k, (name, go, files, want) in enumerate(cases)]
     for k, (name, (old, new), late, want) in enumerate(_review_cases()):
         root = _page_repo(tmp, f"r{k}", PAGE_GO, {})
         text = (root / NOTES).read_text(encoding="utf-8")
@@ -1429,7 +2014,7 @@ def _run_pages(tmp):
         todo.append((name, root, want))
     wrong = 0
     for name, root, want in todo:
-        found = check(root)[1] + page_findings(root) + cleanup_findings(root) + asked_findings(root) if open_round(root) else []
+        found = check(root)[1] + round_findings(root) if open_round(root) else []
         if bool(found) if want is None else not any(want in f for f in found):
             wrong += 1
             print(f"FAIL page, {name}: want {want or 'PASS'}, got {found or 'PASS'}")
@@ -1479,7 +2064,7 @@ def _write(root, files):
 
 
 def _page_repo(tmp, name, go, files=None):
-    """Make a repo that meets (g) to (l): the script, its source, the slots, the tests, docs/ROUND.md, a commit and its review line.
+    """Make a repo that meets (g) to (n): the script, its source, the slots, the tests, docs/ROUND.md, a commit and its review line.
 
     Args:
         tmp: the temporary folder.
@@ -1577,7 +2162,8 @@ def self_test():
         more, bad = _run_current(tmp)
         pages, faults = _run_pages(tmp)
         builds, broken = _run_builds(tmp)
-        pairs, wrong = pairs + more + pages + builds, wrong + bad + faults + broken
+        results, lost = _run_resume(tmp)
+        pairs, wrong = pairs + more + pages + builds + results, wrong + bad + faults + broken + lost
         good = _repo(tmp, "run", GOOD_GO)
         old = _repo(tmp, "old", GOOD_GO.replace("**Size:** 20 minutes, 4 steps", ""))
         failed += _run_triggers(good, old)
@@ -1615,6 +2201,18 @@ def self_test():
         return 1
     print(f"ROUND TEST PASS ({len(cases) + pairs + 13} cases)")
     return 0
+
+
+def round_findings(root):
+    """(g) to (n), for an open round.
+
+    Args:
+        root: the repo folder.
+
+    Returns:
+        the finding lines.
+    """
+    return page_findings(root) + row_findings(root) + resume_findings(root) + cleanup_findings(root) + asked_findings(root)
 
 
 def touches_page(changed):
@@ -1696,9 +2294,14 @@ def main(argv=None):
     ap.add_argument("folder", nargs="?", default=str(ROOT))
     ap.add_argument("--test", action="store_true")
     ap.add_argument("--changed", metavar="FILE", help="a file of changed paths: run only when they touch the round")
+    ap.add_argument("--resume", action="store_true", help="read the result of the resume test for this build from GitHub")
     args = ap.parse_args(argv)
     if args.test:
         return self_test()
+    if args.resume:
+        ok, line = resume_result(pathlib.Path(args.folder))
+        print(f"RESUME {'PASS' if ok else 'FAIL'}: {line}")
+        return 0 if ok else 1
     root, changed = pathlib.Path(args.folder), []
     if args.changed is not None:
         changed = pathlib.Path(args.changed).read_text(encoding="utf-8").splitlines()
@@ -1716,7 +2319,7 @@ def main(argv=None):
     found += current_findings(root)
     # A change of the app code alone does not ask for a new page of an older round.
     if open_round(root) and (args.changed is None or (touches_page(changed) and not only_build(root, changed))):
-        found += page_findings(root) + cleanup_findings(root) + asked_findings(root)
+        found += round_findings(root)
     if "go.md" in changed:   # this change edits the round text, so it also brings the header line up to date
         found += header_findings(root)
     else:
