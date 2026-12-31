@@ -1,0 +1,224 @@
+# Temporary (kit PR 661). Never merged.
+name: tested-files-probe
+'on':
+  push:
+    branches:
+    - claude/ctrl-c-probe
+permissions:
+  contents: read
+jobs:
+  first:
+    runs-on: windows-latest
+    env:
+      WANT: 'false'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Change
+      shell: bash
+      run: 'git config user.name t; git config user.email t@example.invalid
+
+        case "$GITHUB_JOB" in document) echo "One more line." >> docs/tools.md ;; code) echo "# x" >> scripts/check.sh ;; esac
+
+        git commit -qam x --allow-empty
+
+        '
+    - id: last
+      continue-on-error: true
+      timeout-minutes: 2
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ps51-tested
+        key: ps51-tested-661-
+        restore-keys: ps51-tested-661-
+    - name: Docs only?
+      shell: bash
+      env:
+        MATCHED: ${{ steps.last.outputs.cache-matched-key }}
+        PREFIX: ps51-tested-661-
+        EVENT: pull_request
+        BASE_REF: main
+        DEFAULT_BRANCH: main
+        WITH: a|b|c||"windows-latest"
+        RULES: probe
+      run: 'echo "matched: $MATCHED"; export HEAD_SHA=$(git rev-parse HEAD)
+
+        export BASE_SHA=$(git rev-parse HEAD~1)   # its docs_only.sh is the new one
+
+        python - > "$RUNNER_TEMP/block.sh" <<''PY''
+
+        import sys; sys.path.insert(0, "scripts"); sys.stdout.reconfigure(newline="\n")
+
+        import docs_only_ci_test as t; print(t.step_block(t.PS51))
+
+        PY
+
+        git reset -q --hard HEAD 2>/dev/null || true
+
+        sed -i ''s/out="$(bash "$det" "$BASE_SHA" "$HEAD_SHA")"/out=/'' "$RUNNER_TEMP/block.sh"   # look at the list only
+
+        bash "$RUNNER_TEMP/block.sh"; cat "$GITHUB_OUTPUT"; ls -l "$RUNNER_TEMP/ps51-tested.txt"; head -2 "$RUNNER_TEMP/ps51-tested.txt"
+
+        grep -q "docs_only=$WANT" "$GITHUB_OUTPUT"
+
+        '
+    - id: keep
+      shell: bash
+      run: 'rm -rf ps51-tested && mkdir ps51-tested
+
+        if mv "$RUNNER_TEMP/ps51-tested.txt" ps51-tested/list.txt 2>/dev/null; then echo "have=true" >>"$GITHUB_OUTPUT"; fi
+
+        '
+    - if: ${{ success() && steps.keep.outputs.have == 'true' && github.job == 'first' }}
+      continue-on-error: true
+      timeout-minutes: 2
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ps51-tested
+        key: ps51-tested-661-${{ github.run_id }}-${{ github.run_attempt }}
+  document:
+    runs-on: windows-latest
+    env:
+      WANT: 'true'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Change
+      shell: bash
+      run: 'git config user.name t; git config user.email t@example.invalid
+
+        case "$GITHUB_JOB" in document) echo "One more line." >> docs/tools.md ;; code) echo "# x" >> scripts/check.sh ;; esac
+
+        git commit -qam x --allow-empty
+
+        '
+    - id: last
+      continue-on-error: true
+      timeout-minutes: 2
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ps51-tested
+        key: ps51-tested-661-
+        restore-keys: ps51-tested-661-
+    - name: Docs only?
+      shell: bash
+      env:
+        MATCHED: ${{ steps.last.outputs.cache-matched-key }}
+        PREFIX: ps51-tested-661-
+        EVENT: pull_request
+        BASE_REF: main
+        DEFAULT_BRANCH: main
+        WITH: a|b|c||"windows-latest"
+        RULES: probe
+      run: 'echo "matched: $MATCHED"; export HEAD_SHA=$(git rev-parse HEAD)
+
+        export BASE_SHA=$(git rev-parse HEAD~1)   # its docs_only.sh is the new one
+
+        python - > "$RUNNER_TEMP/block.sh" <<''PY''
+
+        import sys; sys.path.insert(0, "scripts"); sys.stdout.reconfigure(newline="\n")
+
+        import docs_only_ci_test as t; print(t.step_block(t.PS51))
+
+        PY
+
+        git reset -q --hard HEAD 2>/dev/null || true
+
+        sed -i ''s/out="$(bash "$det" "$BASE_SHA" "$HEAD_SHA")"/out=/'' "$RUNNER_TEMP/block.sh"   # look at the list only
+
+        bash "$RUNNER_TEMP/block.sh"; cat "$GITHUB_OUTPUT"; ls -l "$RUNNER_TEMP/ps51-tested.txt"; head -2 "$RUNNER_TEMP/ps51-tested.txt"
+
+        grep -q "docs_only=$WANT" "$GITHUB_OUTPUT"
+
+        '
+    - id: keep
+      shell: bash
+      run: 'rm -rf ps51-tested && mkdir ps51-tested
+
+        if mv "$RUNNER_TEMP/ps51-tested.txt" ps51-tested/list.txt 2>/dev/null; then echo "have=true" >>"$GITHUB_OUTPUT"; fi
+
+        '
+    - if: ${{ success() && steps.keep.outputs.have == 'true' && github.job == 'first' }}
+      continue-on-error: true
+      timeout-minutes: 2
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ps51-tested
+        key: ps51-tested-661-${{ github.run_id }}-${{ github.run_attempt }}
+    needs: first
+  code:
+    runs-on: windows-latest
+    env:
+      WANT: 'false'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Change
+      shell: bash
+      run: 'git config user.name t; git config user.email t@example.invalid
+
+        case "$GITHUB_JOB" in document) echo "One more line." >> docs/tools.md ;; code) echo "# x" >> scripts/check.sh ;; esac
+
+        git commit -qam x --allow-empty
+
+        '
+    - id: last
+      continue-on-error: true
+      timeout-minutes: 2
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ps51-tested
+        key: ps51-tested-661-
+        restore-keys: ps51-tested-661-
+    - name: Docs only?
+      shell: bash
+      env:
+        MATCHED: ${{ steps.last.outputs.cache-matched-key }}
+        PREFIX: ps51-tested-661-
+        EVENT: pull_request
+        BASE_REF: main
+        DEFAULT_BRANCH: main
+        WITH: a|b|c||"windows-latest"
+        RULES: probe
+      run: 'echo "matched: $MATCHED"; export HEAD_SHA=$(git rev-parse HEAD)
+
+        export BASE_SHA=$(git rev-parse HEAD~1)   # its docs_only.sh is the new one
+
+        python - > "$RUNNER_TEMP/block.sh" <<''PY''
+
+        import sys; sys.path.insert(0, "scripts"); sys.stdout.reconfigure(newline="\n")
+
+        import docs_only_ci_test as t; print(t.step_block(t.PS51))
+
+        PY
+
+        git reset -q --hard HEAD 2>/dev/null || true
+
+        sed -i ''s/out="$(bash "$det" "$BASE_SHA" "$HEAD_SHA")"/out=/'' "$RUNNER_TEMP/block.sh"   # look at the list only
+
+        bash "$RUNNER_TEMP/block.sh"; cat "$GITHUB_OUTPUT"; ls -l "$RUNNER_TEMP/ps51-tested.txt"; head -2 "$RUNNER_TEMP/ps51-tested.txt"
+
+        grep -q "docs_only=$WANT" "$GITHUB_OUTPUT"
+
+        '
+    - id: keep
+      shell: bash
+      run: 'rm -rf ps51-tested && mkdir ps51-tested
+
+        if mv "$RUNNER_TEMP/ps51-tested.txt" ps51-tested/list.txt 2>/dev/null; then echo "have=true" >>"$GITHUB_OUTPUT"; fi
+
+        '
+    - if: ${{ success() && steps.keep.outputs.have == 'true' && github.job == 'first' }}
+      continue-on-error: true
+      timeout-minutes: 2
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: ps51-tested
+        key: ps51-tested-661-${{ github.run_id }}-${{ github.run_attempt }}
+    needs: first

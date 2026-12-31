@@ -415,6 +415,45 @@ selftest() {
   if [[ " ${deps[*]} " == *" * "* ]] || touched "${deps[@]}"; then start "$name self-test" "$@"; else untested=$((untested + 1)); fi
 }
 
+# The steps below and the project checks run in parallel and all read .anax-cache: fill it once first, alone
+# (scripts/anax_warm.py), so no two steps download into it at once (Windows: os.replace fails with WinError 5). Warm,
+# this takes about 0.1 s. Its result is not a verdict: when it fails, each step fetches again and reports the FAIL itself.
+# Every app with a lock warms (the locked UI checks and FR-6 read the cache too, kit v2.2.0).
+if [ -f scripts/anax_warm.py ] && [ -f scripts/anax.lock.json ] && [ ! -f engine/app_html.py ]; then
+  python3 scripts/anax_warm.py --app-root . >"$tmp/anax-warm.out" 2>&1 \
+    || echo "NOTE  anax warm-up failed: app steps fetch again; locked UI-check steps (never fetch) fail: $(tail -n 1 "$tmp/anax-warm.out")"
+fi
+# PowerShell suites (docs/rules/powershell-tests.md): each one runs once, on Windows PowerShell 5.1, in the ps51 job.
+# scripts/ps51_suites.py fails for a suite that no such run has. In CI (GITHUB_ACTIONS or CI set; a manual run too)
+# this script exports CHECK_PS_BY_PS51=1: the project's check.local.sh starts no PowerShell suite. CHECK_PS51_SUITES has their names.
+suites=""
+if [ -f scripts/ps51_suites.py ]; then
+  if [ "${GITHUB_ACTIONS:-}" = true ] || [ -n "${CI:-}" ]; then
+    suites="$(python3 scripts/ps51_suites.py --list)" || suites=""; suites="${suites//$'\r'/}"
+  fi
+fi
+if [ "${GITHUB_ACTIONS:-}" = true ] || [ -n "${CI:-}" ]; then
+  export CHECK_PS_BY_PS51=1 CHECK_PS51_SUITES="$suites"
+  echo "NOTE  the ps51 job runs these PowerShell suites on Windows PowerShell 5.1, so this run starts none: ${suites:-(none found)}"
+else
+  unset CHECK_PS_BY_PS51 CHECK_PS51_SUITES
+  if [ "${OS:-}" != Windows_NT ] && command -v pwsh >/dev/null 2>&1 && [ -n "$(git ls-files 'tests/*.ps1' | head -n 1)" ]; then
+    echo "NOTE  PowerShell suites here run on pwsh 7: a quick look, not proof. The proof is the ps51 job (Windows PowerShell 5.1)."
+  fi
+fi
+# The project checks start before every other step (2026-12-30): they are the longest step, and CHECK_DEADLINE counts from the start of
+# this run. Started last, they lost 134 to 187 s of the 1,080 s on the Windows runner, and Ion's then timed out.
+if [ -f scripts/check.local.sh ]; then
+  if [ "$lane" = fast ]; then
+    run "project checks (check.local.sh --fast)" bash scripts/check.local.sh --fast
+  else
+    run "project checks (check.local.sh)" bash scripts/check.local.sh
+  fi
+else
+  skip "project checks" "no scripts/check.local.sh: no project tests yet; the review gate guards main (.claude/skills/deliver/SKILL.md)"
+fi
+[ -f scripts/ps51_suites.py ] && run "ps51 suites" python3 scripts/ps51_suites.py
+
 # The heaviest self-tests start first: with at most max_jobs steps at once, a long step started last sets the wall time.
 # Kit only: each guard ends with a nonzero exit on a bad sample, and its self-test sees a broken rule.
 [ -f scripts/guard_exit_test.py ] && selftest guard_exit scripts/guard_exit_test.py @kit-tree scripts/*.py docs/brand/*.json .claude/settings.json \
@@ -753,14 +792,6 @@ else
   app_html_check() { echo "FAIL app pages need scripts/anax_stub.py and scripts/anax.lock.json (engine-v86 or later): run the kit sync"; return 1; }
   app_ui_checks() { app_html_check; }
 fi
-# The steps below and the project checks run in parallel and all read .anax-cache: fill it once first, alone
-# (scripts/anax_warm.py), so no two steps download into it at once (Windows: os.replace fails with WinError 5). Warm,
-# this takes about 0.1 s. Its result is not a verdict: when it fails, each step fetches again and reports the FAIL itself.
-# Every app with a lock warms (the locked UI checks and FR-6 read the cache too, kit v2.2.0).
-if [ -f scripts/anax_warm.py ] && [ -f scripts/anax.lock.json ] && [ ! -f engine/app_html.py ]; then
-  python3 scripts/anax_warm.py --app-root . >"$tmp/anax-warm.out" 2>&1 \
-    || echo "NOTE  anax warm-up failed: app steps fetch again; locked UI-check steps (never fetch) fail: $(tail -n 1 "$tmp/anax-warm.out")"
-fi
 # USAF 1.3.0 token file + app-fulcrum check: docs/brand/usaf.json tokens are valid and no app CSS/HTML references fulcrum.
 # Since kit v2.2.0 an app (it has scripts/anax.lock.json; not the kit, not Anax) runs the copies its Anax lock pins (engine-v88
 # or later), each checked by SHA-256 (scripts/anax_warm.py --path; plan docs/plans/2026-12-17-ui-move-locked-checks.md); a
@@ -999,25 +1030,6 @@ if [ -f scripts/check_instructions.py ]; then
   fi
 fi
 
-# PowerShell suites (docs/rules/powershell-tests.md): each one runs once, on Windows PowerShell 5.1, in the ps51 job.
-# scripts/ps51_suites.py fails for a suite that no such run has. In CI (GITHUB_ACTIONS or CI set; a manual run too)
-# this script exports CHECK_PS_BY_PS51=1: the project's check.local.sh starts no PowerShell suite. CHECK_PS51_SUITES has their names.
-suites=""
-if [ -f scripts/ps51_suites.py ]; then
-  run "ps51 suites" python3 scripts/ps51_suites.py
-  if [ "${GITHUB_ACTIONS:-}" = true ] || [ -n "${CI:-}" ]; then
-    suites="$(python3 scripts/ps51_suites.py --list)" || suites=""; suites="${suites//$'\r'/}"
-  fi
-fi
-if [ "${GITHUB_ACTIONS:-}" = true ] || [ -n "${CI:-}" ]; then
-  export CHECK_PS_BY_PS51=1 CHECK_PS51_SUITES="$suites"
-  echo "NOTE  the ps51 job runs these PowerShell suites on Windows PowerShell 5.1, so this run starts none: ${suites:-(none found)}"
-else
-  unset CHECK_PS_BY_PS51 CHECK_PS51_SUITES
-  if [ "${OS:-}" != Windows_NT ] && command -v pwsh >/dev/null 2>&1 && [ -n "$(git ls-files 'tests/*.ps1' | head -n 1)" ]; then
-    echo "NOTE  PowerShell suites here run on pwsh 7: a quick look, not proof. The proof is the ps51 job (Windows PowerShell 5.1)."
-  fi
-fi
 # PnP calls (scripts/Find-PnPCallFault.ps1): with Windows PowerShell 5.1 where it is installed, as in the ps51 job; else a
 # quick look with pwsh 7. With neither, nothing read the calls, so the step fails.
 if [ -f scripts/Find-PnPCallFault.ps1 ] && [ -n "$(git ls-files '*.ps1' '*.psm1' | grep -vE '(^|/)tests/' | head -n 1)" ]; then
@@ -1025,16 +1037,6 @@ if [ -f scripts/Find-PnPCallFault.ps1 ] && [ -n "$(git ls-files '*.ps1' '*.psm1'
   if command -v "$ps" >/dev/null 2>&1; then run "pnp calls" "$ps" -NoProfile -NonInteractive -File scripts/Find-PnPCallFault.ps1
   else run "pnp calls" sh -c 'echo "no PowerShell here: install pwsh (PowerShell 7), or run this on Windows with powershell.exe"; exit 1'; fi
 fi
-if [ -f scripts/check.local.sh ]; then
-  if [ "$lane" = fast ]; then
-    run "project checks (check.local.sh --fast)" bash scripts/check.local.sh --fast
-  else
-    run "project checks (check.local.sh)" bash scripts/check.local.sh
-  fi
-else
-  skip "project checks" "no scripts/check.local.sh: no project tests yet; the review gate guards main (.claude/skills/deliver/SKILL.md)"
-fi
-
 # Soft steps (the owner, 2026-12-08, blocker audit docs: fleet-audit/2026-12-08-blocker-audit.md): a step about wording, style,
 # size, generated copies or review paperwork warns and never fails the lane. A step that mixes those with a safety finding
 # (fleet guard, python lint) is soft only when its output holds no safety finding.
