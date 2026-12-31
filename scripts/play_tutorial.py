@@ -252,7 +252,11 @@ CASES = (
 
 
 def self_test():
-    """Play a small page and its faults; return 0 or 1."""
+    """Play a small page and its faults.
+
+    Returns:
+        0 for a pass, 1 for a fault.
+    """
     bad = 0
     for what, change, want in CASES:
         text = PAGE.replace("SAVEWORD", "More")
@@ -283,7 +287,11 @@ def self_test():
 
 
 def main():
-    """Run the check or the self-test."""
+    """Run the check or the self-test.
+
+    Returns:
+        The exit code.
+    """
     ap = argparse.ArgumentParser(description="Play each tutorial of an app in a browser.")
     ap.add_argument("folder", nargs="?", default=str(pathlib.Path(__file__).resolve().parent.parent))
     ap.add_argument("--allow-missing", action="store_true")

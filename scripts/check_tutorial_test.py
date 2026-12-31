@@ -23,7 +23,7 @@ import check_tutorial as tut
 for var in subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True).stdout.split():
     os.environ.pop(var, None)
 
-HTML = """<nav><button id="btnRailHelp">Help</button></nav><section id="viewForms"><h2>All Forms</h2><p>Pick a form.</p>
+HTML = """<nav><button id="btnRailHelp">Help</button></nav><section id="viewForms"><h2>All <u>F</u>orms</h2><p>Pick a form.</p>
 <label for="txtName">Name</label><input id="txtName">
 <button id="btnGet">Get Newest Copy</button><button data-on-click="askAgain()">Ask</button></section>
 <section id="viewAdmin"><button id="btnWipe">Wipe</button></section>"""
@@ -175,7 +175,14 @@ def run_case(root, change, want):
 
 
 def answers(root):
-    """Return the faults of --read: a short note, an entry that did not change, and a real answer."""
+    """Try --read with a short note, with an entry that did not change, and with a real answer.
+
+    Args:
+        root: the folder of the invented app.
+
+    Returns:
+        [fault].
+    """
     bad, name = [], "data/a.json"
     if quiet(tut.answer, str(root), "get", "All the sentences are true still")[0] == 0:
         bad.append("an answer with no change is saved")
@@ -189,7 +196,11 @@ def answers(root):
 
 
 def run():
-    """Run all cases; return 0 or 1."""
+    """Run all cases.
+
+    Returns:
+        0 for a pass, 1 for a fault.
+    """
     bad = 0
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)

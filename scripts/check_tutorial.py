@@ -78,7 +78,12 @@ class Page(html.parser.HTMLParser):
         self.found, self.open, self.labels, self.texts = [], [], {}, {}
 
     def handle_starttag(self, tag, attrs):
-        """Keep a control, and each open element that can hold its text."""
+        """Keep a control, and each open element that can hold its text.
+
+        Args:
+            tag: the tag name.
+            attrs: its attributes.
+        """
         node = {"tag": tag, "attrs": {k: v or "" for k, v in attrs}, "text": ""}
         node["inside"] = [n["attrs"]["id"] for n in self.open if n["attrs"].get("id")]
         node["guide"] = "data-tutorial" in node["attrs"] or any(n["guide"] for n in self.open)
@@ -391,14 +396,19 @@ def print_of(parts, names, taught, texts=()):
     if not taught:
         names = [n for n in names if n.startswith("control ") or DRAWS.search(parts[n])]
     text = "\n".join([*(f"{n}\t{parts[n]}" for n in sorted(names)), *texts])
-    return hashlib.sha256(text.encode()).hexdigest()[:16]
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()[:16]
 
 
 class App:
     """One app page: its features, parts, sentences and answers."""
 
     def __init__(self, files, plan_name):
-        """Read and cut the app."""
+        """Read and cut the app.
+
+        Args:
+            files: the Files.
+            plan_name: the path of the features file.
+        """
         self.files, self.stem = files, plan_name[: -len(".features.json")]
         self.plan = json.loads(files.read(plan_name))
         frame = {"name": "The frame of each app", "none": "Anax makes the frame, and it is the same in each app", "controls": list(FRAME_CONTROLS)}
@@ -483,9 +493,12 @@ def list_faults(app):
         out += [f"feature {f!r}: there is no step {s!r} in the tutorials" for s in steps if s not in app.say]
     out += [f"step {s!r} is in no feature: say which feature it teaches" for s in app.say if s not in taught]
     known = html.unescape(squeeze(" ".join(app.parts.values())))
+    tight = "".join(known.split())
     for step, texts in app.say.items():
         for name in re.findall(r"<b>(.*?)</b>", " ".join(texts)):
-            if "{" not in name and not re.search(r"(?<!\w)" + re.escape(html.unescape(name)) + r"(?!\w)", known):
+            words = html.unescape(name)
+            split = len(words.split()) > 1 and "".join(words.split()) in tight      # "Open Details (<u>F2</u>)": a tag inside the name
+            if "{" not in name and not split and not re.search(r"(?<!\w)" + re.escape(words) + r"(?!\w)", known):
                 out.append(f"step {step!r}: the app has no text {name!r}")
     return out
 
@@ -600,7 +613,11 @@ def show(root, entry):
 
 
 def main():
-    """Run the check, one command or the self-test."""
+    """Run the check, one command or the self-test.
+
+    Returns:
+        The exit code.
+    """
     ap = argparse.ArgumentParser(description="Stop a change until the tutorial says the same as the app.")
     ap.add_argument("folder", nargs="?", default=str(pathlib.Path(__file__).resolve().parent.parent))
     ap.add_argument("--read")

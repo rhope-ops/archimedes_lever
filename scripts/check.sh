@@ -59,8 +59,8 @@
 #   5e2. go.md is the page of the newest round and meets the round standard (scripts/check_round.py), both lanes.
 #      It needs a go.md here or on origin/main. It runs when go.md, docs/ROUND*.md or rounds/ changed.
 #      When go.md has a size line, a change of the round PROJECT.md or of a round source also starts it,
-#   5e3. the tutorial of the app is true (scripts/check_tutorial.py, both lanes; scripts/play_tutorial.py in a browser, a SKIP line when
-#      it is missing), when app/src or engine/admin/src exists: a changed feature is red until its sentences have a new answer,
+#   5e3. the tutorial of the app is true (scripts/check_tutorial.py, scripts/play_tutorial.py), both lanes, when app/src or
+#      engine/admin/src exists. A changed feature is red until its sentences have a new answer. No browser is a SKIP line,
 #   5f. only a release changes KIT_VERSION or docs/CHANGELOG.md (scripts/release_guard.py), both lanes, when docs/changes/
 #      exists (the kit),
 #   6. scripts/check.local.sh, when it exists: this project's own tests (SKIP when missing: the review gate in
