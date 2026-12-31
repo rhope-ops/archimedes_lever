@@ -1118,6 +1118,7 @@ def resume_result(root, api=_gh):
     code, left = _git(root, "status", "--porcelain", "--no-renames", "-uall")
     if code or any(not line.strip('"').endswith(".md") or line[3:].strip('"') == GO for line in left.splitlines()):
         return False, f"{GO} or a file that is not a page is not committed: no job ran this build"
+    skipped = False
     for sha in _git(root, "rev-list", f"-{SAME_BUILD}", "HEAD")[1].split():
         if not _same_build(root, sha):
             continue
@@ -1129,13 +1130,15 @@ def resume_result(root, api=_gh):
             if not ok:
                 return False, f"the log of {job['name']} at {sha[:8]} is not readable: {job['html_url']}"
             if job["conclusion"] == "success" and not re.search(r"^(?:\S+Z )?PS51 SUITES RUN \d", log, re.MULTILINE):
+                skipped = True
                 continue   # a change of only pages: the job started no suite, so the run before it counts
             got = [_suite_result(log, test) for test in tests]
             where = f"{', '.join(tests)} at {sha[:8]}: {job['html_url']}"
             if job["conclusion"] == "success" and all(r and r[0] and not r[1] for r in got):
                 return True, f"pass={sum(r[0] for r in got)} fail=0, {where}"
             return False, f"the resume test did not pass on this build ({job['name']}: {job['conclusion']}, results {got}), {where}"
-    return False, "no finished ps51 job for this build: start the checks, then try again"
+    return False, ("no finished ps51 job for this build: start the checks, then try again"
+                   + (". The newest job is green, but it started no suite: select Re-run on it" if skipped else ""))
 
 
 def named_table(rows, heads):
@@ -1879,7 +1882,7 @@ def _resume_cases(old, built, head):
         ("a log that is gone", {head: [("success", None)]}, "!is not readable"),
         ("a job that ran too long, after a pass of the same build", {built: [("success", good)], head: [("timed_out", "")]}, "!did not pass on this build"),
         ("a job that started no suite, because only pages changed", {built: [("success", good)], head: [("success", "docs only")]}, "pass=26 fail=0"),
-        ("only jobs that started no suite", {head: [("success", "docs only")]}, "!no finished ps51 job for this build"),
+        ("only jobs that started no suite", {head: [("success", "docs only")]}, "!select Re-run on it"),
         ("GitHub gives an error", {built: [("success", good)], head: 500}, "!GitHub did not give the checks"),
         ("GitHub does not have the last commit yet", {built: [("success", good)], head: 422}, "pass=26 fail=0"),
     ]
