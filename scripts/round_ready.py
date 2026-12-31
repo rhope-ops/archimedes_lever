@@ -4,7 +4,8 @@
 A pull request can run only the tests of the parts that it changes (scripts/docs_only.sh --parts), and two pull requests can meet on main
 for the first time. So a green pull request does not prove the version that a person gets. The proof is one of these:
   1. a green run of main-checks on this commit of main (at night, or started by hand);
-  2. main has exactly the files of the merged pull request, and its ps51 run left no test out and was green, with local-checks green.
+  2. the newest runs of the merged pull request are green, and its ps51 run left no test out and tested exactly the files that main has.
+The last step of a full run has the Git tree that it tested in its name, so a run of other files is no proof.
 A commit with only documents (scripts/docs_only.sh says which) needs no new run: the commit before it counts.
 
 Usage:
@@ -16,6 +17,7 @@ Network: github.com (git fetch of main), api.github.com (gh api, read only).
 Writes: the fetched commits in .git (the self-test: a temporary folder).
 Credentials: the sign-in of gh and git. It prints none.
 """
+import itertools
 import json
 import os
 import pathlib
@@ -54,27 +56,28 @@ def github(path):
     return json.loads(out)
 
 
-def green_run(ask, sha, names):
-    """Return the address of the run that proves commit sha, RED, or "". Only the newest run of each workflow counts.
+def green_run(ask, sha, names, tree):
+    """Return the address of the run that proves the files of tree, RED, or "". It reads the runs of each workflow from the newest back.
 
     Args:
         ask: the function that asks GitHub (github).
         sha: the commit that the runs name as their head.
-        names: the workflows that must be green; one of their jobs has the step MARK.
+        names: the workflows that must be green; one of their jobs has the step MARK with the tree that it tested.
+        tree: the Git tree that must have been tested. A pull request tests a merge with main, not the files of its head.
 
     Returns:
-        the address of the run with the step MARK, RED when a newest run is not green (also one that still runs), or "" for no proof.
+        the address of the run, RED when a newest run is not green (also one that still runs), or "" for no proof.
     """
-    runs = {}
-    for run in sorted(ask(f"actions/runs?head_sha={sha}&per_page=100")["workflow_runs"], key=lambda r: r["run_started_at"]):
-        runs[run["name"]] = run
-    new = [runs[n] for n in names if n in runs]
-    if any(r["conclusion"] != "success" for r in new):
+    runs = sorted(ask(f"actions/runs?head_sha={sha}&per_page=100")["workflow_runs"], key=lambda r: r["run_started_at"], reverse=True)
+    of = {name: [r for r in runs if r["name"] == name] for name in names}
+    if any(rows and rows[0]["conclusion"] != "success" for rows in of.values()):
         return RED
-    for run in new if len(new) == len(names) else ():
-        jobs = ask(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
-        if any(s["name"] == MARK and s["conclusion"] == "success" for j in jobs for s in j["steps"]):
-            return run["html_url"]
+    for row in itertools.chain(*of.values()) if all(of.values()) else ():
+        if row["conclusion"] != "success":   # an older run counts only when nothing after it was red
+            break
+        jobs = ask(f"actions/runs/{row['id']}/jobs?per_page=100")["jobs"]
+        if any(s["name"] == f"{MARK} {tree}" and s["conclusion"] == "success" for j in jobs for s in j["steps"]):
+            return row["html_url"]
     return ""
 
 
@@ -105,10 +108,13 @@ def proof(ask, commit, names, merged):
         the address of a run, RED when a run on the way is not green, or "" for no proof.
     """
     for _ in range(LIMIT):
-        found = green_run(ask, commit, names)
+        tree = git("rev-parse", commit + "^{tree}")
+        found = green_run(ask, commit, names, tree)
         parents = git("rev-list", "--parents", "-n", "1", commit).split()[1:]
-        if not found and merged and len(parents) == 2 and git("rev-parse", commit + "^{tree}") == git("rev-parse", parents[1] + "^{tree}"):
-            found = proof(ask, parents[1], ("ps51", "local-checks"), False)
+        if not found and merged and len(parents) == 2:
+            pull = ("ps51", "local-checks")
+            same = tree == git("rev-parse", parents[1] + "^{tree}")
+            found = proof(ask, parents[1], pull, False) if same else green_run(ask, parents[1], pull, tree)
         if found or not parents or not only_documents(parents[0], commit):
             return found
         commit = parents[0]
@@ -137,7 +143,7 @@ def main():
     return 1
 
 
-FULL, PART = [{"name": MARK, "conclusion": "success"}], [{"name": MARK, "conclusion": "skipped"}]
+FULL, PART, OTHER = "full", "part", "other"   # a full run, a run of some parts, a full run that tested other files than its commit has
 BOTH = (("ps51", FULL), ("local-checks", PART))
 # One case: its name, the commits on main before the merge, the file that the pull request changes after its run.
 # Then: the file that main changes after the merge, the runs, and the wanted answer.
@@ -147,6 +153,11 @@ CASES = [
     ("a pull request of some parts", 0, None, None, {"pr": (("ps51", PART), ("local-checks", PART))}, False),
     ("a full ps51 run, local-checks red", 0, None, None, {"pr": BOTH[:1]}, False),
     ("main had one more commit", 1, None, None, {"pr": BOTH}, False),
+    ("main had one more commit, and the pull request ran after it", 1, None, None, {"pr": (("ps51", "main"), ("local-checks", PART))}, True),
+    ("the pull request ran with a commit of main that is gone now", 0, None, None, {"pr": (("ps51", OTHER), ("local-checks", PART))}, False),
+    ("a full night, then a night that had nothing to do", 1, None, None, {"main": (("main-checks", FULL), ("main-checks", PART))}, True),
+    ("a full night, a red one, then one that had nothing to do", 1, None, None,
+     {"main": (("main-checks", FULL), ("main-checks", FULL, "failure"), ("main-checks", PART))}, False),
     ("main had one more commit, then a night run", 1, None, None, {"pr": BOTH, "main": (("main-checks", FULL),)}, True),
     ("a main-checks run that tested nothing", 1, None, None, {"main": (("main-checks", PART),)}, False),
     ("a document after the full run of the pull request", 0, "docs/a.md", None, {"run": BOTH}, True),
@@ -202,15 +213,18 @@ def self_test():
                 at["main"] = git("rev-parse", "HEAD")
                 if after:
                     at["last"] = commit(after)
+                trees = {k: git("rev-parse", v + "^{tree}") for k, v in at.items()} | {OTHER: "0" * 40}
                 table = [(at[k], *run, "success")[:4] for k, v in runs.items() for run in v]
 
-                def ask(path, table=table):
+                def ask(path, table=table, trees=trees):
                     """Answer as GitHub does, from the table."""
                     if "head_sha=" in path:
                         sha = path.split("head_sha=")[1].split("&")[0]
                         return {"workflow_runs": [{"id": i, "name": n, "html_url": f"run {i}", "run_started_at": i,
                                                    "conclusion": end} for i, (c, n, _, end) in enumerate(table) if c == sha]}
-                    return {"jobs": [{"steps": table[int(path.split("/")[2])][2]}]}
+                    sha, _, kind, _ = table[int(path.split("/")[2])]
+                    tree = trees.get(kind) or git("rev-parse", sha + "^{tree}")
+                    return {"jobs": [{"steps": [{"name": f"{MARK} {tree}", "conclusion": "skipped" if kind == PART else "success"}]}]}
                 got = proof(ask, git("rev-parse", "HEAD"), ("main-checks",), True) not in ("", RED)
             finally:
                 os.chdir(here)

@@ -118,7 +118,7 @@ PS51_ORDER = [
     "Scan paste bundles with Windows Defender and PS 5.1 parser",
     "Parse PowerShell scripts and run pinned PSScriptAnalyzer 1.23.0",
     "Verify FIPS-banned *Managed classes throw (NIPR-FIPS)", CACHE,
-    "Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests", "Every test file ran",
+    "Run PS 5.1 unit tests and WebBridge loopback HTTP contract tests", "Every test file ran ${{ steps.docs.outputs.tree }}",
     "Check the suite list and the PnP calls (Windows PowerShell 5.1)", CACHE_GATE, *KEEP,
 ]
 PS51_HEAVY = set(PS51_ORDER[6:])
@@ -611,7 +611,7 @@ def parts_cases(tmp):
     with open(os.path.join(ROOT, "scripts/round_ready.py"), encoding="utf-8") as fh:
         mark = re.search(r'^MARK = "(.+?)"', fh.read(), re.M).group(1)
     names = [x.get("name") for x in steps(PS51)]
-    ok = names.count(mark) == 1
+    ok = names.count(mark + " ${{ steps.docs.outputs.tree }}") == 1
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} ps51: one step has the name that round_ready.py looks for: {mark}")
     return fails
@@ -693,7 +693,7 @@ def main():
     # the tests that passed before and the changed parts. Only ps51 has it: the local checks of a project read more files than its code.
     before = re.compile(r" *# Only documents changed since a green run.*?\n {4}fi\n", re.S)
     same = [[ln for ln in before.sub("", b).splitlines() if "SKIP: docs-only change" not in ln and "rm -rf ps51-tested" not in ln
-             and "parts" not in ln] for b in blocks]
+             and "parts" not in ln and "tree=" not in ln] for b in blocks]
     if same[0] != same[1]:
         print("FAIL the two workflows hold different 'Docs only?' blocks")
         fails += 1

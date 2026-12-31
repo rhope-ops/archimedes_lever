@@ -17,7 +17,7 @@ The text of a shell or Python test is no proof of a run: a test in it can be off
 Findings:
   PS51-NO-RUN   a tracked tests/**/*.ps1 file that nothing above runs, and that no such suite names (a helper is named by its suite;
                 a name in a comment or in a message is no run; a suite that looks for files with Get-ChildItem and $PSScriptRoot in
-                one line names each file of its folder that fits the -Filter of that line)
+                one line names each file of its folder that fits -Filter '*.Tests.ps1' of that line)
   PS51-EXE      a line of a test program (.py, .js) starts pwsh by its name: on Windows the program is powershell.exe. A shell
                 script (tests/*.sh, scripts/check.local.sh) that starts pwsh names powershell.exe, or asks CHECK_PS_BY_PS51 first.
                 A PowerShell test that names pwsh as a program names powershell.exe too, or starts (Get-Process -Id $PID).Path
@@ -289,7 +289,7 @@ def covered(root, files, start):
     while todo:
         at = todo.pop()
         text = COMMENT.sub("", read(root / at)).replace("\\", "/")   # "left out: Test-X.ps1" in a comment is no run
-        found = [m for line in text.splitlines() if "Get-ChildItem" in line and "$PSScriptRoot" in line for m in re.findall(r"-Filter '([^'/]+\.ps1)'", line)]
+        found = [m for line in text.splitlines() if "Get-ChildItem" in line and "$PSScriptRoot" in line for m in re.findall(r"-Filter '(\*\.Tests\.ps1)'", line)]
         for f, name in names.items():
             if f not in seen and f.rsplit("/", 1)[0] == at.rsplit("/", 1)[0] and any(fnmatch.fnmatchcase(name, g) for g in found):
                 seen.add(f)

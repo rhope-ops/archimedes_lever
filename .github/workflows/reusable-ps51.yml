@@ -112,7 +112,7 @@ jobs:
           PREFIX: ps51-tested-${{ github.event.pull_request.number }}-
           # What a list of files does not show. RULES is the hash of this workflow: docs_only_ci_test.py says when it must change.
           WITH: ${{ inputs.ps_paths }}|${{ inputs.test_dir }}|${{ inputs.paste_dir }}|${{ inputs.smoke_script }}|${{ inputs.runs_on }}
-          RULES: "e1bbe7d7c682"
+          RULES: "15df4c75d12f"
           NoDefaultCurrentDirectoryInExePath: "1"  # Windows: never run git.exe from the PR checkout
         run: |
           set -uo pipefail
@@ -156,6 +156,7 @@ jobs:
           rm -rf ps51-tested   # the tests must not see it
           echo "docs_only=$flag" >> "$GITHUB_OUTPUT"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
           echo "docs only: $flag"
           if [ "$flag" = false ]; then echo "tests of these parts: $parts"; fi
           if [ "$flag" = true ]; then echo "SKIP: docs-only change: the heavy steps of ps51 (the content check runs)"; fi
@@ -543,8 +544,9 @@ jobs:
           Write-Host "PS51 SUITES RUN $ran"
           if ($ran -eq 0) { Write-Host 'FAIL no PowerShell suite ran: set test_dir or smoke_script, or add tests/ps51_suites.txt'; exit 1 }
           if ($fail -ne 0) { exit 1 }
-      # Only this name tells a full run from a run of some parts: scripts/round_ready.py looks for it.
-      - name: Every test file ran
+      # Only this name tells a full run from a run of some parts: scripts/round_ready.py looks for it. It has the Git tree that this
+      # run tested: on a pull request that is the merge with main at that time.
+      - name: Every test file ran ${{ steps.docs.outputs.tree }}
         if: ${{ !cancelled() && steps.suites.outcome == 'success' && steps.docs.outputs.parts == 'full' }}
         shell: bash
         run: echo "no part was left out"
