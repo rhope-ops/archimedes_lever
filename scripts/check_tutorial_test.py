@@ -215,6 +215,11 @@ def title_case(root):
         write(root, plan, json.dumps({**FEATURES, "title_case": key}))
         if ("has no text 'Get Newest Copy'" in quiet(tut.check, str(root))[1]) != finding:
             bad.append(f"a text in lower case with title_case {key}: the finding must be {'there' if finding else 'away'}")
+    write(root, "app/src/x.tutorial.json", FIRST["app/src/x.tutorial.json"].replace("Get Newest Copy", "Sign-In (New) Page"))
+    write(root, script, JS + "var name = 'Sign-in (new) page';\n")
+    if "has no text 'Sign-In (New) Page'" in quiet(tut.check, str(root))[1]:
+        bad.append("title_case: a letter after - or ( can be different")
+    write(root, "app/src/x.tutorial.json", FIRST["app/src/x.tutorial.json"])
     for gone in ("var name = 'Get new copy';", "function getnewestcopy() {}", "var name = 'GET NEWEST COPY';", "// Get newest copy"):
         write(root, script, JS + gone + "\n")
         if "has no text 'Get Newest Copy'" not in quiet(tut.check, str(root))[1]:

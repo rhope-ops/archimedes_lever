@@ -41,7 +41,9 @@ NEEDS_JS = """(n) => { if (n.tagName === 'SELECT') return 'select'; if (n.tagNam
 # when a visible element has it as its text or its label. The words of the tutorial do not count, but a step that is done can name its button.
 LOOK_JS = """() => { const s = window.AppTutorial.state(); if (!s) return null;
   const has = new Set(), clean = (t) => String(t || '').replace(/\\s+/g, ' ').trim(), add = (t) => has.add(clean(t)), box = document.createElement('div');
-  document.querySelectorAll('body *').forEach((n) => { if (!n.getClientRects().length || n.closest('[data-tutorial]')) return;
+  document.querySelectorAll('body *').forEach((n) => {
+    if (!n.checkVisibility({ visibilityProperty: true }) || !n.getClientRects().length || n.closest('[data-tutorial]')) return;
+    if (/^(button|submit|reset)$/.test(n.type) && n.tagName === 'INPUT') add(n.value);
     add(n.innerText); add(n.getAttribute('aria-label'));
     add(n.placeholder); n.childNodes.forEach((c) => { if (c.nodeType === 3) add(c.data); }); });
   if (s.done) add((window.AppTutorial.nextButton() || {}).textContent);
@@ -66,6 +68,8 @@ def act(page, node, value):
         value: the example text of the step.
     """
     needs = node.evaluate(NEEDS_JS)
+    if needs != "click":
+        node.click(trial=True, timeout=WAIT_MS)      # fill and select do not see that another element covers the control
     if needs == "text":
         node.fill(value or "Example", timeout=WAIT_MS)
         page.keyboard.press("Enter")      # as a person: in the field that has the focus now, also when the page drew it again
@@ -139,7 +143,7 @@ def wait_ready(page, name="", texts=None):
             texts[now["text"]] = now["missing"]
         page.wait_for_timeout(PAUSE_MS)
         old, now = now, page.evaluate(LOOK_JS)
-        if now is None:
+        if now is None or texts is not None and not is_step(now, name):      # the step ended, and the next one gets its own looks
             break
         if old == now and (now["done"] or now["target"]):
             lag += 1
@@ -164,16 +168,18 @@ def open_page(page, plan, root, query):
     page.goto((HOME if plan.get("bridge") else file.as_uri()) + tail)
 
 
-def watch(page, bad, bridge):
+def watch(page, bad, folder, bridge):
     """Add each error of the page and each request that leaves the folder to the findings.
 
     Args:
         page: the page.
         bad: the findings.
+        folder: the address of the folder of the app.
         bridge: true when the page has the address of the bridge.
     """
     page.on("pageerror", lambda e: bad.append(f"the page has an error: {str(e)[:200]}"))
-    own = ("file:", "data:", "blob:", "about:")
+    own = ("data:", "blob:", "about:", *([] if bridge else [folder]))
+    page.on("websocket", lambda w: bad.append(f"the page asks {w.url[:80]}"))
     page.context.on("request", lambda r: None if r.url.startswith(own) or bridge and r.is_navigation_request() and r.url.partition("?")[0] == HOME
                     else bad.append(f"the page asks {r.url[:80]}"))      # the context has the new windows of the page too
 
@@ -203,7 +209,7 @@ def play(browser, root, app, size):
     for way, tutorial in ((w, t) for w in ways for t in data if t["id"] in w.get("tutorials", [t["id"]])):
         page = browser.new_page(viewport={"width": size[0], "height": size[1]})
         where = ", ".join([f"{size[0]} px", *([way["name"]] if way.get("name") else [])])
-        watch(page, bad, plan.get("bridge"))
+        watch(page, bad, pathlib.Path(root).resolve().as_uri(), plan.get("bridge"))
         if plan.get("script"):
             page.add_init_script(path=str(pathlib.Path(root) / plan["script"]))
         open_page(page, plan, root, "&".join(x for x in (plan["page"].partition("?")[2], way.get("query", "")) if x))
@@ -233,8 +239,9 @@ def run_steps(page, tutorial, reached, without=()):
         [finding].
     """
     known, seen = {s["id"]: s for s in tutorial["steps"]}, []
+    page.wait_for_function("() => window.AppTutorial.state()", timeout=WAIT_MS)
     for _ in range(3 * len(known)):
-        now = wait_ready(page)
+        now = page.evaluate(LOOK_JS)
         if now is None:
             break
         if now["step"] not in known:
@@ -305,6 +312,10 @@ window.AppTutorial = { list: function () { return ['one']; }, start: function ()
  target: function () { return at < S.length && !S[at].ok() ? S[at].el() : null; },
  state: function () { return S[at] ? {id: 'one', step: S[at].step, text: S[at].text, done: S[at].ok()} : null; } };
 </script>"""
+# A step in the middle with nothing to click: it ends after a moment.
+AUTO = {"function () { at++; };": "function () { at++; if (S[at] && S[at].step === 'auto') setTimeout(function () { at++; }, 300); };",
+        "at = 0; }": "at = 0; S.splice(1, 0, {step: 'auto', el: function () { }, ok: function () { return false; }, text: 'Wait for <b>Name</b>.'}); }",
+        "STEPS": ["add", "auto", "save"]}
 CASES = (
     ("a good tutorial passes", {}, ""),
     ("a step that is done before the click", {"!!window.added": "true"}, "before the person does anything"),
@@ -331,6 +342,14 @@ CASES = (
     ("a field that the page draws again after each text",
      {"var who =": "document.addEventListener('input', function (e) { e.target.replaceWith(e.target.cloneNode()); }); var who =",
      "get(who.value ?": "get(get('who').value ?"}, ""),
+    ("a step that the app does by itself", AUTO, ""),
+    ("a wrong name in a step that the app does by itself", {**AUTO, "Wait for <b>Name</b>": "Wait for <b>Nope</b>"}, "'Nope'"),
+    ("a way without a step that the app does by itself", {**AUTO, "WAYS": [{"without": ["one.auto"]}, {}]}, "one.auto: the app does not have this"),
+    ("a field under another element", {"<main>": '<div id="cover" style="top:0;height:60px"></div><main style="padding-top:0">',
+      '<button id="add">': '<button id="add" style="position:fixed;bottom:0;z-index:10">'},
+     "cannot use the marked control"),
+    ("a name that only a hidden element has", {'id="add">Add': 'id="add">Insert', "</main>": '<i style="visibility:hidden">Add</i></main>'}, "'Add'"),
+    ("a page that asks the bridge without \"bridge\"", {"var who =": "new Image().src = '/api/x'; var who ="}, "the page asks file:///api/x"),
     ("a frame to the bridge",
      {"PLAN": {"bridge": True}, "STUCK": "1", "</main>": '<iframe src="/api/x"></iframe></main>'}, "the page asks http://127.0.0.1/api/x"),
     ("a tutorial that no way plays", {"WAYS": [{"tutorials": ["two"]}]}, "one: no entry"),
@@ -351,7 +370,7 @@ def self_test():
     for what, change, want in CASES:
         text = PAGE.replace("SAVEWORD", "More")
         for old, new in {**change, "STUCK": change.get("STUCK", "1")}.items():
-            text = text.replace(old, new) if old not in ("WAYS", "PLAN") else text
+            text = text.replace(old, new) if old not in ("WAYS", "PLAN", "STEPS") else text
         with tempfile.TemporaryDirectory() as tmp:
             src = pathlib.Path(tmp) / "app/src"
             src.mkdir(parents=True)
@@ -359,7 +378,8 @@ def self_test():
             plan = {"page": "app/x.html", "bundles": False, "features": {},
                     "play": {"page": change.get("app/x.html", "app/x.html"), "ways": change.get("WAYS", []), **change.get("PLAN", {})}}
             (src / "x.features.json").write_text(json.dumps(plan), encoding="utf-8")
-            (src / "x.tutorial.json").write_text(json.dumps({"tutorials": [{"id": "one", "steps": [{"id": "add"}, {"id": "save"}]}]}), encoding="utf-8")
+            (src / "x.tutorial.json").write_text(json.dumps(
+                {"tutorials": [{"id": "one", "steps": [{"id": x} for x in change.get("STEPS", ["add", "save"])]}]}), encoding="utf-8")
             files = check_tutorial.Files(tmp)
             app = check_tutorial.App(files, "app/src/x.features.json")
             from playwright.sync_api import sync_playwright
