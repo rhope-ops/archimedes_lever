@@ -177,7 +177,7 @@ jobs:
                       tries += [(r["id"], n) for n in range(r["run_attempt"], 0, -1)]
               for run, n in tries:   # the newest one that ended decides; one that was cancelled before the limit does not count
                   jobs = get("actions/runs/%s/attempts/%d/jobs?per_page=100" % (run, n))["jobs"]
-                  done = [s for j in jobs for s in j.get("steps") or [] if s["name"] == "Repo checks" and s.get("completed_at")
+                  done = [s for j in jobs for s in j.get("steps") or [] if s["name"] == "Repo checks" and s.get("started_at") and s.get("completed_at")
                           and (s.get("conclusion") in ("success", "failure") or s.get("conclusion") == "cancelled" and seconds(s) >= 1080)]
                   if done:
                       late = any(s["conclusion"] != "success" and seconds(s) >= 1080 for s in done)

@@ -142,8 +142,9 @@ for app in $APPS; do
     bash scripts/check.sh --kit-install > "$WORK/$app.install.txt" 2>&1 < /dev/null || { echo "kit install failed"; exit 1; }
     timeout 1200 bash scripts/check.sh --fast < /dev/null > "$WORK/$app.fast.txt" 2>&1; echo "rc=$?" >> "$WORK/$app.fast.txt"
     git add -A && git commit -q -m "Kit sync to $TAG" -m "scripts/sync_fleet.sh in the kit" || { echo "nothing to commit"; exit 1; }
-  ) > "$WORK/$app.log" 2>&1 || { echo "$app: FAIL $(tail -1 "$WORK/$app.log")"; bad=1; continue; }
+  ) > "$WORK/$app.log" 2>&1; rc=$?
   grep 'not placed' "$WORK/$app.log" | sed "s/^/$app: /"
+  [ "$rc" = 0 ] || { echo "$app: FAIL $(tail -1 "$WORK/$app.log")"; bad=1; continue; }
   fast=$(grep -E '^CHECK (PASS|FAIL)' "$WORK/$app.fast.txt" | tail -1); fast=${fast:-no CHECK line}
   have="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$d/.check.lock" 2>/dev/null)"
   lockv=" "; [ "${have%$'\r'}" = "$VER" ] && lockv=x
