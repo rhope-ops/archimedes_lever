@@ -413,8 +413,8 @@ class App:
         self.plan = json.loads(files.read(plan_name))
         frame = {"name": "The frame of each app", "none": "Anax makes the frame, and it is the same in each app", "controls": list(FRAME_CONTROLS)}
         self.features = {**self.plan["features"], FRAME: frame}
-        self.parts, calls, inside = parts_of(files, self.plan)
-        self.own, self.lone, dead = owners(self.parts, calls, inside, self.features, self.plan.get("shared", []))
+        self.parts, calls, self.inside = parts_of(files, self.plan)
+        self.own, self.lone, dead = owners(self.parts, calls, self.inside, self.features, self.plan.get("shared", []))
         self.dead = [(f, p) for f, p in dead if f != FRAME]
         self.say = sentences(files, self.stem)
         self.lock_name = self.stem + ".tutorial-lock.json"
@@ -493,12 +493,13 @@ def list_faults(app):
         out += [f"feature {f!r}: there is no step {s!r} in the tutorials" for s in steps if s not in app.say]
     out += [f"step {s!r} is in no feature: say which feature it teaches" for s in app.say if s not in taught]
     known = html.unescape(squeeze(" ".join(app.parts.values())))
-    tight = "".join(known.split())
+    page = " ".join(app.parts[p].partition("\t")[0] for p in app.inside)
     for step, texts in app.say.items():
         for name in re.findall(r"<b>(.*?)</b>", " ".join(texts)):
             words = html.unescape(name)
-            split = len(words.split()) > 1 and "".join(words.split()) in tight      # "Open Details (<u>F2</u>)": a tag inside the name
-            if "{" not in name and not split and not re.search(r"(?<!\w)" + re.escape(words) + r"(?!\w)", known):
+            # on the page, a tag can divide a name: "Open Details (<u>F2</u>)" is "Open Details ( F2 )" here
+            loose = r"\s*".join(re.escape(c) for c in "".join(words.split()))
+            if "{" not in name and not any(re.search(rf"(?<!\w){want}(?!\w)", where) for want, where in ((re.escape(words), known), (loose, page))):
                 out.append(f"step {step!r}: the app has no text {name!r}")
     return out
 

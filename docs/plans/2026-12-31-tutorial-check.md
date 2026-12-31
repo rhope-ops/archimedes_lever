@@ -30,6 +30,6 @@ What can go wrong:
 
 Review of the plan: one fresh review, 12 findings. Review of the code: one fresh review, 15 findings. The corrections are in this text and in the scripts.
 
-Test: `--test` of each script: 31 changes of an invented app, and 10 pages in a browser. Then Archon before and after Round R20.
+Test: `--test` of each script: 33 changes of an invented app, and 10 pages in a browser. Then Archon before and after Round R20.
 
 Order: the scripts; Archon; then Anax, Kanon, Ion and Schima, each in its next version.
