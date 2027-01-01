@@ -112,16 +112,20 @@ def play_step(page, name, step):
         if now["done"]:
             if not acted and not step.get("look"):
                 return f"{name}: the step is done before the person does anything. Correct its end, or give it \"look\": true"
-            page.evaluate_handle(NEXT_JS).as_element().click(timeout=WAIT_MS)
+            button = page.evaluate_handle(NEXT_JS).as_element()
+            if button:      # no button: the tutorial went on after the look
+                button.click(timeout=WAIT_MS)
         elif not now["target"]:
             return f"{name}: no control is marked, and the step is not done"
         else:
             node = page.evaluate_handle(TARGET_JS).as_element()
+            if node is None:      # the app went on after the look
+                continue
             try:
                 act(page, node, step.get("type", ""))
                 acted = True
             except Exception:   # noqa: BLE001 - what Playwright cannot do is the finding, unless the page drew the control again at that moment
-                if node is None or node.evaluate("(n) => n.isConnected"):
+                if node.evaluate("(n) => n.isConnected"):
                     raise
     return f"{name}: the step does not end"
 
@@ -347,6 +351,9 @@ CASES = (
      {"window.saved = STUCK;": "S[1].text = 'Wait for <b>Nope</b>.'; S[1].el = function () { }; setTimeout(function () { S.pop(); }, 700);"}, "'Nope'"),
     ("a right name while the app works, and the step ends by itself",
      {"window.saved = STUCK;": "S[1].text = 'Wait for <b>Name</b>.'; S[1].el = function () { }; setTimeout(function () { S.pop(); }, 150);"}, ""),
+    ("an app that takes the control away for a moment after the look",
+     {"target: function () { return": "target: function () { if (!looked && !gone) return (gone = 1, null); looked = 0; return",
+      "state: function () { return": "state: function () { looked = 1; return", "var at = -1": "var looked = 0, gone = 0, at = -1"}, ""),
     ("a field that the page draws again after each text",
      {"var who =": "document.addEventListener('input', function (e) { e.target.replaceWith(e.target.cloneNode()); }); var who =",
      "get(who.value ?": "get(get('who').value ?"}, ""),
